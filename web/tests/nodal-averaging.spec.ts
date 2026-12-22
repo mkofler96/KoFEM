@@ -48,7 +48,7 @@ test("a stress plot is averaged by element type, the mean, patch recovery or not
   await page.getByTestId("plot-field").selectOption("Von Mises stress");
   const method = page.getByTestId("nodal-averaging");
   await expect(method).toHaveValue("element");
-  await expect(method.locator("option:checked")).toHaveText("By element type");
+  await expect(method.locator("option:checked")).toHaveText("Automatic");
   expect(await readAveraging(page)).toEqual({
     method: "element",
     threshold: 1,

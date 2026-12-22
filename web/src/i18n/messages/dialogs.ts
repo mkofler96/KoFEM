@@ -4,8 +4,16 @@
 import { defineMessages } from "../messages";
 
 // The modal questions: deleting a boundary object, continuing a solve past
-// its iteration limit, and loading an example.
+// its iteration limit, loading an example, and accepting the Terms of Use.
 export const dialogMessages = defineMessages({
+  alsoDeletes: {
+    en: (names: string) => `This also deletes ${names}.`,
+    de: (names: string) => `Damit wird auch ${names} gelöscht.`,
+    fr: (names: string) => `Cela supprime aussi ${names}.`,
+    it: (names: string) => `Questo elimina anche ${names}.`,
+    es: (names: string) => `Esto también elimina ${names}.`,
+    pt: (names: string) => `Isso também exclui ${names}.`,
+  },
   deleteTitle: {
     en: (name: string) => `Delete ${name}?`,
     de: (name: string) => `${name} löschen?`,
@@ -29,6 +37,38 @@ export const dialogMessages = defineMessages({
     it: "Non chiedere più in questa sessione",
     es: "No volver a preguntar en esta sesión",
     pt: "Não perguntar novamente nesta sessão",
+  },
+  termsTitle: {
+    en: "Terms of Use",
+    de: "Nutzungsbedingungen",
+    fr: "Conditions d'utilisation",
+    it: "Condizioni d'uso",
+    es: "Condiciones de uso",
+    pt: "Termos de uso",
+  },
+  termsBody: {
+    en: "Results are approximations and are not certified. Check every result independently before you rely on it.",
+    de: "Ergebnisse sind Näherungen und nicht zertifiziert. Prüfen Sie jedes Ergebnis unabhängig, bevor Sie sich darauf verlassen.",
+    fr: "Les résultats sont des approximations et ne sont pas certifiés. Vérifiez chaque résultat de manière indépendante avant de vous y fier.",
+    it: "I risultati sono approssimazioni e non sono certificati. Verifica ogni risultato in modo indipendente prima di farvi affidamento.",
+    es: "Los resultados son aproximaciones y no están certificados. Comprueba cada resultado de forma independiente antes de confiar en él.",
+    pt: "Os resultados são aproximações e não são certificados. Verifique cada resultado de forma independente antes de confiar nele.",
+  },
+  termsLink: {
+    en: "Read the Terms of Use",
+    de: "Nutzungsbedingungen lesen",
+    fr: "Lire les conditions d'utilisation",
+    it: "Leggi le condizioni d'uso",
+    es: "Leer las condiciones de uso",
+    pt: "Ler os termos de uso",
+  },
+  termsAgree: {
+    en: "I agree",
+    de: "Ich stimme zu",
+    fr: "J'accepte",
+    it: "Accetto",
+    es: "Acepto",
+    pt: "Concordo",
   },
   cancel: {
     en: "Cancel",
@@ -121,6 +161,14 @@ export const dialogMessages = defineMessages({
     it: (id: string) => `ID esempio non valido: "${id}"`,
     es: (id: string) => `ID de ejemplo no válido: "${id}"`,
     pt: (id: string) => `ID de exemplo inválido: "${id}"`,
+  },
+  exampleNotFound: {
+    en: (id: string) => `No example "${id}". Pick one below.`,
+    de: (id: string) => `Kein Beispiel „${id}“. Wählen Sie unten eines aus.`,
+    fr: (id: string) => `Aucun exemple « ${id} ». Choisissez-en un ci-dessous.`,
+    it: (id: string) => `Nessun esempio "${id}". Scegline uno qui sotto.`,
+    es: (id: string) => `No hay ningún ejemplo "${id}". Elige uno abajo.`,
+    pt: (id: string) => `Não há exemplo "${id}". Escolha um abaixo.`,
   },
   exampleFailed: {
     en: (reason: string) => `Could not load example: ${reason}`,

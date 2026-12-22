@@ -13,9 +13,11 @@
 //   pickSlice     — viewport face-pick session (selection, tie/coupling drafts)
 //   boundaryGroups / boundaryRebuild — the BC / load group model and the pure
 //                   derivation of the solver arrays from it, no Zustand
+//   invalidateResults — clears what was computed from the model, for every
+//                   setter that changes what a solve reads
 //   resultsSlice  — solver output, solve settings, stage transitions
+//   runSlice      — what the solver worker is busy with, one run at a time
 //   viewSlice     — transient viewport presentation settings
-//   momentLoad    — pure math (moment → equivalent nodal forces), no Zustand
 //
 // Whole-model lifecycle actions that cut across every slice (loadAnalysis,
 // reset) live here. All public types and helpers are re-exported so consumers
@@ -27,7 +29,6 @@ import { immer } from "zustand/middleware/immer";
 import type { AnalysisState } from "../lib/analysisFile";
 import { DEFAULT_REFINEMENT_INPUT } from "../lib/refinementStudy";
 import { bodiesLeftOutOfMesh } from "../lib/suppressBodies";
-import { AUTO_DEFORM_SCALE } from "../lib/deformScale";
 import {
   DEFAULT_MAX_ELEMENT_SIZE,
   DEFAULT_MIN_ELEMENT_SIZE,
@@ -60,12 +61,22 @@ import {
   DEFAULT_TOPOPT_SETTINGS,
   type TopOptSlice,
 } from "./topOptSlice";
-import { createStudySlice, type StudySlice } from "./studySlice";
+import { invalidateResults } from "./invalidateResults";
+import { NOTHING_WAITS } from "../lib/waitingGroups";
+import {
+  createStudySlice,
+  ensurePlot,
+  newPlot,
+  type StudySlice,
+} from "./studySlice";
+import { drawNewView } from "./plotView";
+import { createRunSlice, type RunSlice } from "./runSlice";
 import {
   createViewSlice,
   DEFAULT_DENSITY_THRESHOLD,
   addSelection,
   applyTreeSelection,
+  itemSelection,
   modeSelection,
   noHiddenBoundary,
   type ViewSlice,
@@ -142,6 +153,7 @@ export type ModelState = GeometrySlice &
   ResultsSlice &
   TopOptSlice &
   StudySlice &
+  RunSlice &
   ViewSlice &
   AnalysisActions;
 
@@ -181,9 +193,10 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.tieGroups = a.tieGroups;
       s.contactGroups = a.contactGroups;
       s.couplingGroups = a.couplingGroups;
+      s.waitingGroups = a.waitingGroups;
       s.temperature = a.temperature;
       s.constraints = rebuildConstraints(a.bcGroups);
-      s.loads = rebuildLoads(a.loadGroups, s.nodes, a.couplingGroups);
+      s.loads = rebuildLoads(a.loadGroups, a.couplingGroups);
       s.surfaceLoads = rebuildSurfaceLoads(
         a.loadGroups,
         a.elements,
@@ -214,11 +227,12 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.highlightInterfaceId = null;
       s.highlightTreeItem = null;
       s.hiddenBoundary = noHiddenBoundary();
-      // Saved analyses carry the tessellated surface but not the original STEP
-      // file, so re-meshing a loaded analysis requires re-importing the STEP.
+      // Saved analyses carry the tessellated surface and the CAD faces'
+      // measures but not the original STEP file, so re-meshing a loaded
+      // analysis requires re-importing the STEP.
       s.stepBytes = null;
       s.geometryFormat = "step";
-      s.cadFaces = null;
+      s.cadFaces = a.cadFaces;
       s.geometryHistory = [];
       s.splitPicking = false;
       s.splitFaceIds = [];
@@ -241,34 +255,32 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.largeDeformation = a.largeDeformation;
       s.loadIncrements = a.loadIncrements;
       s.generalContact = a.generalContact;
-      s.contactLimit = a.contactLimit;
       s.handCheck = a.handCheck;
-      s.legendRange = null;
-      s.probes = [];
-      s.nextProbeId = 1;
       s.probing = false;
-      // A saved analysis restores its static result (density is not persisted).
+      // A saved analysis opens on its static result.
       s.activeResult = "static";
-      // TO settings persist with the analysis; the density result does not, so a
-      // freshly loaded model carries the saved setup but no stale run. Files
-      // written before TO existed carry no block — fall back to the defaults.
+      // TO settings persist with the analysis, and so does a finished run
+      // (KOF-632). Files written before TO existed carry no block — fall back
+      // to the defaults.
       // eslint-disable-next-line kofem/no-silent-fallback -- topOpt is genuinely optional: pre-TO analysis files carry no settings block, and the defaults are the intended starting setup, not fabricated solver data
       s.topOpt = a.topOpt ?? { ...DEFAULT_TOPOPT_SETTINGS };
-      s.isOptimizing = false;
-      s.densityResult = null;
+      s.densityResult = a.densityResult;
+      s.parkedDesign = null;
       s.liveDensity = null;
       s.viewRepr = a.viewRepr;
-      s.deformScale = AUTO_DEFORM_SCALE;
       s.densityThreshold = DEFAULT_DENSITY_THRESHOLD;
-      // Studies and plots are not saved. A meshed analysis reopens with the
+      // Studies are not saved. A meshed analysis reopens with the
       // static study its supports and loads describe — and with the
-      // optimization of it when it was saved in that step — and a saved
-      // result with its field plotted.
+      // optimization of it when it was saved in that step or with a finished
+      // run — and a saved result with its field plotted.
       s.studies =
         a.nodes.length > 0
           ? [{ id: 1, kind: "static", number: 1, staticId: null }]
           : [];
-      if (a.nodes.length > 0 && a.mode === "optimize")
+      if (
+        a.nodes.length > 0 &&
+        (a.mode === "optimize" || a.densityResult !== null)
+      )
         s.studies.push({
           id: 2,
           kind: "topopt",
@@ -276,22 +288,42 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
           staticId: 1,
         });
       s.nextStudyId = s.studies.length + 1;
-      s.resultPlots = a.result
-        ? [{ id: 1, source: "static", field: a.resultType, section: null }]
-        : [];
+      // A file that saved its plots reopens with them, each with its own
+      // settings and probes (KOF-632); an older one with a plot of each run.
+      if (a.resultPlots !== null) {
+        s.resultPlots = a.resultPlots;
+        s.nextPlotId = Math.max(...a.resultPlots.map((p) => p.id)) + 1;
+      } else {
+        s.resultPlots = a.result ? [newPlot(1, "static", a.resultType)] : [];
+        s.nextPlotId = s.resultPlots.length + 1;
+        if (a.densityResult !== null) ensurePlot(s, "density");
+      }
+      s.nextProbeId =
+        Math.max(
+          0,
+          ...s.resultPlots.flatMap((p) =>
+            p.view.probes.map((probe) => probe.id),
+          ),
+        ) + 1;
+      // Nothing is shown yet: the tree selection below shows a plot and draws
+      // its settings.
+      drawNewView(s);
       s.shownPlotId = null;
       s.showReactions = false;
       s.reactionsShown = false;
       s.section = null;
-      s.nextPlotId = s.resultPlots.length + 1;
       s.refinementStudy = null;
       s.refinementLevelShown = null;
       s.refinementInput = { ...DEFAULT_REFINEMENT_INPUT };
       s.mode = a.mode;
-      applyTreeSelection(s, modeSelection(a.mode, s));
+      applyTreeSelection(
+        s,
+        a.mode === "results" && a.shownPlotId !== null
+          ? itemSelection("results", "plot", a.shownPlotId)
+          : modeSelection(a.mode, s),
+      );
       s.stepImportError = null;
-      s.isRunning = false;
-      s.isMeshing = false;
+      s.activeRun = null;
       s.selectedFace = null;
       s.pendingFaces = [];
       s.pickMode = null;
@@ -324,6 +356,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.tieGroups = [];
       s.contactGroups = [];
       s.couplingGroups = [];
+      s.waitingGroups = NOTHING_WAITS;
       s.temperature = null;
       s.constraints = [];
       s.loads = [];
@@ -335,13 +368,10 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.nextCouplingGroupId = 1;
       s.nextFaceEntryId = 1;
       s.modelName = "";
-      s.result = null;
+      invalidateResults(s);
       s.resultType = "Displacement (magnitude)";
-      s.legendRange = null;
       s.activeResult = "static";
       s.topOpt = { ...DEFAULT_TOPOPT_SETTINGS };
-      s.isOptimizing = false;
-      s.densityResult = null;
       s.liveDensity = null;
       s.stepSurface = null;
       s.interfaces = [];
@@ -364,21 +394,20 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.planeBasisPick = null;
       s.planeCutDraft = null;
       s.viewRepr = "surface";
-      s.deformScale = AUTO_DEFORM_SCALE;
       s.densityThreshold = DEFAULT_DENSITY_THRESHOLD;
       s.elementOrder = 1;
       s.largeDeformation = false;
       s.loadIncrements = DEFAULT_LOAD_INCREMENTS;
-      s.generalContact = false;
-      s.contactLimit = null;
+      s.generalContact = null;
       s.handCheck = null;
-      s.probes = [];
       s.nextProbeId = 1;
       s.probing = false;
       s.studies = [];
       s.nextStudyId = 1;
       s.resultPlots = [];
       s.shownPlotId = null;
+      // The plots start afresh, so the drawn settings do.
+      drawNewView(s);
       s.showReactions = false;
       s.reactionsShown = false;
       s.section = null;
@@ -398,8 +427,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.treeSelection = addSelection("geometry");
       s.startScreen = true;
       s.stepImportError = null;
-      s.isRunning = false;
-      s.isMeshing = false;
+      s.activeRun = null;
       s.hasStarted = false;
       s.highlightBodyId = null;
       s.highlightInterfaceId = null;
@@ -421,6 +449,7 @@ export const useModelStore = create<ModelState>()(
     ...createResultsSlice(...args),
     ...createTopOptSlice(...args),
     ...createStudySlice(...args),
+    ...createRunSlice(...args),
     ...createViewSlice(...args),
     ...createAnalysisActions(...args),
   })),

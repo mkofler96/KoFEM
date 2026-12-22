@@ -30,6 +30,7 @@ pub mod convergence;
 pub mod count;
 pub mod coupled_static;
 pub mod coupling;
+pub mod dense_eigen;
 pub mod element;
 pub mod error;
 pub mod extremum;
@@ -44,15 +45,19 @@ pub mod grid;
 pub mod hyperelastic;
 pub mod incomplete_cholesky;
 pub mod interface_split;
+mod loose_body;
 pub mod material;
 pub mod mesh;
+pub mod mesh_estimate;
 pub mod mesh_outline;
 pub mod mesh_statistics;
+pub mod moment_load;
 pub mod mortar;
 pub mod mortar_linearised;
 pub mod nonlinear;
 pub mod patch_recovery;
 pub mod piece;
+pub mod planar_extrusion;
 pub mod plane;
 pub mod reactions;
 pub mod report;
@@ -70,6 +75,7 @@ pub mod thermal;
 pub mod tie;
 pub mod topology;
 pub mod transition;
+pub mod wall_bending;
 
 pub use amg::{
     AmgSettings, LevelInfo, NodeBlock, Preconditioner, SmoothedAggregation, SymmetricGaussSeidel,
@@ -79,7 +85,9 @@ pub use boundary_summary::{
     force_summary, moment_summary, pressure_summary, section_edge_length, selected_area,
     ForceSummary, MomentSummary, PressureSummary, SelectedArea,
 };
-pub use cg::{solve_pcg, solve_pcg_with, CgOutcome, CgSettings, PcgRun, PcgStatus, StoppingRule};
+pub use cg::{
+    solve_pcg, solve_pcg_with, CgOutcome, CgSettings, PcgRun, PcgStatus, Restricted, StoppingRule,
+};
 pub use constraints::{
     apply_dirichlet, eliminate_dirichlet, holding_unused_nodes, Dirichlet, EliminatedEntries,
 };
@@ -107,22 +115,24 @@ pub use field_statistics::{
 pub use incomplete_cholesky::IncompleteCholesky;
 pub use interface_split::{split_interfaces, surface_owners, InterfaceSplit, InterfaceSplitError};
 pub use material::{Isotropic, MaterialLaw};
-pub use mesh::{ElementOrder, ElementShape, Pieces, TetMesh};
+pub use mesh::{ElementOrder, ElementShape, Pieces, SolidNodes, TetMesh};
 pub use mesh_outline::{outer_faces, unique_edges, OuterFaces};
 pub use mesh_statistics::{
-    body_statistics, mesh_mean_edge_length, BodyMesh, BodyStatistics, EdgeMesh,
+    body_statistics, mesh_mean_edge_length, mesh_node_count, BodyMesh, BodyStatistics, EdgeMesh,
 };
 pub use mortar::{mortar_integrals, mortar_weights, MortarFace, MortarRow, SlaveIntegrals};
 pub use patch_recovery::{
     element_nodal_field, element_nodal_von_mises, nodal_recovery, nodal_recovery_corners,
     AveragingOptions, NodalAveraging,
 };
+pub use planar_extrusion::extrude_planar_surface;
 pub use reactions::{
     fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, narrow_to_translations,
-    nodal_residual, summarize_reactions, summarize_reactions_at, widen_translations, NodalReaction,
+    nodal_residual, summarize_reactions, summarize_reactions_at, summarize_solid_reactions,
+    summarize_solid_reactions_at, widen_translations, with_outward_normals, NodalReaction,
     ReactionSummary, SupportReaction,
 };
-pub use report::{percentile, report_stats, ReportStats};
+pub use report::{report_stats, ReportStats, ReportStress};
 pub use rigid_body::{free_rigid_motions, FreeMotion, RigidBodyModel, RigidContact, RigidLink};
 pub use safety_factor::{safety_factors, SafetyFactor, SafetyInput, SafetyScope, SafetyStress};
 pub use section::{section_cut, SectionCut, SectionMesh, SectionPlane};
@@ -148,3 +158,7 @@ pub use tie::{
     TieReport, TiedSolution, VertexTies,
 };
 pub use transition::{find_interface_faces, Diagonal, InterfaceFace};
+pub use wall_bending::{
+    linear_tet_bending_ratio, solid_strain_energy, wall_bending, TetMaterial, WallBending,
+    WallFaces, LINEAR_TET_LOCKING,
+};

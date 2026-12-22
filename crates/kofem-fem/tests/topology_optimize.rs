@@ -14,11 +14,11 @@
 mod topology_support;
 
 use kofem_fem::topology::{
-    default_filter_radius, optimize, Objective, SimpOptimizer, SimpResult, SimpSettings,
-    SimpSolver, COMPLIANCE_LIMIT_SLACK,
+    default_filter_radius, optimize, DesignModel, KeepSolid, Objective, SimpOptimizer, SimpResult,
+    SimpSettings, SimpSolver, COMPLIANCE_LIMIT_SLACK,
 };
 use kofem_fem::FemError;
-use topology_support::{mbb, Problem};
+use topology_support::{cantilever, mbb, Problem, TOL};
 
 fn base_settings() -> SimpSettings {
     SimpSettings {
@@ -128,6 +128,114 @@ fn passive_elements_stay_pinned() {
     let last = result.history.last().expect("history");
     assert!((last.volume - 0.5).abs() < 0.01);
     assert!(last.compliance.is_finite() && last.compliance < 1e6);
+}
+
+/// The elements of `problem` with a corner on the plane x = `plane`.
+fn elements_touching_x(problem: &Problem, plane: f64) -> Vec<usize> {
+    (0..problem.mesh.element_count())
+        .filter(|&element| {
+            problem
+                .mesh
+                .element_nodes(element)
+                .iter()
+                .any(|&node| (problem.vertices[node as usize][0] - plane).abs() < TOL)
+        })
+        .collect()
+}
+
+#[test]
+fn the_elements_at_loads_and_supports_touch_a_held_or_loaded_node() {
+    // Clamped at x = 0, loaded on the x = 6 face: the first and the last
+    // column of cubes.
+    let problem = cantilever();
+    let mut expected = elements_touching_x(&problem, 0.0);
+    expected.extend(elements_touching_x(&problem, 6.0));
+    expected.sort_unstable();
+    assert_eq!(expected.len(), problem.mesh.element_count() / 3);
+    let model = problem.model(SimpSolver::default());
+    assert_eq!(model.elements_at_loads_and_supports(), expected);
+}
+
+#[test]
+fn the_elements_at_given_nodes_touch_one_and_a_node_off_the_mesh_is_refused() {
+    let problem = cantilever();
+    let model = problem.model(SimpSolver::default());
+    let clamped: Vec<usize> = (0..problem.vertices.len())
+        .filter(|&vertex| problem.vertices[vertex][0] < TOL)
+        .collect();
+    assert_eq!(
+        model
+            .elements_at_nodes(&clamped)
+            .expect("nodes of the mesh"),
+        elements_touching_x(&problem, 0.0)
+    );
+    let off = problem.vertices.len();
+    let refused = model.elements_at_nodes(&[off]);
+    assert!(
+        matches!(&refused, Err(FemError::TopologyInput { reason }) if reason.contains(&off.to_string())),
+        "{refused:?}"
+    );
+}
+
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "a pinned density is copied, never computed, so it must be exact"
+)]
+fn keeping_loads_and_supports_solid_pins_them_and_leaves_region_roles() {
+    let problem = cantilever();
+    let mut kept = elements_touching_x(&problem, 0.0);
+    kept.extend(elements_touching_x(&problem, 6.0));
+    // A region the user keeps empty stays empty, even at the load.
+    let empty = kept.pop().expect("an element at the load");
+    let settings = SimpSettings {
+        rho_min: 1e-3,
+        passive_void: vec![empty],
+        keep_solid: Some(KeepSolid::AtLoadsAndSupports),
+        ..base_settings()
+    };
+    let result = run(&problem, &settings).expect("optimization");
+    assert!(result.converged);
+    for &element in &kept {
+        assert_eq!(result.density[element], 1.0, "element {element}");
+    }
+    assert_eq!(result.density[empty], 1e-3);
+    let last = result.history.last().expect("history");
+    assert!((last.volume - 0.5).abs() < 0.01, "volume {}", last.volume);
+
+    // Off, the same elements are design variables.
+    let free = run(&problem, &base_settings()).expect("optimization");
+    assert!(kept.iter().any(|&element| free.density[element] < 1.0));
+}
+
+#[test]
+fn a_layer_that_takes_every_element_or_the_volume_is_refused_by_name() {
+    // The MBB half-beam holds the out-of-plane motion of every vertex, so
+    // every element touches a support.
+    let everything = run(
+        &mbb(),
+        &SimpSettings {
+            keep_solid: Some(KeepSolid::AtLoadsAndSupports),
+            ..base_settings()
+        },
+    );
+    assert!(
+        matches!(&everything, Err(FemError::TopologyInput { reason }) if reason.contains("loads and supports")),
+        "{everything:?}"
+    );
+    // The cantilever's layer is a third of the part.
+    let too_little = run(
+        &cantilever(),
+        &SimpSettings {
+            volume_fraction: 0.2,
+            keep_solid: Some(KeepSolid::AtLoadsAndSupports),
+            ..base_settings()
+        },
+    );
+    assert!(
+        matches!(&too_little, Err(FemError::TopologyInput { reason }) if reason.contains("loads and supports")),
+        "{too_little:?}"
+    );
 }
 
 #[test]
@@ -335,5 +443,65 @@ fn min_volume_meets_the_compliance_limit_and_agrees_with_min_compliance() {
             },
         );
         assert!(matches!(refused, Err(FemError::TopologyInput { .. })));
+    }
+}
+
+// KOF-629: the compliance of the full part, the reference a minimum-volume
+// limit is chosen against.
+#[test]
+fn the_full_part_compliance_is_the_solid_design_and_the_first_min_volume_step() {
+    let problem = mbb();
+    let full = vec![1.0; problem.mesh.element_count()];
+    let expected = compliance_of(&problem, &full, &base_settings());
+
+    let mut min_compliance =
+        SimpOptimizer::new(problem.model(SimpSolver::default()), &base_settings()).expect("a run");
+    min_compliance.step().expect("a step");
+    let measured = min_compliance.full_compliance().expect("the full part");
+    assert!(
+        (measured - expected).abs() <= 1e-9 * expected,
+        "{measured} vs {expected}"
+    );
+
+    let min_volume_settings = SimpSettings {
+        objective: Objective::MinVolume,
+        compliance_limit: Some(2.0 * expected),
+        ..base_settings()
+    };
+    let mut min_volume =
+        SimpOptimizer::new(problem.model(SimpSolver::default()), &min_volume_settings)
+            .expect("a run");
+    let first = min_volume.step().expect("a step").entry.compliance;
+    assert!(
+        (first - expected).abs() <= 1e-9 * expected,
+        "{first} vs {expected}"
+    );
+}
+
+// The full part during a run: the run reuses its multigrid hierarchy for up
+// to three designs (AMG_REBUILD_EVERY), and one built for a gray design does
+// not fit the solid part, so the full part is solved with a hierarchy of its
+// own and the run's is left as it was. The result is the fresh model's, to
+// the bit, whenever it is asked for.
+#[test]
+fn the_full_part_solves_alone_at_any_step() {
+    let problem = mbb();
+    let settings = base_settings();
+    let reference = SimpOptimizer::new(problem.model(SimpSolver::default()), &settings)
+        .expect("a run")
+        .full_compliance()
+        .expect("the full part before a step");
+    for steps in [1, 5] {
+        let mut optimizer =
+            SimpOptimizer::new(problem.model(SimpSolver::default()), &settings).expect("a run");
+        for _ in 0..steps {
+            optimizer.step().expect("a step");
+        }
+        let measured = optimizer.full_compliance().expect("the full part");
+        assert_eq!(
+            measured.to_bits(),
+            reference.to_bits(),
+            "after {steps} steps"
+        );
     }
 }

@@ -1,23 +1,24 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// A fresh volume mesh with the removed interfaces opened (KOF-541), around the
-// Rust split (crates/kofem-fem/src/interface_split.rs). The engine imprints
-// touching bodies, so Netgen meshes their shared faces once and both bodies'
-// tetrahedra use the same nodes there: that is the bond. Not imprinting a
-// removed pair instead would renumber every CAD face the supports and loads
-// were picked on, and hand Netgen two coincident faces it cannot fill; so the
-// mesh is made as always and the bond undone on it, by giving each body its
-// own nodes on the removed faces. The surface triangles of a removed face come
-// back once per side, on the same CAD face.
+// A fresh volume mesh with each body on its own nodes wherever no bonded face
+// joins it to another, around the Rust split (crates/kofem-fem/src/
+// interface_split.rs, whose module doc gives the rule). The bond is undone
+// on the mesh rather than by not imprinting a removed pair (KOF-541): that
+// would renumber every CAD face the supports and loads were picked on, and
+// hand Netgen two coincident faces it cannot fill.
 //
-// Only tetrahedral meshes of solid bodies are opened: a Shell body's walls are
-// a mid-surface, and a 2D body a section, with nothing to open on the faces.
-// The Rust module must be loaded first (loadFemModule).
+// Only tetrahedra are parted: a Shell body's walls are a mid-surface, a beam
+// an axis, and a 2D body a section, each on nodes of its own.
 
 import { splitInterfaces, surfaceOwners } from "../wasm/fem/kofem_wasm.js";
+import { isSolidBody } from "../store/geometrySlice";
 import type { Element, Node, Property } from "../store/geometrySlice";
-import { isInterfaceActive, type BodyInterface } from "./interfaces";
+import {
+  interfaceLabel,
+  isInterfaceActive,
+  type BodyInterface,
+} from "./interfaces";
 import { solidName } from "./regions";
 import { release } from "./solve/rustFailure.js";
 import { tr } from "../i18n/useLocale";
@@ -28,8 +29,8 @@ type Triangle = [number, number, number];
 export interface SplittableMesh {
   nodes: Node[];
   elements: Element[];
-  surfaceTriangles: Triangle[] | null;
-  surfaceFaceIds: number[] | null;
+  surfaceTriangles: Triangle[];
+  surfaceFaceIds: number[];
 }
 
 // The bodies whose tetrahedra own each surface triangle, two per triangle, 0
@@ -84,11 +85,9 @@ export function interfaceSplitRefusal(
         throw new Error(
           `Interface ${i.id} names body ${body}, which the model does not have`,
         );
-      // Absent is solid: every body starts solid (Property.discretization).
-      if (prop.discretization !== undefined && prop.discretization !== "solid")
+      if (!isSolidBody(prop))
         return tr(meshMessages).removedInterfaceNotSolid(
-          solidName(properties, i.bodyA),
-          solidName(properties, i.bodyB),
+          interfaceLabel(i, properties),
           solidName(properties, body),
         );
     }
@@ -96,29 +95,32 @@ export function interfaceSplitRefusal(
   return null;
 }
 
-// `mesh` with every removed, active interface of `interfaces` opened. A mesh
-// with none removed comes back as it is.
-export function splitRemovedInterfaces<M extends SplittableMesh>(
+function hasTetsOfSeveralBodies(
+  elements: readonly Pick<Element, "type" | "propertyId">[],
+): boolean {
+  const bodies = new Set<number>();
+  for (const e of elements) if (e.type === "CTETRA") bodies.add(e.propertyId);
+  return bodies.size > 1;
+}
+
+// `mesh` with each body on its own nodes wherever no bonded face joins it to
+// another; see kofem_fem::interface_split. `loadRust` loads the Rust module,
+// which is needed only when tetrahedra of two or more bodies could be joined.
+export async function separateBodies<M extends SplittableMesh>(
   mesh: M,
   interfaces: BodyInterface[] | null,
   properties: Property[],
-): M {
+  loadRust: () => Promise<unknown>,
+): Promise<M> {
   const refusal = interfaceSplitRefusal(interfaces, properties);
   if (refusal) throw new Error(refusal);
   const removed = (interfaces ?? []).filter(
     (i) => i.removed && isInterfaceActive(i, properties),
   );
-  if (removed.length === 0) return mesh;
   const { nodes, elements, surfaceTriangles, surfaceFaceIds } = mesh;
-  if (!surfaceTriangles || !surfaceFaceIds)
-    throw new Error(
-      "Cannot open the removed interfaces: the mesh has no surface triangles with CAD faces",
-    );
-  const notTet = elements.find((e) => e.type !== "CTETRA");
-  if (notTet)
-    throw new Error(
-      `Cannot open the removed interfaces: element ${notTet.id} is a ${notTet.type}, and only a mesh of tetrahedra can be opened`,
-    );
+  if (removed.length === 0 && !hasTetsOfSeveralBodies(elements)) return mesh;
+  await loadRust();
+  const tetElements = elements.filter((e) => e.type === "CTETRA");
 
   const indexOf = new Map(nodes.map((n, i) => [n.id, i]));
   const index = (id: number, what: string): number => {
@@ -127,9 +129,9 @@ export function splitRemovedInterfaces<M extends SplittableMesh>(
       throw new Error(`${what} names node ${id}, which the mesh does not have`);
     return i;
   };
-  const tets = new Uint32Array(4 * elements.length);
-  const bodies = new Uint32Array(elements.length);
-  elements.forEach((e, k) => {
+  const tets = new Uint32Array(4 * tetElements.length);
+  const bodies = new Uint32Array(tetElements.length);
+  tetElements.forEach((e, k) => {
     if (e.nodeIds.length !== 4)
       throw new Error(
         `Tetrahedron ${e.id} has ${e.nodeIds.length} nodes; the mesh stores 4`,
@@ -156,10 +158,21 @@ export function splitRemovedInterfaces<M extends SplittableMesh>(
     Uint32Array.from(removed.flatMap((i) => i.faceIds)),
   );
   try {
+    const copiedFrom = split.copiedFrom;
+    if (copiedFrom.length === 0) return mesh;
+    // A shell or beam on a node the split copies would have no side.
+    const copied = new Set(Array.from(copiedFrom, (from) => nodes[from].id));
+    const onCopied = elements.find(
+      (e) => e.type !== "CTETRA" && e.nodeIds.some((id) => copied.has(id)),
+    );
+    if (onCopied)
+      throw new Error(
+        `Cannot give each body its own nodes: ${onCopied.type} element ${onCopied.id} is on a node where tetrahedra of two bodies meet`,
+      );
     // A copy takes the next free id and its node's position.
     let nextId = nodes.reduce((m, n) => Math.max(m, n.id), -1) + 1;
     const all: Node[] = [...nodes];
-    for (const from of split.copiedFrom) {
+    for (const from of copiedFrom) {
       const n = nodes[from];
       all.push({ id: nextId++, x: n.x, y: n.y, z: n.z });
     }
@@ -167,13 +180,18 @@ export function splitRemovedInterfaces<M extends SplittableMesh>(
     const splitTets = split.tets;
     const splitTriangles = split.surfaceTriangles;
     const faces = split.surfaceFaces;
+    let tet = 0;
     return {
       ...mesh,
       nodes: all,
-      elements: elements.map((e, k) => ({
-        ...e,
-        nodeIds: Array.from(splitTets.subarray(4 * k, 4 * k + 4), idAt),
-      })),
+      elements: elements.map((e) => {
+        if (e.type !== "CTETRA") return e;
+        const at = 4 * tet++;
+        return {
+          ...e,
+          nodeIds: Array.from(splitTets.subarray(at, at + 4), idAt),
+        };
+      }),
       surfaceTriangles: Array.from(
         { length: faces.length },
         (_, k): Triangle => [

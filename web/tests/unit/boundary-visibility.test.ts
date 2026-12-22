@@ -37,7 +37,7 @@ describe("hiding a boundary condition row (KOF-539)", () => {
     state().createBcGroup(
       [{ label: "Face 1", nodeIds: [1, 2, 3], geometry: "face" }],
       [0, 1, 2],
-      0,
+      [0, 0, 0],
     );
     state().createLoadGroup(
       [{ label: "Face 2", nodeIds: [1, 2, 4], geometry: "face" }],

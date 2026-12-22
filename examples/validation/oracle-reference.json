@@ -49,12 +49,14 @@
     },
     {
       "id": "beam-torsion",
-      "nodes": 6423,
-      "elements": 28470,
-      "order": 2,
+      "retired": "KOF-626: a moment on a face is now spread as the traction that carries it, by the area each node carries, in Rust; the C++ MFEM result was computed with the old point forces at the face's vertices (each by its distance from the axis alone), which the app no longer applies, and the C++ solvers are gone (KOF-309), so it cannot be recomputed. The twist now sits closer to its closed form (+0.30 % against +0.74 %).",
+      "retiredMesh": {
+        "nodes": 6423,
+        "elements": 28470
+      },
       "path": "Rust AMG CG",
       "oracle": "MFEM solve_linear_elastic",
-      "reference": {
+      "retiredReference": {
         "fe": 0.0008856128667283268,
         "maxDisplacement": 0.0647060587067554,
         "maxVonMises": 13.303537640166196
@@ -90,12 +92,14 @@
     },
     {
       "id": "shaft-torsion",
-      "nodes": 3144,
-      "elements": 9570,
-      "order": 2,
+      "retired": "KOF-626: a moment on a face is now spread as the traction that carries it, by the area each node carries, in Rust; the C++ MFEM result was computed with the old point forces at the face's vertices (each by its distance from the axis alone), which the app no longer applies, and the C++ solvers are gone (KOF-309), so it cannot be recomputed. The twist now sits closer to its closed form (+0.80 % against +1.97 %).",
+      "retiredMesh": {
+        "nodes": 3144,
+        "elements": 9570
+      },
       "path": "Rust AMG CG",
       "oracle": "MFEM solve_linear_elastic",
-      "reference": {
+      "retiredReference": {
         "fe": 0.001477397558232997,
         "maxDisplacement": 0.07500335664305295,
         "maxVonMises": 33.49296799919616
@@ -139,7 +143,7 @@
       "oracle": "none — MPC ties are Rust-only (KOF-318); closed form in run.mjs"
     },
     {
-      "id": "mbb-beam-topopt (SIMP)",
+      "id": "mbb-beam-topopt-oracle (SIMP)",
       "nodes": 2225,
       "elements": 7887,
       "order": 1,
@@ -152,7 +156,7 @@
       }
     },
     {
-      "id": "mbb-beam-topopt (level set)",
+      "id": "mbb-beam-topopt-oracle (level set)",
       "nodes": 2225,
       "elements": 7887,
       "order": 1,

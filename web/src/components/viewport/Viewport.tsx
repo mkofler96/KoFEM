@@ -10,7 +10,9 @@ import { ViewportTestHooks } from "./ViewportTestHooks";
 import { ProjectionSwitch } from "./ProjectionSwitch";
 import { pickingEvents } from "./pickingEvents";
 import { ColorBar } from "./ColorBar";
+import { GIZMO_MARGIN } from "./viewCovers";
 import { DensityColorBar } from "./DensityColorBar";
+import { CancelledDesignNotice } from "./CancelledDesignNotice";
 import { StartScreen } from "./StartScreen";
 import { RefinementChart } from "./RefinementChart";
 import { TopOptChart } from "./TopOptChart";
@@ -60,10 +62,14 @@ export function Viewport() {
   const text = useT(viewportMessages);
 
   return (
-    <div style={{ position: "relative", width: "100%", height: "100%" }}>
+    <div
+      data-viewport
+      style={{ position: "relative", width: "100%", height: "100%" }}
+    >
       {/* Top-right HUD; the start screen has nothing to fit */}
       <div
         hidden={onStartScreen}
+        data-view-cover
         style={{ position: "absolute", top: 10, right: 10, zIndex: 10 }}
       >
         <button
@@ -89,6 +95,7 @@ export function Viewport() {
       {/* Result field legend — static field, or density for a TO run */}
       <ColorBar />
       <DensityColorBar />
+      <CancelledDesignNotice />
 
       {/* Results → Mesh refinement: the convergence chart in place of 3D.
           The canvas stays mounted underneath, so opening a level is instant. */}
@@ -132,7 +139,10 @@ export function Viewport() {
         <OrbitPivot />
         <ViewportTestHooks />
         <ReportCapture />
-        <GizmoHelper alignment="bottom-right" margin={[72, 72]}>
+        <GizmoHelper
+          alignment="bottom-right"
+          margin={[GIZMO_MARGIN, GIZMO_MARGIN]}
+        >
           <GizmoViewport labelColor="#374151" axisHeadScale={1} />
         </GizmoHelper>
       </Canvas>

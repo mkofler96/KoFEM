@@ -49,16 +49,6 @@
   list-style: none;
 }
 
-/* An example section shows its first row; its "all" link leads to the rest.
-   The first row is the one template row, every further row collapses. Two
-   classes so the phone .tiles gap cannot override row-gap. */
-.tiles.oneRow {
-  grid-template-rows: auto;
-  grid-auto-rows: 0;
-  row-gap: 0;
-  overflow: hidden;
-}
-
 .tile {
   display: flex;
   flex-direction: column;
@@ -143,5 +133,32 @@
 
   .heading {
     font-size: 16px;
+  }
+}
+
+/* An example on its way in (KOF-622): what is happening, above the tiles. */
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }

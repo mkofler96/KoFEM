@@ -177,6 +177,8 @@ export interface PlaneBasisArrays {
   uv: Float64Array
   triangles: Int32Array
   boundaryEdges: Int32Array
+  edgeSegments: Int32Array
+  edgeMidpoints: Float64Array
   triangleBodies: Int32Array
   frame: {
     origin: [number, number, number]
@@ -281,12 +283,19 @@ export interface KofemModule {
    *  shape, like split_geometry.
    *  @param opts_json JSON-stringified `{ faceIds: number[] }`. */
   split_cone_tips(opts_json: string): { bytes: Uint8Array }
-  /** Remove "unmeshed" faces reported by generate_fem_mesh by extending the faces
-   *  around them (OCCT defeaturing) and return the edited geometry as STEP AP214
-   *  bytes. The shape changes by about the faces' width. Throws when the gap
-   *  can't be closed. Releases the cached shape, like split_geometry.
-   *  @param opts_json JSON-stringified `{ faceIds: number[] }`. */
-  remove_faces(opts_json: string): { bytes: Uint8Array }
+  /** Repair "unmeshed" faces reported by generate_fem_mesh: a strip is
+   *  collapsed onto one of its two long edges (OCCT ShapeFix_FixSmallFace, as
+   *  Netgen's HealGeometry), any other face removed by extending the faces
+   *  around it (OCCT defeaturing). `healed` and `removed` list the faces each
+   *  way repaired. Throws, naming the face, when one is wider than `maxWidth`
+   *  or can't be repaired. Releases the cached shape, like split_geometry.
+   *  @param opts_json JSON-stringified `{ faceIds: number[], maxWidth: number }`
+   *                   (`maxWidth` in mm). */
+  repair_faces(opts_json: string): {
+    bytes: Uint8Array
+    healed: number[]
+    removed: number[]
+  }
   /** The 2D domain of one or more bodies in one plane and its triangle mesh
    *  (engine/cpp/plane_basis.h). */
   plane_basis(opts_json: string): PlaneBasisArrays
@@ -302,6 +311,11 @@ export interface KofemModule {
    *  that is no longer needed.
    */
   free_geometry_cache(): void
+  /** The STEP face entity (the n of `#n`) each face of the loaded shape was
+   *  read from, in face-id order (entry k is face k+1); 0 where there is none:
+   *  a face the import repair rebuilt, and every face of an IGES file. The
+   *  netgen-rs mesher matches its faces to these. */
+  face_step_entities(): Int32Array
 }
 
 /** Progress of init(): bytes are the uncompressed engine size. */

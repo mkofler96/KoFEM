@@ -30,6 +30,7 @@ const NUMERICAL_PAGES = [
   "/theory/numerical-methods/couplings/",
   "/theory/numerical-methods/linear-solve/",
   "/theory/numerical-methods/multigrid/",
+  "/theory/numerical-methods/bodies-held-by-contact/",
 ];
 const RESULT_PAGES = [
   "/theory/results/displacement-and-stress/",
@@ -501,7 +502,7 @@ test("solid-mechanics articles check the elastic law and the weak form", async (
         exact: true,
       }),
     }),
-  ).toContainText("297.91");
+  ).toContainText("297.74");
   await expect(page.locator("#out-of-plane-loads")).toBeVisible();
   await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
     "href",
@@ -671,7 +672,7 @@ test("linear solve links the residual calculation, settings and failure evidence
 test("multigrid explains the coarse levels with a checked bar and a refinement study", async ({
   page,
 }) => {
-  const [, , , , , solve, multigrid] = NUMERICAL_PAGES;
+  const [, , , , , solve, multigrid, heldByContact] = NUMERICAL_PAGES;
   await page.goto(multigrid);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Algebraic multigrid",
@@ -712,6 +713,39 @@ test("multigrid explains the coarse levels with a checked bar and a refinement s
   await expect(page.locator('.pager a[rel="prev"]')).toHaveAttribute(
     "href",
     solve,
+  );
+  await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
+    "href",
+    heldByContact,
+  );
+});
+
+test("bodies held only by contact explains the springs, the held check and its limits", async ({
+  page,
+}) => {
+  const [, , , , , , multigrid, heldByContact] = NUMERICAL_PAGES;
+  await page.goto(heldByContact);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Bodies held only by contact",
+  );
+  for (const [id, heading] of [
+    ["springs", "Weak springs"],
+    ["release", "Taking the springs out of the answer"],
+    ["held", "Held, or driven away"],
+    ["stability", "Stability without the springs"],
+    ["limits", "Limits"],
+  ]) {
+    await expect(page.locator(`#${id}`)).toHaveText(heading);
+  }
+  await expect(
+    page.locator('main a[href*="crates/kofem-fem/src/loose_body.rs"]').first(),
+  ).toHaveAttribute("href", /blob\/[a-f0-9]{40}\/crates\/kofem-fem\//);
+  await expect(
+    page.locator('main a[href="https://arxiv.org/abs/2201.01095"]'),
+  ).toHaveCount(1);
+  await expect(page.locator('.pager a[rel="prev"]')).toHaveAttribute(
+    "href",
+    multigrid,
   );
   await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
     "href",
@@ -788,6 +822,15 @@ test("nodal and element results explain what KoFEM samples and averages", async 
       name: /How KoFEM finds each element.s stress at its corners/,
     }),
   ).toContainText("area × thickness");
+  // The four ways of reading a 2D model's peak stress, from the recorded
+  // Kirsch solves, side by side at the same number of unknowns.
+  const methods = page.locator("main figure.theory-figure").filter({
+    has: page.getByRole("img", {
+      name: /^Error of the hoop stress at the hole of the Kirsch plate/,
+    }),
+  });
+  await expect(methods).toBeVisible();
+  await expect(methods.locator("figcaption")).toContainText("same nodes");
   await expect(
     page
       .locator('main a[href*="crates/kofem-fem/src/safety_factor.rs"]')
@@ -994,7 +1037,7 @@ test("optimization chapter links theory, worked numbers, benchmarks and limits",
   await expect(loop.locator('a[href="/theory/optimization.json"]')).toHaveCount(
     1,
   );
-  await expect(loop).toContainText("available for shell or coupled models");
+  await expect(loop).toContainText("available for shell, coupled or 2D models");
   await expect(loop).toContainText("global optimum");
 
   await page.goto("/theory/optimization/interpreting-designs/");
@@ -1002,7 +1045,7 @@ test("optimization chapter links theory, worked numbers, benchmarks and limits",
   await expect(interpret.locator("#reanalysis")).toBeVisible();
   for (const limit of [
     "Keep-in and keep-out selections finer than a region.",
-    "Shell and coupled stress constraints.",
+    "Shell, coupled and 2D stress constraints.",
   ])
     await expect(interpret).toContainText(limit);
   await expect(page.locator('.pager a[rel="next"]')).toHaveCount(0);

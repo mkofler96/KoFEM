@@ -12,6 +12,7 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { showRunLog } from "./fixtures/runLog";
 import { waitForStore } from "./fixtures/app";
+import { meshedAs } from "./fixtures/meshedAs";
 import type { VolumeModelData } from "../src/workers/solverTypes";
 
 interface StoreWindow {
@@ -19,11 +20,9 @@ interface StoreWindow {
     getState(): {
       stepBytes: Uint8Array | null;
       result: { displacements: Float64Array } | null;
-      isRunning: boolean;
+      activeRun: { kind: string } | null;
       elementOrder: number;
-      properties: { id: number }[];
       solverMethod: string | null;
-      setBodyDiscretization(propertyId: number, disc: "solid" | "shell"): void;
       setElementOrder(order: number): void;
       setMode(mode: "solve"): void;
     };
@@ -45,7 +44,7 @@ async function solveAndRead(page: Page): Promise<number[]> {
   await page.getByRole("button", { name: /Run static solve/ }).click();
   await page.waitForFunction(() => {
     const st = (window as unknown as StoreWindow).__kofemStore.getState();
-    return !st.isRunning && st.result !== null;
+    return st.activeRun === null && st.result !== null;
   }, null);
   return page.evaluate(() =>
     Array.from(
@@ -110,14 +109,14 @@ test("AMG is the recommended default and matches Gauss–Seidel", async ({
   expect(difference / peak).toBeLessThan(1e-5);
 });
 
-// The example's one body set to Shell (or Solid) at linear order: shells are
+// The example's one body meshed as Shell (or Solid) at linear order: shells are
 // linear, so a Shell body at order 2 is refused.
 async function setBody(page: Page, discretization: "solid" | "shell") {
-  await page.evaluate((value) => {
+  await page.evaluate(() => {
     const state = (window as unknown as StoreWindow).__kofemStore.getState();
     state.setElementOrder(1);
-    state.setBodyDiscretization(state.properties[0].id, value);
-  }, discretization);
+  });
+  await meshedAs(page, discretization);
 }
 
 test("a shell model preselects incomplete Cholesky and refuses a method it cannot run @pipeline", async ({

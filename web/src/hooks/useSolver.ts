@@ -1,20 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useMeshNodeCount } from "./useMeshStatistics";
 import type { ElementStress } from "../lib/stressFields";
 import { useEffect, useMemo, useState } from "react";
+import { requireTerms } from "../store/termsGate";
 import { useModelStore } from "../store/modelStore";
 import {
+  loadCounts,
   loadsSummary,
   materialCheckLabel,
   meshCheckLabel,
 } from "../lib/modelDisplay";
 import { sendToWorker } from "../workers/sharedWorker";
+import type { Check, CheckAction } from "../lib/preflight";
+import { WorkerResetError } from "../lib/workerError";
 import { planeSolveModel, solvePayload } from "../lib/solve/payload";
 import type { SolveModel, SolvePayload } from "../workers/solverTypes";
-import { planeSolveInput } from "../lib/solve/planePayload";
 import { volumeMeshOf2DRefusal } from "../lib/planeModel";
-import type { PlaneSolveInput } from "../lib/solve/planeRust";
 import type { PlaneResult } from "../lib/planeResult";
 import { largeDeformationSetting } from "../lib/solve/largeDeformation";
 import {
@@ -23,19 +26,21 @@ import {
   solverChoice,
 } from "../lib/solve/amg";
 import type { ReactionSummary } from "../lib/solve/reactions";
-import { generalContactSetting, type ContactResult } from "../lib/contact";
+import type { ContactResult } from "../lib/contact";
 import { routeOrRefusal } from "../lib/solve/route";
 import {
   thinWallRemedies,
   thinWallWarnings,
   type ThinWallCheck,
   type ThinWallFinding,
+  type ThinWallWarning,
 } from "../lib/solve/thinWall";
 import {
   incompressibleFindings,
   incompressibleMessage,
 } from "../lib/solve/incompressible";
 import { useWorkerLogs } from "./useWorkerLogs";
+import { usePlaneSolveInput } from "./usePlaneSolveInput";
 import {
   classifyFailure,
   startTimer,
@@ -56,6 +61,31 @@ import { solveMessages } from "../i18n/messages/solve";
 
 const NO_THIN_WALLS: ThinWallCheck = { status: "done", findings: [] };
 
+// A pre-flight check of the model on screen. A cancelled run ends the worker
+// and every request in it (resetWorker): the check did not fail, so it is
+// asked again in the fresh worker while its answer is still `wanted`.
+async function sendCheck<T>(
+  type: string,
+  payload: unknown,
+  wanted: () => boolean,
+): Promise<T> {
+  for (;;) {
+    try {
+      return await sendToWorker<T>(type, payload, "solve");
+    } catch (err) {
+      if (!(err instanceof WorkerResetError) || !wanted()) throw err;
+    }
+  }
+}
+
+// The worker's rigid-body check: pending while it waits for the worker
+// (KOF-630), then the solve's refusal for a loose body, or null.
+type RigidBodyCheck =
+  | { status: "pending" }
+  | { status: "done"; unheld: string | null }
+  | { status: "failed"; reason: string };
+const NOTHING_LOOSE: RigidBodyCheck = { status: "done", unheld: null };
+
 // Static solve: owns the pre-flight readiness checks, the worker's solve
 // protocol and result storage (displacements + von Mises), the solver log
 // stream (issue #278 — same live progress feed as the mesher, including the
@@ -72,11 +102,14 @@ export function useSolver() {
   const planeMesh = useModelStore((s) => s.planeMesh);
   const surfaceLoads = useModelStore((s) => s.surfaceLoads);
   const temperature = useModelStore((s) => s.temperature);
-  const isRunning = useModelStore((s) => s.isRunning);
-  const setRunning = useModelStore((s) => s.setRunning);
   const setResult = useModelStore((s) => s.setResult);
   const setMode = useModelStore((s) => s.setMode);
   const elementOrder = useModelStore((s) => s.elementOrder);
+  const setElementOrder = useModelStore((s) => s.setElementOrder);
+  // A solve or a study runs with the settings it started with.
+  const settingsLocked = useModelStore(
+    (s) => s.activeRun?.kind === "solve" || s.activeRun?.kind === "study",
+  );
   const solverMethod = useModelStore((s) => s.solverMethod);
   const setSolverMethod = useModelStore((s) => s.setSolverMethod);
   const tieGroups = useModelStore((s) => s.tieGroups);
@@ -90,14 +123,7 @@ export function useSolver() {
     largeDeformation,
     loadIncrements,
   );
-  const generalContact = useModelStore((s) => s.generalContact);
-  const setGeneralContact = useModelStore((s) => s.setGeneralContact);
-  const contactLimit = useModelStore((s) => s.contactLimit);
-  const setContactLimit = useModelStore((s) => s.setContactLimit);
-  const generalContactRun = useMemo(
-    () => generalContactSetting(generalContact, contactLimit),
-    [generalContact, contactLimit],
-  );
+  const generalContactRun = useModelStore((s) => s.generalContact);
   // Surface mesh + CAD face ids drive auto-shell idealisation of thin bodies
   // in the worker's coupled solve.
   const surfaceTriangles = useModelStore((s) => s.surfaceTriangles);
@@ -106,11 +132,11 @@ export function useSolver() {
   const text = useT(solveMessages);
   const { logs, startRun, finishRun, failRun, dropRun } =
     useWorkerLogs("solve");
-  const [thinWalls, setThinWalls] = useState<ThinWallCheck>(NO_THIN_WALLS);
 
   // A mesh made before a body was suppressed or restored, or an interface
   // removed, is another assembly than the model.
   const meshStale = useModelStore(meshStaleMessage);
+  const solveNodes = useMeshNodeCount();
   const meshOk = nodes.length > 0 && meshStale === null;
   // Every body must resolve to an existing material — a body left pointing at
   // a deleted material would fail in the solver with the same message.
@@ -124,42 +150,9 @@ export function useSolver() {
   const matOk = materialsExist && unconfirmedMaterial === null;
   // The supports must hold every body against sliding and spinning (KOF-388):
   // the worker's rigid-body check, below, says which body is loose and how.
-  const [unheld, setUnheld] = useState<string | null>(null);
-  // A 2D model's supports and loads act on the section's edges (KOF-522):
-  // its plane solve input, or why a group cannot act in the plane, naming it.
-  const plane = useMemo((): {
-    input: PlaneSolveInput | null;
-    refusal: string | null;
-  } => {
-    if (planeMesh === null) return { input: null, refusal: null };
-    try {
-      return {
-        input: planeSolveInput({
-          planeMesh,
-          nodes,
-          elements,
-          materials,
-          properties,
-          bcGroups,
-          loadGroups,
-          elementOrder,
-        }),
-        refusal: null,
-      };
-    } catch (err) {
-      if (!(err instanceof Error)) throw err;
-      return { input: null, refusal: err.message };
-    }
-  }, [
-    planeMesh,
-    nodes,
-    elements,
-    materials,
-    properties,
-    bcGroups,
-    loadGroups,
-    elementOrder,
-  ]);
+  const [rigidBody, setRigidBody] = useState<RigidBodyCheck>(NOTHING_LOOSE);
+  const unheld = rigidBody.status === "done" ? rigidBody.unheld : null;
+  const plane = usePlaneSolveInput();
   const bcOk =
     (planeMesh === null ? constraints.length > 0 : bcGroups.length > 0) &&
     unheld === null;
@@ -233,7 +226,7 @@ export function useSolver() {
       constraints.length === 0 ||
       routeRefusal !== null
     ) {
-      setUnheld(null);
+      setRigidBody(NOTHING_LOOSE);
       return;
     }
     // A 2D model is checked on its plane: 2 translations and 1 rotation.
@@ -257,14 +250,19 @@ export function useSolver() {
           surfaceTriangles,
           surfaceFaceIds,
         };
-    sendToWorker<{ message: string | null }>("rigid_body_check", checked)
+    setRigidBody({ status: "pending" });
+    sendCheck<{ message: string | null }>(
+      "rigid_body_check",
+      checked,
+      () => current,
+    )
       .then(({ message }) => {
-        if (current) setUnheld(message);
+        if (current) setRigidBody({ status: "done", unheld: message });
       })
       .catch((err: Error) => {
-        // The solve runs the same check and reports the failure itself.
+        if (!current) return;
         console.error("[rigid-body check] failed:", err.message);
-        if (current) setUnheld(null);
+        setRigidBody({ status: "failed", reason: err.message });
       });
     return () => {
       current = false;
@@ -286,52 +284,54 @@ export function useSolver() {
     plane.input,
   ]);
 
-  // Linear tets on a thin wall give too-stiff results (KOF-274): check the
-  // meshed model for walls spanned by too few elements.
-  useEffect(() => {
-    let current = true;
-    // A 2D model has no walls through its thickness to span.
-    if (nodes.length === 0 || elementOrder !== 1 || planeMesh !== null) {
-      setThinWalls(NO_THIN_WALLS);
-      return;
-    }
-    sendToWorker<{ findings: ThinWallFinding[] }>("thin_wall_check", {
-      nodes,
-      elements,
-      properties,
-      surfaceTriangles,
-      surfaceFaceIds,
-      elementOrder,
-    })
-      .then(({ findings }) => {
-        if (current) setThinWalls({ status: "done", findings });
-      })
-      .catch((err: Error) => {
-        console.error("[thin-wall check] failed:", err.message);
-        if (current) setThinWalls({ status: "failed" });
-      });
-    return () => {
-      current = false;
-    };
-  }, [
-    nodes,
-    elements,
-    properties,
-    surfaceTriangles,
-    surfaceFaceIds,
-    elementOrder,
-    planeMesh,
-  ]);
+  // Linear tets on a thin wall that bends give too-stiff results (KOF-274).
+  // The check reads the solved result (KOF-665), so it is stored with that
+  // result: a change that clears the result clears the check with it.
+  const thinWallCheck = useModelStore(
+    (s) => s.result?.thinWalls ?? NO_THIN_WALLS,
+  );
 
   // The thin-wall warnings name only the remedies the model's routing takes.
-  const thinWallNotes = useMemo(() => {
+  const thinWallNotesOf = (check: ThinWallCheck): ThinWallWarning[] => {
     if (panelModel === null || panelModel.kind !== "volume") return [];
     const bodies =
-      thinWalls.status === "done"
-        ? thinWalls.findings.map((finding) => finding.bodyId)
+      check.status === "done"
+        ? check.findings.map((finding) => finding.bodyId)
         : [];
-    return thinWallWarnings(thinWalls, thinWallRemedies(panelModel, bodies));
-  }, [panelModel, thinWalls]);
+    return thinWallWarnings(check, thinWallRemedies(panelModel, bodies));
+  };
+  const thinWallNotes = thinWallNotesOf(thinWallCheck);
+
+  // The thin-wall check of a solved result; none for a 2D model, which has no
+  // walls through its thickness to span, or for quadratic elements.
+  async function checkThinWalls(
+    displacements: Float64Array,
+    wanted: () => boolean,
+  ): Promise<ThinWallCheck> {
+    if (elementOrder !== 1 || planeMesh !== null) return NO_THIN_WALLS;
+    try {
+      const { findings } = await sendCheck<{ findings: ThinWallFinding[] }>(
+        "thin_wall_check",
+        {
+          nodes,
+          elements,
+          properties,
+          surfaceTriangles,
+          surfaceFaceIds,
+          elementOrder,
+          materials,
+          temperature,
+          displacements,
+        },
+        wanted,
+      );
+      return { status: "done", findings };
+    } catch (err) {
+      if (err instanceof WorkerResetError || !(err instanceof Error)) throw err;
+      console.error("[thin-wall check] failed:", err.message);
+      return { status: "failed" };
+    }
+  }
 
   // Linear elements lock on a nearly incompressible material (KOF-400).
   const incompressible = useMemo(
@@ -356,6 +356,10 @@ export function useSolver() {
         );
 
   function solve() {
+    requireTerms(solveNow);
+  }
+
+  function solveNow() {
     // What the Solve panel shows now goes with the result into the report. A
     // model no route takes is refused by the worker, so it has no run to keep.
     const run: SolveRun | undefined =
@@ -366,14 +370,13 @@ export function useSolver() {
             preconditioner: choice.selected.method,
             elementOrder,
             largeDeformation: largeDeformationRun,
-            warnings: [
-              ...thinWallNotes,
-              ...incompressible.map(incompressibleMessage),
-            ],
+            warnings: incompressible.map(incompressibleMessage),
             materials,
             properties,
           };
-    setRunning(true);
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const runId = beginRun("solve");
+    if (runId === null) return;
     startRun();
     const workflow = workflowParams();
     const elapsed = startTimer();
@@ -398,8 +401,7 @@ export function useSolver() {
         surfaceFaceIds,
         largeDeformation,
         loadIncrements,
-        generalContact,
-        contactLimit,
+        generalContact: generalContactRun,
         bcGroups,
         loadGroups,
         planeMesh,
@@ -407,9 +409,9 @@ export function useSolver() {
     } catch (err) {
       // A 2D model's group that cannot act in the plane (lib/planeLoads); the
       // panel names it before the solve, so this is the same refusal.
-      if (!(err instanceof Error)) throw err;
-      setRunning(false);
+      endRun(runId);
       dropRun();
+      if (!(err instanceof Error)) throw err;
       setError(failureNotice(classifyFailure(err), err.message));
       return;
     }
@@ -423,9 +425,9 @@ export function useSolver() {
       reactions: ReactionSummary | null;
       contact: ContactResult | null;
       plane: PlaneResult | null;
-    }>("solve", payload)
+    }>("solve", payload, "solve")
       .then(
-        ({
+        async ({
           displacements,
           vonMises,
           stress,
@@ -434,7 +436,13 @@ export function useSolver() {
           contact,
           plane,
         }) => {
+          if (!runIsActive(runId)) throw new WorkerResetError();
+          const walls = await checkThinWalls(displacements, () =>
+            runIsActive(runId),
+          );
+          if (!runIsActive(runId)) throw new WorkerResetError();
           setResult({
+            thinWalls: walls,
             displacements,
             vonMises,
             stress,
@@ -442,7 +450,22 @@ export function useSolver() {
             reactions,
             contact,
             plane,
-            run,
+            // The report lists the thin-wall warnings the result raised
+            // before the ones the Solve panel showed.
+            run:
+              run === undefined
+                ? undefined
+                : {
+                    ...run,
+                    warnings: [
+                      ...thinWallNotesOf(walls).map(({ message, detail }) =>
+                        [message, detail]
+                          .filter((part) => part !== undefined)
+                          .join(" "),
+                      ),
+                      ...run.warnings,
+                    ],
+                  },
           });
           finishRun();
           trackSolveCompleted({
@@ -454,12 +477,17 @@ export function useSolver() {
         },
       )
       .catch((err) => {
-        console.error("[solve] solver failed:", err.message);
-        failRun();
         const failure = classifyFailure(err);
-        setError(
-          failureNotice(failure, tr(solveMessages).solverError(err.message)),
-        );
+        // A solve whose model is gone (New analysis) or has changed failed for
+        // nobody.
+        if (!runIsActive(runId)) dropRun();
+        else {
+          console.error("[solve] solver failed:", err.message);
+          failRun();
+          setError(
+            failureNotice(failure, tr(solveMessages).solverError(err.message)),
+          );
+        }
         track("solve_failed", {
           ...workflow,
           analysis_type: "static",
@@ -467,7 +495,7 @@ export function useSolver() {
           ...failure,
         });
       })
-      .finally(() => setRunning(false));
+      .finally(() => endRun(runId));
   }
 
   // Expose for Playwright E2E tests — allows bypassing the button's disabled-state
@@ -478,51 +506,73 @@ export function useSolver() {
     ).__kofemTriggerSolve = solve;
   });
 
-  const checks: [boolean, string][] = [
-    [meshOk, meshCheckLabel(nodes.length, elements.length, meshStale)],
-    [
-      matOk,
-      materials.length === 0
-        ? text.noMaterial
-        : !materialsExist
-          ? text.deletedMaterial
-          : unconfirmedMaterial !== null
-            ? unconfirmedMaterial
-            : materialCheckLabel(materials, properties.length),
-    ],
-    [
-      bcOk,
-      constraints.length === 0
-        ? text.noBoundaryConditions
-        : unheld !== null
-          ? unheld
-          : text.bcsApplied(new Set(constraints.map((c) => c.nodeId)).size),
-    ],
-    [
-      drivingOk,
-      loadOk
-        ? loadsSummary(loads.length, surfaceLoads.length)
+  const supportsApplied = text.supportsApplied(
+    new Set(constraints.map((c) => c.nodeId)).size,
+  );
+  const supportsRow: Check =
+    constraints.length === 0
+      ? { ok: false, label: text.noSupport }
+      : rigidBody.status === "pending"
+        ? { ok: null, label: supportsApplied }
+        : rigidBody.status === "failed"
+          ? { ok: false, label: text.supportsCheckFailed(rigidBody.reason) }
+          : unheld !== null
+            ? { ok: false, label: unheld }
+            : { ok: bcOk, label: supportsApplied };
+  const quadraticAction: CheckAction = {
+    label: text.useQuadratic,
+    run: () => setElementOrder(2),
+    disabled: settingsLocked,
+  };
+  const checks: Check[] = [
+    {
+      ok: meshOk,
+      label: meshCheckLabel(
+        nodes.length > 0,
+        solveNodes,
+        elements.length,
+        meshStale,
+      ),
+    },
+    {
+      ok: matOk,
+      label:
+        materials.length === 0
+          ? text.noMaterial
+          : !materialsExist
+            ? text.deletedMaterial
+            : unconfirmedMaterial !== null
+              ? unconfirmedMaterial
+              : materialCheckLabel(materials, properties),
+    },
+    supportsRow,
+    {
+      ok: drivingOk,
+      label: loadOk
+        ? loadsSummary(loadCounts(loadGroups, couplingGroups))
         : prescribedOk
           ? text.prescribedDrives
           : temperatureOk
             ? text.temperatureDrives
             : text.nothingDrives,
-    ],
-    ...thinWallNotes.map((warning): [boolean, string] => [false, warning]),
-    ...incompressible.map((f): [boolean, string] => [
-      false,
-      incompressibleMessage(f),
-    ]),
-    ...(routeRefusal === null
-      ? []
-      : [[false, routeRefusal] satisfies [boolean, string]]),
+    },
+    ...thinWallNotes.map(({ message, detail, quadratic }): Check => ({
+      ok: false,
+      label: message,
+      detail,
+      action: quadratic ? quadraticAction : undefined,
+    })),
+    ...incompressible.map((f): Check => ({
+      ok: false,
+      label: incompressibleMessage(f),
+    })),
+    ...(routeRefusal === null ? [] : [{ ok: false, label: routeRefusal }]),
   ];
 
   return {
     solve,
     error,
     setError,
-    isRunning,
     allOk,
     checks,
     elementOrder,
@@ -532,10 +582,6 @@ export function useSolver() {
     setLargeDeformation,
     loadIncrements,
     setLoadIncrements,
-    generalContact,
-    setGeneralContact,
-    contactLimit,
-    setContactLimit,
     solverNote,
     logs,
   };

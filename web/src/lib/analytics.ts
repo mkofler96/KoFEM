@@ -20,6 +20,7 @@ import { inEnglish } from "../i18n/english";
 import {
   rustFailureClass,
   WorkerCrashError,
+  WorkerResetError,
   WorkerTaskError,
   type FailureStage,
   type RustFailureClass,
@@ -280,6 +281,29 @@ export function consentBanner(): HTMLElement | null {
   return document.getElementById("kofem-cookie-consent");
 }
 
+/** The banner's text pieces (vite-analytics.ts), by their data-consent-text. */
+export type ConsentText = Record<
+  "label" | "intro" | "link" | "outro" | "decline" | "accept",
+  string
+>;
+
+/**
+ * Write the consent banner in the app's language (KOF-622). The banner is the
+ * same HTML on every page, in English; a banner without one of its pieces is
+ * not the banner this build wrote.
+ */
+export function writeConsentBanner(text: ConsentText): void {
+  const banner = consentBanner();
+  if (banner === null) return;
+  banner.setAttribute("aria-label", text.label);
+  for (const key of ["intro", "link", "outro", "decline", "accept"] as const) {
+    const piece = banner.querySelector(`[data-consent-text="${key}"]`);
+    if (piece === null)
+      throw new Error(`The cookie banner has no "${key}" text`);
+    piece.textContent = text[key];
+  }
+}
+
 /**
  * How the model now in the workspace got there; tags later mesh/solve events.
  * An example names its public gallery id, so a failing example can be found.
@@ -324,9 +348,8 @@ const ERROR_RULES: [PlainCategory, RegExp][] = [
     "file_unreadable",
     /NotReadableError|NotFoundError|requested file .*could not be/i,
   ],
-  // resetWorker() rejects what was in flight: the visitor started over. Or
-  // they stopped the solve at the CG iteration-limit prompt.
-  ["cancelled", /Worker reset|Solve stopped by user/i],
+  // The visitor stopped the solve at the CG iteration-limit prompt.
+  ["cancelled", /Solve stopped by user/i],
   ["engine_unavailable", /engine failed to load/i],
   [
     "engine_crash",
@@ -334,7 +357,7 @@ const ERROR_RULES: [PlainCategory, RegExp][] = [
   ],
   [
     "worker_failure",
-    /Worker crashed|Worker error|worker .*terminated|WASM module not initialised|worker is busy/i,
+    /Worker crashed|Worker error|worker .*terminated|WASM module not initialised/i,
   ],
   // i18n/loadLocale.ts fetches a language's text on demand.
   ["app_load_failure", /text of KoFEM (could not be loaded|is incomplete)/i],
@@ -420,6 +443,8 @@ const STAGE_CATEGORY: Record<FailureStage, PlainCategory> = {
  * The message itself stays in the browser.
  */
 export function classifyFailure(err: unknown): FailureClass {
+  // The visitor cancelled the run or started over.
+  if (err instanceof WorkerResetError) return { error_category: "cancelled" };
   const rust =
     err instanceof WorkerTaskError ? err.rustClass : rustFailureClass(err);
   if (rust !== null) return fromRust(rust);

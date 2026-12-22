@@ -3,34 +3,40 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { meshRowDetail } from "../../lib/modelDisplay";
+import { useMeshNodeCount } from "../../hooks/useMeshStatistics";
 import {
   meshKind,
   meshSizesChanged,
   meshStaleMessage,
 } from "../../store/geometrySlice";
-import { plotLabel, studyName } from "../../store/studySlice";
+import { meshIsStudyLevel, plotLabel, studyName } from "../../store/studySlice";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import {
   interfaceLabel,
   isInterfaceActive,
-  isInternalInterface,
+  listedInterfaces,
   unconnectedBodies,
 } from "../../lib/interfaces";
 import { bodyGroups, solidName } from "../../lib/regions";
 import { listRefinements } from "../../lib/refinements";
 import type { BoundarySymbol } from "./BoundarySymbolIcon";
 import { loadKind } from "../../store/boundaryGroups";
+import { waitingGroupIds } from "../../lib/waitingGroups";
 import {
   addSelection,
   MESH_ITEM_ID,
   REACTIONS_ITEM_ID,
   TEMPERATURE_ITEM_ID,
+  GENERAL_CONTACT_ITEM_ID,
   type TreeGroup,
   type TreeItemKind,
 } from "../../store/viewSlice";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
+import { useJoinedBodies } from "../../hooks/useJoinedBodies";
+import { boundaryMessages } from "../../i18n/messages/boundary";
 
 export interface TreeItem {
   kind: TreeItemKind;
@@ -63,16 +69,22 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   const materials = useModelStore((s) => s.materials);
   const bcGroups = useModelStore((s) => s.bcGroups);
   const loadGroups = useModelStore((s) => s.loadGroups);
+  const waitingGroups = useModelStore((s) => s.waitingGroups);
   const tieGroups = useModelStore((s) => s.tieGroups);
+  const joined = useJoinedBodies();
   const contactGroups = useModelStore((s) => s.contactGroups);
+  const generalContact = useModelStore((s) => s.generalContact);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   const temperature = useModelStore((s) => s.temperature);
-  const nodeCount = useModelStore((s) => s.nodes.length);
+  // The solve's nodes, as the Mesh panel counts them (KOF-665): a
+  // quadratic mesh's edge nodes too.
+  const nodeCount = useMeshNodeCount();
   const faceSizes = useModelStore((s) => s.faceSizes);
   const meshType = useModelStore((s) =>
     s.nodes.length > 0 ? meshKind(s.elements) : null,
   );
   const text = useT(shellMessages);
+  const boundaryText = useT(boundaryMessages);
   const studyText = useT(studiesMessages);
   const geometryText = useT(geometryMessages);
   const intl = useIntlTag();
@@ -84,10 +96,20 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   return useMemo(() => {
     const colorOf = (materialId: number) =>
       materials.find((m) => m.id === materialId)?.color;
-    const unbonded = new Set(unconnectedBodies(interfaces, properties));
+    const unbonded = new Set(unconnectedBodies(interfaces, properties, joined));
     // The tree's note on a body or region whose material the mesh offered
     // and nobody has chosen yet (KOF-413).
     const chooseMaterial = text.chooseMaterial;
+    // A support or load picked only on suppressed bodies waits for them
+    // (KOF-628): it stays listed, out of the analysis.
+    const waiting = waitingGroupIds(waitingGroups);
+    const waitingItem = (
+      group: { id: number; faces: unknown[] },
+      ids: Set<number>,
+    ) =>
+      group.faces.length === 0 && ids.has(group.id)
+        ? { detail: text.suppressed, inactive: true }
+        : {};
     return {
       // The store always carries a default body; it is only a body of the
       // model once there is geometry.
@@ -157,9 +179,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
                   mixed: text.mixedMesh,
                   plane: text.planeMesh,
                 }[meshType],
-                detail: meshOutOfDate
-                  ? text.outOfDate
-                  : text.nodeCount(nodeCount.toLocaleString(intl)),
+                detail: meshRowDetail(nodeCount, meshOutOfDate, intl),
               },
             ]
           : []),
@@ -187,12 +207,14 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
           id: g.id,
           label: g.name,
           symbol: "support" as const,
+          ...waitingItem(g, waiting.bc),
         })),
         ...loadGroups.map((g) => ({
           kind: "load" as const,
           id: g.id,
           label: g.name,
           symbol: loadKind(g),
+          ...waitingItem(g, waiting.load),
         })),
         ...tieGroups.map((g) => ({
           kind: "tie" as const,
@@ -205,7 +227,22 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
           id: g.id,
           label: g.name,
           symbol: "contact" as const,
+          ...(g.finiteSliding ? { detail: boundaryText.finiteSliding } : {}),
         })),
+        // The one contact between all bodies of the model, when it has one.
+        ...(generalContact
+          ? [
+              {
+                kind: "generalContact" as const,
+                id: GENERAL_CONTACT_ITEM_ID,
+                label: boundaryText.kindGeneralContact,
+                symbol: "contact" as const,
+                ...(generalContact.finiteSliding
+                  ? { detail: boundaryText.finiteSliding }
+                  : {}),
+              },
+            ]
+          : []),
         ...couplingGroups.map((g) => ({
           kind: "coupling" as const,
           id: g.id,
@@ -225,22 +262,18 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
             ]
           : []),
         // The interface conditions between bodies, detected from the geometry
-        // and marked with their type. One the user deleted is gone (KOF-541).
-        // The cut between two regions of one body is not an interface the user
-        // sets up — the regions are connected there by construction.
-        ...(interfaces ?? [])
-          .filter((i) => !i.removed && !isInternalInterface(i, properties))
-          .map((i) => {
-            const active = isInterfaceActive(i, properties);
-            return {
-              kind: "interface" as const,
-              id: i.id,
-              label: interfaceLabel(i, properties),
-              symbol: "interface" as const,
-              detail: active ? { bonded: text.bonded }[i.type] : text.inactive,
-              inactive: !active,
-            };
-          }),
+        // and marked with their type.
+        ...listedInterfaces(interfaces, properties).map((i) => {
+          const active = isInterfaceActive(i, properties);
+          return {
+            kind: "interface" as const,
+            id: i.id,
+            label: interfaceLabel(i, properties),
+            symbol: "interface" as const,
+            detail: active ? { bonded: text.bonded }[i.type] : text.inactive,
+            inactive: !active,
+          };
+        }),
       ],
       studies: studies.map((st) => ({
         kind: "study" as const,
@@ -278,11 +311,14 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     hasGeometry,
     properties,
     interfaces,
+    joined,
     materials,
     bcGroups,
     loadGroups,
+    waitingGroups,
     tieGroups,
     contactGroups,
+    generalContact,
     couplingGroups,
     temperature,
     nodeCount,
@@ -293,6 +329,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     resultPlots,
     showReactions,
     text,
+    boundaryText,
     studyText,
     geometryText,
     intl,
@@ -307,13 +344,14 @@ export function useMeshOutOfDate(): boolean {
     if (s.nodes.length === 0) return false;
     return (
       meshStaleMessage(s) !== null ||
-      meshSizesChanged(
+      (meshSizesChanged(
         s.meshSizes,
         s.maxElementSize,
         s.minElementSize,
         s.properties,
         s.faceSizes,
-      )
+      ) &&
+        !meshIsStudyLevel(s))
     );
   });
 }

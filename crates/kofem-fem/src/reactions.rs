@@ -25,26 +25,35 @@
 
 use crate::count::{count_as_f64, index_as_u32};
 use crate::coupling::DOFS_PER_NODE;
+use std::collections::BTreeMap;
+
 use crate::error::FemError;
 use crate::mesh::{cross, sub, ElementOrder, TetMesh};
 use crate::sparse::CsrMatrix;
+use crate::surface::BoundaryFaces;
 
 /// The resultant reaction of one support.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SupportReaction {
     /// Σ of the support's nodal reaction forces.
     pub force: [f64; 3],
-    /// Resultant moment about the centroid of the held vertices where the
-    /// forces act: the nodal reaction moments plus (x − that centroid) ×
-    /// nodal force. That is `centroid` except after a large deformation
+    /// Resultant moment about `centroid` where the forces act: the nodal
+    /// reaction moments plus (x − that centroid) × nodal force. That is
+    /// `centroid` itself except after a large deformation
     /// ([`summarize_reactions_at`]).
     pub moment: [f64; 3],
-    /// Mean of the vertices the support holds, as given for drawing; the
-    /// origin when it holds none.
+    /// The point the moment is taken about, undeformed: the mean of the
+    /// vertices the support holds, or the area centroid of the faces it
+    /// holds ([`summarize_solid_reactions`]); the origin when it holds none.
     pub centroid: [f64; 3],
     /// Vertices the support holds in this solve; 0 when none of its nodes
     /// reached it.
     pub vertices: usize,
+    /// The unit outward normal of the body surface it holds, the mean of its
+    /// vertices' ([`with_outward_normals`]); zero where it holds no body
+    /// surface (a shell, a 2D section, a reference point), or before the
+    /// normals are given.
+    pub normal: [f64; 3],
 }
 
 /// The reaction force at one vertex a support holds, for drawing.
@@ -52,9 +61,15 @@ pub struct SupportReaction {
 pub struct NodalReaction {
     /// The support that holds the vertex's first held translation.
     pub support: usize,
+    /// The vertex, in the numbering the summary was given.
+    pub vertex: usize,
     pub position: [f64; 3],
     /// The reaction on the vertex's held translations; 0 on a free one.
     pub force: [f64; 3],
+    /// The unit outward normal of the body surface at the vertex
+    /// ([`with_outward_normals`]); zero inside a body, off one, or before
+    /// the normals are given.
+    pub normal: [f64; 3],
 }
 
 /// Every support's reaction, and the applied loads they should balance.
@@ -332,6 +347,100 @@ pub fn summarize_reactions_at(
     owners: &[i32],
     supports: usize,
 ) -> Result<ReactionSummary, FemError> {
+    summarize_weighted(
+        vertices, acting_at, None, reactions, forces, owners, supports,
+    )
+}
+
+/// [`summarize_reactions`] on a solid mesh, with each support's moment taken
+/// about the area centroid of the boundary faces it holds
+/// ([`BoundaryFaces::group_vertex_areas`]) and that centroid reported: a
+/// point the user can check on the part, where the mean of the held
+/// vertices moves with how the mesh is graded (KOF-665). A support that
+/// holds no whole face (a point, an edge) has no area: its moment is taken
+/// about the mean of the vertices it holds, as [`summarize_reactions`] does.
+/// A vertex held by several supports counts for the area of the first.
+///
+/// # Errors
+/// As [`summarize_reactions`].
+pub fn summarize_solid_reactions(
+    mesh: &TetMesh,
+    reactions: &[f64],
+    forces: &[f64],
+    owners: &[i32],
+    supports: usize,
+) -> Result<ReactionSummary, FemError> {
+    summarize_solid_reactions_at(mesh, mesh.vertices(), reactions, forces, owners, supports)
+}
+
+/// [`summarize_solid_reactions`] for forces that act at `acting_at`, as
+/// [`summarize_reactions_at`]: the moment is taken about the area centroid
+/// there, with the undeformed faces' areas as weights.
+///
+/// # Errors
+/// As [`summarize_reactions_at`].
+pub fn summarize_solid_reactions_at(
+    mesh: &TetMesh,
+    acting_at: &[[f64; 3]],
+    reactions: &[f64],
+    forces: &[f64],
+    owners: &[i32],
+    supports: usize,
+) -> Result<ReactionSummary, FemError> {
+    let vertices = mesh.vertices();
+    if owners.len() != DOFS_PER_NODE * vertices.len() {
+        return Err(FemError::ReactionInput {
+            reason: format!(
+                "{} owners for {} vertices; expected {DOFS_PER_NODE} per vertex",
+                owners.len(),
+                vertices.len()
+            ),
+        });
+    }
+    let owned = owner_table(owners, supports)?;
+    let first_owner = |vertex: u32| owned[vertex as usize].iter().flatten().next().copied();
+    let areas = BoundaryFaces::new(mesh).group_vertex_areas(mesh, supports, first_owner);
+    let weights = Weights {
+        areas: &areas,
+        owned: &owned,
+    };
+    summarize_weighted(
+        vertices,
+        acting_at,
+        Some(&weights),
+        reactions,
+        forces,
+        owners,
+        supports,
+    )
+}
+
+/// Per-vertex weights of the points a support's moment is taken about: the
+/// vertex's share of its first support's face area.
+struct Weights<'a> {
+    areas: &'a [f64],
+    owned: &'a [[Option<usize>; DOFS_PER_NODE]],
+}
+
+impl Weights<'_> {
+    fn of(&self, vertex: usize, support: usize) -> f64 {
+        if self.owned[vertex].iter().flatten().next() == Some(&support) {
+            self.areas[vertex]
+        } else {
+            0.0
+        }
+    }
+}
+
+fn summarize_weighted(
+    vertices: &[[f64; 3]],
+    acting_at: &[[f64; 3]],
+    weights: Option<&Weights<'_>>,
+    reactions: &[f64],
+    forces: &[f64],
+    owners: &[i32],
+    supports: usize,
+) -> Result<ReactionSummary, FemError> {
     if acting_at.len() != vertices.len() {
         return Err(FemError::ReactionInput {
             reason: format!(
@@ -358,9 +467,9 @@ pub fn summarize_reactions_at(
     }
     let owned = owner_table(owners, supports)?;
 
-    let (centroids, counts) = held_means(&owned, vertices, supports);
+    let (centroids, counts) = held_means(&owned, vertices, weights, supports);
     // The point each support's moment is taken about.
-    let (pivots, _) = held_means(&owned, acting_at, supports);
+    let (pivots, _) = held_means(&owned, acting_at, weights, supports);
     let mut result: Vec<SupportReaction> = centroids
         .into_iter()
         .zip(&counts)
@@ -369,6 +478,7 @@ pub fn summarize_reactions_at(
             moment: [0.0; 3],
             centroid,
             vertices: count,
+            normal: [0.0; 3],
         })
         .collect();
 
@@ -386,8 +496,10 @@ pub fn summarize_reactions_at(
             }
             nodal.push(NodalReaction {
                 support,
+                vertex,
                 position: vertices[vertex],
                 force,
+                normal: [0.0; 3],
             });
         }
         for axis in 0..3 {
@@ -420,13 +532,18 @@ pub fn summarize_reactions_at(
 }
 
 /// The mean of `positions` over the vertices each support holds in any DOF,
-/// the origin for a support that holds none, and how many it holds.
+/// the origin for a support that holds none, and how many it holds. With
+/// `weights`, a support whose vertices carry area takes the area-weighted
+/// mean instead.
 fn held_means(
     owned: &[[Option<usize>; DOFS_PER_NODE]],
     positions: &[[f64; 3]],
+    weights: Option<&Weights<'_>>,
     supports: usize,
 ) -> (Vec<[f64; 3]>, Vec<usize>) {
     let mut sums = vec![[0.0; 3]; supports];
+    let mut weighted = vec![[0.0; 3]; supports];
+    let mut totals = vec![0.0; supports];
     let mut counts = vec![0usize; supports];
     for (vertex, row) in owned.iter().enumerate() {
         let mut seen: Vec<usize> = row.iter().flatten().copied().collect();
@@ -434,19 +551,22 @@ fn held_means(
         seen.dedup();
         for support in seen {
             counts[support] += 1;
+            let weight = weights.map_or(0.0, |weights| weights.of(vertex, support));
+            totals[support] += weight;
             for axis in 0..3 {
                 sums[support][axis] += positions[vertex][axis];
+                weighted[support][axis] += weight * positions[vertex][axis];
             }
         }
     }
-    let means = sums
-        .iter()
-        .zip(&counts)
-        .map(|(sum, &count)| {
-            if count == 0 {
+    let means = (0..supports)
+        .map(|support| {
+            if totals[support] > 0.0 {
+                weighted[support].map(|value| value / totals[support])
+            } else if counts[support] == 0 {
                 [0.0; 3]
             } else {
-                sum.map(|value| value / count_as_f64(count))
+                sums[support].map(|value| value / count_as_f64(counts[support]))
             }
         })
         .collect();
@@ -488,4 +608,33 @@ fn owner_table(
         owned.push(row);
     }
     Ok(owned)
+}
+
+/// `summary` with the outward normal of the body surface at each held
+/// vertex ([`BoundaryFaces::vertex_normals`]), and at each support the
+/// normal of the boundary faces its held vertices cover
+/// ([`BoundaryFaces::group_normals`]), on `mesh`, whose vertices the
+/// summary numbers: the view draws a reaction on the outer side of the
+/// surface it acts on (KOF-627).
+#[must_use]
+pub fn with_outward_normals(mut summary: ReactionSummary, mesh: &TetMesh) -> ReactionSummary {
+    let boundary = BoundaryFaces::new(mesh);
+    let normals = boundary.vertex_normals(mesh);
+    let support_of: BTreeMap<usize, usize> = summary
+        .nodal
+        .iter()
+        .map(|nodal| (nodal.vertex, nodal.support))
+        .collect();
+    let support_normals = boundary.group_normals(mesh, summary.supports.len(), |vertex| {
+        support_of.get(&(vertex as usize)).copied()
+    });
+    for nodal in &mut summary.nodal {
+        if let Some(&normal) = normals.get(nodal.vertex) {
+            nodal.normal = normal;
+        }
+    }
+    for (support, normal) in summary.supports.iter_mut().zip(support_normals) {
+        support.normal = normal;
+    }
+    summary
 }

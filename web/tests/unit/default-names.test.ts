@@ -22,6 +22,7 @@ const { useLocaleStore } = await import("../../src/i18n/useLocale");
 const { useModelStore } = await import("../../src/store/modelStore");
 const { toFaceEntries } =
   await import("../../src/components/panel/bcFormUtils");
+const { faceEntryName } = await import("../../src/lib/facePick");
 const { studyName } = await import("../../src/store/studySlice");
 const { tr } = await import("../../src/i18n/useLocale");
 const { studiesMessages } = await import("../../src/i18n/messages/studies");
@@ -46,7 +47,7 @@ describe("in German", () => {
 
   test("a new support, load, tie, contact and coupling get German names", () => {
     const store = useModelStore.getState();
-    store.createBcGroup([face], [0, 1, 2], 0);
+    store.createBcGroup([face], [0, 1, 2], [0, 0, 0]);
     store.createLoadGroup([face], 0, 100);
     store.createTieGroup([face], [face], "full", 0.1, "merge");
     store.createContactGroup([face], [face]);
@@ -75,6 +76,25 @@ describe("in German", () => {
     ).toEqual(["Fläche 1", "Kante 1", "Knoten 1"]);
   });
 
+  test("a face list reads Fläche, Kante, Knoten whatever the file was saved in (KOF-622)", () => {
+    // The saved label stays as saved; the list names each entry by what was
+    // picked and its place, in the language the app speaks.
+    const saved = [
+      { label: "Face 1", nodeIds: [1], geometry: "face" as const },
+      { label: "Edge 2", nodeIds: [2], geometry: "edge" as const },
+      { label: "Node 3", nodeIds: [3], geometry: "point" as const },
+    ];
+    expect(saved.map((entry, i) => faceEntryName(entry, i))).toEqual([
+      "Fläche 1",
+      "Kante 2",
+      "Knoten 3",
+    ]);
+  });
+
+  test("an entry saved before the pick was recorded keeps its saved label", () => {
+    expect(faceEntryName({ label: "Face 4", nodeIds: [1] }, 0)).toBe("Face 4");
+  });
+
   test("a study reads Statisch 1, Optimierung 1, Netzverfeinerung 1", () => {
     const store = useModelStore.getState();
     const staticId = store.addStudy("static");
@@ -92,7 +112,7 @@ describe("in English", () => {
 
   test("a support and a load read Support 1 and Load 1, as in the results", () => {
     const store = useModelStore.getState();
-    store.createBcGroup([face], [0, 1, 2], 0);
+    store.createBcGroup([face], [0, 1, 2], [0, 0, 0]);
     store.createLoadGroup([face], 0, 100);
     const after = useModelStore.getState();
     expect([after.bcGroups[0].name, after.loadGroups[0].name]).toEqual([

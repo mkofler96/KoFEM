@@ -121,6 +121,8 @@ test("optimize_topology worker: MBB beam converges to a stiffened bimodal layout
           moveLimit: 0.2,
           maxIterations: 40,
           tolerance: 0.01,
+          keepLoadsAndSupportsSolid: false,
+          projection: false,
         },
       };
 

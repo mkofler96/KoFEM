@@ -47,6 +47,7 @@ test("re-mesh succeeds after the worker is reset (issue #250)", async ({
     ).__kofem;
     const u8 = new Uint8Array(bytes);
     const opts = {
+      mesher: "netgen",
       bytes: u8,
       format: "step",
       maxElementSize: 20,
@@ -94,6 +95,7 @@ test("volume_mesh without STEP bytes fails with an actionable message", async ({
     ).__kofem;
     try {
       await k.sendToWorker("volume_mesh", {
+        mesher: "netgen",
         maxElementSize: 20,
         minElementSize: 2,
       });
@@ -182,8 +184,9 @@ test("re-meshing without the original STEP shows an actionable banner (issue #25
 
 // KOF-432: a mesh request missing its max element size, or STEP/IGES bytes
 // missing their format, is refused naming the field. It used to mesh at 20 mm
-// and read the bytes as STEP.
-test("volume_mesh without a max element size or a format names what is missing", async ({
+// and read the bytes as STEP. A request without its mesher is refused too
+// (KOF-612), rather than meshed with C++ Netgen.
+test("volume_mesh without a max element size, a mesher or a format names what is missing", async ({
   page,
 }) => {
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
@@ -214,11 +217,22 @@ test("volume_mesh without a max element size or a format names what is missing",
       }
     };
     return {
-      size: await failure({ bytes: u8, format: "step", minElementSize: 2 }),
-      format: await failure({ bytes: u8, maxElementSize: 20 }),
+      size: await failure({
+        mesher: "netgen",
+        bytes: u8,
+        format: "step",
+        minElementSize: 2,
+      }),
+      mesher: await failure({ bytes: u8, format: "step", maxElementSize: 20 }),
+      format: await failure({
+        mesher: "netgen",
+        bytes: u8,
+        maxElementSize: 20,
+      }),
     };
   }, stepBytes);
 
   expect(messages.size).toMatch(/max_element_size/);
+  expect(messages.mesher).toMatch(/mesher/);
   expect(messages.format).toMatch(/format/);
 });

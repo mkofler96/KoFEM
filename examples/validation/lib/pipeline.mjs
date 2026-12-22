@@ -28,7 +28,7 @@
 //               face a shell collapsed to its rim, an Edge entry with the rim
 //               nodes of that face (web/src/lib/shellRim.ts); the solver
 //               arrays are built by the app's own rebuildConstraints,
-//               rebuildLoads (momentToNodalForces) and rebuildSurfaceLoads;
+//               rebuildLoads and rebuildSurfaceLoads;
 //   solve       the app's default solver: the all-solid AMG path of the worker
 //               (weldTies → solveSolidInRust → expandTiedDisplacements) in the
 //               Rust module, with the recipe's element order; an all-shell
@@ -58,6 +58,7 @@ import {
   hasBeamBodies,
   hasShellBodies,
   isPlaneRecipe,
+  minSizeOf,
   modelSize,
   readoutQuantity,
   resolveFaceAt,
@@ -93,6 +94,7 @@ import {
   plottedField,
 } from "../../../web/src/lib/resultField.ts";
 import { anchorAtPoint, readProbes } from "../../../web/src/lib/resultProbe.ts";
+import { contactSummaryOf } from "../../../web/src/lib/contact.ts";
 import {
   shellMeshOptions,
   storedMesh,
@@ -110,6 +112,7 @@ import {
 } from "../../../web/src/lib/beamBodies.ts";
 import { beamSurfaces } from "../../../web/src/lib/beamSurface.ts";
 import { detectInterfaces } from "../../../web/src/lib/interfaces.ts";
+import { separateBodies } from "../../../web/src/lib/interfaceSplit.ts";
 import { beamOrderRefusal } from "../../../web/src/lib/solve/refusals.ts";
 import {
   propertiesAfterEdit,
@@ -237,8 +240,9 @@ function resolveOnTessellation(at, tess, where) {
  * @property {number[]} surfaceFaceIds    CAD face of each surface triangle
  * @property {object | null} midSurfaceLinks the CAD mid-surface links (lib/cadShell), or null
  * @property {object[]} shellRoutes       one route per Shell body (KOF-498)
- * @property {{maxElementSize, minElementSize, order, localSizes}} meshSettings
- *                                        localSizes: [{faceIds, size}], the face sizes
+ * @property {{maxElementSize, minElementSize, order, localSizes, regionSizes}} meshSettings
+ *                                        localSizes: [{faceIds, size}], the face sizes;
+ *                                        regionSizes: {solidId: size}, the region sizes
  * @property {object[]} materials         the store's material table
  * @property {object[]} properties        one per CAD body
  * @property {object[]} bcGroups          NamedBcGroup[]
@@ -411,6 +415,8 @@ export async function buildFromRecipe(
     young: mat.young,
     poisson: mat.poisson,
     density: mat.density,
+    // The law the Materials panel gives a new material (materialSlice).
+    law: "linearElastic",
     ...(mat.expansion === undefined ? {} : { expansion: mat.expansion }),
     color: MATERIAL_PALETTE[i % MATERIAL_PALETTE.length],
   }));
@@ -580,7 +586,7 @@ export async function buildFromRecipe(
       id: i + 1,
       name: s.name,
       dofs: [...s.dofs],
-      value: s.value,
+      values: s.dofs.map(() => s.value),
       faces: entries(supportFaces[i], `${where}.supports[${i}]`),
     };
   });
@@ -640,6 +646,7 @@ export async function buildFromRecipe(
       resolve(c.facesB, `${where}.contacts[${i}].facesB`),
       `${where}.contacts[${i}].facesB`,
     ),
+    finiteSliding: c.sliding === "finite",
   }));
 
   const elementOrder = recipe.mesh.order;
@@ -660,6 +667,10 @@ export async function buildFromRecipe(
     tieGroups,
     couplings: [],
     contacts: contactGroups,
+    // Large deformation as the Solve panel sets it (largeDeformationSetting).
+    largeDeformation: recipe.largeDeformation
+      ? { increments: recipe.largeDeformation.increments }
+      : null,
     elementOrder,
     // Unchosen, as the app holds it until the user picks a solver: the solve
     // takes the first method the model runs (solverChoice).
@@ -689,6 +700,7 @@ export async function buildFromRecipe(
       minElementSize,
       order: elementOrder,
       localSizes,
+      regionSizes,
     },
     materials,
     properties,
@@ -778,7 +790,10 @@ export async function buildFromRecipe(
   const probeFaces = ro.probe.faces
     ? resolve(ro.probe.faces, `${where}.readout.probe`)
     : null;
-  const probe = resolvedProbe(ro.probe, probeFaces);
+  const probe =
+    ro.probe.kind === "contactForce"
+      ? contactForceProbe(ro.probe, contactGroups, `${where}.readout.probe`)
+      : resolvedProbe(ro.probe, probeFaces);
   const fe = evaluateProbe(probe, {
     nodes,
     elements,
@@ -786,6 +801,7 @@ export async function buildFromRecipe(
     surfaceTriangles,
     surfaceFaceIds,
     result,
+    contactGroups,
   });
 
   const handCheck = {
@@ -966,11 +982,13 @@ async function meshVolumeLikeTheApp({
       `${where}: Netgen reports ${dto.overlaps.length} surface-mesh overlaps — the app would ask the user to repair the geometry`,
     );
   mesher.free_geometry_cache();
-  const stored = storedMesh(
+  const meshed = storedMesh(
     dto,
     { properties: cadProperties, shellBodyIds, beamBodies },
     () => {},
   );
+  // As volumeMesh.ts; the examples remove no interface.
+  const stored = await separateBodies(meshed, null, cadProperties, rustFem);
   if (shell && !stored.properties)
     throw new Error(
       `${where}: the body is marked Shell, but meshing did not idealise it`,
@@ -1185,6 +1203,8 @@ async function optimizeLikeTheApp(where, payload, optimize) {
     moveLimit: optimize.moveLimit,
     maxIterations: optimize.maxIterations,
     tolerance: optimize.tolerance,
+    projection: optimize.projection,
+    keepLoadsAndSupportsSolid: optimize.keepLoadsAndSupportsSolid,
   };
   const topOptPayload = {
     nodes: payload.nodes,
@@ -1217,9 +1237,7 @@ async function optimizeLikeTheApp(where, payload, optimize) {
   const history = result.history.map((h) => ({ ...h }));
   const last = history.at(-1);
   if (!last) throw new Error(`${where}: the optimizer returned no iterations`);
-  // The optimizer's own rule for a minimum-compliance run: the largest
-  // density change of the last step is below the tolerance.
-  if (!(last.max_change < optimize.tolerance))
+  if (!result.converged)
     throw new Error(
       `${where}: the optimization did not converge in ${history.length} iterations (largest density change ${last.max_change}, tolerance ${optimize.tolerance})`,
     );
@@ -1460,14 +1478,23 @@ function distinct(faces, where) {
   return faces;
 }
 
-// The minimum element size: the recipe's, or max / 10 — the worker's default,
-// which the GUI test types into the Mesh panel's min field.
-function minSizeOf(recipe) {
-  const { maxElementSize, minElementSize } = recipe.mesh;
-  return minElementSize === undefined ? maxElementSize / 10 : minElementSize;
-}
-
 // ── The probe ─────────────────────────────────────────────────────────────────
+
+// A contact force probe: the recipe's contact of that name, by the CAD faces
+// of its two sides, as the analysis file's handCheck.probe holds it.
+function contactForceProbe(p, contactGroups, where) {
+  const group = contactGroups.find((g) => g.name === p.contact);
+  if (group === undefined)
+    throw new Error(`${where}: the recipe has no contact "${p.contact}"`);
+  const ids = (faces) => faces.map((f) => f.cadFaceId);
+  return {
+    spec: {
+      kind: "contactForce",
+      cadFaceIdsA: ids(group.facesA),
+      cadFaceIdsB: ids(group.facesB),
+    },
+  };
+}
 
 // A recipe probe with its faces resolved: `spec` is what the analysis file's
 // handCheck.probe holds.
@@ -1521,11 +1548,14 @@ function resolvedProbe(p, cadFaceIds) {
  *   stress at point         the app's probe at those coordinates
  *                           (anchorAtPoint, readProbes): the plotted field
  *                           interpolated at the nearest surface point
+ *   contact force           the normal force of the contact whose sides are
+ *                           those CAD faces, as its Contact section shows it
+ *                           (contactSummaryOf)
  *
  * then divided by `divideBy` when the probe has one.
  *
  * @param {{spec: object, divideBy?: number}} probe
- * @param {{nodes, elements, properties, surfaceTriangles, surfaceFaceIds, result}} model
+ * @param {{nodes, elements, properties, surfaceTriangles, surfaceFaceIds, result, contactGroups?}} model
  */
 export function evaluateProbe(probe, model) {
   const { spec } = probe;
@@ -1548,7 +1578,22 @@ export function evaluateProbe(probe, model) {
     return [...set].sort((a, b) => a - b);
   };
   let value;
-  if (spec.kind === "displacement" && spec.cadFaceIds) {
+  if (spec.kind === "contactForce") {
+    if (!result.contact)
+      throw new Error("probe: the solve returned no contact forces");
+    const same = (faces, ids) =>
+      faces.length === ids.length &&
+      ids.every((id) => faces.some((f) => f.cadFaceId === id));
+    const index = (model.contactGroups ?? []).findIndex(
+      (g) =>
+        same(g.facesA, spec.cadFaceIdsA) && same(g.facesB, spec.cadFaceIdsB),
+    );
+    if (index < 0)
+      throw new Error(
+        `probe: no contact has side A on CAD faces [${spec.cadFaceIdsA.join(", ")}] and side B on [${spec.cadFaceIdsB.join(", ")}]`,
+      );
+    value = contactSummaryOf(index, result.contact).force;
+  } else if (spec.kind === "displacement" && spec.cadFaceIds) {
     const ids = faceNodes(spec.cadFaceIds);
     value = ids.reduce((s, v) => s + u[3 * v + spec.component], 0) / ids.length;
   } else if (spec.kind === "displacement") {
@@ -1645,25 +1690,23 @@ export function nodalVonMises(build) {
 }
 
 /**
- * The recipe with other mesher settings — a convergence-study level. Only the
- * mesh changes, so the model is the case's own.
+ * The recipe with other mesher settings. Only the mesh changes, so the model
+ * is the case's own.
  */
 export function withMesh(recipe, mesh) {
   return { ...recipe, mesh: { ...recipe.mesh, ...mesh } };
 }
 
 /**
- * The recipe's face sizes at another max element size, in the same ratio to it
- * as at the recipe's own: a convergence level that refines them with the rest.
+ * The recipe meshed at one element size everywhere: a convergence-study level.
+ * The case's face and region sizes are dropped, so each level refines the
+ * whole part and the levels differ only in that one size.
  */
-export function scaledLocalSizes(mesh, maxElementSize) {
-  if (!mesh.localSizes?.length)
-    throw new Error(
-      "scaledLocalSizes: the recipe's mesh has no face sizes to scale",
-    );
-  const ratio = maxElementSize / mesh.maxElementSize;
-  return mesh.localSizes.map((local) => ({
-    ...local,
-    size: local.size * ratio,
-  }));
+export function studyLevelRecipe(recipe, maxElementSize, order) {
+  return withMesh(recipe, {
+    maxElementSize,
+    order,
+    localSizes: [],
+    regionSizes: [],
+  });
 }

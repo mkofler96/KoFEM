@@ -19,7 +19,7 @@ import {
   projectPoint,
   settleViewport,
   viewCamera,
-  viewportBox,
+  freeViewRect,
 } from "./fixtures/viewport";
 import { startEmptyAnalysis, waitForStore } from "./fixtures/app";
 
@@ -124,10 +124,11 @@ test("Cook's membrane peaks on its clamp: the note points to P99, and Show frame
   await page.getByTestId("peak-show").click();
   const camera = await viewCamera(page);
   camera.target.forEach((c, axis) => expect(c).toBeCloseTo(at[axis], 6));
-  const canvas = await viewportBox(page);
+  // At the centre of the part of the view the overlays leave free (KOF-631).
+  const free = await freeViewRect(page);
   const centre = {
-    x: canvas.x + canvas.width / 2,
-    y: canvas.y + canvas.height / 2,
+    x: (free.left + free.right) / 2,
+    y: (free.top + free.bottom) / 2,
   };
   expect(pixels(await projectPoint(page, at), centre)).toBeLessThan(2);
   const after = pixels(
@@ -187,7 +188,7 @@ test("a coupled shell and solid model shows where its max sits @pipeline", async
         createBcGroup(
           faces: { label: string; nodeIds: number[]; geometry: string }[],
           dofs: number[],
-          value: number,
+          values: number[],
         ): void;
         createLoadGroup(
           faces: { label: string; nodeIds: number[]; geometry: string }[],
@@ -208,7 +209,7 @@ test("a coupled shell and solid model shows where its max sits @pipeline", async
       .createBcGroup(
         [{ label: "Block top", nodeIds: near(30), geometry: "face" }],
         [0, 1, 2],
-        0,
+        [0, 0, 0],
       );
     store
       .getState()

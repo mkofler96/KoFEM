@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { defineMessages } from "../messages";
+import type { TopologyOutcome } from "../../lib/topOptConvergence";
 
 // Results → Report (KOF-391): the button, and the text of the HTML report it
 // saves (lib/report).
@@ -186,6 +187,20 @@ export const reportMessages = defineMessages({
       `2D deformación plana, triángulos en ${plane}, profundidad ${depth} mm`,
     pt: (plane: string, depth: string) =>
       `2D estado plano de deformação, triângulos em ${plane}, profundidade ${depth} mm`,
+  },
+  beamBody: {
+    en: (area: string, iy: string, iz: string, j: string) =>
+      `Beam, 2-node Timoshenko, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+    de: (area: string, iy: string, iz: string, j: string) =>
+      `Balken, 2-Knoten-Timoshenko, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+    fr: (area: string, iy: string, iz: string, j: string) =>
+      `Poutre, Timoshenko à 2 nœuds, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+    it: (area: string, iy: string, iz: string, j: string) =>
+      `Trave, Timoshenko a 2 nodi, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+    es: (area: string, iy: string, iz: string, j: string) =>
+      `Viga, Timoshenko de 2 nodos, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+    pt: (area: string, iy: string, iz: string, j: string) =>
+      `Viga, Timoshenko de 2 nós, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
   },
   shellAtSolve: {
     en: "Shell, idealised at solve time; its thickness is measured in the solve and not recorded here",
@@ -395,6 +410,30 @@ export const reportMessages = defineMessages({
     es: (distance: string) => `Dentro de ${distance} mm`,
     pt: (distance: string) => `Dentro de ${distance} mm`,
   },
+  interfaces: {
+    en: "Interfaces",
+    de: "Kontaktflächen",
+    fr: "Interfaces",
+    it: "Interfacce",
+    es: "Interfaces",
+    pt: "Interfaces",
+  },
+  interface: {
+    en: "Interface",
+    de: "Kontaktfläche",
+    fr: "Interface",
+    it: "Interfaccia",
+    es: "Interfaz",
+    pt: "Interface",
+  },
+  joinedBodies: {
+    en: "Bodies",
+    de: "Körper",
+    fr: "Corps",
+    it: "Corpi",
+    es: "Cuerpos",
+    pt: "Corpos",
+  },
   contacts: {
     en: "Contacts",
     de: "Kontakte",
@@ -459,6 +498,28 @@ export const reportMessages = defineMessages({
     es: "Presión máxima",
     pt: "Pressão máxima",
   },
+  stabilisingSprings: {
+    en: "Stabilising springs",
+    de: "Stabilisierende Federn",
+    fr: "Ressorts de stabilisation",
+    it: "Molle di stabilizzazione",
+    es: "Resortes de estabilización",
+    pt: "Molas de estabilização",
+  },
+  stabilisingSpringsValue: {
+    en: (share: string, body: number, limit: string) =>
+      `${share} % of body ${body}'s load (at most ${limit} %)`,
+    de: (share: string, body: number, limit: string) =>
+      `${share} % der Last von Körper ${body} (höchstens ${limit} %)`,
+    fr: (share: string, body: number, limit: string) =>
+      `${share} % de la charge du corps ${body} (au plus ${limit} %)`,
+    it: (share: string, body: number, limit: string) =>
+      `${share} % del carico del corpo ${body} (al massimo ${limit} %)`,
+    es: (share: string, body: number, limit: string) =>
+      `${share} % de la carga del cuerpo ${body} (como máximo ${limit} %)`,
+    pt: (share: string, body: number, limit: string) =>
+      `${share} % da carga do corpo ${body} (no máximo ${limit} %)`,
+  },
   totalContactForce: {
     en: "Total normal force",
     de: "Gesamte Normalkraft",
@@ -475,13 +536,29 @@ export const reportMessages = defineMessages({
     es: "Iteraciones del conjunto activo",
     pt: "Iterações do conjunto ativo",
   },
+  generalContactRow: {
+    en: "Found by contact between all bodies",
+    de: "Gefunden durch Kontakt zwischen allen Körpern",
+    fr: "Trouvé par le contact entre tous les corps",
+    it: "Trovato dal contatto tra tutti i corpi",
+    es: "Encontrado por el contacto entre todos los cuerpos",
+    pt: "Encontrado pelo contato entre todos os corpos",
+  },
+  touchingInterfaces: {
+    en: "Touching interfaces",
+    de: "Berührende Kontaktflächen",
+    fr: "Interfaces en contact",
+    it: "Interfacce a contatto",
+    es: "Interfaces en contacto",
+    pt: "Interfaces em contato",
+  },
   contactNote: {
-    en: "Frictionless contact, small sliding. Nodes are counted on the finer surface of each contact, where the solve measures the pressure.",
-    de: "Reibungsfreier Kontakt, kleine Gleitwege. Gezählt werden die Knoten der feiner vernetzten Fläche jedes Kontakts, an denen die Berechnung den Druck ermittelt.",
-    fr: "Contact sans frottement, petits glissements. Les nœuds sont comptés sur la surface la plus finement maillée de chaque contact, où le calcul mesure la pression.",
-    it: "Contatto senza attrito, piccoli scorrimenti. I nodi sono contati sulla superficie più fine di ogni contatto, dove il calcolo misura la pressione.",
-    es: "Contacto sin fricción, deslizamiento pequeño. Los nodos se cuentan en la superficie más fina de cada contacto, donde el cálculo mide la presión.",
-    pt: "Contato sem atrito, pequeno deslizamento. Os nós são contados na superfície mais fina de cada contato, onde o cálculo mede a pressão.",
+    en: "Frictionless; surfaces may slide. Nodes are counted on the side with the smaller elements.",
+    de: "Reibungsfrei; die Flächen dürfen gleiten. Gezählt werden die Knoten der Seite mit den kleineren Elementen.",
+    fr: "Sans frottement ; les surfaces peuvent glisser. Les nœuds sont comptés du côté aux plus petits éléments.",
+    it: "Senza attrito; le superfici possono scorrere. I nodi sono contati sul lato con gli elementi più piccoli.",
+    es: "Sin fricción; las superficies pueden deslizarse. Los nodos se cuentan en el lado con los elementos más pequeños.",
+    pt: "Sem atrito; as superfícies podem deslizar. Os nós são contados no lado com os elementos menores.",
   },
   contactPressureCaption: {
     en: "Contact pressure on the contact surfaces.",
@@ -546,6 +623,58 @@ export const reportMessages = defineMessages({
     it: "Deformazione",
     es: "Deformación",
     pt: "Deformação",
+  },
+  contactSliding: {
+    en: "Contact sliding",
+    de: "Gleiten im Kontakt",
+    fr: "Glissement au contact",
+    it: "Scorrimento nel contatto",
+    es: "Deslizamiento en el contacto",
+    pt: "Deslizamento no contato",
+  },
+  generalContactSmall: {
+    en: (distance: string) =>
+      `Contact between all bodies: search distance ${distance}, small sliding`,
+    de: (distance: string) =>
+      `Kontakt zwischen allen Körpern: Suchabstand ${distance}, kleines Gleiten`,
+    fr: (distance: string) =>
+      `Contact entre tous les corps : distance de recherche ${distance}, petit glissement`,
+    it: (distance: string) =>
+      `Contatto tra tutti i corpi: distanza di ricerca ${distance}, scorrimento piccolo`,
+    es: (distance: string) =>
+      `Contacto entre todos los cuerpos: distancia de búsqueda ${distance}, deslizamiento pequeño`,
+    pt: (distance: string) =>
+      `Contato entre todos os corpos: distância de busca ${distance}, deslizamento pequeno`,
+  },
+  generalContactFinite: {
+    en: (distance: string) =>
+      `Contact between all bodies: search distance ${distance}, finite sliding`,
+    de: (distance: string) =>
+      `Kontakt zwischen allen Körpern: Suchabstand ${distance}, endliches Gleiten`,
+    fr: (distance: string) =>
+      `Contact entre tous les corps : distance de recherche ${distance}, glissement fini`,
+    it: (distance: string) =>
+      `Contatto tra tutti i corpi: distanza di ricerca ${distance}, scorrimento finito`,
+    es: (distance: string) =>
+      `Contacto entre todos los cuerpos: distancia de búsqueda ${distance}, deslizamiento finito`,
+    pt: (distance: string) =>
+      `Contato entre todos os corpos: distância de busca ${distance}, deslizamento finito`,
+  },
+  smallSliding: {
+    en: "Small sliding",
+    de: "Kleines Gleiten",
+    fr: "Petit glissement",
+    it: "Scorrimento piccolo",
+    es: "Deslizamiento pequeño",
+    pt: "Deslizamento pequeno",
+  },
+  finiteSliding: {
+    en: "Finite sliding",
+    de: "Endliches Gleiten",
+    fr: "Glissement fini",
+    it: "Scorrimento finito",
+    es: "Deslizamiento finito",
+    pt: "Deslizamento finito",
   },
   smallDeformation: {
     en: "Small deformation (linear elasticity)",
@@ -618,12 +747,12 @@ export const reportMessages = defineMessages({
     pt: "Resultados",
   },
   maxDisplacement: {
-    en: "Max displacement $|U|$",
-    de: "Max. Verschiebung $|U|$",
-    fr: "Déplacement max. $|U|$",
-    it: "Spostamento max. $|U|$",
-    es: "Desplazamiento máx. $|U|$",
-    pt: "Deslocamento máx. $|U|$",
+    en: "Max displacement $|u|$",
+    de: "Max. Verschiebung $|u|$",
+    fr: "Déplacement max. $|u|$",
+    it: "Spostamento max. $|u|$",
+    es: "Desplazamiento máx. $|u|$",
+    pt: "Deslocamento máx. $|u|$",
   },
   maxVonMises: {
     en: "Max von Mises stress $σ_{\\u{vm}}$",
@@ -650,12 +779,12 @@ export const reportMessages = defineMessages({
     pt: "Fator de segurança ao escoamento sobre o percentil 99 de $σ_{\\u{vm}}$ por volume",
   },
   p99VonMises: {
-    en: "Von Mises stress, 99th percentile of the nodes",
-    de: "Von-Mises-Spannung, 99. Perzentil der Knoten",
-    fr: "Contrainte de von Mises, 99e centile des nœuds",
-    it: "Tensione di von Mises, 99° percentile dei nodi",
-    es: "Tensión de von Mises, percentil 99 de los nodos",
-    pt: "Tensão de von Mises, percentil 99 dos nós",
+    en: "Von Mises stress, 99th percentile by volume",
+    de: "Von-Mises-Spannung, 99. Perzentil nach Volumen",
+    fr: "Contrainte de von Mises, 99e centile en volume",
+    it: "Tensione di von Mises, 99° percentile in volume",
+    es: "Tensión de von Mises, percentil 99 por volumen",
+    pt: "Tensão de von Mises, percentil 99 por volume",
   },
   resultsNote: {
     en: "Values at the nodes, averaged from the elements around them, as the app draws them.",
@@ -664,6 +793,100 @@ export const reportMessages = defineMessages({
     it: "Valori ai nodi, mediati dagli elementi circostanti, come li disegna l'app.",
     es: "Valores en los nodos, promediados de los elementos vecinos, como los dibuja la aplicación.",
     pt: "Valores nos nós, médias dos elementos vizinhos, como o aplicativo os desenha.",
+  },
+  resultsNotePatch: {
+    en: "Values at the nodes, by patch recovery from the elements around them, as the app draws them.",
+    de: "Werte an den Knoten, per Patch-Recovery aus den umliegenden Elementen, wie die App sie zeichnet.",
+    fr: "Valeurs aux nœuds, par récupération par patch sur les éléments voisins, comme l'application les dessine.",
+    it: "Valori ai nodi, con recupero a patch dagli elementi circostanti, come li disegna l'app.",
+    es: "Valores en los nodos, por recuperación por parches de los elementos vecinos, como los dibuja la aplicación.",
+    pt: "Valores nos nós, por recuperação por patch dos elementos vizinhos, como o aplicativo os desenha.",
+  },
+  resultsNoteUnaveraged: {
+    en: "Each element's own values at its nodes, unaveraged, as the app draws them.",
+    de: "Die eigenen Werte jedes Elements an seinen Knoten, ungemittelt, wie die App sie zeichnet.",
+    fr: "Les valeurs propres de chaque élément à ses nœuds, sans moyenne, comme l'application les dessine.",
+    it: "I valori propri di ogni elemento ai suoi nodi, senza media, come li disegna l'app.",
+    es: "Los valores propios de cada elemento en sus nodos, sin promediar, como los dibuja la aplicación.",
+    pt: "Os valores próprios de cada elemento nos seus nós, sem média, como o aplicativo os desenha.",
+  },
+  shellSurface: {
+    en: "Shell stress read on",
+    de: "Schalenspannung gelesen auf",
+    fr: "Contrainte de coque lue sur",
+    it: "Tensione del guscio letta su",
+    es: "Tensión de lámina leída en",
+    pt: "Tensão da casca lida em",
+  },
+  drawnDeformed: {
+    en: (factor: string) => `Figures drawn deformed ×${factor}.`,
+    de: (factor: string) => `Abbildungen verformt dargestellt, ×${factor}.`,
+    fr: (factor: string) => `Figures dessinées déformées ×${factor}.`,
+    it: (factor: string) => `Figure disegnate deformate ×${factor}.`,
+    es: (factor: string) => `Figuras dibujadas deformadas ×${factor}.`,
+    pt: (factor: string) => `Figuras desenhadas deformadas ×${factor}.`,
+  },
+  drawnUndeformed: {
+    en: "Figures drawn undeformed.",
+    de: "Abbildungen unverformt dargestellt.",
+    fr: "Figures dessinées non déformées.",
+    it: "Figure disegnate indeformate.",
+    es: "Figuras dibujadas sin deformar.",
+    pt: "Figuras desenhadas sem deformação.",
+  },
+  probes: {
+    en: "Probes",
+    de: "Messpunkte",
+    fr: "Sondes",
+    it: "Sonde",
+    es: "Sondas",
+    pt: "Sondas",
+  },
+  probe: {
+    en: "Probe",
+    de: "Messpunkt",
+    fr: "Sonde",
+    it: "Sonda",
+    es: "Sonda",
+    pt: "Sonda",
+  },
+  probePoint: {
+    en: "Point (mm)",
+    de: "Punkt (mm)",
+    fr: "Point (mm)",
+    it: "Punto (mm)",
+    es: "Punto (mm)",
+    pt: "Ponto (mm)",
+  },
+  probeUnreadable: {
+    en: (probe: string, reason: string) =>
+      `Probe ${probe} cannot be read for the report: ${reason}`,
+    de: (probe: string, reason: string) =>
+      `Messpunkt ${probe} kann für den Bericht nicht gelesen werden: ${reason}`,
+    fr: (probe: string, reason: string) =>
+      `La sonde ${probe} ne peut pas être lue pour le rapport : ${reason}`,
+    it: (probe: string, reason: string) =>
+      `La sonda ${probe} non può essere letta per il report: ${reason}`,
+    es: (probe: string, reason: string) =>
+      `La sonda ${probe} no se puede leer para el informe: ${reason}`,
+    pt: (probe: string, reason: string) =>
+      `A sonda ${probe} não pode ser lida para o relatório: ${reason}`,
+  },
+  reactionMoments: {
+    en: "Reaction moments about each support's centroid",
+    de: "Reaktionsmomente um den Schwerpunkt jeder Lagerung",
+    fr: "Moments de réaction autour du centroïde de chaque appui",
+    it: "Momenti di reazione attorno al baricentro di ogni vincolo",
+    es: "Momentos de reacción respecto al centroide de cada apoyo",
+    pt: "Momentos de reação em torno do centroide de cada apoio",
+  },
+  centroid: {
+    en: "Centroid (mm)",
+    de: "Schwerpunkt (mm)",
+    fr: "Centroïde (mm)",
+    it: "Baricentro (mm)",
+    es: "Centroide (mm)",
+    pt: "Centroide (mm)",
   },
   reactions: {
     en: "Support reactions",
@@ -880,26 +1103,26 @@ export const reportMessages = defineMessages({
     pt: "Estudo de refinamento da malha",
   },
   refinementCaption: {
-    en: "Maximum displacement $|U|$ (left) and maximum von Mises stress $σ_{\\u{vm}}$ (right) against the number of elements.",
-    de: "Maximale Verschiebung $|U|$ (links) und maximale Von-Mises-Spannung $σ_{\\u{vm}}$ (rechts) über der Anzahl der Elemente.",
-    fr: "Déplacement maximal $|U|$ (à gauche) et contrainte de von Mises maximale $σ_{\\u{vm}}$ (à droite) en fonction du nombre d'éléments.",
-    it: "Spostamento massimo $|U|$ (a sinistra) e tensione di von Mises massima $σ_{\\u{vm}}$ (a destra) in funzione del numero di elementi.",
-    es: "Desplazamiento máximo $|U|$ (izquierda) y tensión de von Mises máxima $σ_{\\u{vm}}$ (derecha) frente al número de elementos.",
-    pt: "Deslocamento máximo $|U|$ (à esquerda) e tensão de von Mises máxima $σ_{\\u{vm}}$ (à direita) em função do número de elementos.",
+    en: "Maximum displacement $|u|$ (left) and maximum von Mises stress $σ_{\\u{vm}}$ (right) against the number of elements.",
+    de: "Maximale Verschiebung $|u|$ (links) und maximale Von-Mises-Spannung $σ_{\\u{vm}}$ (rechts) über der Anzahl der Elemente.",
+    fr: "Déplacement maximal $|u|$ (à gauche) et contrainte de von Mises maximale $σ_{\\u{vm}}$ (à droite) en fonction du nombre d'éléments.",
+    it: "Spostamento massimo $|u|$ (a sinistra) e tensione di von Mises massima $σ_{\\u{vm}}$ (a destra) in funzione del numero di elementi.",
+    es: "Desplazamiento máximo $|u|$ (izquierda) y tensión de von Mises máxima $σ_{\\u{vm}}$ (derecha) frente al número de elementos.",
+    pt: "Deslocamento máximo $|u|$ (à esquerda) e tensão de von Mises máxima $σ_{\\u{vm}}$ (à direita) em função do número de elementos.",
   },
   refinementFit: {
     en: (order: string, value: string) =>
-      `Observed order $p = ${order}$; max $|U|$ extrapolated to zero element size: $${value}$ mm.`,
+      `Observed order $p = ${order}$; max $|u|$ extrapolated to zero element size: $${value}$ mm.`,
     de: (order: string, value: string) =>
-      `Beobachtete Ordnung $p = ${order}$; max $|U|$ extrapoliert auf Elementgröße null: $${value}$ mm.`,
+      `Beobachtete Ordnung $p = ${order}$; max $|u|$ extrapoliert auf Elementgröße null: $${value}$ mm.`,
     fr: (order: string, value: string) =>
-      `Ordre observé $p = ${order}$ ; max $|U|$ extrapolé à une taille d'élément nulle : $${value}$ mm.`,
+      `Ordre observé $p = ${order}$ ; max $|u|$ extrapolé à une taille d'élément nulle : $${value}$ mm.`,
     it: (order: string, value: string) =>
-      `Ordine osservato $p = ${order}$; max $|U|$ estrapolato a dimensione degli elementi nulla: $${value}$ mm.`,
+      `Ordine osservato $p = ${order}$; max $|u|$ estrapolato a dimensione degli elementi nulla: $${value}$ mm.`,
     es: (order: string, value: string) =>
-      `Orden observado $p = ${order}$; max $|U|$ extrapolado a tamaño de elemento nulo: $${value}$ mm.`,
+      `Orden observado $p = ${order}$; max $|u|$ extrapolado a tamaño de elemento nulo: $${value}$ mm.`,
     pt: (order: string, value: string) =>
-      `Ordem observada $p = ${order}$; max $|U|$ extrapolado para tamanho de elemento nulo: $${value}$ mm.`,
+      `Ordem observada $p = ${order}$; max $|u|$ extrapolado para tamanho de elemento nulo: $${value}$ mm.`,
   },
   meanEdge: {
     en: "Mean edge",
@@ -1006,32 +1229,67 @@ export const reportMessages = defineMessages({
     pt: "Desvio do volume em relação à meta em %",
   },
   topologyCaption: {
-    en: (target: string, iterations: number, converged: boolean) =>
-      `Compliance (left) and the volume's deviation from its target fraction $${target}$ (right) per iteration; ${converged ? "converged" : "stopped at the limit"} after $${iterations}$ iterations.`,
-    de: (target: string, iterations: number, converged: boolean) =>
-      `Nachgiebigkeit (links) und Abweichung des Volumens vom Zielanteil $${target}$ (rechts) je Iteration; ${converged ? "konvergiert" : "am Limit gestoppt"} nach $${iterations}$ Iterationen.`,
-    fr: (target: string, iterations: number, converged: boolean) =>
-      `Compliance (à gauche) et écart du volume à sa fraction cible $${target}$ (à droite) par itération ; ${converged ? "convergé" : "arrêté à la limite"} après $${iterations}$ itérations.`,
-    it: (target: string, iterations: number, converged: boolean) =>
-      `Cedevolezza (a sinistra) e scostamento del volume dalla frazione obiettivo $${target}$ (a destra) per iterazione; ${converged ? "convergente" : "fermato al limite"} dopo $${iterations}$ iterazioni.`,
-    es: (target: string, iterations: number, converged: boolean) =>
-      `Flexibilidad (izquierda) y desviación del volumen respecto a su fracción objetivo $${target}$ (derecha) por iteración; ${converged ? "convergió" : "detenido en el límite"} tras $${iterations}$ iteraciones.`,
-    pt: (target: string, iterations: number, converged: boolean) =>
-      `Flexibilidade (à esquerda) e desvio do volume em relação à fração alvo $${target}$ (à direita) por iteração; ${converged ? "convergiu" : "parou no limite"} após $${iterations}$ iterações.`,
+    en: (target: string, ending: string) =>
+      `Compliance (left) and the volume's deviation from its target fraction $${target}$ (right) per iteration; ${ending}.`,
+    de: (target: string, ending: string) =>
+      `Nachgiebigkeit (links) und Abweichung des Volumens vom Zielanteil $${target}$ (rechts) je Iteration; ${ending}.`,
+    fr: (target: string, ending: string) =>
+      `Compliance (à gauche) et écart du volume à sa fraction cible $${target}$ (à droite) par itération ; ${ending}.`,
+    it: (target: string, ending: string) =>
+      `Cedevolezza (a sinistra) e scostamento del volume dalla frazione obiettivo $${target}$ (a destra) per iterazione; ${ending}.`,
+    es: (target: string, ending: string) =>
+      `Flexibilidad (izquierda) y desviación del volumen respecto a su fracción objetivo $${target}$ (derecha) por iteración; ${ending}.`,
+    pt: (target: string, ending: string) =>
+      `Flexibilidade (à esquerda) e desvio do volume em relação à fração alvo $${target}$ (à direita) por iteração; ${ending}.`,
+  },
+  // How a run ended, for the topology captions (KOF-629: a cancelled run).
+  topologyEnding: {
+    en: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `cancelled at iteration $${iterations}$, not converged`
+        : `${outcome === "converged" ? "converged" : "stopped at the limit"} after $${iterations}$ iterations`,
+    de: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `bei Iteration $${iterations}$ abgebrochen, nicht konvergiert`
+        : `${outcome === "converged" ? "konvergiert" : "am Limit gestoppt"} nach $${iterations}$ Iterationen`,
+    fr: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `annulé à l'itération $${iterations}$, non convergé`
+        : `${outcome === "converged" ? "convergé" : "arrêté à la limite"} après $${iterations}$ itérations`,
+    it: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `annullato all'iterazione $${iterations}$, non convergente`
+        : `${outcome === "converged" ? "convergente" : "fermato al limite"} dopo $${iterations}$ iterazioni`,
+    es: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `cancelado en la iteración $${iterations}$, no convergió`
+        : `${outcome === "converged" ? "convergió" : "detenido en el límite"} tras $${iterations}$ iteraciones`,
+    pt: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `cancelado na iteração $${iterations}$, não convergiu`
+        : `${outcome === "converged" ? "convergiu" : "parou no limite"} após $${iterations}$ iterações`,
+  },
+  cancelledNotConverged: {
+    en: "cancelled — not converged",
+    de: "abgebrochen – nicht konvergiert",
+    fr: "annulé — non convergé",
+    it: "annullato — non convergente",
+    es: "cancelado: no convergió",
+    pt: "cancelado — não convergiu",
   },
   topologyCaptionVolume: {
-    en: (iterations: number, converged: boolean) =>
-      `Compliance (left) and volume fraction (right) per iteration; ${converged ? "converged" : "stopped at the limit"} after $${iterations}$ iterations.`,
-    de: (iterations: number, converged: boolean) =>
-      `Nachgiebigkeit (links) und Volumenanteil (rechts) je Iteration; ${converged ? "konvergiert" : "am Limit gestoppt"} nach $${iterations}$ Iterationen.`,
-    fr: (iterations: number, converged: boolean) =>
-      `Compliance (à gauche) et fraction volumique (à droite) par itération ; ${converged ? "convergé" : "arrêté à la limite"} après $${iterations}$ itérations.`,
-    it: (iterations: number, converged: boolean) =>
-      `Cedevolezza (a sinistra) e frazione di volume (a destra) per iterazione; ${converged ? "convergente" : "fermato al limite"} dopo $${iterations}$ iterazioni.`,
-    es: (iterations: number, converged: boolean) =>
-      `Flexibilidad (izquierda) y fracción de volumen (derecha) por iteración; ${converged ? "convergió" : "detenido en el límite"} tras $${iterations}$ iteraciones.`,
-    pt: (iterations: number, converged: boolean) =>
-      `Flexibilidade (à esquerda) e fração de volume (à direita) por iteração; ${converged ? "convergiu" : "parou no limite"} após $${iterations}$ iterações.`,
+    en: (ending: string) =>
+      `Compliance (left) and volume fraction (right) per iteration; ${ending}.`,
+    de: (ending: string) =>
+      `Nachgiebigkeit (links) und Volumenanteil (rechts) je Iteration; ${ending}.`,
+    fr: (ending: string) =>
+      `Compliance (à gauche) et fraction volumique (à droite) par itération ; ${ending}.`,
+    it: (ending: string) =>
+      `Cedevolezza (a sinistra) e frazione di volume (a destra) per iterazione; ${ending}.`,
+    es: (ending: string) =>
+      `Flexibilidad (izquierda) y fracción de volumen (derecha) por iteración; ${ending}.`,
+    pt: (ending: string) =>
+      `Flexibilidade (à esquerda) e fração de volume (à direita) por iteração; ${ending}.`,
   },
   densityCaption: {
     en: (cutoff: string) =>

@@ -10,6 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   anchorAtPoint,
+  readsElsewhere,
   fieldExtremes,
   readProbes,
   undeformedPoint,
@@ -173,6 +174,18 @@ describe("readProbes", () => {
     const value = expectValue(reading);
     expectVec(value.at, [10, 5, 0.1]);
     expectVec(value.displacement, field([10, 5, 0.1]));
+  });
+
+  test("a reading says how far the point read is from the point placed (KOF-622)", () => {
+    const [off, on] = readProbes(
+      [onFace(1, [9, 5, 0.1], 2), onFace(2, [10, 5, 0.1], 2)],
+      coarse,
+      "Uy",
+      "top",
+      DEFAULT_AVERAGING,
+    );
+    expect(expectValue(off).offset).toBeCloseTo(1, 12);
+    expect(expectValue(on).offset).toBeCloseTo(0, 12);
   });
 
   test("after a re-mesh the probe reads the same point of its CAD face on the new triangles", () => {
@@ -353,10 +366,83 @@ describe("anchorAtPoint", () => {
     ).toEqual({ point: [1, 8, 0], triangle: [1, 3, 4] });
   });
 
+  // KOF-665: a typed point away from the surface, inside the part or outside
+  // it, is refused rather than read at the nearest surface point.
+  test("refuses a point inside the part, away from its surface", () => {
+    expect(() => anchorAtPoint([5, 5, -3], coarse)).toThrow(
+      "The point is 3 mm off the part's surface. Enter a point on it.",
+    );
+  });
+
+  test("refuses a point far outside the part", () => {
+    expect(() => anchorAtPoint([4000, 0, 0], coarse)).toThrow(
+      /3990 mm off the part's surface/,
+    );
+  });
+
+  test("takes a point on a curved face between its facets and the CAD surface", () => {
+    // Within the sag of the nearest facet's longest edge (14.1 mm here) on
+    // a face curved no tighter than that edge: L·(1 − √3/2) = 1.89 mm.
+    expect(anchorAtPoint([5, 5, -1.7], coarse)).toEqual({
+      point: [5, 5, -1.7],
+      cadFaceId: 1,
+    });
+  });
+
+  // A bore of radius 10 with six facets around it: the CAD surface is
+  // R·(1 − cos 30°) = 1.34 mm from the middle of each, whose edge is 10 mm.
+  test("takes a point on the CAD surface of a tightly curved face", () => {
+    const around = (count: number): ProbeModel => {
+      const points: [number, Vec3][] = [];
+      const triangles: [number, number, number][] = [];
+      for (let k = 0; k < count; k++) {
+        const angle = (2 * Math.PI * k) / count;
+        const at = [10 * Math.cos(angle), 10 * Math.sin(angle)];
+        points.push([2 * k + 1, [at[0], at[1], 0]]);
+        points.push([2 * k + 2, [at[0], at[1], 1]]);
+        const next = (2 * (k + 1)) % (2 * count);
+        triangles.push([2 * k + 1, next + 1, 2 * k + 2]);
+        triangles.push([next + 1, next + 2, 2 * k + 2]);
+      }
+      return model(
+        points,
+        triangles,
+        triangles.map(() => 1),
+      );
+    };
+    const onCircle = (count: number): Vec3 => [
+      10 * Math.cos(Math.PI / count),
+      10 * Math.sin(Math.PI / count),
+      0.5,
+    ];
+    for (const count of [3, 4, 6, 24])
+      expect(anchorAtPoint(onCircle(count), around(count))).toEqual({
+        point: onCircle(count),
+        cadFaceId: 1,
+      });
+    // The axis is on no surface.
+    expect(() => anchorAtPoint([0, 0, 0.5], around(6))).toThrow(
+      /off the part's surface/,
+    );
+  });
+
   test("refuses a point that is not finite, and a mesh without a surface", () => {
     expect(() => anchorAtPoint([Number.NaN, 0, 0], coarse)).toThrow(/finite/);
     expect(() =>
       anchorAtPoint([0, 0, 0], { ...coarse, surfaceTriangles: [] }),
     ).toThrow(/no surface triangles/);
+  });
+});
+
+describe("readsElsewhere (KOF-622)", () => {
+  test("a point read 50 mm from where it was typed is elsewhere", () => {
+    expect(readsElsewhere({ at: [500.5, 0, 50], offset: 50 })).toBe(true);
+  });
+
+  test("a point read within the precision its coordinates show is not", () => {
+    // Four significant digits of 500.5: 0.1 mm.
+    expect(readsElsewhere({ at: [500.5, 0, 50], offset: 0.01 })).toBe(false);
+    expect(readsElsewhere({ at: [500.5, 0, 50], offset: 1e-12 })).toBe(false);
+    expect(readsElsewhere({ at: [0, 0, 0], offset: 0 })).toBe(false);
   });
 });

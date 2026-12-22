@@ -4,9 +4,27 @@
 // The examples the start screen offers (KOF-529), from the list the example
 // report writes from the catalog (examples/validation/lib/start-panel.mjs,
 // served at /examples/start-panel.json). Each example is drawn from its id:
-// the figure at /examples/<id>.png, the model through openExample(id).
+// the tile of its figure /examples/<id>.png, the model through openExample(id).
+
+import { tr } from "../i18n/useLocale";
+import { exampleNameMessages } from "../i18n/messages/examples";
 
 export const START_PANEL_URL = "/examples/start-panel.json";
+
+// The Tutorial tile's figure, written by tests/tutorial-capture.spec.ts.
+export const TUTORIAL_FIGURE = "/samples/wall-bracket.png";
+
+/**
+ * The start screen's picture of a figure (KOF-625): a small copy the build
+ * makes for the tile, next to the figure (web/vite-start-tiles.ts).
+ */
+export function tileUrlOf(figure: string): string {
+  if (!figure.endsWith(".png"))
+    throw new Error(`${figure} is not a PNG figure`);
+  return `${figure.slice(0, -".png".length)}.tile.webp`;
+}
+
+export const exampleTileUrl = (id: string) => tileUrlOf(`/examples/${id}.png`);
 
 export type StartPanelSectionId = "showcases" | "validation" | "nafems";
 
@@ -57,4 +75,21 @@ export async function fetchStartPanel(): Promise<StartPanelSection[]> {
   if (!res.ok)
     throw new Error(`${START_PANEL_URL} returned HTTP ${res.status}`);
   return parseStartPanel(await res.json());
+}
+
+/**
+ * An example's name in the language the app speaks (KOF-622). The list names
+ * it in English; a newer list than this build (an example added since) shows
+ * that English name until the example is translated, which
+ * tests/unit/example-names.test.ts requires.
+ */
+export function exampleName(example: StartPanelExample): string {
+  return translatedExampleName(example.id) ?? example.name;
+}
+
+/** The name of the example `id` in the app's language; null for an id this
+ *  build has no name for (an example added since, or none at all). */
+export function translatedExampleName(id: string): string | null {
+  const names: Record<string, string> = tr(exampleNameMessages);
+  return Object.hasOwn(names, id) ? names[id] : null;
 }

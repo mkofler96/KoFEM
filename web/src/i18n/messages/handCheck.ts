@@ -7,6 +7,14 @@ import { defineMessages } from "../messages";
 // recipe and analysis file by key (`quantityKey`, KOF-555). A key is an ID:
 // never rename one. The English is also the example page's wording.
 export const handCheckMessages = defineMessages({
+  slotFloorContactForce: {
+    en: "Contact force on the slot floors",
+    de: "Kontaktkraft auf den Schlitzböden",
+    fr: "Force de contact sur les fonds des fentes",
+    it: "Forza di contatto sui fondi delle asole",
+    es: "Fuerza de contacto en los fondos de las ranuras",
+    pt: "Força de contato nos fundos das ranhuras",
+  },
   hoopStressBore: {
     en: "Hoop stress at the bore",
     de: "Umfangsspannung an der Bohrung",

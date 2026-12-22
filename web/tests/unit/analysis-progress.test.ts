@@ -94,7 +94,7 @@ function viewsOf(
   let engine: EngineState = "ready";
   const views: ProgressView[] = [];
   const record = () => {
-    const view = progressView(state, engine);
+    const view = progressView(state, engine, false);
     if (view === null) throw new Error("A started run has a view");
     if (JSON.stringify(views.at(-1)) !== JSON.stringify(view)) views.push(view);
   };
@@ -211,8 +211,8 @@ describe("the stage sequence", () => {
 
   test("a run whose engine failed reads as failed", () => {
     const running = advanceProgress(startProgress(0), { stage: "assembling" });
-    expect(progressView(running, "failed")).toEqual({ kind: "failed" });
-    expect(progressView(startProgress(0), "failed")).toEqual({
+    expect(progressView(running, "failed", false)).toEqual({ kind: "failed" });
+    expect(progressView(startProgress(0), "failed", false)).toEqual({
       kind: "failed",
     });
   });
@@ -246,11 +246,24 @@ describe("the stage sequence", () => {
     expect(advanceProgress(null, { stage: "assembling" })).toBeNull();
     const done = finishProgress(startProgress(0), 1000);
     expect(advanceProgress(done, { stage: "assembling" })).toEqual(done);
-    expect(progressView(null, "ready")).toBeNull();
+    expect(progressView(null, "ready", false)).toBeNull();
+  });
+
+  test("a finished run's line goes with the result it computed", () => {
+    const done = finishProgress(startProgress(0), 4200);
+    expect(progressView(done, "ready", false)).toEqual({
+      kind: "done",
+      seconds: 4.2,
+    });
+    expect(progressView(done, "ready", true)).toBeNull();
+    // A failure computed nothing: its line stays, with its log.
+    expect(progressView(failProgress(startProgress(0)), "ready", true)).toEqual(
+      { kind: "failed" },
+    );
   });
 
   test("the engine's first load is a start, not a restart", () => {
-    expect(progressView(startProgress(0), "starting")).toEqual({
+    expect(progressView(startProgress(0), "starting", false)).toEqual({
       kind: "engine",
       restart: false,
     });

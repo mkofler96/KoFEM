@@ -151,7 +151,11 @@ test.describe("Full workflow showcase", () => {
       const loadedIds = nodes.filter((n) => n[ax] > max - tol).map((n) => n.id);
       store
         .getState()
-        .createBcGroup([{ label: "Face 1", nodeIds: fixedIds }], [0, 1, 2], 0);
+        .createBcGroup(
+          [{ label: "Face 1", nodeIds: fixedIds }],
+          [0, 1, 2],
+          [0, 0, 0],
+        );
       store
         .getState()
         .createLoadGroup([{ label: "Face 1", nodeIds: loadedIds }], 1, -2000);
@@ -167,7 +171,7 @@ test.describe("Full workflow showcase", () => {
               constraints: unknown[];
               loads: unknown[];
               surfaceLoads: unknown[];
-              isRunning: boolean;
+              activeRun: { kind: string } | null;
             };
           };
         }
@@ -178,7 +182,7 @@ test.describe("Full workflow showcase", () => {
         // Force/pressure loads reach the solver as surface tractions; moments as
         // nodal forces. Count both so the gate holds for either kind.
         loads: state.loads.length + state.surfaceLoads.length,
-        isRunning: state.isRunning,
+        isRunning: state.activeRun !== null,
       };
     });
     console.log(
@@ -224,7 +228,7 @@ test.describe("Full workflow showcase", () => {
               constraints: unknown[];
               loads: unknown[];
               surfaceLoads: unknown[];
-              isRunning: boolean;
+              activeRun: { kind: string } | null;
             };
           };
         }
@@ -234,7 +238,7 @@ test.describe("Full workflow showcase", () => {
         nodes: state.nodes.length,
         constraints: state.constraints.length,
         loads: state.loads.length + state.surfaceLoads.length,
-        isRunning: state.isRunning,
+        isRunning: state.activeRun !== null,
       };
     });
     console.log(
@@ -284,7 +288,7 @@ test.describe("Full workflow showcase", () => {
 
     // A filter radius sized to the beam and a small iteration cap keep the run
     // fast; the emerged shape reads clearly at these settings.
-    await page.getByLabel("Filter r_min").fill("0.15");
+    await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
     await page.getByRole("button", { name: "Advanced" }).click();
     await page.getByLabel("Max iters").fill("20");
 

@@ -22,12 +22,17 @@ export function siteHeader(current = "", { themeSwitch = false } = {}) {
       <a class="site-wordmark" href="/" aria-label="KoFEM home">KoFEM<span class="site-brand-dot">.</span></a>
       <nav class="site-links" aria-label="Main navigation">
         ${SITE_PAGES.filter((page) => page.section !== "home")
-          .map((page) => `<a href="${page.href}"${active(page.section)}>${page.label}</a>`)
+          .map(
+            (page) =>
+              `<a href="${page.href}"${active(page.section)}>${page.label}</a>`,
+          )
           .join("\n        ")}
         <details class="site-more">
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -46,6 +51,8 @@ export function siteFooter() {
       <nav aria-label="Footer">
         ${SITE_PAGES.map((page) => `<a href="${page.href}">${page.label}</a>`).join("\n        ")}
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>`;

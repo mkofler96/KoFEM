@@ -20,7 +20,7 @@ interface Face {
 
 interface NamingStore {
   getState(): {
-    createBcGroup(faces: Face[], dofs: number[], value: number): void;
+    createBcGroup(faces: Face[], dofs: number[], values: number[]): void;
     createLoadGroup(faces: Face[], dof: number, totalForce: number): void;
     createTieGroup(
       a: Face[],
@@ -47,7 +47,7 @@ async function addOneOfEach(page: Page): Promise<void> {
       .__kofemStore;
     const model = store.getState();
     const face: Face = { label: "", nodeIds: [1, 2, 3], geometry: "face" };
-    model.createBcGroup([face], [0, 1, 2], 0);
+    model.createBcGroup([face], [0, 1, 2], [0, 0, 0]);
     model.createLoadGroup([face], 1, -100);
     model.createTieGroup([face], [face], "full", 0.1, "merge");
     model.createContactGroup([face], [face]);
@@ -96,7 +96,7 @@ test.describe("German browser", () => {
       .locator(`input[type="file"][accept=".vtu,.zip"]`)
       .setInputFiles(file);
     await expect(page.getByTestId("start-panel").getByRole("alert")).toHaveText(
-      "Analyse konnte nicht geladen werden: Keine KoFEM-Analysedatei: der FieldData-Eintrag „KoFEM“ fehlt – nur von KoFEM gespeicherte .vtu-Dateien können geladen werden",
+      "Keine KoFEM-Datei (.vtu oder .zip)",
     );
   });
 });

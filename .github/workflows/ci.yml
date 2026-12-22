@@ -69,6 +69,21 @@ jobs:
             echo "Only prose changed: the build and test jobs are skipped."
           fi
 
+  # Any secret in the history fails the run (gitleaks, see
+  # scripts/install-tools.sh). A pull request is checked out as its merge
+  # into the base, so this covers every commit it adds. Prose too: it runs
+  # whatever the path filter says.
+  secrets:
+    name: Secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: bash scripts/install-tools.sh
+      - run: just check-secrets
+
   # The product version, from web/package.json — also checks that Cargo.toml and
   # CHANGELOG.md agree with it, so a half-done release PR fails here.
   version:
@@ -351,8 +366,14 @@ jobs:
   # heavy STEP-to-result flows (`pipeline`); see web/playwright.config.ts.
   # A test that fails and then passes on retry is reported as flaky, with its
   # trace in the uploaded report, and does not fail the job.
+  #
+  # Playwright cuts shards by test count, in file order, not by time. The
+  # `pipeline` project holds the example rebuilds (examples-by-hand.spec.ts):
+  # about half its time in adjacent tests of up to seven minutes each. Six
+  # shards keep any run of adjacent tests within one shard well inside the
+  # timeout (KOF-668); `ui` tests take seconds, and two shards suffice.
   e2e:
-    name: Browser tests (${{ matrix.project }} ${{ matrix.shard }}/2)
+    name: Browser tests (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: [wasm, rust]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -361,8 +382,15 @@ jobs:
       # Every shard reports, so one failure does not hide another.
       fail-fast: false
       matrix:
-        project: [ui, pipeline]
-        shard: [1, 2]
+        include:
+          - { project: ui, shard: 1, shards: 2 }
+          - { project: ui, shard: 2, shards: 2 }
+          - { project: pipeline, shard: 1, shards: 6 }
+          - { project: pipeline, shard: 2, shards: 6 }
+          - { project: pipeline, shard: 3, shards: 6 }
+          - { project: pipeline, shard: 4, shards: 6 }
+          - { project: pipeline, shard: 5, shards: 6 }
+          - { project: pipeline, shard: 6, shards: 6 }
 
     env:
       KOFEM_WASM_SKIP_FETCH: 1
@@ -378,7 +406,7 @@ jobs:
         timeout-minutes: 5
 
       - name: Browser tests
-        run: just test-e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
+        run: just test-e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
 
       # The HTML report with the trace of every retried test, and the raw
       # results. Kept for green runs too: a flaky test leaves the job green.
@@ -417,6 +445,10 @@ jobs:
       - name: Fetch the example dataset
         run: just fetch-dataset
 
+      # The image is built from web/ alone, without the source its pages cite.
+      - name: Index the cited source lines
+        run: cd web && bun run source:lines
+
       - name: Set up Playwright Chromium
         uses: ./.github/actions/setup-playwright
         timeout-minutes: 5
@@ -433,8 +465,14 @@ jobs:
       - name: Smoke-test production image
         run: |
           VERSION=v${{ needs.version.outputs.version }}-$(git rev-parse --short HEAD)
-          # Same stamp as publish-image, so its build is all cache hits.
-          if [ "${GITHUB_REF}" = "refs/heads/develop" ]; then VERSION="${VERSION/-/-dev-}"; fi
+          # Same stamp and feature flags as publish-image, so its build is all
+          # cache hits: the :dev image has the dev-only feature flags, every
+          # other build is a production build without them.
+          FEATURE_FLAGS=""
+          if [ "${GITHUB_REF}" = "refs/heads/develop" ]; then
+            VERSION="${VERSION/-/-dev-}"
+            FEATURE_FLAGS="on"
+          fi
           docker buildx build \
             --load \
             --platform linux/amd64 \
@@ -442,6 +480,7 @@ jobs:
             --build-context gallery=./examples/gallery/site \
             --build-context dataset=./examples/dataset/site \
             --build-arg VITE_GIT_VERSION=${VERSION} \
+            --build-arg VITE_FEATURE_FLAGS=${FEATURE_FLAGS} \
             --cache-from=type=gha \
             --cache-to=type=gha,mode=max \
             --tag kofem-web:smoke \
@@ -476,9 +515,40 @@ jobs:
             exit 1
           fi
 
+      # The operator's legal pages are mounted at start (KOF-659): served on
+      # /impressum/ and /privacy/ in place of the placeholders, and a missing
+      # folder refuses to start rather than publish the placeholders.
+      - name: Smoke-test legal pages
+        run: |
+          curl -sf http://localhost:10000/impressum/ | grep -q 'has not published a legal notice'
+          curl -sf http://localhost:10000/privacy/ | grep -q 'has not published a privacy notice'
+          docker run -d --name kofem-smoke-legal \
+            -v "$PWD/web/tests/fixtures/legal:/etc/kofem/legal:ro" \
+            -e KOFEM_LEGAL=/etc/kofem/legal -p 10002:10000 kofem-web:smoke
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:10002/ >/dev/null && break
+            sleep 1
+          done
+          impressum=$(curl -sf http://localhost:10002/impressum/) || { docker logs kofem-smoke-legal; exit 1; }
+          privacy=$(curl -sf http://localhost:10002/privacy/)
+          printf '%s' "$impressum" | grep -q 'Example Street 1'
+          printf '%s' "$privacy" | grep -q 'privacy@example.org'
+          if printf '%s%s' "$impressum" "$privacy" | grep -q 'has not published'; then
+            echo "ERROR: the mounted notices did not replace the placeholders" >&2
+            exit 1
+          fi
+          set +e
+          timeout 30 docker run --rm -e KOFEM_LEGAL=/etc/kofem/legal kofem-web:smoke
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ] || [ "$status" -eq 124 ]; then
+            echo "ERROR: a missing legal folder must stop the container (exit $status)" >&2
+            exit 1
+          fi
+
       - name: Tear down smoke container
         if: always()
-        run: docker rm -f kofem-smoke kofem-smoke-dev || true
+        run: docker rm -f kofem-smoke kofem-smoke-dev kofem-smoke-legal || true
 
   # The one check to require before merging: green only when every gate above
   # passed (or was skipped because only prose changed).
@@ -486,6 +556,7 @@ jobs:
     name: ci
     needs:
       - changes
+      - secrets
       - version
       - rust
       - clang-tidy
@@ -550,6 +621,10 @@ jobs:
       - name: Fetch the example dataset
         run: just fetch-dataset
 
+      # The image is built from web/ alone, without the source its pages cite.
+      - name: Index the cited source lines
+        run: cd web && bun run source:lines
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -572,11 +647,13 @@ jobs:
             echo "main build: pushing :latest"
             PUSH_FLAG="--push"
             TAG_ARGS="--tag ${IMAGE}:latest --tag ${IMAGE}:${VERSION}"
+            FEATURE_FLAGS=""
           elif [ "${GITHUB_REF}" = "refs/heads/develop" ]; then
             VERSION="${VERSION/-/-dev-}"
             echo "develop build: pushing :dev"
             PUSH_FLAG="--push"
             TAG_ARGS="--tag ${IMAGE}:dev --tag ${IMAGE}:${VERSION}"
+            FEATURE_FLAGS="on"
           else
             echo "ERROR: publish-image runs only for main and develop, not ${GITHUB_REF}" >&2
             exit 1
@@ -589,6 +666,7 @@ jobs:
             --build-context gallery=./examples/gallery/site \
             --build-context dataset=./examples/dataset/site \
             --build-arg VITE_GIT_VERSION=${VERSION} \
+            --build-arg VITE_FEATURE_FLAGS=${FEATURE_FLAGS} \
             --cache-from=type=gha \
             --cache-to=type=gha,mode=max \
             --metadata-file "$RUNNER_TEMP/image-metadata.json" \

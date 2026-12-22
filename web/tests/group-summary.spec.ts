@@ -24,7 +24,9 @@ test("the support card adds its area to the DOFs it holds @pipeline", async ({
 }) => {
   await openBar(page);
   await page.locator('[data-testid^="tree-bc-"]').click();
-  await expect(page.getByTestId("group-summary")).toHaveText("10,000 mm²");
+  await expect(page.getByTestId("group-summary")).toHaveAccessibleName(
+    "10,000 mm²",
+  );
 });
 
 test("the load card adds its area and mean traction, and follows edits @pipeline", async ({
@@ -34,26 +36,26 @@ test("the load card adds its area and mean traction, and follows edits @pipeline
   await page.locator('[data-testid^="tree-load-"]').click();
   const summary = page.getByTestId("group-summary");
   // 1 MN over the 100 × 100 mm end: 100 MPa, the bar's axial stress.
-  await expect(summary).toHaveText("10,000 mm² → 100 MPa");
+  await expect(summary).toHaveAccessibleName("10,000 mm² → 100 MPa");
 
   // The value: half the force, half the traction.
   const form = page.getByTestId("load-edit-form");
   await form.locator("input").nth(0).fill("500000");
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(summary).toHaveText("10,000 mm² → 50 MPa");
+  await expect(summary).toHaveAccessibleName("10,000 mm² → 50 MPa");
 
   // The selection: add the y = 100 side, 1000 × 100 mm.
   await page.getByTitle("Add face").click();
   await lookFrom(page, [0.3, 1, 0.3]);
   await clickModelAt(page, [500, 100, 50]);
   await page.getByRole("button", { name: "Add Face", exact: true }).click();
-  await expect(summary).toHaveText("110,000 mm² → 4.55 MPa");
+  await expect(summary).toHaveAccessibleName("110,000 mm² → 4.55 MPa");
 
   // A pressure says the total force it pushes with.
   await page.getByTitle("Edit load").click();
   await form.locator("select").selectOption("pressure");
   await form.locator("input").fill("2");
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(summary).toHaveText("110,000 mm² → 220,000 N");
+  await expect(summary).toHaveAccessibleName("110,000 mm² → 220,000 N");
   await expect(page.getByTestId("group-summary-warning")).toHaveCount(0);
 });

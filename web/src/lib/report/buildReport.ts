@@ -26,18 +26,35 @@ import {
   loadKind,
   type BcFaceEntry,
 } from "../../store/boundaryGroups";
-import { contactSummaryOf } from "../contact";
+import {
+  contactSummaryOf,
+  contactSummaryWhere,
+  type ContactResult,
+  type GeneralContactSetting,
+} from "../contact";
+import { bodyOfNode } from "../solve/rigidBody";
 import { tieMethod } from "../tie";
-import type { TemperatureLoad } from "../../workers/solverTypes";
+import type { BeamSection, TemperatureLoad } from "../../workers/solverTypes";
 import type { ReactionSummary, Vec3 } from "../solve/reactions";
 import type { Legend } from "../legend";
+import type { ResultAveraging } from "../resultAveraging";
+import type { ShellSurface } from "../stressFields";
 import type { FigureImage, ReportFigures } from "./figures";
 import type { ReportAssets } from "./assets";
 import type { RefinementStudyRun } from "../../store/studySlice";
 import type { DensityResult } from "../../store/topOptSlice";
 import { verdictLine, type StudyLevel } from "../refinementStudy";
 import { safetyRowLabel, type SafetyFactorRow } from "../safetyFactor";
-import { elementBodyName, solidName } from "../regions";
+import { connectionFaceName, elementBodyName, solidName } from "../regions";
+import { faceEntryName } from "../facePick";
+import {
+  interfaceBodies,
+  interfaceLabel,
+  interfaceTypeLabel,
+  isInterfaceActive,
+  listedInterfaces,
+  type BodyInterface,
+} from "../interfaces";
 import { tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { boundaryMessages } from "../../i18n/messages/boundary";
@@ -54,13 +71,20 @@ export interface ReportInput {
   createdAt: string;
   version: string;
   nodes: Node[];
+  // The nodes the solve has unknowns at, as the Mesh panel counts them
+  // (lib/meshStatistics meshNodeCount): with a quadratic mesh's edge nodes.
+  nodeCount: number;
   elements: Element[];
   properties: Property[];
   materials: Material[];
+  beamSections: ReadonlyMap<number, BeamSection>;
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
+  // Null when the geometry cannot tell (lib/interfaces detectInterfaces).
+  interfaces: BodyInterface[] | null;
   tieGroups: TieGroup[];
   contactGroups: ContactGroup[];
+  generalContact: GeneralContactSetting | null;
   temperature: TemperatureLoad | null;
   meshSizes: MeshSizes | null;
   result: SolverResult | null;
@@ -77,6 +101,25 @@ export interface ReportInput {
   // The legend of the view the figures show, and the field's name.
   legend: Legend;
   figureField: string;
+  // What the Results view did and showed (KOF-632): its averaging, the shell
+  // surface its stress is read on (null without shells), the factor the
+  // figures draw the displacements at, the notes it showed beside the
+  // result, and the probes with what each reads of `probeField`.
+  averaging: ResultAveraging;
+  shellSurface: ShellSurface | null;
+  deformFactor: number;
+  resultNotes: string[];
+  probes: ReportProbe[];
+  probeField: string;
+  probeUnit: string;
+}
+
+// A probe as the report lists it: its name, its point on the undeformed
+// surface (mm) and the value it reads.
+export interface ReportProbe {
+  name: string;
+  at: Vec3;
+  value: number;
 }
 
 // The topology optimization's run, the density cutoff the view applies and
@@ -103,6 +146,23 @@ export interface ConnectionRow {
   nodesB: number;
 }
 
+// An interface that joins two bodies in the analysis, named as the model
+// tree names it (KOF-627), with the bodies it joins and its type.
+export interface InterfaceRow {
+  id: number;
+  name: string;
+  bodies: string;
+  type: string;
+}
+
+// How far a contact let its surfaces slide: as set on it, or finitely in a
+// large-deformation solve, which always pairs on the deformed surfaces.
+export type ReportSliding = "small" | "finite";
+
+export interface ContactRow extends ConnectionRow {
+  sliding: ReportSliding;
+}
+
 export interface TieRow extends ConnectionRow {
   method: string;
   extent: string;
@@ -125,7 +185,24 @@ export interface ReportContact {
   force: number;
   iterations: number;
   rows: ContactResultRow[];
+  // What "Contact between all bodies" found besides the picked contacts: its
+  // interfaces, how many touch, and what they carried together; null when
+  // it was off.
+  general: ReportGeneralContact | null;
   figure: ReportContactFigure | null;
+  // The body whose stabilising springs carry the largest share of its load
+  // under large deformation (KOF-597), and the most they may; null where
+  // they carry nothing.
+  stabilisation: { body: number; share: number; limit: number } | null;
+}
+
+export interface ReportGeneralContact {
+  interfaces: number;
+  touchingInterfaces: number;
+  force: number;
+  touching: number;
+  total: number;
+  peak: number;
 }
 
 export interface ReportRefinement {
@@ -139,7 +216,7 @@ export interface ReportRefinement {
   verdict: string;
 }
 
-export type ElementFamily = "solid" | "shell" | "mixed" | "plane";
+export type ElementFamily = "solid" | "shell" | "mixed" | "plane" | "beam";
 
 export interface BodyRow {
   propertyId: number;
@@ -156,7 +233,8 @@ export interface SupportRow {
   name: string;
   faces: string[];
   dofs: string;
-  value: number;
+  // The value of each held direction, in the order of `dofs`.
+  values: number[];
 }
 
 export interface LoadRow {
@@ -182,10 +260,16 @@ export interface ReportDocument {
   date: string;
   version: string;
   bodies: BodyRow[];
+  solidStressOnly: boolean;
   supports: SupportRow[];
   loads: LoadRow[];
+  interfaces: InterfaceRow[];
   ties: TieRow[];
-  contacts: ConnectionRow[];
+  contacts: ContactRow[];
+  generalContact: {
+    limit: number | null;
+    sliding: ReportSliding;
+  } | null;
   temperature: string | null;
   mesh: {
     nodes: number;
@@ -208,6 +292,13 @@ export interface ReportDocument {
   contact: ReportContact | null;
   legend: Legend;
   figureField: string;
+  averaging: ResultAveraging;
+  shellSurface: ShellSurface | null;
+  deformFactor: number;
+  resultNotes: string[];
+  probes: ReportProbe[];
+  probeField: string;
+  probeUnit: string;
 }
 
 const DOF_NAMES = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
@@ -240,6 +331,28 @@ function bodyRows(input: ReportInput, run: SolveRun | null): BodyRow[] {
         throw new Error(
           `report: property ${propertyId} uses material ${property.materialId}, which the model does not have`,
         );
+      const count = [...byType.values()].reduce((a, b) => a + b, 0);
+      if (byType.has("CBEAM")) {
+        const section = input.beamSections.get(propertyId);
+        if (section === undefined)
+          throw new Error(
+            `report: the beam elements of property ${propertyId} have no section`,
+          );
+        return {
+          propertyId,
+          name: elementBodyName(properties, property),
+          material,
+          family: "beam" as const,
+          thickness: null,
+          elementType: text.beamBody(
+            reportNumber(section.area),
+            reportNumber(section.iy),
+            reportNumber(section.iz),
+            reportNumber(section.torsionConstant),
+          ),
+          elementCount: count,
+        };
+      }
       const types: string[] = [];
       let thickness: number | null = null;
       // A 2D body: its idealisation, its plane and its thickness or depth.
@@ -263,7 +376,7 @@ function bodyRows(input: ReportInput, run: SolveRun | null): BodyRow[] {
           family: "plane" as const,
           thickness,
           elementType: types.join("; "),
-          elementCount: [...byType.values()].reduce((a, b) => a + b, 0),
+          elementCount: count,
         };
       }
       if (byType.has("CTRIA3")) {
@@ -298,7 +411,7 @@ function bodyRows(input: ReportInput, run: SolveRun | null): BodyRow[] {
         family,
         thickness,
         elementType: types.join("; "),
-        elementCount: [...byType.values()].reduce((a, b) => a + b, 0),
+        elementCount: count,
       };
     });
 }
@@ -336,27 +449,41 @@ function refinement(study: RefinementStudyRun | null): ReportRefinement | null {
 const nodeCount = (faces: BcFaceEntry[]) =>
   new Set(faces.flatMap((face) => face.nodeIds)).size;
 
-function connectionRow(group: {
-  id: number;
-  name: string;
-  facesA: BcFaceEntry[];
-  facesB: BcFaceEntry[];
-}): ConnectionRow {
+// A face of a tie or contact names the body it is on (KOF-632).
+function connectionRow(
+  group: {
+    id: number;
+    name: string;
+    facesA: BcFaceEntry[];
+    facesB: BcFaceEntry[];
+  },
+  input: ReportInput,
+): ConnectionRow {
+  const names = (faces: BcFaceEntry[]) =>
+    faces.map((face, i) =>
+      connectionFaceName(face, i, input.elements, input.properties),
+    );
   return {
     id: group.id,
     name: group.name,
-    facesA: group.facesA.map((face) => face.label),
-    facesB: group.facesB.map((face) => face.label),
+    facesA: names(group.facesA),
+    facesB: names(group.facesB),
     nodesA: nodeCount(group.facesA),
     nodesB: nodeCount(group.facesB),
   };
 }
 
-function tieRow(group: TieGroup): TieRow {
+function sliding(finite: boolean, run: SolveRun | null): ReportSliding {
+  return finite || (run !== null && run.largeDeformation !== null)
+    ? "finite"
+    : "small";
+}
+
+function tieRow(group: TieGroup, input: ReportInput): TieRow {
   const text = tr(reportMessages);
   const boundary = tr(boundaryMessages);
   return {
-    ...connectionRow(group),
+    ...connectionRow(group, input),
     method:
       tieMethod(group) === "mpc" ? boundary.methodMpc : boundary.methodMerge,
     extent:
@@ -366,7 +493,26 @@ function tieRow(group: TieGroup): TieRow {
   };
 }
 
+// What general contact found on the interfaces it grew itself: every
+// contact condition past the picked contacts (lib/contact ContactResult).
+function generalOutcome(
+  solved: ContactResult,
+  picked: number,
+): ReportGeneralContact | null {
+  const general = solved.general;
+  if (general === null) return null;
+  // The conditions general contact grew follow the picked contacts.
+  const found = contactSummaryWhere(solved, (contact) => contact >= picked);
+  return {
+    interfaces: general.interfaces,
+    touchingInterfaces: general.touchingInterfaces,
+    ...found,
+  };
+}
+
 // A solve clears its result when a contact changes, so the two come together.
+// "Contact between all bodies" finds its own interfaces (KOF-632), so its
+// result needs no picked contact.
 function contactOutcome(input: ReportInput): ReportContact | null {
   const text = tr(reportMessages);
   const solved = input.result?.contact ?? null;
@@ -375,7 +521,8 @@ function contactOutcome(input: ReportInput): ReportContact | null {
       throw new Error(text.noContactResult);
     return null;
   }
-  if (input.contactGroups.length === 0) throw new Error(text.noContacts);
+  if (input.contactGroups.length === 0 && solved.general === null)
+    throw new Error(text.noContacts);
   return {
     force: solved.force,
     iterations: solved.iterations,
@@ -384,7 +531,20 @@ function contactOutcome(input: ReportInput): ReportContact | null {
       name: group.name,
       ...contactSummaryOf(index, solved),
     })),
+    general: generalOutcome(solved, input.contactGroups.length),
     figure: input.contactFigure,
+    stabilisation:
+      solved.stabilisation === null
+        ? null
+        : {
+            body: bodyOfNode(
+              solved.stabilisation.nodeId,
+              input.elements,
+              input.properties,
+            ),
+            share: solved.stabilisation.share,
+            limit: solved.stabilisation.limit,
+          },
   };
 }
 
@@ -406,25 +566,44 @@ export function buildReport(input: ReportInput): ReportDocument {
     date: input.createdAt,
     version: input.version,
     bodies: bodyRows(input, run),
+    solidStressOnly: input.elements.some((e) => e.type === "CBEAM"),
     supports: input.bcGroups.map((group) => ({
       name: group.name,
-      faces: group.faces.map((face) => face.label),
+      faces: group.faces.map((face, i) => faceEntryName(face, i)),
       dofs: group.dofs.map((dof) => DOF_NAMES[dof]).join(", "),
-      value: group.value,
+      values: group.values,
     })),
     loads: input.loadGroups.map((group) => ({
       name: group.name,
-      faces: group.faces.map((face) => face.label),
+      faces: group.faces.map((face, i) => faceEntryName(face, i)),
       ...loadValue(group),
     })),
-    ties: input.tieGroups.map(tieRow),
-    contacts: input.contactGroups.map(connectionRow),
+    interfaces: listedInterfaces(input.interfaces, input.properties)
+      .filter((i) => isInterfaceActive(i, input.properties))
+      .map((i) => ({
+        id: i.id,
+        name: interfaceLabel(i, input.properties),
+        bodies: interfaceBodies(i, input.properties),
+        type: interfaceTypeLabel(i.type),
+      })),
+    ties: input.tieGroups.map((group) => tieRow(group, input)),
+    contacts: input.contactGroups.map((group) => ({
+      ...connectionRow(group, input),
+      sliding: sliding(group.finiteSliding, run),
+    })),
+    generalContact:
+      input.generalContact === null
+        ? null
+        : {
+            limit: input.generalContact.limit,
+            sliding: sliding(input.generalContact.finiteSliding, run),
+          },
     temperature:
       input.temperature === null
         ? null
         : text.temperature(input.temperature.formula),
     mesh: {
-      nodes: input.nodes.length,
+      nodes: input.nodeCount,
       elements: input.elements.length,
       sizes:
         input.meshSizes === null
@@ -461,5 +640,12 @@ export function buildReport(input: ReportInput): ReportDocument {
     contact: contactOutcome(input),
     legend: input.legend,
     figureField: input.figureField,
+    averaging: input.averaging,
+    shellSurface: input.shellSurface,
+    deformFactor: input.deformFactor,
+    resultNotes: input.resultNotes,
+    probes: input.probes,
+    probeField: input.probeField,
+    probeUnit: input.probeUnit,
   };
 }

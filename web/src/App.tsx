@@ -12,19 +12,24 @@ import { Viewport } from "./components/viewport/Viewport";
 import { StatusBar } from "./components/statusbar/StatusBar";
 import { CgContinuationDialog } from "./components/CgContinuationDialog";
 import { ConfirmDeleteDialog } from "./components/ConfirmDeleteDialog";
+import { TermsDialog } from "./components/TermsDialog";
+import { LoadFailedDialog } from "./components/LoadFailedDialog";
 import { UpdatePrompt } from "./components/update/UpdatePrompt";
 import { useModelStore } from "./store/modelStore";
 import { SMALL_SCREEN_QUERY, showStartScreen } from "./store/viewSlice";
 import { useMediaQuery } from "./hooks/useMediaQuery";
-import { isExampleId, openExample } from "./lib/examples";
+import { isExampleId, openExample, refuseExampleId } from "./lib/examples";
+import { guardUnsavedWork } from "./lib/unsavedWork";
+import { cancelOutdatedRuns } from "./workers/cancelRun";
 import {
   durationBucket,
   track,
   workflowParams,
   trackOnce,
+  writeConsentBanner,
 } from "./lib/analytics";
-import { tr } from "./i18n/useLocale";
-import { dialogMessages } from "./i18n/messages/dialogs";
+import { useT } from "./i18n/useLocale";
+import { consentMessages } from "./i18n/messages/consent";
 import styles from "./App.module.css";
 
 // `/app/?example=<id>` loads an example shipped in examples/gallery/site/.
@@ -33,8 +38,7 @@ function useExampleFromUrl() {
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("example");
     const controller = new AbortController();
-    if (id && !isExampleId(id))
-      window.alert(tr(dialogMessages).invalidExample(id));
+    if (id && !isExampleId(id)) refuseExampleId(id);
     else if (id) openExample(id, controller.signal);
     return () => controller.abort();
   }, []);
@@ -62,9 +66,18 @@ function useWorkflowAnalytics() {
   }, [inResults]);
 }
 
+// The cookie banner in the app's language, rewritten when it changes.
+function useConsentBannerLanguage() {
+  const text = useT(consentMessages);
+  useEffect(() => writeConsentBanner(text), [text]);
+}
+
 function Workspace() {
   useWorkflowAnalytics();
+  useConsentBannerLanguage();
   useExampleFromUrl();
+  useEffect(guardUnsavedWork, []);
+  useEffect(cancelOutdatedRuns, []);
   useTreeSelectionSync();
   // Model tree left, viewport centre, properties right. Small screens have no
   // room for the tree column; the properties drawer carries it instead.
@@ -92,6 +105,8 @@ function Workspace() {
       <StatusBar />
       <CgContinuationDialog />
       <ConfirmDeleteDialog />
+      <TermsDialog />
+      <LoadFailedDialog />
       <UpdatePrompt />
     </div>
   );

@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-07",
-  "engine": "engine-e7febb4548e8",
-  "fem": "fem-0f2a856ff85e",
+  "generated": "2026-12-21",
+  "engine": "engine-07087884861f",
+  "fem": "fem-3804bda828b3",
   "cases": [
     {
       "id": "axial-bar",
@@ -318,8 +318,8 @@
       "reference": 0.0008791208791208791,
       "referenceLabel": "θ = T·L / (G·K)",
       "tolPct": 5,
-      "fe": 0.000885612633383213,
-      "errPct": 0.7384370473404775,
+      "fe": 0.0008817482094155306,
+      "errPct": 0.2988588210166073,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -370,10 +370,10 @@
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 0.06470591879792892,
+        "max": 0.06268334018471186,
         "deform": 2000,
         "width": 1200,
-        "height": 461
+        "height": 459
       }
     },
     {
@@ -544,8 +544,8 @@
       "reference": 0.0014488895379514283,
       "referenceLabel": "θ = T·L / (G·J)",
       "tolPct": 5,
-      "fe": 0.0014773978984179011,
-      "errPct": 1.9676006845063272,
+      "fe": 0.0014604912751970843,
+      "errPct": 0.8007330401501539,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -600,13 +600,13 @@
       "readout": {
         "field": "|U|",
         "stat": "Max",
-        "value": "7.500e-2 mm"
+        "value": "7.302e-2 mm"
       },
       "figure": {
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 0.07500232750096664,
+        "max": 0.07301937530323295,
         "deform": 500,
         "width": 1200,
         "height": 900
@@ -771,8 +771,8 @@
       "reference": 100,
       "referenceLabel": "σ (uniform)",
       "tolPct": 0.01,
-      "fe": 100.00000799385711,
-      "errPct": 0.00000799385711047762,
+      "fe": 100.00000799385722,
+      "errPct": 0.000007993857224164458,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -835,7 +835,7 @@
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 0.04829989477493021,
+        "max": 0.048299894774930165,
         "deform": 200,
         "width": 1200,
         "height": 733
@@ -849,8 +849,8 @@
       "reference": 0.04591849751141781,
       "referenceLabel": "u(a), Lamé rings tied at r = c",
       "tolPct": 1,
-      "fe": 0.04562142662428728,
-      "errPct": -0.6469525425056958,
+      "fe": 0.04562075025545088,
+      "errPct": -0.6484255193517604,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -922,8 +922,8 @@
       "figure": {
         "field": "displacement",
         "unit": "mm",
-        "min": 0.02935806818936697,
-        "max": 0.04588673682368006,
+        "min": 0.029357584388247444,
+        "max": 0.0458869373704339,
         "deform": 200,
         "width": 1200,
         "height": 900
@@ -1392,8 +1392,8 @@
       "reference": 60,
       "referenceLabel": "NAFEMS LE2 target, 6·m / t²",
       "tolPct": 3,
-      "fe": 60.84996362864756,
-      "errPct": 1.4166060477459297,
+      "fe": 60.849963628676775,
+      "errPct": 1.4166060477946254,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1449,8 +1449,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 49.09364145475558,
-        "max": 66.46165288004212,
+        "min": 49.09364145487951,
+        "max": 66.46165288009782,
         "deform": 5,
         "width": 1200,
         "height": 900
@@ -2178,8 +2178,8 @@
       "reference": 3.14,
       "referenceLabel": "Howland's Kt for 2a/W = 0.2",
       "tolPct": 1,
-      "fe": 3.1360875522189726,
-      "errPct": -0.12460024780342376,
+      "fe": 3.14535203968706,
+      "errPct": 0.17044712379170898,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -2240,8 +2240,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 7.707174259625403,
-        "max": 313.0021713598998,
+        "min": 5.994204874060731,
+        "max": 314.35943948347284,
         "deform": 0,
         "width": 1200,
         "height": 720
@@ -2255,8 +2255,8 @@
       "reference": 16.666666666666668,
       "referenceLabel": "Lamé: p·(a² + b²)/(b² − a²)",
       "tolPct": 0.5,
-      "fe": 16.656006832671512,
-      "errPct": -0.06395900397093612,
+      "fe": 16.651110182066617,
+      "errPct": -0.09333890760030526,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -2312,8 +2312,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 5.905163803524277,
-        "max": 23.116723587334118,
+        "min": 5.923544067933194,
+        "max": 23.1296727091476,
         "deform": 0,
         "width": 1200,
         "height": 900
@@ -2327,8 +2327,8 @@
       "reference": 92.7,
       "referenceLabel": "NAFEMS LE1 target",
       "tolPct": 0.5,
-      "fe": 92.49198025872377,
-      "errPct": -0.22440101540046564,
+      "fe": 92.64836566351681,
+      "errPct": -0.05570047085565233,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -2374,8 +2374,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 0.019528180646819035,
-        "max": 92.43007160182503,
+        "min": 0.01426833647451096,
+        "max": 92.6472146230044,
         "deform": 0,
         "width": 1200,
         "height": 900
@@ -2586,8 +2586,8 @@
               "dofs": 939,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 0.00048436157754173145,
-              "errPct": -44.90387055462805,
+              "fe": 0.00048177640901139404,
+              "errPct": -45.19793347495393,
               "ci": false
             },
             {
@@ -2600,8 +2600,8 @@
               "dofs": 2733,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 0.0006444778752037111,
-              "errPct": -26.69064169557786,
+              "fe": 0.0006435701151454657,
+              "errPct": -26.79389940220327,
               "ci": false
             },
             {
@@ -2614,8 +2614,8 @@
               "dofs": 19269,
               "maxElementSize": 12.5,
               "minElementSize": 1.25,
-              "fe": 0.0008108314322073566,
-              "errPct": -7.767924586413183,
+              "fe": 0.0008110853292601666,
+              "errPct": -7.739043796656054,
               "ci": false
             }
           ]
@@ -2635,8 +2635,8 @@
               "dofs": 5904,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 0.0008798659048153676,
-              "errPct": 0.08474667274806022,
+              "fe": 0.0008603435551647233,
+              "errPct": -2.135920600012726,
               "ci": false
             },
             {
@@ -2649,8 +2649,8 @@
               "dofs": 16596,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 0.0008917399425084439,
-              "errPct": 1.435418460335495,
+              "fe": 0.0008803078976231879,
+              "errPct": 0.13502335463762327,
               "ci": false
             },
             {
@@ -2663,8 +2663,8 @@
               "dofs": 133131,
               "maxElementSize": 12.5,
               "minElementSize": 1.25,
-              "fe": 0.000885612633383213,
-              "errPct": 0.7384370473404775,
+              "fe": 0.0008817482094155306,
+              "errPct": 0.2988588210166073,
               "ci": true
             },
             {
@@ -2677,8 +2677,8 @@
               "dofs": 221763,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": 0.0008833273516755361,
-              "errPct": 0.47848625309222825,
+              "fe": 0.0008802316300889348,
+              "errPct": 0.126347922616332,
               "ci": false
             }
           ]
@@ -2689,7 +2689,7 @@
           "series": "P2 (quadratic)",
           "mesh": "10 mm",
           "dofs": 221763,
-          "value": 0.0008833273516755361
+          "value": 0.0008802316300889348
         },
         "series": [
           {
@@ -2706,17 +2706,16 @@
               0.3461684446902582
             ],
             "relErrors": [
-              -0.451662425460989,
-              -0.27039746478897575,
-              -0.08207140799010224
+              -0.45267087373045495,
+              -0.2688627707226992,
+              -0.07855466500537134
             ],
-            "observed": 1.603824693344745,
-            "expected": 1,
+            "observed": 1.6485743715327807,
+            "expected": 1.4223458659429322,
             "smooth": 2,
             "readout": "an energy-type result converges at 2p on a smooth solution",
             "caps": [
-              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42",
-              "the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h, which caps it at 1"
+              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42"
             ],
             "pass": true
           },
@@ -2734,17 +2733,16 @@
               0.3461684446902582
             ],
             "relErrors": [
-              -0.003918645622829043,
-              0.009523752227246728,
-              0.0025871288864112367
+              -0.022594138002291618,
+              0.00008664484624962229,
+              0.001722932095092514
             ],
             "observed": null,
-            "expected": 1,
+            "expected": 1.4223458659429322,
             "smooth": 4,
             "readout": "an energy-type result converges at 2p on a smooth solution",
             "caps": [
-              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42",
-              "the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h, which caps it at 1"
+              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42"
             ],
             "pass": true
           }
@@ -3139,8 +3137,8 @@
               "dofs": 2907,
               "maxElementSize": 20,
               "minElementSize": 2,
-              "fe": 0.001356834397767469,
-              "errPct": -6.353496092884704,
+              "fe": 0.0013588623176253075,
+              "errPct": -6.2135323617154015,
               "ci": false
             },
             {
@@ -3153,8 +3151,8 @@
               "dofs": 9432,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": 0.0013632018217554318,
-              "errPct": -5.914026842732922,
+              "fe": 0.0013631680072591025,
+              "errPct": -5.916360664286849,
               "ci": false
             },
             {
@@ -3167,8 +3165,8 @@
               "dofs": 23373,
               "maxElementSize": 7.5,
               "minElementSize": 0.75,
-              "fe": 0.0014225895034144747,
-              "errPct": -1.815185619611755,
+              "fe": 0.0014216750571839913,
+              "errPct": -1.8782992115406707,
               "ci": false
             }
           ]
@@ -3188,8 +3186,8 @@
               "dofs": 17274,
               "maxElementSize": 20,
               "minElementSize": 2,
-              "fe": 0.0015289447446722847,
-              "errPct": 5.52528019727755,
+              "fe": 0.0015051419135649758,
+              "errPct": 3.8824474979012042,
               "ci": false
             },
             {
@@ -3202,8 +3200,8 @@
               "dofs": 23487,
               "maxElementSize": 15,
               "minElementSize": 1.5,
-              "fe": 0.0014919150133211425,
-              "errPct": 2.9695483501487314,
+              "fe": 0.0014721850874281554,
+              "errPct": 1.6078209460787813,
               "ci": false
             },
             {
@@ -3216,8 +3214,8 @@
               "dofs": 56694,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": 0.0014773978984179011,
-              "errPct": 1.9676006845063272,
+              "fe": 0.0014604912751970843,
+              "errPct": 0.8007330401501539,
               "ci": true
             },
             {
@@ -3230,8 +3228,8 @@
               "dofs": 153312,
               "maxElementSize": 7.5,
               "minElementSize": 0.75,
-              "fe": 0.0014686730891057482,
-              "errPct": 1.3654285324119093,
+              "fe": 0.0014551935003559383,
+              "errPct": 0.43508923485107,
               "ci": false
             },
             {
@@ -3244,8 +3242,8 @@
               "dofs": 345183,
               "maxElementSize": 5,
               "minElementSize": 0.5,
-              "fe": 0.0014593313122196988,
-              "errPct": 0.7206742815628335,
+              "fe": 0.0014516103987169155,
+              "errPct": 0.18778938588611863,
               "ci": false
             }
           ]
@@ -3256,7 +3254,7 @@
           "series": "P2 (quadratic)",
           "mesh": "5 mm",
           "dofs": 345183,
-          "value": 0.0014593313122196988
+          "value": 0.0014516103987169155
         },
         "series": [
           {
@@ -3273,17 +3271,16 @@
               0.45554316557219315
             ],
             "relErrors": [
-              -0.07023553431216933,
-              -0.06587228661464843,
-              -0.0251771537399128
+              -0.06389323276658006,
+              -0.06092708590127736,
+              -0.020622159747122316
             ],
-            "observed": 1.2944243607630306,
-            "expected": 1,
+            "observed": 1.426297214968528,
+            "expected": 1.4223458659429322,
             "smooth": 2,
             "readout": "an energy-type result converges at 2p on a smooth solution",
             "caps": [
-              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42",
-              "the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h, which caps it at 1"
+              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42"
             ],
             "pass": true
           },
@@ -3301,17 +3298,16 @@
               0.45554316557219315
             ],
             "relErrors": [
-              0.022327829759153626,
-              0.012380044234590144,
-              0.006401409198737855
+              0.014173698899805336,
+              0.006117947686251507,
+              0.002468363165619358
             ],
-            "observed": 1.8180660499607741,
-            "expected": 1,
+            "observed": 2.5418308406639887,
+            "expected": 1.4223458659429322,
             "smooth": 4,
             "readout": "an energy-type result converges at 2p on a smooth solution",
             "caps": [
-              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42",
-              "the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h, which caps it at 1"
+              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42"
             ],
             "pass": true
           }
@@ -3681,56 +3677,56 @@
               "mesh": "4 mm",
               "order": 1,
               "elementType": "CTRIA3",
-              "elements": 1300,
-              "vertices": 718,
-              "nodes": 718,
-              "dofs": 4308,
+              "elements": 1064,
+              "vertices": 583,
+              "nodes": 583,
+              "dofs": 3498,
               "maxElementSize": 4,
               "minElementSize": 0.4,
-              "fe": 3.1062913915564736,
-              "errPct": -1.0735225618957491,
+              "fe": 2.345779774639038,
+              "errPct": -25.293637750349106,
               "ci": false
             },
             {
               "mesh": "2 mm",
               "order": 1,
               "elementType": "CTRIA3",
-              "elements": 4764,
-              "vertices": 2512,
-              "nodes": 2512,
-              "dofs": 15072,
+              "elements": 4260,
+              "vertices": 2230,
+              "nodes": 2230,
+              "dofs": 13380,
               "maxElementSize": 2,
               "minElementSize": 0.2,
-              "fe": 3.1310078151714187,
-              "errPct": -0.28637531301214775,
+              "fe": 2.7899955223841566,
+              "errPct": -11.14663941451731,
               "ci": false
             },
             {
               "mesh": "1 mm",
               "order": 1,
               "elementType": "CTRIA3",
-              "elements": 18261,
-              "vertices": 9387,
-              "nodes": 9387,
-              "dofs": 56322,
+              "elements": 17108,
+              "vertices": 8753,
+              "nodes": 8753,
+              "dofs": 52518,
               "maxElementSize": 1,
               "minElementSize": 0.1,
-              "fe": 3.1329964561666217,
-              "errPct": -0.22304279724135104,
-              "ci": true
+              "fe": 3.0177583070328025,
+              "errPct": -3.89304754672604,
+              "ci": false
             },
             {
               "mesh": "0.5 mm",
               "order": 1,
               "elementType": "CTRIA3",
-              "elements": 70637,
-              "vertices": 35827,
-              "nodes": 35827,
-              "dofs": 214962,
+              "elements": 68009,
+              "vertices": 34401,
+              "nodes": 34401,
+              "dofs": 206406,
               "maxElementSize": 0.5,
               "minElementSize": 0.05,
-              "fe": 3.151605694562402,
-              "errPct": 0.369608107082856,
+              "fe": 3.0905641339463257,
+              "errPct": -1.5743906386520525,
               "ci": false
             }
           ]
@@ -3823,8 +3819,8 @@
               "dofs": 792,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 60.37266208498801,
-              "errPct": 0.621103474980013,
+              "fe": 60.37266208499906,
+              "errPct": 0.6211034749984279,
               "ci": false
             },
             {
@@ -3837,8 +3833,8 @@
               "dofs": 3168,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 60.84996362864756,
-              "errPct": 1.4166060477459297,
+              "fe": 60.849963628676775,
+              "errPct": 1.4166060477946254,
               "ci": true
             },
             {
@@ -3851,8 +3847,8 @@
               "dofs": 12444,
               "maxElementSize": 12.5,
               "minElementSize": 1.25,
-              "fe": 60.93928066916381,
-              "errPct": 1.5654677819396785,
+              "fe": 60.93928066895271,
+              "errPct": 1.5654677815878533,
               "ci": false
             }
           ]
@@ -4614,42 +4610,56 @@
               "mesh": "8 mm",
               "order": 1,
               "elementType": "CPLANE3",
-              "elements": 396,
-              "vertices": 234,
-              "nodes": 234,
-              "dofs": 468,
+              "elements": 269,
+              "vertices": 161,
+              "nodes": 161,
+              "dofs": 322,
               "maxElementSize": 8,
               "minElementSize": 0.8,
-              "fe": 2.9236193783181688,
-              "errPct": -6.891102601332209,
+              "fe": 2.0477893364408524,
+              "errPct": -34.78377909424037,
               "ci": false
             },
             {
               "mesh": "4 mm",
               "order": 1,
               "elementType": "CPLANE3",
-              "elements": 1300,
-              "vertices": 718,
-              "nodes": 718,
-              "dofs": 1436,
+              "elements": 1064,
+              "vertices": 583,
+              "nodes": 583,
+              "dofs": 1166,
               "maxElementSize": 4,
               "minElementSize": 0.4,
-              "fe": 3.1026054429905208,
-              "errPct": -1.1909094589006164,
+              "fe": 2.5415010934276294,
+              "errPct": -19.060474731604163,
               "ci": false
             },
             {
               "mesh": "2 mm",
               "order": 1,
               "elementType": "CPLANE3",
-              "elements": 4764,
-              "vertices": 2512,
-              "nodes": 2512,
-              "dofs": 5024,
+              "elements": 4260,
+              "vertices": 2230,
+              "nodes": 2230,
+              "dofs": 4460,
               "maxElementSize": 2,
               "minElementSize": 0.2,
-              "fe": 3.1536301595656995,
-              "errPct": 0.4340815148311895,
+              "fe": 2.9399590956285113,
+              "errPct": -6.370729438582446,
+              "ci": false
+            },
+            {
+              "mesh": "1 mm",
+              "order": 1,
+              "elementType": "CPLANE3",
+              "elements": 17108,
+              "vertices": 8753,
+              "nodes": 8753,
+              "dofs": 17506,
+              "maxElementSize": 1,
+              "minElementSize": 0.1,
+              "fe": 3.1054216401323647,
+              "errPct": -1.1012216518355245,
               "ci": false
             }
           ]
@@ -4663,42 +4673,56 @@
               "mesh": "8 mm",
               "order": 2,
               "elementType": "CPLANE3",
-              "elements": 396,
-              "vertices": 234,
-              "nodes": 863,
-              "dofs": 1726,
+              "elements": 269,
+              "vertices": 161,
+              "nodes": 590,
+              "dofs": 1180,
               "maxElementSize": 8,
               "minElementSize": 0.8,
-              "fe": 2.9597712519555746,
-              "errPct": -5.739769046000815,
+              "fe": 2.715915520407068,
+              "errPct": -13.505875146271723,
               "ci": false
             },
             {
               "mesh": "4 mm",
               "order": 2,
               "elementType": "CPLANE3",
-              "elements": 1300,
-              "vertices": 718,
-              "nodes": 2735,
-              "dofs": 5470,
+              "elements": 1064,
+              "vertices": 583,
+              "nodes": 2229,
+              "dofs": 4458,
               "maxElementSize": 4,
               "minElementSize": 0.4,
-              "fe": 3.1360875522189726,
-              "errPct": -0.12460024780342376,
-              "ci": true
+              "fe": 2.951208925230851,
+              "errPct": -6.01245461048246,
+              "ci": false
             },
             {
               "mesh": "2 mm",
               "order": 2,
               "elementType": "CPLANE3",
-              "elements": 4764,
-              "vertices": 2512,
-              "nodes": 9787,
-              "dofs": 19574,
+              "elements": 4260,
+              "vertices": 2230,
+              "nodes": 8719,
+              "dofs": 17438,
               "maxElementSize": 2,
               "minElementSize": 0.2,
-              "fe": 3.145341461500745,
-              "errPct": 0.170110238877222,
+              "fe": 3.0779193076971176,
+              "errPct": -1.977092111556767,
+              "ci": false
+            },
+            {
+              "mesh": "1 mm",
+              "order": 2,
+              "elementType": "CPLANE3",
+              "elements": 17108,
+              "vertices": 8753,
+              "nodes": 34613,
+              "dofs": 69226,
+              "maxElementSize": 1,
+              "minElementSize": 0.1,
+              "fe": 3.13057028510764,
+              "errPct": -0.30030939147644364,
               "ci": false
             }
           ]
@@ -4730,8 +4754,8 @@
               "dofs": 168,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": 16.62323967113422,
-              "errPct": -0.2605619731946973,
+              "fe": 16.62323967113425,
+              "errPct": -0.26056197319450547,
               "ci": false
             },
             {
@@ -4744,8 +4768,8 @@
               "dofs": 594,
               "maxElementSize": 5,
               "minElementSize": 0.5,
-              "fe": 16.67217586857085,
-              "errPct": 0.03305521142509348,
+              "fe": 16.67217586857083,
+              "errPct": 0.033055211424965585,
               "ci": false
             },
             {
@@ -4758,8 +4782,8 @@
               "dofs": 2264,
               "maxElementSize": 2.5,
               "minElementSize": 0.25,
-              "fe": 16.683482236172594,
-              "errPct": 0.10089341703555732,
+              "fe": 16.68348223617236,
+              "errPct": 0.10089341703415043,
               "ci": false
             }
           ]
@@ -4779,8 +4803,8 @@
               "dofs": 598,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": 16.245217712011264,
-              "errPct": -2.5286937279324206,
+              "fe": 16.464371768269995,
+              "errPct": -1.2137693903800368,
               "ci": false
             },
             {
@@ -4793,8 +4817,8 @@
               "dofs": 2236,
               "maxElementSize": 5,
               "minElementSize": 0.5,
-              "fe": 16.59021436091525,
-              "errPct": -0.45871383450850084,
+              "fe": 16.609109417866947,
+              "errPct": -0.3453434927983281,
               "ci": false
             },
             {
@@ -4807,8 +4831,8 @@
               "dofs": 8782,
               "maxElementSize": 2.5,
               "minElementSize": 0.25,
-              "fe": 16.656006832671512,
-              "errPct": -0.06395900397093612,
+              "fe": 16.651110182066617,
+              "errPct": -0.09333890760030526,
               "ci": true
             }
           ]
@@ -4834,28 +4858,42 @@
               "mesh": "100 mm",
               "order": 1,
               "elementType": "CPLANE3",
-              "elements": 1876,
-              "vertices": 1027,
-              "nodes": 1027,
-              "dofs": 2054,
+              "elements": 1194,
+              "vertices": 648,
+              "nodes": 648,
+              "dofs": 1296,
               "maxElementSize": 100,
               "minElementSize": 10,
-              "fe": 91.29241435249372,
-              "errPct": -1.5184311192085012,
+              "fe": 86.67759857655895,
+              "errPct": -6.496657414715267,
               "ci": false
             },
             {
               "mesh": "50 mm",
               "order": 1,
               "elementType": "CPLANE3",
-              "elements": 6372,
-              "vertices": 3362,
-              "nodes": 3362,
-              "dofs": 6724,
+              "elements": 4862,
+              "vertices": 2533,
+              "nodes": 2533,
+              "dofs": 5066,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 93.0897863395226,
-              "errPct": 0.42048148815814573,
+              "fe": 91.21292956398797,
+              "errPct": -1.604175227628946,
+              "ci": false
+            },
+            {
+              "mesh": "25 mm",
+              "order": 1,
+              "elementType": "CPLANE3",
+              "elements": 19296,
+              "vertices": 9852,
+              "nodes": 9852,
+              "dofs": 19704,
+              "maxElementSize": 25,
+              "minElementSize": 2.5,
+              "fe": 92.2707775089372,
+              "errPct": -0.4630231834550185,
               "ci": false
             }
           ]
@@ -4869,42 +4907,42 @@
               "mesh": "100 mm",
               "order": 2,
               "elementType": "CPLANE3",
-              "elements": 1876,
-              "vertices": 1027,
-              "nodes": 3929,
-              "dofs": 7858,
+              "elements": 1194,
+              "vertices": 648,
+              "nodes": 2489,
+              "dofs": 4978,
               "maxElementSize": 100,
               "minElementSize": 10,
-              "fe": 91.14115678161203,
-              "errPct": -1.681600019836006,
+              "fe": 90.66082907651807,
+              "errPct": -2.19975288401503,
               "ci": false
             },
             {
               "mesh": "50 mm",
               "order": 2,
               "elementType": "CPLANE3",
-              "elements": 6372,
-              "vertices": 3362,
-              "nodes": 13095,
-              "dofs": 26190,
+              "elements": 4862,
+              "vertices": 2533,
+              "nodes": 9927,
+              "dofs": 19854,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 92.49198025872377,
-              "errPct": -0.22440101540046564,
-              "ci": true
+              "fe": 92.0904867328484,
+              "errPct": -0.6575116150502679,
+              "ci": false
             },
             {
               "mesh": "25 mm",
               "order": 2,
               "elementType": "CPLANE3",
-              "elements": 22516,
-              "vertices": 11608,
-              "nodes": 45731,
-              "dofs": 91462,
+              "elements": 19296,
+              "vertices": 9852,
+              "nodes": 38999,
+              "dofs": 77998,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 92.60626918727691,
-              "errPct": -0.10111198783505383,
+              "fe": 92.50344625161367,
+              "errPct": -0.21203209103164591,
               "ci": false
             }
           ]

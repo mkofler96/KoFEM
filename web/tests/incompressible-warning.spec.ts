@@ -20,7 +20,7 @@ const storeState = (page: import("@playwright/test").Page) =>
         __kofemStore: {
           getState(): {
             nodes: unknown[];
-            isMeshing: boolean;
+            activeRun: { kind: string } | null;
             elementOrder: number;
           };
         };
@@ -28,7 +28,7 @@ const storeState = (page: import("@playwright/test").Page) =>
     ).__kofemStore.getState();
     return {
       nodes: store.nodes.length,
-      meshing: store.isMeshing,
+      meshing: store.activeRun?.kind === "mesh",
       order: store.elementOrder,
     };
   });

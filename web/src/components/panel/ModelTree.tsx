@@ -8,6 +8,7 @@ import {
   addSelection,
   isDrawnBoundaryKind,
   itemSelection,
+  materialLeftSelection,
   meshSelection,
   type AddKind,
   type TreeGroup,
@@ -20,6 +21,7 @@ import { useTreeItems } from "./modelTreeItems";
 import { EYE_ICON, EYE_OFF_ICON } from "./bodyIcons";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import { requestDelete } from "../../store/confirmDelete";
+import { couplingDependents } from "../../store/couplingSlice";
 import { useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
 import styles from "./ModelTree.module.css";
@@ -177,6 +179,7 @@ export function ModelTree() {
     (s) => s.setRegionMaxElementSize,
   );
   const setTemperature = useModelStore((s) => s.setTemperature);
+  const setGeneralContact = useModelStore((s) => s.setGeneralContact);
   const deleteStudy = useModelStore((s) => s.deleteStudy);
   const deleteResultPlot = useModelStore((s) => s.deleteResultPlot);
   const setPlotSection = useModelStore((s) => s.setPlotSection);
@@ -209,6 +212,7 @@ export function ModelTree() {
       load: deleteLoadGroup,
       tie: deleteTieGroup,
       contact: deleteContactGroup,
+      generalContact: () => setGeneralContact(null),
       coupling: deleteCouplingGroup,
       temperature: () => setTemperature(null),
       interface: removeInterface,
@@ -223,9 +227,11 @@ export function ModelTree() {
       const back: TreeSelection =
         kind === "section"
           ? itemSelection("results", "plot", itemId)
-          : group === "mesh"
-            ? meshSelection(items.mesh.some((i) => i.kind === "mesh"))
-            : addSelection(group);
+          : kind === "material"
+            ? materialLeftSelection(materials, itemId)
+            : group === "mesh"
+              ? meshSelection(items.mesh.some((i) => i.kind === "mesh"))
+              : addSelection(group);
       selectTreeNode(back);
     }
     run(itemId);
@@ -282,7 +288,9 @@ export function ModelTree() {
           onClick={onClick}
         >
           <span className={styles.marker}>{marker}</span>
-          <span className={styles.label}>{label}</span>
+          <span className={styles.label} title={label}>
+            {label}
+          </span>
           {detail && <span className={styles.detail}>{detail}</span>}
         </button>
         {actions && <span className={styles.actions}>{actions}</span>}
@@ -407,8 +415,15 @@ export function ModelTree() {
                             testId={`tree-delete-${kind}-${item.id}`}
                             label={item.label}
                             onClick={() =>
-                              requestDelete(item.label, () =>
-                                deleteItem(id, kind, item.id),
+                              requestDelete(
+                                item.label,
+                                () => deleteItem(id, kind, item.id),
+                                kind === "coupling"
+                                  ? couplingDependents(
+                                      useModelStore.getState(),
+                                      item.id,
+                                    )
+                                  : [],
                               )
                             }
                           />

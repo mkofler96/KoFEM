@@ -15,7 +15,8 @@ import {
 } from "../wasm/fem/kofem_wasm.js";
 import type { Element, Node, Property } from "../store/modelStore";
 import type { PickGeometry } from "./facePick";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
+import { formatExponential } from "../i18n/numbers";
 import { resultsMessages } from "../i18n/messages/results";
 
 /** The share of the model's volume each percentile row in Results stands for. */
@@ -230,6 +231,30 @@ export interface PeakLocation {
 }
 
 /**
+ * The note beside a peak on idealised supports or loads (KOF-495): where it
+ * is, and the volume-weighted P99 (in `unit`) to judge the part on instead.
+ * The Results panel and the report both word it here (KOF-632).
+ */
+export function peakOnBoundaryNote(
+  on: PeakLocation["on"],
+  p99: number | undefined,
+  unit: string,
+): string {
+  const text = tr(resultsMessages);
+  const intl = intlTag();
+  return text.peakOnBoundary(
+    new Intl.ListFormat(intl).format(
+      on.map(({ kind, name }) =>
+        kind === "support" ? text.peakSupport(name) : text.peakLoad(name),
+      ),
+    ),
+    p99 === undefined
+      ? undefined
+      : `${formatExponential(p99, 3, intl)} ${unit}`,
+  );
+}
+
+/**
  * Where `values` (one per node, in node order) is largest, and the idealised
  * supports and loads on that node or on a node it shares an element with
  * (KOF-495). Rust decides which groups are idealised
@@ -259,11 +284,17 @@ export function fieldPeakLocation(
       if (i === undefined) throw new Error(text.peakUnknownNode(owner, id));
       return i;
     });
-  const shellTriangles = elements.flatMap((element) =>
-    element.type === "CTRIA3"
-      ? Array.from(indices(text.peakElement(element.id), element.nodeIds))
-      : [],
-  );
+  const trianglesOf = (type: Element["type"]) =>
+    Uint32Array.from(
+      elements.flatMap((element) =>
+        element.type === type
+          ? Array.from(indices(text.peakElement(element.id), element.nodeIds))
+          : [],
+      ),
+    );
+  // A shell's edge and a 2D model's edge bound the part.
+  const shellTriangles = trianglesOf("CTRIA3");
+  const planeTriangles = trianglesOf("CPLANE3");
   const groups = [
     ...supports.map((group) => ({ kind: "support" as const, group })),
     ...loads.map((group) => ({ kind: "load" as const, group })),
@@ -299,7 +330,8 @@ export function fieldPeakLocation(
     const peak = fieldPeak(
       points,
       values,
-      Uint32Array.from(shellTriangles),
+      shellTriangles,
+      planeTriangles,
       Uint32Array.from(elementNodes),
       Uint32Array.from(elementOffsets),
       conditions,

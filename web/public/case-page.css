@@ -56,3 +56,9 @@ main table {
 main .btn {
   color: var(--bg);
 }
+
+.build-name {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  cursor: help;
+}

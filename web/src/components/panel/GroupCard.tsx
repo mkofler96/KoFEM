@@ -8,6 +8,8 @@ import { requestDelete } from "../../store/confirmDelete";
 import { useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { BoundarySymbolIcon, type BoundarySymbol } from "./BoundarySymbolIcon";
+import { faceEntryName } from "../../lib/facePick";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // One entry in the BC / load group list: name + summary header with the
@@ -29,6 +31,7 @@ export function GroupCard({
   onDelete,
   onRemoveFace,
   onRename,
+  deleteAlso = [],
 }: {
   name: string;
   meta: string;
@@ -46,6 +49,8 @@ export function GroupCard({
   onRemoveFace(faceId: number): void;
   // Given a trimmed, non-blank name. Absent: the group has no Name field.
   onRename?(name: string): void;
+  // What deleting the group deletes with it, named when it asks.
+  deleteAlso?: string[];
 }) {
   const text = useT(boundaryMessages);
   return (
@@ -53,7 +58,21 @@ export function GroupCard({
       <div className={styles.bcGroupHeader}>
         <BoundarySymbolIcon symbol={symbol} />
         <span className={styles.bcGroupName}>{name}</span>
-        <span className={styles.bcGroupMeta}>{meta}</span>
+        <span className={styles.bcGroupMeta} title={meta}>
+          {meta}
+        </span>
+        {summary && !summary.missing && (
+          <HintIcon
+            symbol="ⓘ"
+            hint={
+              summary.hint === undefined
+                ? summary.summary
+                : `${summary.summary} (${summary.hint})`
+            }
+            testId="group-summary"
+            tone="hint"
+          />
+        )}
         <div className={styles.treeItemActions}>
           <button
             className={styles.iconBtn}
@@ -72,15 +91,19 @@ export function GroupCard({
           <button
             className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
             title={deleteTitle}
-            onClick={() => requestDelete(name, onDelete)}
+            onClick={() => requestDelete(name, onDelete, deleteAlso)}
           >
             ✕
           </button>
         </div>
       </div>
-      {(summary || planeWarning) && (
-        <div className={styles.bcGroupSummary} data-testid="group-summary">
-          {summary && <div title={summary.hint}>{summary.summary}</div>}
+      {(summary?.missing || summary?.warning || planeWarning) && (
+        <div className={styles.bcGroupSummary}>
+          {summary?.missing && (
+            <div title={summary.hint} data-testid="group-summary">
+              {summary.summary}
+            </div>
+          )}
           {summary?.warning && (
             <div
               className={styles.bcGroupWarning}
@@ -101,14 +124,18 @@ export function GroupCard({
       )}
       {onRename && <GroupNameField name={name} onRename={onRename} />}
       {editForm}
-      {faces.map((face) => (
+      {faces.map((face, i) => (
         <div key={face.id} className={styles.bcFaceRow}>
           <span className={styles.bcFaceIndent}>└</span>
-          <span className={styles.bcFaceName}>{face.label}</span>
+          <span className={styles.bcFaceName}>{faceEntryName(face, i)}</span>
           <button
             className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
             title={text.removeFace}
-            onClick={() => onRemoveFace(face.id)}
+            onClick={() =>
+              removeFaceAsking(faces, face.id, onRemoveFace, () =>
+                requestDelete(name, () => onRemoveFace(face.id), deleteAlso),
+              )
+            }
           >
             ×
           </button>
@@ -118,10 +145,33 @@ export function GroupCard({
   );
 }
 
-// The group's name, renamed as the user types (KOF-339): the model tree and the
-// panel title follow each keystroke. A blank name is never applied; the group
+// Remove face `faceId` of `faces`, or, where it is the last and so removing
+// it deletes its group, `ask` first as deleting the group does (KOF-627).
+export function removeFaceAsking(
+  faces: readonly { id: number }[],
+  faceId: number,
+  remove: (faceId: number) => void,
+  ask: () => void,
+): void {
+  if (faces.length === 1 && faces[0].id === faceId) ask();
+  else remove(faceId);
+}
+
+export function GroupNameField(props: {
+  name: string;
+  onRename(name: string): void;
+}) {
+  return (
+    <div className={styles.groupNameRow}>
+      <NameField {...props} />
+    </div>
+  );
+}
+
+// A name, renamed as the user types (KOF-339): the model tree and the panel
+// title follow each keystroke. A blank name is never applied; the object
 // keeps its last name and the field says so until a name is typed.
-function GroupNameField({
+export function NameField({
   name,
   onRename,
 }: {
@@ -133,7 +183,7 @@ function GroupNameField({
   const blank = draft.trim() === "";
   const text = useT(boundaryMessages);
   return (
-    <div className={styles.groupNameRow}>
+    <>
       <div className={styles.formRow}>
         <label className={styles.formLabel} htmlFor={inputId}>
           {text.name}
@@ -155,6 +205,6 @@ function GroupNameField({
           {text.blankName(name)}
         </div>
       )}
-    </div>
+    </>
   );
 }

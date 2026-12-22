@@ -86,9 +86,12 @@ impl FemError {
             | Self::AxisymmetricNotPositive { .. } => Numerical(SingularMatrix),
             Self::NotConverged { .. }
             | Self::GmresNotConverged { .. }
+            | Self::EigenvaluesNotConverged { .. }
             | Self::TangentSolve { .. }
             | Self::AxisymmetricNotConverging { .. } => Numerical(NotConverged),
-            Self::NewtonNotConverged { .. } => Numerical(NewtonNotConverged),
+            Self::NewtonNotConverged { .. } | Self::LineSearchCollapsed { .. } => {
+                Numerical(NewtonNotConverged)
+            }
             Self::TangentNotPositiveDefinite { .. } => Numerical(UnstableTangent),
             Self::InvertedElement { .. } => Numerical(InvertedElement),
             Self::StretchBeyondLaw { .. } => Numerical(MaterialLimit),
@@ -109,6 +112,7 @@ impl FemError {
             | Self::InvalidSettings { .. }
             | Self::SurfaceLoadUnmatched { .. }
             | Self::SurfaceLoadArea { .. }
+            | Self::MomentLoad { .. }
             | Self::ShellEdgeLoad { .. }
             | Self::Coupling { .. }
             | Self::CouplingInput { .. }
@@ -122,10 +126,14 @@ impl FemError {
             | Self::Thickness { .. }
             | Self::Section(_)
             | Self::Contact { .. }
+            | Self::ContactPair { .. }
             | Self::Plane { .. }
             | Self::CrossSection { .. }
             | Self::Beam { .. }
             | Self::ContactUnheld { .. }
+            | Self::ContactTravel { .. }
+            | Self::ContactLanding { .. }
+            | Self::ContactStabilised { .. }
             | Self::PartialHexTetInterface { .. }
             | Self::AxisymmetricNonPositive { .. }
             | Self::AxisymmetricMeridianOffAxis { .. }
@@ -143,6 +151,8 @@ impl FemError {
             | Self::ReactionInput { .. }
             | Self::ReportField { .. }
             | Self::BoundarySummary { .. }
+            | Self::WallBendingInput { .. }
+            | Self::ExtrusionInput { .. }
             | Self::ReducedSystem
             | Self::MatrixEntry { .. }
             | Self::DofOutOfRange { .. }
@@ -154,9 +164,11 @@ impl FemError {
             | Self::SectionInput { .. }
             | Self::StatisticsInput { .. }
             | Self::MeshStatisticsInput { .. }
+            | Self::MeshEstimateInput { .. }
             | Self::SafetyFactorInput { .. }
             | Self::RigidBodyInput { .. }
             | Self::TriangleArrayLength { .. }
+            | Self::SolidsWith2dTriangles { .. }
             | Self::TriangleVertexOutOfRange { .. }
             | Self::ThicknessCount { .. }
             | Self::ShellMaterialIdCount { .. }

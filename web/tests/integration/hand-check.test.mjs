@@ -71,7 +71,7 @@ const clamp = (overrides = {}) => ({
   id: 1,
   name: "Clamped end",
   dofs: [0, 1, 2],
-  value: 0,
+  values: [0, 0, 0],
   faces: [face(1, 1, [1, 2, 3])],
   ...overrides,
 });
@@ -389,8 +389,11 @@ describe("Hand check: probes", () => {
     expect(at([100, 0, 0], "top")).toEqual({ kind: "compare", fe: 10 });
     expect(at([0, 50, 0], "bottom")).toEqual({ kind: "compare", fe: -30 });
     expect(at([0, 0, 0], "top")).toEqual({ kind: "compare", fe: 20 });
-    // A point off the surface reads its nearest surface point: node 1.
-    expect(at([120, -5, 3], "top")).toEqual({ kind: "compare", fe: 10 });
+    // A point off the part is refused, not moved to the nearest surface
+    // point (KOF-665).
+    expect(() => at([120, -5, 3], "top")).toThrow(
+      "The point is 20.8 mm off the part's surface.",
+    );
   });
 
   test("stress at a point on a result without stress tensors is an error", () => {
@@ -568,7 +571,7 @@ describe("Hand check: withheld when the model changed", () => {
     [
       "the clamp becomes a roller",
       handCheck(),
-      model({ bcGroups: [clamp({ dofs: [0] })] }),
+      model({ bcGroups: [clamp({ dofs: [0], values: [0] })] }),
     ],
     [
       "a second support is added at the tip",
@@ -625,7 +628,7 @@ describe("Hand check: parsing", () => {
     [
       "a load-group probe in a check with a unit (not the legacy shape)",
       { ...valid, probe: { loadGroupId: 1, component: 1 } },
-      'handCheck.probe.kind must be "displacement", "twist" or "stress"',
+      'handCheck.probe.kind must be "displacement", "twist", "stress" or "contactForce"',
     ],
     [
       "a check without Poisson's ratio",
@@ -1056,7 +1059,108 @@ describe("Hand check: formatting", () => {
     [0, "mm", "0.000 mm"],
   ]) {
     test(`${value} ${unit || "(dimensionless)"} shows as ${expected}`, () => {
-      expect(formatHandCheckValue(value, unit)).toBe(expected);
+      expect(formatHandCheckValue(value, unit, "en-US")).toBe(expected);
     });
   }
+
+  // One number format per language (KOF-622).
+  for (const [value, unit, expected] of [
+    [-1.90476, "mm", "−1,905 mm"],
+    [0.000123456, "rad", "1,235×10⁻⁴ rad"],
+    [12345.6, "MPa", "12346 MPa"],
+  ]) {
+    test(`in German, ${value} ${unit} shows as ${expected}`, () => {
+      expect(formatHandCheckValue(value, unit, "de-DE")).toBe(expected);
+    });
+  }
+});
+
+// The normal force a contact carries (KOF-660): the sum of pressure × area
+// over its conditions, as the Contact section shows it, for the contact
+// whose two sides are the probe's CAD faces. A contact is found by its faces,
+// not its name or place in the list, so a re-mesh keeps it.
+describe("Hand check: contact force", () => {
+  const side = (cadFaceIds) =>
+    cadFaceIds.map((cadFaceId, i) => face(10 + i, cadFaceId, [4]));
+  const contactGroup = (id, facesA, facesB) => ({
+    id,
+    name: `Contact ${id}`,
+    facesA: side(facesA),
+    facesB: side(facesB),
+  });
+  // Three conditions of contact 0 and two of contact 1.
+  const contact = {
+    nodeIds: new Uint32Array([4, 5, 6, 7, 8]),
+    pressure: new Float64Array([10, 20, 0, 5, 7]),
+    area: new Float64Array([1, 2, 3, 4, 0.5]),
+    closed: new Uint8Array([1, 1, 0, 1, 1]),
+    contactIndex: new Uint32Array([0, 0, 0, 1, 1]),
+    normal: new Float64Array(15),
+    force: 73.5,
+    iterations: 3,
+    general: null,
+    stabilisation: null,
+  };
+  const contactModel = (groups) =>
+    model({
+      contactGroups: groups,
+      result: { displacements: tipField(NODES), contact },
+    });
+  const floorCheck = () =>
+    handCheck({
+      quantityKey: "slotFloorContactForce",
+      quantity: "Contact force on the slot floors",
+      formula: "F",
+      reference: 70,
+      unit: "N",
+      probe: { kind: "contactForce", cadFaceIdsA: [3, 4], cadFaceIdsB: [5] },
+    });
+
+  test("parses as written", () => {
+    expect(floorCheck().probe).toEqual({
+      kind: "contactForce",
+      cadFaceIdsA: [3, 4],
+      cadFaceIdsB: [5],
+    });
+    expect(floorCheck().unit).toBe("N");
+  });
+
+  test("reads the normal force of the contact on those faces", () => {
+    const outcome = evaluateHandCheck(
+      floorCheck(),
+      contactModel([contactGroup(1, [9], [8]), contactGroup(2, [4, 3], [5])]),
+    );
+    // Contact 2 is the solve's contact 1: 5·4 + 7·0.5.
+    expect(outcome).toEqual({ kind: "compare", fe: 23.5 });
+  });
+
+  test("withheld once no contact has those faces", () => {
+    const outcome = evaluateHandCheck(
+      floorCheck(),
+      contactModel([contactGroup(1, [9], [8]), contactGroup(2, [3], [5])]),
+    );
+    expect(outcome).toEqual({ kind: "changed" });
+  });
+
+  test("a result without contact is an error", () => {
+    expect(() =>
+      evaluateHandCheck(
+        floorCheck(),
+        model({ contactGroups: [contactGroup(1, [3, 4], [5])] }),
+      ),
+    ).toThrow("the result has no contact forces to read");
+  });
+
+  test("a contact force probe without both sides is refused", () => {
+    expect(() =>
+      handCheck({
+        unit: "N",
+        probe: { kind: "contactForce", cadFaceIdsA: [3] },
+      }),
+    ).toThrow("probe.cadFaceIdsB must be an array");
+  });
+
+  test("a force shows in newtons", () => {
+    expect(formatHandCheckValue(99.99997, "N", "en-US")).toBe("100.0 N");
+  });
 });

@@ -7,10 +7,11 @@
 // (useTiePairs).
 
 import type { SliceCreator } from "./modelStore";
+import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
 import { namesMessages } from "../i18n/messages/names";
 import type { TieDefinition, TieExtent, TieMethod } from "../lib/tie";
-import { faceEntry, type BcFaceEntry } from "./boundaryGroups";
+import { faceEntry, validGroupName, type BcFaceEntry } from "./boundaryGroups";
 
 // A bonded tie between two picked surfaces — the connector condition that
 // replaced the model-wide "tie distance" (see lib/tie.ts). `extent` says whether
@@ -67,6 +68,7 @@ export interface TieSlice {
   ): void;
   removeFaceFromTieGroup(groupId: number, side: TieSide, faceId: number): void;
   deleteTieGroup(id: number): void;
+  renameTieGroup(id: number, name: string): void;
   clearTies(): void;
 }
 
@@ -94,7 +96,7 @@ export const createTieSlice: SliceCreator<TieSlice> = (set) => ({
         method,
       });
       s.nextTieGroupId++;
-      s.result = null;
+      invalidateResults(s);
     }),
 
   addFaceToTieGroup: (
@@ -106,7 +108,7 @@ export const createTieSlice: SliceCreator<TieSlice> = (set) => ({
       const group = s.tieGroups.find((tie) => tie.id === groupId);
       if (!group) return;
       tieFaces(group, side).push(faceEntry(face, () => s.nextFaceEntryId++));
-      s.result = null;
+      invalidateResults(s);
     }),
 
   updateTieGroup: (
@@ -121,7 +123,7 @@ export const createTieSlice: SliceCreator<TieSlice> = (set) => ({
       group.extent = extent;
       group.searchDistance = searchDistance;
       group.method = method;
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // Removing the last face of a side leaves a connection with nothing to tie
@@ -136,18 +138,28 @@ export const createTieSlice: SliceCreator<TieSlice> = (set) => ({
       else group.facesB = kept;
       if (kept.length === 0)
         s.tieGroups = s.tieGroups.filter((tie) => tie.id !== groupId);
-      s.result = null;
+      invalidateResults(s);
     }),
+
+  // A name is not physics: the connection and the result stand.
+  renameTieGroup: (id: number, name: string) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      const group = s.tieGroups.find((g) => g.id === id);
+      if (!group) return;
+      group.name = valid;
+    });
+  },
 
   deleteTieGroup: (id: number) =>
     set((s) => {
       s.tieGroups = s.tieGroups.filter((tie) => tie.id !== id);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   clearTies: () =>
     set((s) => {
       s.tieGroups = [];
-      s.result = null;
+      invalidateResults(s);
     }),
 });

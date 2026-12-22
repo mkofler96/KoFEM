@@ -31,6 +31,8 @@ double length_tolerance(const TopoDS_Shape& shape);
 
 std::string body_name(int body);
 std::string face_name(int face);
+// A length (mm) for a message, to four significant digits: "0.0381", "426.5".
+std::string mm(double value);
 
 // The face's normal pointing out of the material, at the middle of its
 // parameter range. Throws "<caller>: <what> has a degenerate

@@ -25,8 +25,99 @@ test("landing page renders and links to the solver app", async ({ page }) => {
     page.getByRole("link", { name: "Privacy", exact: true }),
   ).toHaveAttribute("href", "/privacy/");
   await expect(
+    page.getByRole("link", { name: "Impressum", exact: true }),
+  ).toHaveAttribute("href", "/impressum/");
+  await expect(
+    page.getByRole("link", { name: "Terms", exact: true }),
+  ).toHaveAttribute("href", "/terms/");
+  await expect(
     page.getByRole("link", { name: "Cookie settings", exact: true }),
   ).toBeVisible();
+});
+
+test("every site page's footer links to the Impressum and the Terms", async ({
+  page,
+}) => {
+  for (const path of ["/examples/", "/theory/", "/notes/", "/privacy/"]) {
+    await page.goto(path);
+    const footer = page.getByRole("contentinfo");
+    await expect(
+      footer.getByRole("link", { name: "Impressum", exact: true }),
+      path,
+    ).toHaveAttribute("href", "/impressum/");
+    await expect(
+      footer.getByRole("link", { name: "Terms", exact: true }),
+      path,
+    ).toHaveAttribute("href", "/terms/");
+  }
+});
+
+// KOF-661: the general terms are the same for every copy; the operator's
+// part (liability, law and courts) comes from the deployment.
+test("the Terms of Use show in German and English, without an operator part on a self-hosted copy", async ({
+  page,
+}) => {
+  await page.goto("/terms/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nutzungsbedingungen" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Terms of Use (English translation)" }),
+  ).toBeVisible();
+  await expect(page.getByText("nicht zertifiziert").first()).toBeVisible();
+  await expect(page.getByText("not certified").first()).toBeVisible();
+  await expect(
+    page.getByText("has not published terms of its own"),
+  ).toBeVisible();
+});
+
+test("a copy without an operator notice says so on the legal pages", async ({
+  page,
+}) => {
+  await page.goto("/impressum/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Impressum" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("has not published a legal notice"),
+  ).toBeVisible();
+  await page.goto("/privacy/");
+  await expect(
+    page.getByText("its operator has not published a privacy notice"),
+  ).toBeVisible();
+});
+
+// KOF-659: robots.txt must not block the page: a crawler kept off it never
+// reads the noindex and can still list the bare address.
+test("the Impressum is kept out of search results", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/impressum/");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    "noindex",
+  );
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).not.toContain("/impressum");
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).not.toContain("/impressum/");
+});
+
+test("the Terms of Use are kept out of search results", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/terms/");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    "noindex",
+  );
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).not.toContain("/terms");
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).not.toContain("/terms/");
 });
 
 test("bracket turns 90 degrees during transfer and a full turn during optimization", async ({
@@ -310,22 +401,28 @@ test("on a phone the headline sits lower and the bracket higher, with room betwe
   expect((intro.y + intro.height) / 844).toBeLessThan(vertical - 0.12);
 });
 
-test("the landing Start Solver button is a quiet tinted button, not a solid fill", async ({
+test("the landing Start Solver button is solid, in the accent colour", async ({
   page,
 }) => {
   await page.goto("/");
   const launch = page.getByRole("link", { name: /Start Solver/i });
   await expect(launch).toBeVisible();
-  const alpha = await launch.evaluate((link) => {
-    const color = getComputedStyle(link).backgroundColor;
-    const parts = color.match(/[\d.]+/g);
-    if (!parts) throw new Error(`Unreadable background colour: ${color}`);
-    return parts.length === 4 ? Number(parts[3]) : 1;
-  });
-  expect(alpha).toBeLessThan(0.3);
-  // The outline must not widen the button: the header has to fit 320 px.
+  const [background, accent] = await launch.evaluate((link) => [
+    getComputedStyle(link).backgroundColor,
+    getComputedStyle(link).getPropertyValue("--accent").trim(),
+  ]);
+  expect(background).not.toMatch(/rgba\(.*, 0(\.\d+)?\)$/);
+  const probe = await page.evaluate((colour) => {
+    const element = document.createElement("span");
+    element.style.color = colour;
+    document.body.append(element);
+    const resolved = getComputedStyle(element).color;
+    element.remove();
+    return resolved;
+  }, accent);
+  expect(background).toBe(probe);
+  // No border: the header has to fit 320 px.
   await expect(launch).toHaveCSS("border-top-width", "0px");
-  await expect(launch).toHaveCSS("box-shadow", /inset/);
 });
 
 test("the bracket shows its CAD feature edges before the mesh draws in", async ({

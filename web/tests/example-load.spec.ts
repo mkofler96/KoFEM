@@ -224,18 +224,14 @@ test("a recipe example (axial bar) restores its STEP for re-meshing", async ({
 test("?example= with an invalid id is rejected without a fetch", async ({
   page,
 }) => {
-  let dialogMessage = "";
-  page.on("dialog", async (d) => {
-    dialogMessage = d.message();
-    await d.dismiss();
-  });
-
   // A slash fails the /^[\w-]+$/ guard, so no request is made.
   await page.goto("/app/?example=..%2Fsecret");
   // Nothing opens, so the workspace stays on the start screen.
   await expect(page.getByTestId("start-screen")).toBeVisible();
 
-  await expect.poll(() => dialogMessage).toContain("Invalid example id");
+  await expect(page.getByTestId("example-error")).toContainText(
+    "Invalid example id",
+  );
   // The model stays empty — nothing was loaded.
   expect((await readStore(page)).nodes).toBe(0);
 });
@@ -243,17 +239,13 @@ test("?example= with an invalid id is rejected without a fetch", async ({
 test("?example= with an unknown id surfaces a clear load error", async ({
   page,
 }) => {
-  let dialogMessage = "";
-  page.on("dialog", async (d) => {
-    dialogMessage = d.message();
-    await d.dismiss();
-  });
-
   await page.goto("/app/?example=does-not-exist");
   // Nothing opens, so the workspace stays on the start screen.
   await expect(page.getByTestId("start-screen")).toBeVisible();
 
-  await expect.poll(() => dialogMessage).toContain("Could not load example");
+  await expect(page.getByTestId("example-error")).toContainText(
+    'No example "does-not-exist"',
+  );
   expect((await readStore(page)).nodes).toBe(0);
 });
 
@@ -282,30 +274,20 @@ function withoutGeometry(vtu: string): string {
 test("an example without its model STEP file is refused", async ({ page }) => {
   // Every example ships the geometry it is built from (KOF-322); opening one
   // without it would show no body and offer no re-mesh.
-  let dialogMessage = "";
-  page.on("dialog", async (d) => {
-    dialogMessage = d.message();
-    await d.dismiss();
-  });
   await page.route("**/examples/axial-bar.model.step", (route) =>
     route.fulfill({ status: 404, body: "" }),
   );
   await page.goto("/app/?example=axial-bar");
   await waitForStore(page);
-  await expect
-    .poll(() => dialogMessage)
-    .toContain('example "axial-bar" ships no geometry');
+  await expect(page.getByTestId("example-error")).toContainText(
+    'example "axial-bar" ships no geometry',
+  );
   expect((await readStore(page)).nodes).toBe(0);
 });
 
 test("an example whose file carries no geometry is refused", async ({
   page,
 }) => {
-  let dialogMessage = "";
-  page.on("dialog", async (d) => {
-    dialogMessage = d.message();
-    await d.dismiss();
-  });
   await page.route("**/examples/axial-bar.vtu", async (route) => {
     const original = await route.fetch();
     await route.fulfill({
@@ -315,9 +297,9 @@ test("an example whose file carries no geometry is refused", async ({
   });
   await page.goto("/app/?example=axial-bar");
   await waitForStore(page);
-  await expect
-    .poll(() => dialogMessage)
-    .toContain('example "axial-bar" carries no geometry to mesh on');
+  await expect(page.getByTestId("example-error")).toContainText(
+    'example "axial-bar" carries no geometry to mesh on',
+  );
   expect((await readStore(page)).nodes).toBe(0);
 });
 

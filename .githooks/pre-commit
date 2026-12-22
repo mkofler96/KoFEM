@@ -1,6 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# First, and for every commit: a secret pushed to this public repository is
+# public at once, and rewriting history does not take it back.
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "✗ gitleaks is not installed — run: bash scripts/install-tools.sh" >&2
+    exit 1
+fi
+echo "▶ gitleaks (staged changes)…"
+# gitleaks 8.30.1 reads no diff when git colours it (color.ui or color.diff
+# set to always) and then reports no leaks: turn colour off for its git calls.
+GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=never \
+    GIT_CONFIG_KEY_1=color.diff GIT_CONFIG_VALUE_1=never \
+    gitleaks git --pre-commit --staged --redact --no-banner --verbose
+
 echo "▶ cargo fmt check…"
 cargo fmt --all --check
 

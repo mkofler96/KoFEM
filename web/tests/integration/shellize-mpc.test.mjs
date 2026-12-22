@@ -23,6 +23,7 @@ import {
   buildExplicitCoupledModel,
   dropCouplingsOnFixedNodes,
   extractThinWallShells,
+  shellThinWallRule,
   shellWallTets,
   tieCouplingProblem,
 } from "../../src/lib/shellize.ts";
@@ -633,6 +634,7 @@ describe("thin walls within one body", () => {
   // must report "no shell body" rather than inventing one.
   test("extractThinWallShells reports no shell body when no wall pair is found", () => {
     const noWalls = extractThinWallShells(oneBody, {
+      maxWall: shellThinWallRule().max_wall,
       shellBodyIds: new Set([1]),
     });
     expect(noWalls.shellBody).toBe(-1);

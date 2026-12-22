@@ -107,20 +107,21 @@ describe("a face Netgen cannot mesh is reported, not volume-filled", () => {
     overlaps = "overlaps" in result ? result.overlaps : [];
     log = engineLog.join("\n");
 
-    // Removing the ring closes the gap with the cylinder around it, and the
-    // part meshes. The two halves of the cylinder stay apart: removing the
-    // ring takes out a 0.01 mm band, not more.
-    const { bytes } = engine.remove_faces(JSON.stringify({ faceIds: [ring] }));
+    // Repairing the ring collapses it onto the cylinder beside it, and the
+    // part meshes.
+    const { bytes } = engine.repair_faces(
+      JSON.stringify({ faceIds: [ring], maxWidth: 0.5 }),
+    );
     const repaired = load(bytes);
     facesBefore = new Set(tessellation.triangleFaceIds).size;
     facesAfter = new Set(repaired.triangleFaceIds).size;
     remeshed = engine.generate_fem_mesh(OPTIONS);
 
-    // A face that can't be removed is an error, never a silent no-op.
+    // A face that can't be repaired is an error, never a silent no-op.
     load(bytes);
     refused = "";
     try {
-      engine.remove_faces(JSON.stringify({ faceIds: [999] }));
+      engine.repair_faces(JSON.stringify({ faceIds: [999], maxWidth: 0.5 }));
     } catch (error) {
       refused = String(engine.getExceptionMessage?.(error) ?? error);
     }
@@ -136,6 +137,15 @@ describe("a face Netgen cannot mesh is reported, not volume-filled", () => {
     expect(Array.from(overlaps[0].faceIds)).toEqual([ring]);
   });
 
+  // nglib's Ng_OCC_GenerateSurfaceMesh optimises the surface mesh even after a
+  // face failed, and the mesh is discarded anyway: on a 3,422-face part that
+  // was 11 of 16 minutes (KOF-600). Netgen's own pipeline returns first.
+  test("the surface mesh is not optimised once a face failed", () => {
+    expect(log).toContain(
+      "[netgen] step 3/4: 1 face could not be meshed; skipping the surface optimisation",
+    );
+  });
+
   test("its width is the ring's height", () => {
     expect(overlaps[0].width).toBeDefined();
     expect(Math.abs(overlaps[0].width - RING)).toBeLessThan(1e-4);
@@ -148,11 +158,11 @@ describe("a face Netgen cannot mesh is reported, not volume-filled", () => {
 
   test("the ring is gone", () => {
     expect(facesAfter, `${facesBefore} -> ${facesAfter} faces`).toBe(
-      facesBefore - 2,
+      facesBefore - 1,
     );
   });
 
-  test("the part meshes after the removal", () => {
+  test("the part meshes after the repair", () => {
     expect("overlaps" in remeshed).toBe(false);
     expect(remeshed.tetrahedra.length).toBeGreaterThan(0);
   });

@@ -1,0 +1,17 @@
+[package]
+name = "kofem-netgen"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Volume meshing of STEP parts with netgen-rs, the Rust port of Netgen, in OCCT's face numbering"
+
+[dependencies]
+netgen-mesh = { workspace = true }
+netgen-meshing = { workspace = true }
+netgen-nglib = { workspace = true }
+netgen-solidcore = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

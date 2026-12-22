@@ -17,7 +17,7 @@ The published articles are `foundations/what-is-fem` (formerly
 articles: gradients/divergence, tensor products, integration by parts, and
 reference-element mappings, the solid-mechanics articles `linear-elasticity`,
 `equilibrium-and-weak-form` and `plane-stress-and-plane-strain`, the numerical-methods articles
-`elements-and-quadrature`, `assembly`, `loads-and-constraints`, `symmetry`, `couplings`, `linear-solve` and `multigrid`,
+`elements-and-quadrature`, `assembly`, `loads-and-constraints`, `symmetry`, `couplings`, `linear-solve`, `multigrid` and `bodies-held-by-contact`,
 and the results articles `displacement-and-stress`, `nodal-and-element-results` and
 `interpretation-and-convergence`. The `reading-a-study` introduction connects
 these topics to `verification/axial-bar` and `verification/strategy`. The shell
@@ -49,10 +49,15 @@ alt text and captions. Never copy measured results from the generated examples.
 
 Pages are read on the website and next to the app. Keep command lines,
 review dates, commit hashes and Linear issue references out of article text;
-they belong in this README, the PR and the review HTML on the Linear issue.
-Source links may stay, pinned to the reviewed revision: link solver code with
-`codeSource` from `web/theory/numerical-methods/sources.mjs`, which pins one
-reviewed revision for all chapters.
+they belong in this README, the PR and its review artifact.
+Link KoFEM's own code with `sourceLink(path, anchor, label)` from
+`web/source-links.mjs`. It links the commit the site is built from, never
+`main` or a pinned commit (KOF-634): a pinned commit's lines go stale, and a
+squash-merged pull request's commit disappears. Cite a line by text that
+appears on that one line only (a function's signature, say); the generator
+fails when the text names no line or several, and the site build numbers it
+(`web/source-links.mjs`). When the cited text is renamed, the source-links test
+fails: give the page a new anchor.
 
 ## Figures and result viewers
 
@@ -94,11 +99,7 @@ JavaScript or WebGL. Regenerate the Theory pages after re-running the examples.
 
 Write links to a planned topic with its permanent URL. The generator points them
 at the topic's planned overview entry until the article is published, and fails
-on links to unknown `/theory/` pages. Numerical-methods articles pin their
-source links in `web/theory/numerical-methods/sources.mjs`; update its revision
-and line numbers together when the implementation changes. Results and
-solid-mechanics articles use their own snapshots in
-`web/theory/results/sources.mjs` and `web/theory/solid-mechanics/sources.mjs`.
+on links to unknown `/theory/` pages.
 
 These files version with the code; Linear remains the source of truth for
 issue planning and architecture decision records (ADRs).
@@ -175,9 +176,9 @@ checks mobile widths, native MathML, keyboard navigation, theme and canonical
 redirects. Extend its page lists when publishing an article. Keep symbol/operator
 anchors consistent, introduce necessary concepts in the explanation, omit
 prerequisite labels and visible heading permalinks, and preserve published IDs.
-Check pinned source links against the recorded revision, including line numbers.
+Check that each source link lands on the code its label names.
 
-In the PR and the issue’s review HTML, distinguish executed tests, source
+In the PR and its review artifact, distinguish executed tests, source
 review and reused evidence. Include the failing/passing reading-path check,
 site build, selected numerical output, screenshots at desktop/mobile widths,
 exact tested revision and any unresolved limitation. The public guide explains
@@ -190,8 +191,7 @@ wall-on-block study as measured natively by KoFEM’s former C++ shell/coupling
 core, before the shell and coupled solves moved to the Rust module. That core
 and the program that recorded it have been removed, so the record is fixed;
 the articles say where their numbers come from. Shell
-articles link the record’s own sources at its revision and the Rust solver
-with `codeSource`. The Rust tests check the same plate cases against the same
+articles link the Rust solver with `sourceLink`. The Rust tests check the same plate cases against the same
 bands (`crates/kofem-fem/tests/shell.rs`) and the footprint motion and moment
 transfer (`crates/kofem-fem/tests/mixed.rs`); the planar transition study has
 no Rust counterpart yet. CAD extraction and the WebAssembly solve are checked
@@ -229,8 +229,7 @@ and Lamé values. The second re-solves every case and compares each number with
 the record. Record with `--report` after committing the solver and script
 changes. The closed forms live in `plane-formulas.mjs`, the meshes in
 `plane-meshes.mjs` and the record's loader in `plane-record.mjs`; the article,
-its figures and both programs share them. Source links use the solid-mechanics
-`revision` in `web/theory/solid-mechanics/sources.mjs`. Review the article when changing the
+its figures and both programs share them. Review the article when changing the
 2D D matrices, elements, quadrature, edge loads, stress recovery, the material
 range checks, the 2D basis or how out-of-plane loads are handled.
 

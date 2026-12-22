@@ -22,14 +22,6 @@ export const optimizeMessages = defineMessages({
     es: "Sin caso estático: elige el estudio estático para el que optimizar",
     pt: "Nenhum caso estático — escolha o estudo estático para o qual otimizar",
   },
-  designDomain: {
-    en: "Design domain",
-    de: "Designbereich",
-    fr: "Domaine de conception",
-    it: "Dominio di progetto",
-    es: "Dominio de diseño",
-    pt: "Domínio de projeto",
-  },
   method: {
     en: "Method",
     de: "Methode",
@@ -95,20 +87,20 @@ export const optimizeMessages = defineMessages({
     pt: "Restrição",
   },
   volumeFraction: {
-    en: "Volume frac.",
+    en: "Volume fraction",
     de: "Volumenanteil",
-    fr: "Fraction vol.",
-    it: "Frazione vol.",
-    es: "Fracción vol.",
-    pt: "Fração vol.",
+    fr: "Fraction volumique",
+    it: "Frazione di volume",
+    es: "Fracción de volumen",
+    pt: "Fração de volume",
   },
   volumeFractionHint: {
     en: "Target fraction of material to keep, 0–1 (e.g. 0.5)",
-    de: "Anteil des Materials, der erhalten bleiben soll, 0–1 (z. B. 0.5)",
-    fr: "Fraction de matière à conserver, 0–1 (p. ex. 0.5)",
-    it: "Frazione di materiale da conservare, 0–1 (ad es. 0.5)",
-    es: "Fracción de material que se conserva, 0–1 (p. ej. 0.5)",
-    pt: "Fração de material a manter, 0–1 (p. ex. 0.5)",
+    de: "Anteil des Materials, der erhalten bleiben soll, 0–1 (z. B. 0,5)",
+    fr: "Fraction de matière à conserver, 0–1 (p. ex. 0,5)",
+    it: "Frazione di materiale da conservare, 0–1 (ad es. 0,5)",
+    es: "Fracción de material que se conserva, 0–1 (p. ej. 0,5)",
+    pt: "Fração de material a manter, 0–1 (p. ex. 0,5)",
   },
   complianceLimit: {
     en: "Compliance ≤",
@@ -156,6 +148,38 @@ export const optimizeMessages = defineMessages({
     pt: (unit: string) =>
       `Limite de tensão σ_allow em ${unit}, sobre a tensão de von Mises relaxada dos elementos (modelos totalmente sólidos)`,
   },
+  keepLoadsAndSupportsSolid: {
+    en: "Keep loads and supports solid",
+    de: "Lasten und Lager massiv halten",
+    fr: "Garder pleins les charges et appuis",
+    it: "Mantieni pieni carichi e vincoli",
+    es: "Mantener macizas cargas y apoyos",
+    pt: "Manter maciços cargas e apoios",
+  },
+  keepLoadsAndSupportsSolidHint: {
+    en: "Keeps the elements where loads and supports act as material, so the design stays attached to them.",
+    de: "Hält die Elemente, an denen Lasten und Lager angreifen, als Material, sodass das Design mit ihnen verbunden bleibt.",
+    fr: "Garde en matière les éléments où agissent les charges et les appuis, pour que la conception y reste attachée.",
+    it: "Mantiene come materiale gli elementi su cui agiscono carichi e vincoli, così il progetto resta collegato a essi.",
+    es: "Mantiene como material los elementos donde actúan las cargas y los apoyos, para que el diseño siga unido a ellos.",
+    pt: "Mantém como material os elementos onde atuam as cargas e os apoios, para que o projeto continue ligado a eles.",
+  },
+  projection: {
+    en: "Crisp design",
+    de: "Scharfes Design",
+    fr: "Conception nette",
+    it: "Progetto netto",
+    es: "Diseño nítido",
+    pt: "Projeto nítido",
+  },
+  projectionHint: {
+    en: "Pushes every element to solid or void, so the design has no gray elements. Takes more iterations.",
+    de: "Drängt jedes Element zu Material oder Leerraum, sodass das Design keine grauen Elemente hat. Braucht mehr Iterationen.",
+    fr: "Pousse chaque élément vers le plein ou le vide, pour que la conception n'ait pas d'éléments gris. Demande plus d'itérations.",
+    it: "Spinge ogni elemento verso il pieno o il vuoto, così il progetto non ha elementi grigi. Richiede più iterazioni.",
+    es: "Lleva cada elemento a lleno o vacío, para que el diseño no tenga elementos grises. Requiere más iteraciones.",
+    pt: "Leva cada elemento a cheio ou vazio, para que o projeto não tenha elementos cinzentos. Requer mais iterações.",
+  },
   levelSetParameters: {
     en: "Level-set parameters",
     de: "Level-Set-Parameter",
@@ -197,28 +221,28 @@ export const optimizeMessages = defineMessages({
     pt: "Penalização p",
   },
   penaltyHint: {
-    en: "SIMP penalization exponent, ≥ 1 (typically 3)",
-    de: "SIMP-Penalisierungsexponent, ≥ 1 (typisch 3)",
-    fr: "Exposant de pénalisation SIMP, ≥ 1 (typiquement 3)",
-    it: "Esponente di penalizzazione SIMP, ≥ 1 (tipicamente 3)",
-    es: "Exponente de penalización SIMP, ≥ 1 (normalmente 3)",
-    pt: "Expoente de penalização SIMP, ≥ 1 (tipicamente 3)",
+    en: "Pushes each element towards solid or empty, ≥ 1 (typically 3): the SIMP penalty exponent",
+    de: "Drängt jedes Element zu voll oder leer, ≥ 1 (typisch 3): der SIMP-Penalisierungsexponent",
+    fr: "Pousse chaque élément vers plein ou vide, ≥ 1 (typiquement 3) : l'exposant de pénalisation SIMP",
+    it: "Spinge ogni elemento verso pieno o vuoto, ≥ 1 (tipicamente 3): l'esponente di penalizzazione SIMP",
+    es: "Empuja cada elemento hacia lleno o vacío, ≥ 1 (normalmente 3): el exponente de penalización SIMP",
+    pt: "Empurra cada elemento para cheio ou vazio, ≥ 1 (tipicamente 3): o expoente de penalização SIMP",
   },
   filterRadius: {
-    en: "Filter r_min",
-    de: "Filter r_min",
-    fr: "Filtre r_min",
-    it: "Filtro r_min",
-    es: "Filtro r_min",
-    pt: "Filtro r_min",
+    en: "Filter radius",
+    de: "Filterradius",
+    fr: "Rayon du filtre",
+    it: "Raggio del filtro",
+    es: "Radio del filtro",
+    pt: "Raio do filtro",
   },
   filterRadiusHint: {
-    en: "Density filter radius, in model length units",
-    de: "Radius des Dichtefilters, in Längeneinheiten des Modells",
-    fr: "Rayon du filtre de densité, en unités de longueur du modèle",
-    it: "Raggio del filtro di densità, in unità di lunghezza del modello",
-    es: "Radio del filtro de densidad, en unidades de longitud del modelo",
-    pt: "Raio do filtro de densidade, em unidades de comprimento do modelo",
+    en: "Density filter radius r_min. A larger radius gives thicker, simpler members.",
+    de: "Radius r_min des Dichtefilters. Ein größerer Radius ergibt dickere, einfachere Stäbe.",
+    fr: "Rayon r_min du filtre de densité. Un rayon plus grand donne des barres plus épaisses et plus simples.",
+    it: "Raggio r_min del filtro di densità. Un raggio maggiore dà aste più spesse e più semplici.",
+    es: "Radio r_min del filtro de densidad. Un radio mayor da barras más gruesas y más simples.",
+    pt: "Raio r_min do filtro de densidade. Um raio maior dá barras mais grossas e mais simples.",
   },
   advanced: {
     en: "Advanced",
@@ -237,12 +261,12 @@ export const optimizeMessages = defineMessages({
     pt: "Limite de passo",
   },
   moveLimitHint: {
-    en: "MMA step cap per iteration, (0, 1] (default 0.2)",
-    de: "MMA-Schrittbegrenzung je Iteration, (0, 1] (Standard 0.2)",
-    fr: "Limite de pas MMA par itération, (0, 1] (défaut 0.2)",
-    it: "Limite di passo MMA per iterazione, (0, 1] (predefinito 0.2)",
-    es: "Límite de paso MMA por iteración, (0, 1] (por defecto 0.2)",
-    pt: "Limite de passo MMA por iteração, (0, 1] (padrão 0.2)",
+    en: "Largest change of an element's density per iteration, (0, 1] (default 0.2): the MMA move limit",
+    de: "Größte Änderung der Dichte eines Elements je Iteration, (0, 1] (Standard 0,2): die MMA-Schrittgrenze",
+    fr: "Plus grande variation de la densité d'un élément par itération, (0, 1] (défaut 0,2) : la limite de pas MMA",
+    it: "Massima variazione della densità di un elemento per iterazione, (0, 1] (predefinito 0,2): il limite di passo MMA",
+    es: "Mayor cambio de la densidad de un elemento por iteración, (0, 1] (por defecto 0,2): el límite de paso MMA",
+    pt: "Maior variação da densidade de um elemento por iteração, (0, 1] (padrão 0,2): o limite de passo MMA",
   },
   maxIterations: {
     en: "Max iters",
@@ -345,6 +369,64 @@ export const optimizeMessages = defineMessages({
     pt: (requirement: string, raw: string) =>
       `${requirement} — digitado "${raw}"`,
   },
+  requirementMissing: {
+    en: (requirement: string) => `Enter ${requirement}`,
+    de: (requirement: string) => `Bitte eingeben: ${requirement}`,
+    fr: (requirement: string) => `À saisir : ${requirement}`,
+    it: (requirement: string) => `Da inserire: ${requirement}`,
+    es: (requirement: string) => `Introduce: ${requirement}`,
+    pt: (requirement: string) => `Introduza: ${requirement}`,
+  },
+  autoLength: {
+    en: "auto",
+    de: "auto",
+    fr: "auto",
+    it: "auto",
+    es: "auto",
+    pt: "auto",
+  },
+  loadPathBroken: {
+    en: (length: string) =>
+      `The design falls apart: at ℓ = ${length} the load is no longer joined to the supports. Use a smaller ℓ, or leave it empty.`,
+    de: (length: string) =>
+      `Das Design zerfällt: Bei ℓ = ${length} ist die Last nicht mehr mit den Lagern verbunden. Wählen Sie ein kleineres ℓ oder lassen Sie es leer.`,
+    fr: (length: string) =>
+      `La forme se rompt : avec ℓ = ${length}, la charge n'est plus reliée aux appuis. Prenez un ℓ plus petit, ou laissez-le vide.`,
+    it: (length: string) =>
+      `Il progetto si spezza: con ℓ = ${length} il carico non è più collegato ai vincoli. Usa un ℓ più piccolo o lascialo vuoto.`,
+    es: (length: string) =>
+      `El diseño se rompe: con ℓ = ${length} la carga ya no está unida a los apoyos. Usa un ℓ menor o déjalo vacío.`,
+    pt: (length: string) =>
+      `O projeto parte-se: com ℓ = ${length} a carga deixa de estar ligada aos apoios. Use um ℓ menor, ou deixe-o vazio.`,
+  },
+  loadPathBrokenFilter: {
+    en: (radius: string) =>
+      `The design falls apart: at r_min = ${radius} the load is no longer joined to the supports through whole elements. Use a larger r_min or a finer mesh.`,
+    de: (radius: string) =>
+      `Das Design zerfällt: Bei r_min = ${radius} ist die Last nicht mehr über ganze Elemente mit den Lagern verbunden. Wählen Sie ein größeres r_min oder ein feineres Netz.`,
+    fr: (radius: string) =>
+      `La forme se rompt : avec r_min = ${radius}, la charge n'est plus reliée aux appuis par des éléments entiers. Prenez un r_min plus grand ou un maillage plus fin.`,
+    it: (radius: string) =>
+      `Il progetto si spezza: con r_min = ${radius} il carico non è più collegato ai vincoli da elementi interi. Usa un r_min più grande o una mesh più fine.`,
+    es: (radius: string) =>
+      `El diseño se rompe: con r_min = ${radius} la carga ya no está unida a los apoyos por elementos enteros. Usa un r_min mayor o una malla más fina.`,
+    pt: (radius: string) =>
+      `O projeto parte-se: com r_min = ${radius} a carga deixa de estar ligada aos apoios por elementos inteiros. Use um r_min maior ou uma malha mais fina.`,
+  },
+  stressAboveLimit: {
+    en: (peak: string, limit: string) =>
+      `The peak stress ${peak} is above the limit ${limit}.`,
+    de: (peak: string, limit: string) =>
+      `Die Spitzenspannung ${peak} liegt über der Grenze ${limit}.`,
+    fr: (peak: string, limit: string) =>
+      `La contrainte maximale ${peak} dépasse la limite ${limit}.`,
+    it: (peak: string, limit: string) =>
+      `La tensione di picco ${peak} supera il limite ${limit}.`,
+    es: (peak: string, limit: string) =>
+      `La tensión máxima ${peak} supera el límite ${limit}.`,
+    pt: (peak: string, limit: string) =>
+      `A tensão máxima ${peak} está acima do limite ${limit}.`,
+  },
   penaltyRequirement: {
     en: "penalty p ≥ 1",
     de: "Penalisierung p ≥ 1",
@@ -354,12 +436,12 @@ export const optimizeMessages = defineMessages({
     pt: "penalização p ≥ 1",
   },
   filterRequirement: {
-    en: "filter radius r_min > 0",
-    de: "Filterradius r_min > 0",
-    fr: "rayon de filtre r_min > 0",
-    it: "raggio del filtro r_min > 0",
-    es: "radio del filtro r_min > 0",
-    pt: "raio do filtro r_min > 0",
+    en: "filter radius > 0",
+    de: "Filterradius > 0",
+    fr: "rayon du filtre > 0",
+    it: "raggio del filtro > 0",
+    es: "radio del filtro > 0",
+    pt: "raio do filtro > 0",
   },
   lengthRequirement: {
     en: "length scale ℓ > 0",
@@ -454,6 +536,20 @@ export const optimizeMessages = defineMessages({
     es: (reason: string) => `Error de optimización: ${reason}`,
     pt: (reason: string) => `Erro de otimização: ${reason}`,
   },
+  fullPartError: {
+    en: (reason: string) =>
+      `The starting compliance limit could not be computed: ${reason}`,
+    de: (reason: string) =>
+      `Die Start-Nachgiebigkeitsgrenze konnte nicht berechnet werden: ${reason}`,
+    fr: (reason: string) =>
+      `La limite de souplesse de départ n'a pas pu être calculée : ${reason}`,
+    it: (reason: string) =>
+      `Non è stato possibile calcolare il limite di cedevolezza iniziale: ${reason}`,
+    es: (reason: string) =>
+      `No se pudo calcular el límite de flexibilidad inicial: ${reason}`,
+    pt: (reason: string) =>
+      `Não foi possível calcular o limite de flexibilidade inicial: ${reason}`,
+  },
   rerunBlocked: {
     en: "Could not run the optimization again: resolve the failed pre-flight checks on the Optimize panel first.",
     de: "Die Optimierung konnte nicht erneut gestartet werden: beheben Sie zuerst die fehlgeschlagenen Vorabprüfungen im Optimierungs-Bereich.",
@@ -461,103 +557,6 @@ export const optimizeMessages = defineMessages({
     it: "Impossibile ripetere l'ottimizzazione: risolvi prima i controlli preliminari non superati nel pannello Ottimizza.",
     es: "No se pudo repetir la optimización: resuelve primero las comprobaciones previas fallidas en el panel Optimizar.",
     pt: "Não foi possível executar a otimização novamente: resolva primeiro as verificações prévias reprovadas no painel Otimizar.",
-  },
-  stressSummary: {
-    en: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-    de: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-    fr: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-    it: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-    es: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-    pt: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-  },
-  complianceSummary: {
-    en: (limit: string) => ` · compliance ≤ ${limit}`,
-    de: (limit: string) => ` · Nachgiebigkeit ≤ ${limit}`,
-    fr: (limit: string) => ` · souplesse ≤ ${limit}`,
-    it: (limit: string) => ` · cedevolezza ≤ ${limit}`,
-    es: (limit: string) => ` · flexibilidad ≤ ${limit}`,
-    pt: (limit: string) => ` · flexibilidade ≤ ${limit}`,
-  },
-  levelSetSummary: {
-    en: (volfrac: string, length: string) =>
-      `Level set · minimize compliance · volfrac ${volfrac} · ℓ=${length}`,
-    de: (volfrac: string, length: string) =>
-      `Level-Set · Nachgiebigkeit minimieren · Volumenanteil ${volfrac} · ℓ=${length}`,
-    fr: (volfrac: string, length: string) =>
-      `Level set · minimiser la souplesse · fraction vol. ${volfrac} · ℓ=${length}`,
-    it: (volfrac: string, length: string) =>
-      `Level set · minimizza la cedevolezza · frazione vol. ${volfrac} · ℓ=${length}`,
-    es: (volfrac: string, length: string) =>
-      `Level set · minimizar flexibilidad · fracción vol. ${volfrac} · ℓ=${length}`,
-    pt: (volfrac: string, length: string) =>
-      `Level set · minimizar flexibilidade · fração vol. ${volfrac} · ℓ=${length}`,
-  },
-  minComplianceSummary: {
-    en: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Minimize compliance · volfrac ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-    de: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Nachgiebigkeit minimieren · Volumenanteil ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-    fr: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Minimiser la souplesse · fraction vol. ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-    it: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Minimizza la cedevolezza · frazione vol. ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-    es: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Minimizar flexibilidad · fracción vol. ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-    pt: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Minimizar flexibilidade · fração vol. ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-  },
-  minVolumeSummary: {
-    en: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Minimize volume${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-    de: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Volumen minimieren${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-    fr: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Minimiser le volume${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-    it: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Minimizza il volume${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-    es: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Minimizar volumen${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-    pt: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Minimizar volume${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-  },
-  solidElements: {
-    en: (count: number) => `${count} solid element${count === 1 ? "" : "s"}`,
-    de: (count: number) =>
-      `${count} ${count === 1 ? "Volumenelement" : "Volumenelemente"}`,
-    fr: (count: number) =>
-      `${count} élément${count === 1 ? "" : "s"} volumique${count === 1 ? "" : "s"}`,
-    it: (count: number) =>
-      `${count} ${count === 1 ? "elemento solido" : "elementi solidi"}`,
-    es: (count: number) =>
-      `${count} ${count === 1 ? "elemento sólido" : "elementos sólidos"}`,
-    pt: (count: number) =>
-      `${count} ${count === 1 ? "elemento sólido" : "elementos sólidos"}`,
-  },
-  shellFacets: {
-    en: (count: number) => `${count} shell facet${count === 1 ? "" : "s"}`,
-    de: (count: number) =>
-      `${count} ${count === 1 ? "Schalenfacette" : "Schalenfacetten"}`,
-    fr: (count: number) => `${count} facette${count === 1 ? "" : "s"} de coque`,
-    it: (count: number) =>
-      `${count} ${count === 1 ? "faccetta guscio" : "faccette guscio"}`,
-    es: (count: number) =>
-      `${count} ${count === 1 ? "faceta de lámina" : "facetas de lámina"}`,
-    pt: (count: number) =>
-      `${count} ${count === 1 ? "faceta de casca" : "facetas de casca"}`,
-  },
-  couplingsHeld: {
-    en: (count: number) =>
-      ` (${count} coupling${count === 1 ? "" : "s"} held fixed)`,
-    de: (count: number) =>
-      ` (${count} ${count === 1 ? "Kopplung" : "Kopplungen"} fest)`,
-    fr: (count: number) =>
-      ` (${count} couplage${count === 1 ? "" : "s"} maintenu${count === 1 ? "" : "s"} fixe${count === 1 ? "" : "s"})`,
-    it: (count: number) =>
-      ` (${count} ${count === 1 ? "accoppiamento tenuto fisso" : "accoppiamenti tenuti fissi"})`,
-    es: (count: number) =>
-      ` (${count} ${count === 1 ? "acoplamiento fijo" : "acoplamientos fijos"})`,
-    pt: (count: number) =>
-      ` (${count} ${count === 1 ? "acoplamento mantido fixo" : "acoplamentos mantidos fixos"})`,
   },
   noLoads: {
     en: "No loads — topology optimization needs an applied load",
@@ -648,6 +647,28 @@ export const optimizeMessages = defineMessages({
     es: (iterations: number) => `Repetir con ${iterations} iteraciones`,
     pt: (iterations: number) =>
       `Executar novamente com ${iterations} iterações`,
+  },
+  cancelledAt: {
+    en: (iteration: number) =>
+      `Cancelled at iteration ${iteration} — not converged`,
+    de: (iteration: number) =>
+      `Bei Iteration ${iteration} abgebrochen – nicht konvergiert`,
+    fr: (iteration: number) =>
+      `Annulé à l'itération ${iteration} — non convergé`,
+    it: (iteration: number) =>
+      `Annullata all'iterazione ${iteration} — non a convergenza`,
+    es: (iteration: number) =>
+      `Cancelado en la iteración ${iteration}: no convergió`,
+    pt: (iteration: number) =>
+      `Cancelado na iteração ${iteration} — não convergiu`,
+  },
+  runAgainSame: {
+    en: "Run again",
+    de: "Erneut starten",
+    fr: "Relancer",
+    it: "Ripeti",
+    es: "Repetir",
+    pt: "Executar novamente",
   },
   starting: {
     en: "Optimizing · starting",

@@ -164,7 +164,7 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   //    highlighted bolt holes and applies it.
   await page.getByTestId("sample-guide-action").click();
   for (const hole of [34, 35, 36]) await clickCadFace(page, hole);
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   await expect(guideAt(page, "load")).toBeVisible();
 
   // 3. A load on the highlighted bore, Fy as the guide says.
@@ -175,7 +175,11 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   await expect(tip).toBeVisible();
   await page.getByTestId("sample-guide-action").click();
   await clickCadFace(page, 37);
-  await page.getByText("Fy (N)").locator("..").locator("input").fill("-2000");
+  // The form starts at the guide's force, so the user only applies it
+  // (KOF-665).
+  await expect(
+    page.getByText("Fy (N)").locator("..").locator("input"),
+  ).toHaveValue("-2000");
   await page.getByRole("button", { name: "Apply Load" }).click();
   await expect(guideAt(page, "run")).toBeVisible();
 
@@ -197,6 +201,35 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   // Closing the guide takes it away for good.
   await page.getByRole("button", { name: "Close the guide" }).click();
   await expect(page.getByTestId("sample-guide")).toHaveCount(0);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true });
+
+  test("the guide offers the current step while its panel is closed (KOF-610) @pipeline", async ({
+    page,
+  }) => {
+    await gotoApp(page);
+    await page
+      .getByTestId("start-screen")
+      .getByRole("button", { name: "Tutorial" })
+      .click();
+    await expect(guideAt(page, "mesh")).toBeVisible();
+    const generate = page.getByRole("button", { name: /Generate mesh/ });
+    await expect(generate).toBeHidden();
+    const overflow = await page
+      .getByTestId("sample-guide")
+      .locator("ol")
+      .evaluate((steps) => steps.scrollWidth - steps.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    await page.getByTestId("sample-guide-action").click();
+    await expect(generate).toBeVisible();
+    await expect(page.getByTestId("sample-guide-action")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Hide panel" }).click();
+    await expect(page.getByTestId("sample-guide-action")).toBeVisible();
+  });
 });
 
 test("the guide goes away when another model replaces the sample", async ({

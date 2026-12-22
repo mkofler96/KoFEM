@@ -11,9 +11,11 @@
 // exact numbers for the e2e test.
 
 import { formatSafetyFactor } from "../safetyFactor";
+import { reportNumber } from "./buildReport";
 import type {
   BodyRow,
   ConnectionRow,
+  ReportSliding,
   ReportContact,
   ReportDocument,
   ReportRefinement,
@@ -33,15 +35,20 @@ import {
   type Vec3,
 } from "../solve/reactions";
 import type { SolveRun } from "../../store/modelStore";
+import type { ResultAveraging } from "../resultAveraging";
+import type { ShellSurface } from "../stressFields";
+import { sharedValue } from "../../store/boundaryGroups";
 import type { FigureImage } from "./figures";
 import { scientificChart } from "./chart";
-import { escapeHtml, tex } from "./tex";
+import { escapeHtml, tex } from "../tex";
 import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { materialsMessages } from "../../i18n/messages/materials";
 import type { MaterialLaw } from "../materialLaw";
 import { resultsMessages } from "../../i18n/messages/results";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { geometryMessages } from "../../i18n/messages/geometry";
+import { beamMessages } from "../../i18n/messages/beams";
 
 const STYLE = `
 :root{--a:#16181d;--chart:#26667f;--rl:#c9ced6;--lb:#f3f4f6;--f:"STIX Two Text","Times New Roman",serif;--hf:Caladea,Cambria,serif;--n:"KoFEM Math","Latin Modern Math",serif;color-scheme:light}
@@ -132,8 +139,10 @@ export function texNumber(value: number, digits: number): string {
   if (value === 0) return "0";
   const exponent = Math.floor(Math.log10(Math.abs(value)));
   if (exponent < -3 || exponent >= 6) {
+    // The mantissa keeps its trailing zeros: 1.000×10⁷ has four figures,
+    // 1×10⁷ reads as one (KOF-665).
     const [mantissa, power] = value.toExponential(digits - 1).split("e");
-    return `${Number(mantissa)}×10^{${Number(power)}}`;
+    return `${mantissa}×10^{${Number(power)}}`;
   }
   return grouped(String(Number(value.toPrecision(digits))));
 }
@@ -141,6 +150,10 @@ export function texNumber(value: number, digits: number): string {
 // Four significant digits, as the report prints its numbers; five where
 // refinement levels differ only in the fifth.
 const sig4 = (value: number) => texNumber(value, 4);
+const supportValues = (values: number[]) => {
+  const shared = sharedValue({ values });
+  return shared !== null ? sig4(shared) : values.map(sig4).join(", ");
+};
 const sig5 = (value: number) => texNumber(value, 5);
 const count = (value: number) => grouped(String(value));
 const math = (source: string) => tex(`$${source}$`);
@@ -199,6 +212,22 @@ function header(doc: ReportDocument): string {
 
 const norm = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
 
+// How the plot took the stress to the nodes (KOF-632): the report states
+// the averaging the app used, not one it did not.
+function averagingNote(averaging: ResultAveraging): string {
+  const text = tr(reportMessages);
+  if (averaging.method === "none") return text.resultsNoteUnaveraged;
+  if (averaging.method === "patch") return text.resultsNotePatch;
+  return text.resultsNote;
+}
+
+function shellSurfaceName(surface: ShellSurface): string {
+  const results = tr(resultsMessages);
+  if (surface === "top") return results.surfaceTop;
+  if (surface === "bottom") return results.surfaceBottom;
+  return results.surfaceMiddle;
+}
+
 function keyResults(doc: ReportDocument): string {
   const text = tr(reportMessages);
   const results = tr(resultsMessages);
@@ -244,8 +273,17 @@ function keyResults(doc: ReportDocument): string {
       ` data-testid="report-balance" data-balanced="${balance.balanced}"`,
     ]);
   }
+  if (doc.shellSurface !== null)
+    rows.push([
+      text.shellSurface,
+      escapeHtml(shellSurfaceName(doc.shellSurface)),
+      ` data-testid="report-shell-surface" data-surface="${doc.shellSurface}"`,
+    ]);
+  const solidOnly = doc.solidStressOnly
+    ? `<p class="note" data-testid="report-solid-stress-only">${escapeHtml(tr(beamMessages).solidStressOnly)}</p>`
+    : "";
   return block(
-    `${heading(text.results)}${kv(rows)}<p class="note">${escapeHtml(text.resultsNote)}</p>`,
+    `${heading(text.results)}${kv(rows)}<p class="note" data-testid="report-averaging" data-method="${doc.averaging.method}">${escapeHtml(averagingNote(doc.averaging))}</p>${solidOnly}`,
   );
 }
 
@@ -280,7 +318,11 @@ const fieldLegendBox = (legend: Legend, testId = "") =>
   );
 
 const image = (testId: string, figure: FigureImage, alt: string) =>
-  `<img data-testid="${testId}" src="${figure.src}" width="${figure.width}" height="${figure.height}" alt="${escapeHtml(alt)}">`;
+  `<img data-testid="${testId}" src="${figure.src}" width="${figure.width}" height="${figure.height}"${
+    figure.labels && figure.labels.length > 0
+      ? ` data-labels="${escapeHtml(figure.labels.join(","))}"`
+      : ""
+  } alt="${escapeHtml(alt)}">`;
 
 function staticFigures(doc: ReportDocument, numbering: Numbering): string {
   const text = tr(reportMessages);
@@ -291,6 +333,10 @@ function staticFigures(doc: ReportDocument, numbering: Numbering): string {
     legendId = "",
   ) =>
     `<figure><div class="ff">${image(testId, img, caption)}${fieldLegendBox(doc.legend, legendId)}</div>${numbering.figure(escapeHtml(caption))}</figure>`;
+  const deformed =
+    doc.deformFactor === 0
+      ? text.drawnUndeformed
+      : text.drawnDeformed(reportNumber(doc.deformFactor));
   return block(
     `<div class="figs">${figure(
       "report-figure-current",
@@ -301,7 +347,7 @@ function staticFigures(doc: ReportDocument, numbering: Numbering): string {
       "report-figure-iso",
       doc.figures.isometric,
       text.isometricView(doc.figureField),
-    )}</div>`,
+    )}</div><p class="note" data-testid="report-deform-scale" data-value="${doc.deformFactor}">${escapeHtml(deformed)}</p>`,
   );
 }
 
@@ -350,11 +396,97 @@ function reactionsSection(
     "$F_z$ (N)",
     "$|F|$ (N)",
   ];
-  return block(
+  const forces = block(
     `${head}${numbering.table(escapeHtml(results.reactionForces))}<table aria-label="${escapeHtml(results.reactionForces)}"><thead><tr>${heads
       .map((h, i) => `<th${i > 0 ? ' class="n"' : ""}>${tex(h)}</th>`)
       .join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`,
   );
+  return forces + momentsTable(reactions, supportNames, numbering);
+}
+
+// Each support's reaction moment about its own centroid (KOF-632): the area
+// centroid of the faces it holds (KOF-665), as the solve sums it
+// (lib/solve/reactions).
+function momentsTable(
+  reactions: ReactionSummary,
+  supportNames: string[],
+  numbering: Numbering,
+): string {
+  const text = tr(reportMessages);
+  const results = tr(resultsMessages);
+  const scale = Math.max(...reactions.supports.map((s) => norm(s.moment)));
+  // A coordinate at round-off next to the others prints as 0 (KOF-665).
+  const reach = Math.max(...reactions.supports.map((s) => norm(s.centroid)));
+  const rows = reactions.supports
+    .filter((s) => s.vertices > 0)
+    .map(
+      (s) =>
+        `<tr data-testid="report-reaction-moment-${s.support}" data-moment="${s.moment.join(",")}"><td>${escapeHtml(supportNames[s.support] ?? results.support(s.support + 1))}</td><td class="n">${escapeHtml(s.centroid.map((c) => reactionComponent(c, reach)).join(", "))}</td>${[
+          ...s.moment,
+          norm(s.moment),
+        ]
+          .map(
+            (c) =>
+              `<td class="n">${math(sig4(Number(reactionComponent(c, scale))))}</td>`,
+          )
+          .join("")}</tr>`,
+    );
+  if (rows.length === 0) return "";
+  const heads = [
+    text.support,
+    text.centroid,
+    "$M_x$ (N mm)",
+    "$M_y$ (N mm)",
+    "$M_z$ (N mm)",
+    "$|M|$ (N mm)",
+  ];
+  return block(
+    `${numbering.table(escapeHtml(text.reactionMoments))}<table aria-label="${escapeHtml(text.reactionMoments)}"><thead><tr>${heads
+      .map((h, i) => `<th${i > 0 ? ' class="n"' : ""}>${tex(h)}</th>`)
+      .join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`,
+  );
+}
+
+// The probes the user placed (KOF-632), named as the figures label them.
+function probesSection(doc: ReportDocument, numbering: Numbering): string {
+  if (doc.probes.length === 0) return "";
+  const text = tr(reportMessages);
+  const rows = doc.probes.map(
+    (probe) =>
+      `<tr data-testid="report-probe-${escapeHtml(probe.name)}" data-value="${probe.value}"><td>${escapeHtml(probe.name)}</td><td class="n">${escapeHtml(probe.at.map((c) => reportNumber(c)).join(", "))}</td><td class="n">${math(sig4(probe.value))}</td></tr>`,
+  );
+  const heads = [
+    escapeHtml(text.probe),
+    escapeHtml(text.probePoint),
+    `${escapeHtml(doc.probeField)} (${escapeHtml(doc.probeUnit)})`,
+  ];
+  return block(
+    `${heading(text.probes)}${numbering.table(escapeHtml(text.probes))}<table aria-label="${escapeHtml(text.probes)}"><thead><tr>${heads
+      .map((h, i) => `<th${i > 0 ? ' class="n"' : ""}>${h}</th>`)
+      .join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`,
+  );
+}
+
+// What the springs that stabilise a body only contact holds carry of its
+// load (KOF-597), where they carry any.
+function stabilisationRow(contact: ReportContact): KvRow[] {
+  const held = contact.stabilisation;
+  if (held === null) return [];
+  const percent = (share: number) =>
+    String(Number((100 * share).toPrecision(2)));
+  return [
+    [
+      tr(reportMessages).stabilisingSprings,
+      escapeHtml(
+        tr(reportMessages).stabilisingSpringsValue(
+          percent(held.share),
+          held.body,
+          percent(held.limit),
+        ),
+      ),
+      ` data-testid="report-contact-stabilisation" data-value="${held.share}"`,
+    ],
+  ];
 }
 
 function contactSection(contact: ReportContact, numbering: Numbering): string {
@@ -363,6 +495,11 @@ function contactSection(contact: ReportContact, numbering: Numbering): string {
     (row) =>
       `<tr data-testid="report-contact-${row.id}" data-force="${row.force}" data-touching="${row.touching}" data-total="${row.total}" data-peak="${row.peak}"><td>${escapeHtml(row.name)}</td><td class="n">${math(sig4(row.force))}</td><td class="n">${escapeHtml(text.touchingOf(String(row.touching), String(row.total)))}</td><td class="n">${math(sig4(row.peak))}</td></tr>`,
   );
+  const general = contact.general;
+  if (general !== null)
+    rows.push(
+      `<tr data-testid="report-contact-general" data-force="${general.force}" data-touching="${general.touching}" data-total="${general.total}" data-peak="${general.peak}"><td>${escapeHtml(text.generalContactRow)}</td><td class="n">${math(sig4(general.force))}</td><td class="n">${escapeHtml(text.touchingOf(String(general.touching), String(general.total)))}</td><td class="n">${math(sig4(general.peak))}</td></tr>`,
+    );
   const heads = [
     text.contact,
     `${text.normalForce} (N)`,
@@ -380,6 +517,21 @@ function contactSection(contact: ReportContact, numbering: Numbering): string {
       math(String(contact.iterations)),
       ` data-testid="report-contact-iterations" data-value="${contact.iterations}"`,
     ],
+    ...(general === null
+      ? []
+      : ([
+          [
+            text.touchingInterfaces,
+            escapeHtml(
+              text.touchingOf(
+                String(general.touchingInterfaces),
+                String(general.interfaces),
+              ),
+            ),
+            ` data-testid="report-contact-interfaces" data-value="${general.touchingInterfaces}" data-total="${general.interfaces}"`,
+          ],
+        ] satisfies KvRow[])),
+    ...stabilisationRow(contact),
   ]);
   const results = block(
     `${heading(text.contact)}${numbering.table(escapeHtml(text.contactResults))}<table><thead><tr>${heads
@@ -496,7 +648,7 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
             escapeHtml(s.name),
             faces(s.faces),
             escapeHtml(s.dofs),
-            math(sig4(s.value)),
+            math(supportValues(s.values)),
           ]),
           [3],
         );
@@ -530,6 +682,22 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
   ];
   const boundary = tr(boundaryMessages);
   const connectionHeads = [boundary.surfaceA, boundary.surfaceB, text.nodesAB];
+  const interfaces =
+    doc.interfaces.length === 0
+      ? ""
+      : numbering.table(escapeHtml(text.interfaces)) +
+        table(
+          [
+            text.interface,
+            text.joinedBodies,
+            tr(geometryMessages).interfaceType,
+          ],
+          doc.interfaces.map((i) => [
+            `<span data-testid="report-interface-${i.id}">${escapeHtml(i.name)}</span>`,
+            escapeHtml(i.bodies),
+            escapeHtml(i.type),
+          ]),
+        );
   const ties =
     doc.ties.length === 0
       ? ""
@@ -546,10 +714,26 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
       ? ""
       : numbering.table(escapeHtml(text.contacts)) +
         table(
-          [text.contact, ...connectionHeads],
-          doc.contacts.map((c) => connection(c, "contact-def", [])),
+          [text.contact, ...connectionHeads, text.contactSliding],
+          doc.contacts.map((c) =>
+            connection(c, "contact-def", [
+              `<span data-testid="report-contact-sliding-${c.id}" data-sliding="${c.sliding}">${escapeHtml(slidingLabel(c.sliding))}</span>`,
+            ]),
+          ),
           [3],
         );
+  const general =
+    doc.generalContact === null
+      ? ""
+      : `<p data-testid="report-general-contact" data-sliding="${doc.generalContact.sliding}">${escapeHtml(
+          (doc.generalContact.sliding === "finite"
+            ? text.generalContactFinite
+            : text.generalContactSmall)(
+            doc.generalContact.limit === null
+              ? boundary.contactLimitAuto
+              : `${doc.generalContact.limit.toLocaleString(intlTag(), { maximumSignificantDigits: 4 })} mm`,
+          ),
+        )}</p>`;
   const temperature =
     doc.temperature === null ? "" : `<p>${escapeHtml(doc.temperature)}</p>`;
   const total =
@@ -559,7 +743,7 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
           `(${doc.appliedTotal.map((c) => sig4(c)).join(",~")})~\\u{N}`,
         )}</p>`;
   return block(
-    `${heading(text.boundaryConditions)}${supports}${loads}${ties}${contacts}${temperature}${total}`,
+    `${heading(text.boundaryConditions)}${supports}${loads}${interfaces}${ties}${contacts}${general}${temperature}${total}`,
   );
 }
 
@@ -579,6 +763,11 @@ function pathLabel(path: SolveRun["path"], contact: boolean): string {
     "auto-shell": text.pathAutoShell,
     plane: text.pathPlane,
   }[path];
+}
+
+function slidingLabel(sliding: ReportSliding): string {
+  const text = tr(reportMessages);
+  return sliding === "finite" ? text.finiteSliding : text.smallSliding;
 }
 
 function meshSolverSection(doc: ReportDocument, numbering: Numbering): string {
@@ -631,16 +820,21 @@ function meshSolverSection(doc: ReportDocument, numbering: Numbering): string {
   );
 }
 
-function warningsSection(run: SolveRun | null): string {
+// The warnings the Solve panel showed when the run started, and the notes
+// Results showed beside the result (KOF-632).
+function warningsSection(run: SolveRun | null, notes: string[]): string {
   const text = tr(reportMessages);
   const head = heading(text.warnings);
-  if (run === null)
-    return block(`${head}<p>${escapeHtml(text.runNotRecorded)}</p>`);
-  if (run.warnings.length === 0)
-    return block(`${head}<p>${escapeHtml(text.noWarnings)}</p>`);
-  return block(
-    `${head}<ul data-testid="report-warnings">${run.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`,
-  );
+  // A result loaded from a file has no run, and so no Solve panel warnings.
+  const notRecorded =
+    run === null ? `<p>${escapeHtml(text.runNotRecorded)}</p>` : "";
+  const shown = run === null ? notes : [...run.warnings, ...notes];
+  if (shown.length > 0)
+    return block(
+      `${head}${notRecorded}<ul data-testid="report-warnings">${shown.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`,
+    );
+  if (run === null) return block(`${head}${notRecorded}`);
+  return block(`${head}<p>${escapeHtml(text.noWarnings)}</p>`);
 }
 
 const CHART = { width: 330, height: 236 };
@@ -739,7 +933,7 @@ function refinementSection(
     `${text.meanEdge} (mm)`,
     text.elements,
     text.nodes,
-    "Max $|U|$ (mm)",
+    "Max $|u|$ (mm)",
     text.change,
     "Max $σ_{\\u{vm}}$ (MPa)",
   ];
@@ -753,13 +947,18 @@ function refinementSection(
 
 function topologySettings(topology: ReportTopology): KvRow[] {
   const text = tr(reportMessages);
-  const { run, history, density, iterations, converged } = topology.result;
+  const { run, history, density, iterations } = topology.result;
   const first = history[0].compliance;
   const final = history[history.length - 1].compliance;
+  const ended = {
+    converged: text.converged,
+    limit: text.notConverged,
+    cancelled: text.cancelledNotConverged,
+  }[topology.result.outcome];
   const outcome: KvRow[] = [
     [
       text.iterations,
-      `${math(String(iterations))} (${escapeHtml(converged ? text.converged : text.notConverged)})`,
+      `${math(String(iterations))} (${escapeHtml(ended)})`,
       ` data-testid="report-topology-iterations" data-value="${iterations}"`,
     ],
     [text.compliance, withUnit(`${sig4(first)} → ${sig4(final)}`, "N mm")],
@@ -807,7 +1006,7 @@ function topologySection(
   numbering: Numbering,
 ): string {
   const text = tr(reportMessages);
-  const { history, iterations, converged } = topology.result;
+  const { history, iterations } = topology.result;
   const its = history.map((h) => h.it);
   const xRange: [number, number] = [0, Math.max(...its) + 2];
   const compliance = history.map((h) => h.compliance);
@@ -847,10 +1046,11 @@ function topologySection(
           xLabel: text.axisIteration,
           yLabel: text.axisVolumeDeviation,
         });
+  const ending = text.topologyEnding(iterations, topology.result.outcome);
   const caption =
     target === undefined
-      ? text.topologyCaptionVolume(iterations, converged)
-      : text.topologyCaption(sig4(target), iterations, converged);
+      ? text.topologyCaptionVolume(ending)
+      : text.topologyCaption(sig4(target), ending);
   const charts = block(
     `${heading(text.topology)}<figure><div class="pair">${complianceChart}${volumeChart}</div>${numbering.figure(tex(caption))}</figure>`,
   );
@@ -889,13 +1089,14 @@ export function renderReport(doc: ReportDocument): string {
       doc.supports.map((s) => s.name),
       numbering,
     ),
+    probesSection(doc, numbering),
     ...(doc.contact === null ? [] : [contactSection(doc.contact, numbering)]),
     bodiesSection(doc.bodies, doc.run, numbering),
     boundarySection(doc, numbering),
     meshSolverSection(doc, numbering),
     doc.refinement === null ? "" : refinementSection(doc.refinement, numbering),
     doc.topology === null ? "" : topologySection(doc.topology, numbering),
-    warningsSection(doc.run),
+    warningsSection(doc.run, doc.resultNotes),
   ];
   return `<!doctype html>
 <html lang="${intlTag()}">

@@ -65,7 +65,7 @@ test("TO results: density field renders, threshold reveals the shape, convergenc
 
   // A filter radius sized to the beam and a small iteration cap keep the run
   // fast and deterministic (mirrors optimize-panel.spec.ts).
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("10");
 
@@ -152,7 +152,7 @@ test("TO live density: the viewport updates per iteration during the run @pipeli
   await goToOptimizePanel(page);
   await setThreshold(page, 0.5);
 
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("15");
   await page.getByLabel("Tolerance").fill("0.0001");
@@ -160,7 +160,7 @@ test("TO live density: the viewport updates per iteration during the run @pipeli
   await page.evaluate(() => {
     type LiveState = {
       mode: string;
-      isOptimizing: boolean;
+      activeRun: { kind: string } | null;
       liveDensity: { it: number; density: Float64Array } | null;
     };
     const win = window as unknown as {
@@ -171,7 +171,7 @@ test("TO live density: the viewport updates per iteration during the run @pipeli
     };
     win.__liveSeen = [];
     win.__kofemStore.subscribe((s) => {
-      if (!s.isOptimizing || !s.liveDensity) return;
+      if (s.activeRun?.kind !== "optimize" || !s.liveDensity) return;
       const seen = win.__liveSeen;
       if (seen.length > 0 && seen[seen.length - 1].it === s.liveDensity.it)
         return;
@@ -212,4 +212,63 @@ test("TO live density: the viewport updates per iteration during the run @pipeli
       ).__kofemStore.getState().liveDensity,
   );
   expect(liveAfter).toBeNull();
+});
+
+// KOF-629: the optimizer accepts a peak stress within 2 % above its limit
+// (STRESS_LIMIT_SLACK), as a run that ended at 120.9 MPa against 120 did.
+// The run summary says it is above, rather than leave the user to compare.
+test("TO results: a peak stress above its limit is pointed out", async ({
+  page,
+}) => {
+  await bootstrapCantilever(page);
+  await page.evaluate(() => {
+    type Entry = {
+      it: number;
+      objective: number;
+      compliance: number;
+      volume: number;
+      max_change: number;
+      stress: number;
+      max_stress: number;
+    };
+    const store = (
+      window as unknown as {
+        __kofemStore: {
+          getState(): {
+            elements: unknown[];
+            setStressConstraint(on: boolean): void;
+            setTopOptSetting(field: "maxStress", value: string): void;
+            setDensityResult(result: {
+              density: Float64Array;
+              history: Entry[];
+              outcome: "converged" | "limit" | "cancelled";
+              iterations: number;
+            }): void;
+            showTopOptResult(): void;
+          };
+        };
+      }
+    ).__kofemStore.getState();
+    store.setStressConstraint(true);
+    store.setTopOptSetting("maxStress", "120");
+    const entry = (it: number, peak: number): Entry => ({
+      it,
+      objective: 80,
+      compliance: 80,
+      volume: 0.5,
+      max_change: 0.005,
+      stress: peak / 120,
+      max_stress: peak,
+    });
+    store.setDensityResult({
+      density: new Float64Array(store.elements.length).fill(0.5),
+      history: [entry(1, 118.9), entry(2, 120.9)],
+      outcome: "converged",
+      iterations: 2,
+    });
+    store.showTopOptResult();
+  });
+  await expect(page.getByTestId("topopt-stress-above-limit")).toHaveText(
+    "The peak stress 120.9 MPa is above the limit 120 MPa.",
+  );
 });

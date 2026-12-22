@@ -17,16 +17,22 @@ import {
   startEngine,
 } from "./workers/sharedWorker";
 
-// Exposed for Playwright tests — not part of the public API.
+// Exposed for Playwright tests — not part of the public API. A test's request
+// is no panel's run: its lines go to the browser console only.
 (
   window as Window & {
     __kofem?: {
-      sendToWorker: typeof sendToWorker;
+      sendToWorker: <T>(type: string, payload: unknown) => Promise<T>;
       resetWorker: typeof resetWorker;
       setProgressCallback: typeof setProgressCallback;
     };
   }
-).__kofem = { sendToWorker, resetWorker, setProgressCallback };
+).__kofem = {
+  sendToWorker: <T,>(type: string, payload: unknown) =>
+    sendToWorker<T>(type, payload, null),
+  resetWorker,
+  setProgressCallback,
+};
 
 // The workspace renders once its language has arrived, so it never shows
 // English first. A language that cannot be fetched is reported as such; the

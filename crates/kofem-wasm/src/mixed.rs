@@ -13,9 +13,10 @@ use kofem_fem::shell::SHELL_NODE_DOFS;
 use kofem_fem::{
     assemble_shell_stiffness, assemble_stiffness, corner_stress_tensors, fold_onto_vertices,
     load_on_held_nodes, mixed_residual, prepare_mixed_static, shell_corner_stress_tensors,
-    shell_von_mises, summarize_reactions, von_mises, AmgSettings, AppliedPreconditioner, BeamPart,
-    BoundaryFaces, CsrMatrix, ElementOrder, MixedParts, MixedPreconditioner, PcgRun,
-    PreconditionerChoice, PreparedMixed, ShellMesh, ShellPart, StoppingRule, TetMesh,
+    shell_von_mises, summarize_solid_reactions, von_mises, with_outward_normals, AmgSettings,
+    AppliedPreconditioner, BeamPart, BoundaryFaces, CsrMatrix, ElementOrder, MixedParts,
+    MixedPreconditioner, PcgRun, PreconditionerChoice, PreparedMixed, ShellMesh, ShellPart,
+    StoppingRule, TetMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -62,7 +63,7 @@ impl MixedModel {
 }
 
 /// The element order a caller names: 1 linear, 2 quadratic.
-fn element_order(order: u8) -> Result<ElementOrder, JsError> {
+pub(crate) fn element_order(order: u8) -> Result<ElementOrder, JsError> {
     match order {
         1 => Ok(ElementOrder::Linear),
         2 => Ok(ElementOrder::Quadratic),
@@ -416,14 +417,18 @@ impl MixedModel {
         // ElasticModel.supportReactions; a linear mesh's come back unchanged.
         let folded = fold_onto_vertices(&self.solid, &reactions).map_err(|error| to_js(&error))?;
         let loads = fold_onto_vertices(&self.solid, forces).map_err(|error| to_js(&error))?;
-        let mut summary =
-            summarize_reactions(self.solid.vertices(), &folded, &loads, owners, supports)
-                .map_err(|error| to_js(&error))?;
+        let mut summary = summarize_solid_reactions(&self.solid, &folded, &loads, owners, supports)
+            .map_err(|error| to_js(&error))?;
         // Counted before folding: a free edge node's load is not on a support
         // because one of its ends is.
         summary.applied_on_supports =
             load_on_held_nodes(&self.solid, forces, owners).map_err(|error| to_js(&error))?;
-        Ok(flatten_reactions(&summary))
+        // A reaction is drawn on the outer side of the solids' surface; a
+        // shell's vertices have none.
+        Ok(flatten_reactions(&with_outward_normals(
+            summary,
+            &self.solid,
+        )))
     }
 
     /// The residual K·u − f of a solution of this model before the coupling

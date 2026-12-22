@@ -118,7 +118,7 @@ export function toggleFaceSelection(
       : [...current, picked];
   return next.map((f, i) => ({
     ...f,
-    label: selectionLabel(geometry, i + 1, f.nodeIds.length),
+    label: selectionLabel(geometry, f, i + 1),
   }));
 }
 
@@ -150,16 +150,63 @@ export function pickName(geometry: PickGeometry, index: number): string {
   return names.node(index);
 }
 
-// "Face 1 (37 nodes)" / "Node 2 (1 node)", a selection while it is picked.
+// The number a picked selection is named by (KOF-632): a whole CAD face by
+// its CAD face, as the status bar names it, and a node by its mesh node, so
+// the same name is the same place in every group, while it is picked and in
+// the report. Only an edge, or a face flooded on a mesh without CAD faces,
+// is numbered by its `place` (from 1) in its group.
+function pickNumber(
+  geometry: PickGeometry,
+  selection: { nodeIds: readonly number[]; cadFaceId?: number },
+  place: number,
+): number {
+  if (geometry === "face" && selection.cadFaceId !== undefined)
+    return selection.cadFaceId;
+  if (geometry === "point" && selection.nodeIds.length === 1)
+    return selection.nodeIds[0];
+  return place;
+}
+
+// The name a selection is saved under (pickName, pickNumber).
+export function selectionName(
+  geometry: PickGeometry,
+  selection: { nodeIds: readonly number[]; cadFaceId?: number },
+  place: number,
+): string {
+  return pickName(geometry, pickNumber(geometry, selection, place));
+}
+
+// The name a group's face list shows for its `index`-th entry (KOF-622), in
+// the language the app speaks now, so a model saved in English lists
+// "Fläche 1" in German. The saved label stays as it was saved. An entry saved
+// before the pick was recorded (BcFaceEntry) may be a face or an edge: its
+// saved label is all that says which.
+export function faceEntryName(
+  entry: {
+    label: string;
+    nodeIds: readonly number[];
+    geometry?: PickGeometry;
+    cadFaceId?: number;
+  },
+  index: number,
+): string {
+  if (entry.geometry === undefined) return entry.label;
+  return selectionName(entry.geometry, entry, index + 1);
+}
+
+// "Face 4 (37 nodes)" / "Node 2 (1 node)", a selection while it is picked,
+// named as selectionName names it.
 export function selectionLabel(
   geometry: PickGeometry,
-  index: number,
-  nNodes: number,
+  selection: { nodeIds: readonly number[]; cadFaceId?: number },
+  place: number,
 ): string {
   const names = tr(namesMessages);
-  if (geometry === "face") return names.faceSelection(index, nNodes);
-  if (geometry === "edge") return names.edgeSelection(index, nNodes);
-  return names.nodeSelection(index, nNodes);
+  const n = pickNumber(geometry, selection, place);
+  const nodes = selection.nodeIds.length;
+  if (geometry === "face") return names.faceSelection(n, nodes);
+  if (geometry === "edge") return names.edgeSelection(n, nodes);
+  return names.nodeSelection(n, nodes);
 }
 
 export function buildEdgeToTris(triangles: Tri[]): Map<string, number[]> {

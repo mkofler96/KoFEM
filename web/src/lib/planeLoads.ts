@@ -22,7 +22,8 @@ import type {
 import { loadComponents, loadKind } from "../store/boundaryGroups";
 import type { PlaneFrame } from "./planeBasis";
 import type { PlaneLoad, PlaneSupport } from "./solve/planeRust";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
+import { formatSignificant } from "../i18n/numbers";
 import { planeMessages } from "../i18n/messages/plane";
 
 /** A boundary edge of the 2D section, between two nodes (store node ids),
@@ -56,7 +57,7 @@ const AXES = ["x", "y", "z"] as const;
 const RELATIVE_ZERO = 1e-9;
 
 // "1.5", "-0.25": up to six significant digits.
-const shortNumber = (value: number) => String(Number(value.toPrecision(6)));
+const shortNumber = (value: number) => formatSignificant(value, 6, intlTag());
 
 // Why an entry of a group has no edge to act on.
 type EdgeFailure =
@@ -185,18 +186,27 @@ function supportAction(
   if (group.dofs.some((dof) => dof > 2))
     return { problem: text.supportRotation(name) };
   const { u, v } = section.frame;
-  // Each held axis d asks w·e_d = value of the in-plane displacement
+  // Each held axis d asks w·e_d = value_d of the in-plane displacement
   // w = ux·u + uy·v: the row (u_d, v_d). A row with neither is the normal.
-  const rows = group.dofs.map((dof) => ({ dof, cu: u[dof], cv: v[dof] }));
+  const rows = group.dofs.map((dof, i) => ({
+    dof,
+    cu: u[dof],
+    cv: v[dof],
+    value: group.values[i],
+  }));
   const inPlane = rows.filter((r) => Math.hypot(r.cu, r.cv) > RELATIVE_ZERO);
-  const alongNormal = rows.length - inPlane.length;
   if (inPlane.length === 0) return { problem: text.supportNormalOnly(name) };
   // The normal direction is not a DOF of the 2D model: holding it in place is
   // what the idealisation already does, moving it is not.
-  if (alongNormal > 0 && group.value !== 0)
-    return {
-      problem: text.supportNormalMove(name, shortNumber(group.value)),
-    };
+  const moved = rows.find(
+    (r) => Math.hypot(r.cu, r.cv) <= RELATIVE_ZERO && r.value !== 0,
+  );
+  if (moved !== undefined)
+    return { problem: text.supportNormalMove(name, shortNumber(moved.value)) };
+  // Whether a row asks something else of (ux, uy) than its value.
+  const off = (r: (typeof rows)[number], ux: number, uy: number) =>
+    Math.abs(r.cu * ux + r.cv * uy - r.value) >
+    RELATIVE_ZERO * Math.max(1, Math.abs(r.value));
   const held: Omit<PlaneSupport, "group"> = {};
   // Two independent rows hold both in-plane directions: solve for (ux, uy).
   for (let i = 0; i < inPlane.length; i++)
@@ -205,21 +215,17 @@ function supportAction(
       const second = inPlane[j];
       const det = first.cu * second.cv - first.cv * second.cu;
       if (Math.abs(det) > RELATIVE_ZERO) {
-        held.ux = (group.value * second.cv - group.value * first.cv) / det;
-        held.uy = (first.cu * group.value - second.cu * group.value) / det;
+        const ux = (first.value * second.cv - second.value * first.cv) / det;
+        const uy = (first.cu * second.value - second.cu * first.value) / det;
+        held.ux = ux;
+        held.uy = uy;
         // A third row asks the same of (ux, uy), or holds against them.
-        const ux = held.ux;
-        const uy = held.uy;
-        const off = inPlane.filter(
-          (r) =>
-            Math.abs(r.cu * ux + r.cv * uy - group.value) >
-            RELATIVE_ZERO * Math.max(1, Math.abs(group.value)),
-        );
-        if (off.length > 0)
+        const against = inPlane.filter((r) => off(r, ux, uy));
+        if (against.length > 0)
           return {
             problem: text.supportSkew(
               name,
-              off.map((r) => AXES[r.dof]).join(", "),
+              against.map((r) => AXES[r.dof]).join(", "),
             ),
           };
         const edges = groupEdges(name, group.faces, section);
@@ -232,15 +238,13 @@ function supportAction(
   const row = inPlane[0];
   const alongU = Math.abs(row.cv) <= RELATIVE_ZERO;
   const alongV = Math.abs(row.cu) <= RELATIVE_ZERO;
-  const value = alongU ? group.value / row.cu : group.value / row.cv;
+  const value = alongU ? row.value / row.cu : row.value / row.cv;
   const disagree = inPlane.filter((r) => {
-    const own = alongU ? r.cu : r.cv;
     const other = alongU ? r.cv : r.cu;
     return (
       (!alongU && !alongV) ||
       Math.abs(other) > RELATIVE_ZERO ||
-      Math.abs(own * value - group.value) >
-        RELATIVE_ZERO * Math.max(1, Math.abs(group.value))
+      off(r, alongU ? value : 0, alongU ? 0 : value)
     );
   });
   if (disagree.length > 0)
@@ -273,6 +277,15 @@ export function planeLoadProblem(
 ): string | null {
   const action = loadAction(group, section);
   return "problem" in action ? action.problem : null;
+}
+
+/** The global axes (0 x, 1 y, 2 z) with a component in the plane: the
+ *  directions a support can hold there (supportAction), all a support form
+ *  offers on a 2D model. */
+export function inPlaneAxes(frame: Pick<PlaneFrame, "u" | "v">): number[] {
+  return [0, 1, 2].filter(
+    (axis) => Math.hypot(frame.u[axis], frame.v[axis]) > RELATIVE_ZERO,
+  );
 }
 
 /** Why the support group cannot act in the 2D section, or null when it can. */

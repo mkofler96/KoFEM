@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+  formatExponential,
+  formatFixed,
+  formatPrecision,
+  formatTuple,
+} from "../i18n/numbers";
 import type {
   BcFaceEntry,
   Element,
@@ -12,6 +18,8 @@ import type {
   SolverResult,
 } from "../store/modelStore";
 import type { TemperatureLoad } from "../workers/solverTypes";
+import type { ContactGroup } from "../store/contactSlice";
+import { contactSummaryOf } from "./contact";
 import { loadComponents, loadKind } from "../store/boundaryGroups";
 import {
   extremeNode,
@@ -40,7 +48,7 @@ export type Axis = 0 | 1 | 2;
 
 // The unit of the probe's value and of `reference`; "" is dimensionless (e.g. a
 // stress concentration factor Kt = σmax / σnom, read with `divideBy`).
-export type HandCheckUnit = "mm" | "rad" | "MPa" | "";
+export type HandCheckUnit = "mm" | "rad" | "MPa" | "N" | "";
 
 // Where the FE value is read. CAD faces are resolved on the current mesh (its
 // surfaceTriangles / surfaceFaceIds), so a probe survives a re-mesh.
@@ -63,7 +71,11 @@ export type HandCheckProbe =
       field: StressField;
       surface: ShellSurface;
       point: [number, number, number];
-    };
+    }
+  // The normal force a contact carries (N), as its Contact section shows it:
+  // pressure × area summed over its conditions. The contact is the one whose
+  // side A is exactly these CAD faces and side B exactly those (KOF-660).
+  | { kind: "contactForce"; cadFaceIdsA: number[]; cadFaceIdsB: number[] };
 
 // A load the formula assumes, on whole CAD faces: a force vector (N), a
 // pressure (MPa) or a moment about a global axis (N·mm).
@@ -243,7 +255,7 @@ function expectObject(value: unknown, field: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-const UNITS: readonly HandCheckUnit[] = ["mm", "rad", "MPa", ""];
+const UNITS: readonly HandCheckUnit[] = ["mm", "rad", "MPa", "N", ""];
 
 function parseProbe(raw: unknown): HandCheckProbe {
   const probe = expectObject(raw, "probe");
@@ -306,9 +318,15 @@ function parseProbe(raw: unknown): HandCheckProbe {
             stat: "max",
             cadFaceIds: expectFaceIds(probe.cadFaceIds, "probe.cadFaceIds"),
           };
+    case "contactForce":
+      return {
+        kind: "contactForce",
+        cadFaceIdsA: expectFaceIds(probe.cadFaceIdsA, "probe.cadFaceIdsA"),
+        cadFaceIdsB: expectFaceIds(probe.cadFaceIdsB, "probe.cadFaceIdsB"),
+      };
     default:
       return fail(
-        `probe.kind must be "displacement", "twist" or "stress", got ${JSON.stringify(probe.kind)}`,
+        `probe.kind must be "displacement", "twist", "stress" or "contactForce", got ${JSON.stringify(probe.kind)}`,
       );
   }
 }
@@ -607,6 +625,8 @@ export interface HandCheckModel extends CadFacedMesh {
   averaging: ResultAveraging;
   // The temperature change the model holds; null: none.
   temperature: TemperatureLoad | null;
+  // In the solve's order, so a contact's index is its index in the result.
+  contactGroups: ContactGroup[];
 }
 
 // The current mesh's surface triangles (node ids) and the CAD face of each.
@@ -733,6 +753,19 @@ function meanTwist(
   return sum / count;
 }
 
+// The index of the contact whose sides are exactly the probe's CAD faces, or
+// -1 when the model has none.
+function probedContact(
+  probe: Extract<HandCheckProbe, { kind: "contactForce" }>,
+  contactGroups: ContactGroup[],
+): number {
+  return contactGroups.findIndex(
+    (g) =>
+      onFaces(g.facesA, probe.cadFaceIdsA) &&
+      onFaces(g.facesB, probe.cadFaceIdsB),
+  );
+}
+
 // The value the probe reads off the solved field, before `divideBy`.
 function readProbe(probe: HandCheckProbe, model: HandCheckModel): number {
   const { nodes, result } = model;
@@ -743,6 +776,15 @@ function readProbe(probe: HandCheckProbe, model: HandCheckModel): number {
     );
   const index = new Map(nodes.map((node, i) => [node.id, i]));
   switch (probe.kind) {
+    case "contactForce": {
+      const contact = result.contact;
+      if (!contact)
+        throw new Error("Hand check: the result has no contact forces to read");
+      return contactSummaryOf(
+        probedContact(probe, model.contactGroups),
+        contact,
+      ).force;
+    }
     case "displacement": {
       if ("point" in probe)
         return disp[3 * nearestNode(nodes, probe.point) + probe.component];
@@ -857,7 +899,7 @@ export function evaluateHandCheck(
     check.assumes.supports,
     (g, support) =>
       sameMembers(g.dofs, support.dofs) &&
-      sameValue(g.value, support.value) &&
+      g.values.every((value) => sameValue(value, support.value)) &&
       onFaces(g.faces, support.cadFaceIds),
   );
   const materialUnchanged = sameMaterials(check.assumes, model);
@@ -865,11 +907,17 @@ export function evaluateHandCheck(
   const temperatureUnchanged =
     assumedTemperature === undefined ||
     model.temperature?.formula === assumedTemperature.formula;
+  // A contact force is read off the contact the check names; once that
+  // contact is gone or its faces changed, there is nothing to compare.
+  const contactUnchanged =
+    check.probe.kind !== "contactForce" ||
+    probedContact(check.probe, model.contactGroups) >= 0;
   if (
     !loadsUnchanged ||
     !supportsUnchanged ||
     !materialUnchanged ||
-    !temperatureUnchanged
+    !temperatureUnchanged ||
+    !contactUnchanged
   )
     return { kind: "changed" };
   const value = readProbe(check.probe, model);
@@ -895,20 +943,32 @@ const SUPERSCRIPT: Record<string, string> = {
 
 // A hand-check value as the Results panel shows it: four significant digits
 // (scientific notation outside 0.001–10⁶), a typographic minus like the
-// formula's, and the unit (none when dimensionless).
+// formula's, the language's decimal separator, and the unit (none when
+// dimensionless).
 export function formatHandCheckValue(
   value: number,
   unit: HandCheckUnit,
+  intl: string,
 ): string {
   const magnitude = Math.abs(value);
   let digits: string;
   if (magnitude !== 0 && (magnitude < 1e-3 || magnitude >= 1e6)) {
-    const [mantissa, exponent] = value.toExponential(3).split("e");
+    const [mantissa, exponent] = formatExponential(value, 3, intl).split("e");
     const power = [...exponent.replace("+", "")]
       .map((char) => SUPERSCRIPT[char])
       .join("");
     digits = `${mantissa}×10${power}`;
-  } else digits = magnitude >= 1000 ? value.toFixed(0) : value.toPrecision(4);
+  } else
+    digits =
+      magnitude >= 1000
+        ? formatFixed(value, 0, intl)
+        : formatPrecision(value, 4, intl);
   const text = digits.replace("-", "−");
   return unit === "" ? text : `${text} ${unit}`;
+}
+
+// A vector in mm as the probe details show it: "(x, y, z) mm".
+export function formatVectorMm(v: readonly number[], intl: string): string {
+  const parts = v.map((c) => formatHandCheckValue(c, "", intl));
+  return `${formatTuple(parts, intl)} mm`;
 }

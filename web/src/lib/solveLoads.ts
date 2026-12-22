@@ -3,9 +3,13 @@
 
 import type { Load, SurfaceLoad } from "../store/boundaryRebuild.js";
 import type { BeamEndFace } from "./solve/beams.js";
-import { tr } from "../i18n/useLocale.js";
+import { intlTag, tr } from "../i18n/useLocale.js";
+import { formatExact } from "../i18n/numbers.js";
 import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
-import { shellEdgeDrillingMoments } from "../wasm/fem/kofem_wasm.js";
+import {
+  momentOnFaces,
+  shellEdgeDrillingMoments,
+} from "../wasm/fem/kofem_wasm.js";
 
 type ShellNodalLoad = {
   force: [number, number, number];
@@ -25,6 +29,8 @@ type ShellNodalLoad = {
 //   force on edges  — uniform line load q = F/ΣL along the loaded edge
 //   pressure        — -p·n̂·A/3 per facet node, n̂ the facet winding normal
 //                     (a shell has no outward side; + pushes against n̂)
+//   moment          — the linear traction that carries it, by the area (or
+//                     length) each node carries, in Rust (distributeMoment)
 // A one-node face is a beam's end face (KOF-550): its whole share goes to the
 // end node, over the section's area A and along the beam's outward axis, so
 // the end node carries the force the load card reports for the face.
@@ -96,6 +102,11 @@ export function distributeSurfaceLoad(
       (ab[0] * ac[1] - ab[1] * ac[0]) * scale,
     ];
   };
+
+  if (sl.type === "moment") {
+    distributeMoment(sl, posOf, at);
+    return;
+  }
 
   if (sl.type === "pressure") {
     if (sl.pressure === undefined)
@@ -179,6 +190,45 @@ export function distributeSurfaceLoad(
   }
 }
 
+// The nodal loads of a moment over facets, edges or a beam's end node,
+// computed by the Rust module (crates/kofem-fem/src/moment_load.rs): forces
+// by the area or length each node carries, and on a line along part of the
+// moment, or on a lone node, moments on the nodes' rotations.
+function distributeMoment(
+  sl: SurfaceLoad,
+  posOf: (nodeId: number) => [number, number, number],
+  at: (nodeId: number) => ShellNodalLoad,
+): void {
+  if (sl.moment === undefined)
+    throw new Error("surface load: moment load carries no moment vector");
+  const ids: number[] = [];
+  const slot = new Map<number, number>();
+  const index = (nodeId: number): number => {
+    let found = slot.get(nodeId);
+    if (found === undefined) {
+      found = ids.length;
+      slot.set(nodeId, found);
+      ids.push(nodeId);
+    }
+    return found;
+  };
+  const faceNodes = Uint32Array.from(sl.faces.flat().map(index));
+  const points = Float64Array.from(ids.flatMap(posOf));
+  const flat = momentOnFaces(
+    points,
+    Uint32Array.from(sl.faces.map((face) => face.length)),
+    faceNodes,
+    Float64Array.from(sl.moment),
+  );
+  for (let at7 = 0; at7 < flat.length; at7 += 7) {
+    const load = at(ids[flat[at7]]);
+    for (let d = 0; d < 3; d++) {
+      load.force[d] += flat[at7 + 1 + d];
+      load.moment[d] += flat[at7 + 4 + d];
+    }
+  }
+}
+
 // The drilling moments of a uniform line load on the edges a shell facet
 // holds (crates/kofem-fem/src/shell/edge_load.rs), added to their nodes. An
 // edge no shell facet holds is an edge of a solid, whose nodes have no
@@ -229,9 +279,10 @@ function shellEdgeMoments(
   }
 }
 
-// Nodal loads for the surface load: direct loads (moment groups arrive here as
-// equivalent nodal forces; DOFs 3–5 would be true nodal moments) merged with
-// the work-equivalent distribution of every surface load.
+// Nodal loads for the surface load: direct loads (DOFs 3–5 are true nodal
+// moments, on a picked point or a reference point) merged with the
+// work-equivalent distribution of every surface load, a face moment's
+// included.
 export function shellPointLoads(
   loads: Load[],
   surfaceLoads: SurfaceLoad[] | undefined,
@@ -275,8 +326,8 @@ export function shellPointLoads(
 // receive it: a shell node, or a coupling REFERENCE POINT. At a reference point
 // that is the couple a surface-to-point coupling exists to carry: the point
 // takes M, and the coupling spreads it over the gripped surface as the
-// statically equivalent traction. A moment on a face reaches here already as a
-// ring of nodal forces (momentToNodalForces); one left on a node without
+// statically equivalent traction. A moment on a face reaches here as a surface
+// load (distributeMoment); a nodal moment on a node without
 // rotations (a solid node) has nowhere to act, so it is refused rather than
 // dropped (KOF-411), as the solid path refuses it (groupPointLoads).
 export function coupledLoads(
@@ -299,7 +350,7 @@ export function coupledLoads(
           tr(boundaryChecksMessages).momentOnSolidNode(
             l.nodeId,
             l.dof,
-            l.value,
+            formatExact(l.value, intlTag()),
           ),
         );
       continue;
@@ -327,11 +378,12 @@ export function coupledLoads(
       }
     }
     if (!moment.some((value) => value !== 0)) continue;
-    // Only an edge of a shell facet gives a surface load a moment, and every
-    // shell node carries rotations.
+    // A surface load gives a node a moment only on a shell edge (a line load's
+    // drilling moment, or a twist about the edge) or a beam end, and those
+    // nodes carry rotations.
     if (!hasRotations(pi))
       throw new Error(
-        `surface load: pool node ${pi} takes the drilling moment of a shell edge load but has no rotational DOF`,
+        `surface load: pool node ${pi} takes a moment from a surface load but has no rotational DOF`,
       );
     for (let d = 0; d < 3; d++) {
       if (moment[d] !== 0) {

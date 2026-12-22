@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   integrityOf,
+  isPrecachedAsset,
   precacheManifest,
   type BuiltFile,
 } from "../../vite-service-worker";
@@ -12,9 +13,10 @@ import {
   cacheName,
   cachesToDelete,
   checkAppPage,
+  isAppWindow,
+  missingFiles,
   previousBuildAsset,
   precacheTarget,
-  sameBuild,
   type PrecacheManifest,
 } from "../../src/serviceWorker/precache";
 
@@ -84,9 +86,9 @@ describe("the cache key ties the engine and the app together", () => {
       cacheName(next.version),
       "someone-else",
     ];
-    expect(cachesToDelete(names, next.version, 1)).toEqual([
-      cacheName(base.version),
-    ]);
+    expect(
+      cachesToDelete(names, next.version, { windows: 1, updatePending: false }),
+    ).toEqual([cacheName(base.version)]);
   });
 
   test("a previous build's cache stays while another window may still run it", () => {
@@ -95,30 +97,20 @@ describe("the cache key ties the engine and the app together", () => {
       cachesToDelete(
         [cacheName(base.version), cacheName(next.version)],
         next.version,
-        2,
+        { windows: 2, updatePending: false },
       ),
     ).toEqual([]);
   });
 
-  test("a page belongs to a build only with that build's entry script", () => {
-    expect(sameBuild(base, ENTRY)).toBe(true);
-    // A release that changes only JS keeps the engine, not the entry script.
-    const jsOnly = precacheManifest(
-      build({ [ENTRY]: "app code 2" }).map((file) =>
-        file.url === APP_PAGE
-          ? {
-              url: APP_PAGE,
-              bytes: bytes(
-                '<script type="module" src="/assets/app-Next1234.js"></script>',
-              ),
-            }
-          : file.url === ENTRY
-            ? { url: "/assets/app-Next1234.js", bytes: file.bytes }
-            : file,
+  test("a release installing or waiting to take over keeps its cache", () => {
+    const next = precacheManifest(build({ [ENGINE]: "next" }), WORKER);
+    expect(
+      cachesToDelete(
+        [cacheName(base.version), cacheName(next.version)],
+        base.version,
+        { windows: 1, updatePending: true },
       ),
-      WORKER,
-    );
-    expect(sameBuild(jsOnly, ENTRY)).toBe(false);
+    ).toEqual([]);
   });
 });
 
@@ -140,6 +132,27 @@ describe("the precache manifest", () => {
     expect(() =>
       precacheManifest([...build(), ...build().slice(1, 2)], WORKER),
     ).toThrow(`${ENTRY} is in the precache twice`);
+  });
+});
+
+// netgen-rs is a 27 MB module behind a dev-only feature flag (KOF-612): an
+// offline install must not download it for everyone.
+describe("the assets an offline install stores", () => {
+  test("the engine, the Rust module and the app's chunks", () => {
+    expect(isPrecachedAsset(ENGINE)).toBe(true);
+    expect(isPrecachedAsset("/assets/kofem_wasm_bg-CzuCJKNm.wasm")).toBe(true);
+    expect(isPrecachedAsset(ENTRY)).toBe(true);
+  });
+
+  test("not the netgen-rs module nor its loader", () => {
+    expect(isPrecachedAsset("/assets/kofem_netgen_wasm_bg-D4x9.wasm")).toBe(
+      false,
+    );
+    expect(isPrecachedAsset("/assets/kofem_netgen_wasm-B2c7.js")).toBe(false);
+  });
+
+  test("no source maps", () => {
+    expect(isPrecachedAsset(`${ENTRY}.map`)).toBe(false);
   });
 });
 
@@ -206,6 +219,30 @@ describe("the requests the service worker answers", () => {
     ).toBeNull();
     expect(target(`${origin}${ENTRY}`, "cors", "POST")).toBeNull();
   });
+});
+
+describe("what a build's cache lacks", () => {
+  const manifest = precacheManifest(build(), WORKER);
+  const urls = manifest.files.map((file) => file.url);
+
+  test("nothing, once every file is stored", () => {
+    expect(missingFiles(manifest, urls)).toEqual([]);
+  });
+
+  test("the files that are not stored, whatever else is", () => {
+    const stored = [...urls.filter((url) => url !== ENGINE), "/other.js"];
+    expect(missingFiles(manifest, stored).map((file) => file.url)).toEqual([
+      ENGINE,
+    ]);
+  });
+});
+
+// A release takes over without a reload only while no other window runs the
+// app; the public site's pages have nothing to lose by it.
+test("only the app's own windows count as running the app", () => {
+  expect(isAppWindow("https://kofem.org/app/?example=axial-bar")).toBe(true);
+  expect(isAppWindow("https://kofem.org/")).toBe(false);
+  expect(isAppWindow("https://kofem.org/examples/axial-bar/")).toBe(false);
 });
 
 describe("the app page an update stores", () => {

@@ -2,11 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { equation, tex } from "./operators/math.mjs";
-import { codeSource as code } from "./numerical-methods/sources.mjs";
+import { sourceLink } from "../source-links.mjs";
 
-const revision = "141be83ea768df22cd7471409fb0f389d6de502f";
-const source = (path, label) =>
-  `<a href="https://github.com/mkofler96/KoFEM/blob/${revision}/${path}">${label}</a>`;
 // Bold identifiers retain native, selectable MathML rather than image glyphs.
 const bold = (expression) =>
   tex(expression).replaceAll(
@@ -417,7 +414,7 @@ export default {
       viewport colours are derived values, not additional solved unknowns.</p>
 
     <h2 id="kofem-units">KoFEM units and a dimensional check</h2>
-    <p>At the reviewed revision, the app labels and defaults use mm for length,
+    <p>When reviewed, the app labels and defaults use mm for length,
       displacement and shell thickness; N for force; N·mm for moment; and
       MPa (N/mm²) for Young’s modulus, pressure and stress. Mass density is
       labelled tonne/mm³. Default steel has ${tex("E = 210000\\text{ MPa}")}, ${tex("ν = 0.3")} and
@@ -482,28 +479,27 @@ export default {
     </ul>
 
     <h2 id="references">Sources and further reading</h2>
-    <p>Product conventions reviewed on 2 November 2026 at
-      <a href="https://github.com/mkofler96/KoFEM/tree/${revision}"><code>${revision}</code></a>.
-      Solver sources link the Rust module at a later revision.
+    <p>Product conventions reviewed on 2 November 2026.
+      The source links show the code this site was built from.
       These sources establish storage, unit and sign conventions; they do not
       establish the accuracy of every model or stress concentration.</p>
     <ol class="refs">
-      <li>${source("web/src/store/materialSlice.ts", "Material defaults")},
-        ${source("web/src/components/panel/MaterialsPanel.tsx", "material input labels")},
-        ${source("web/src/store/boundaryGroups.ts", "load quantities")} and
-        ${source("web/src/lib/resultField.ts", "result units and averaging")}.</li>
+      <li>${sourceLink("web/src/store/materialSlice.ts", undefined, "Material defaults")},
+        ${sourceLink("web/src/components/panel/MaterialsPanel.tsx", undefined, "material input labels")},
+        ${sourceLink("web/src/store/boundaryGroups.ts", undefined, "load quantities")} and
+        ${sourceLink("web/src/lib/resultField.ts", undefined, "result units and averaging")}.</li>
       <li>Payloads:
-        ${source("web/src/lib/solveMeshPacking.ts", "solid coordinates and materials")},
-        ${source("web/src/lib/solve/shell.ts", "shell")},
-        ${source("web/src/lib/solve/coupled.ts", "coupled")} and
-        ${source("web/src/lib/coupledMaterials.ts", "coupled materials")}.</li>
-      <li>${code("crates/kofem-fem/src/stress.rs", 59, "Solid strain, stress and results")},
-        ${code("crates/kofem-fem/src/surface.rs", 4, "solid pressure and traction")},
-        ${code("crates/kofem-fem/src/shell/element.rs", 26, "shell strain and local axes")},
-        ${source("web/src/lib/solveLoads.ts", "shell pressure orientation")},
-        ${code("crates/kofem-fem/src/shell/stress.rs", 20, "shell outputs")},
-        ${code("crates/kofem-wasm/src/mixed.rs", 228, "coupled outputs")} and
-        ${code("crates/kofem-fem/src/topology/stress.rs", 29, "six-component stress order")}.</li>
+        ${sourceLink("web/src/lib/solveMeshPacking.ts", undefined, "solid coordinates and materials")},
+        ${sourceLink("web/src/lib/solve/shell.ts", undefined, "shell")},
+        ${sourceLink("web/src/lib/solve/coupled.ts", undefined, "coupled")} and
+        ${sourceLink("web/src/lib/coupledMaterials.ts", undefined, "coupled materials")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/stress.rs", "pub fn von_mises(mesh:", "Solid strain, stress and results")},
+        ${sourceLink("crates/kofem-fem/src/surface.rs", "//! Surface loads", "solid pressure and traction")},
+        ${sourceLink("crates/kofem-fem/src/shell/element.rs", "/// Local orthonormal", "shell strain and local axes")},
+        ${sourceLink("web/src/lib/solveLoads.ts", undefined, "shell pressure orientation")},
+        ${sourceLink("crates/kofem-fem/src/shell/stress.rs", "pub fn shell_von_mises(mesh:", "shell outputs")},
+        ${sourceLink("crates/kofem-wasm/src/mixed.rs", "#[wasm_bindgen(js_name = vonMisesTets)]", "coupled outputs")} and
+        ${sourceLink("crates/kofem-fem/src/topology/stress.rs", "/// Voigt components:", "six-component stress order")}.</li>
       <li>Bathe, <cite>Finite Element Procedures</cite> (1996), continuum mechanics
         and displacement-based finite element formulations.</li>
       <li><a href="/theory/foundations/consistent-units/#references">Consistent-unit references</a>,

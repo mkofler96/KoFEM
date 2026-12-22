@@ -94,14 +94,17 @@ test("the view turns and switches between the solved fields", async ({
     .toBe(false);
 });
 
-test("an optimized design shows its density and has nothing to switch", async ({
+test("an optimized design shows its smooth surface in one colour, with no field", async ({
   page,
 }) => {
   await page.goto("/examples/mbb-beam-topopt/");
   const figure = figureOf(page);
   await readyView(page);
   await expect(figure.getByLabel("Field")).toHaveCount(0);
-  await expect(figure.locator("figcaption")).toContainText("Element density");
+  await expect(figure.locator(".colorbar")).toHaveCount(0);
+  await expect(figure.locator("figcaption")).toContainText(
+    "Smooth boundary (isosurface) at density 0.5",
+  );
 });
 
 test("the page text and figure show before the view loads", async ({

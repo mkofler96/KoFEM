@@ -3,8 +3,10 @@
 
 import { useModelStore } from "../../store/modelStore";
 import { visibleElementCount } from "../../lib/densityField";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatFixed } from "../../i18n/numbers";
 import { resultsMessages } from "../../i18n/messages/results";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // The density threshold slider that filters the viewport's density field, plus
@@ -20,12 +22,32 @@ export function DensityThresholdControl({
   const setDensityThreshold = useModelStore((s) => s.setDensityThreshold);
   const smooth = useModelStore((s) => s.densitySmooth);
   const setDensitySmooth = useModelStore((s) => s.setDensitySmooth);
+  // The level set belongs to the final run only, as DensityField draws it.
+  const levelSet = useModelStore(
+    (s) =>
+      s.densityResult?.density === density &&
+      s.densityResult.levelSet !== undefined,
+  );
   const visible = visibleElementCount(density, threshold);
   const text = useT(resultsMessages);
+  const intl = useIntlTag();
 
   return (
     <>
-      <div className={styles.sectionLabel}>{text.densityThreshold}</div>
+      <div className={styles.sectionLabel}>
+        {text.densityThreshold}
+        <HintIcon
+          symbol="ⓘ"
+          hint={
+            !smooth
+              ? text.elementsNote
+              : levelSet
+                ? text.smoothNoteLevelSet
+                : text.smoothNote
+          }
+          tone="hint"
+        />
+      </div>
       <div
         style={{
           display: "flex",
@@ -48,11 +70,8 @@ export function DensityThresholdControl({
           className={styles.statVal}
           style={{ minWidth: 38, textAlign: "right" }}
         >
-          {threshold.toFixed(2)}
+          {formatFixed(threshold, 2, intl)}
         </span>
-      </div>
-      <div className={styles.formNote} style={{ marginBottom: 8 }}>
-        {smooth ? text.smoothNote : text.elementsNote}
       </div>
       <div className={styles.segToggle} style={{ marginBottom: 12 }}>
         <button

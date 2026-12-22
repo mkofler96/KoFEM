@@ -8,6 +8,7 @@
 
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
+  loadPathBrokenNotice,
   notConvergedNotice,
   raisedIterationLimit,
 } from "../../src/lib/topOptConvergence";
@@ -17,9 +18,9 @@ const { useModelStore } = await import("../../src/store/modelStore");
 const { topOptChartVisible } = await import("../../src/store/topOptSlice");
 
 const run = (converged: boolean, iterations: number) => ({
+  outcome: converged ? ("converged" as const) : ("limit" as const),
   density: new Float64Array([0.2, 0.9]),
   history: [],
-  converged,
   iterations,
 });
 
@@ -50,13 +51,13 @@ describe("the density result in the store", () => {
   test("keeps whether the run converged and its iteration count", () => {
     useModelStore.getState().setDensityResult(run(false, 10));
     const result = useModelStore.getState().densityResult;
-    expect(result?.converged).toBe(false);
+    expect(result?.outcome).toBe("limit");
     expect(result?.iterations).toBe(10);
   });
 
   test("a rerun of a capped run raises the limit and asks for a run", () => {
     useModelStore.getState().setDensityResult(run(false, 10));
-    useModelStore.getState().rerunTopOptWithMoreIterations();
+    useModelStore.getState().rerunTopOpt();
     const state = useModelStore.getState();
     expect(state.topOpt.maxIterations).toBe("20");
     // The old design was computed with the old limit: it is stale now.
@@ -68,9 +69,7 @@ describe("the density result in the store", () => {
 
   test("a converged run has nothing to rerun", () => {
     useModelStore.getState().setDensityResult(run(true, 7));
-    expect(() =>
-      useModelStore.getState().rerunTopOptWithMoreIterations(),
-    ).toThrow("converged");
+    expect(() => useModelStore.getState().rerunTopOpt()).toThrow("converged");
   });
 });
 
@@ -81,7 +80,7 @@ describe("the optimization's result view", () => {
   beforeEach(() => {
     const state = useModelStore.getState();
     state.setDensityResult(null);
-    state.setOptimizing(false);
+    useModelStore.setState({ activeRun: null });
     state.setTopOptError(null);
   });
 
@@ -107,9 +106,9 @@ describe("the optimization's result view", () => {
     store.setTopOptView("chart");
     // Nothing to chart before a run.
     expect(topOptChartVisible(useModelStore.getState())).toBe(false);
-    store.setOptimizing(true);
+    store.beginRun("optimize");
     expect(topOptChartVisible(useModelStore.getState())).toBe(true);
-    store.setOptimizing(false);
+    useModelStore.setState({ activeRun: null });
     store.setDensityResult(run(true, 4));
     expect(topOptChartVisible(useModelStore.getState())).toBe(true);
     store.setTopOptView("density");
@@ -129,5 +128,47 @@ describe("the optimization's result view", () => {
     const notice = { advice: null, detail: "Optimization error: boom" };
     useModelStore.getState().setTopOptError(notice);
     expect(useModelStore.getState().topOptError).toEqual(notice);
+  });
+});
+
+// KOF-249: a broken load path is told apart by the method: a level set asks
+// for a smaller ℓ, a crisp SIMP design for a larger filter radius or a finer
+// mesh.
+describe("the broken-load-path notice", () => {
+  const broken = {
+    converged: true,
+    iterations: 40,
+    loadPathBroken: true,
+    lengthScale: 21.4,
+  };
+
+  test("a design that carries its load has none", () => {
+    expect(
+      loadPathBrokenNotice({ ...broken, loadPathBroken: false }, "en"),
+    ).toBeNull();
+    expect(
+      loadPathBrokenNotice({ converged: true, iterations: 40 }, "en"),
+    ).toBeNull();
+  });
+
+  test("a level set asks for a smaller length", () => {
+    const notice = loadPathBrokenNotice(
+      { ...broken, levelSet: new Float64Array([1, -1]) },
+      "en",
+    );
+    expect(notice).toContain("ℓ = 21.4 mm");
+    expect(notice).toContain("smaller ℓ");
+  });
+
+  test("a crisp SIMP design asks for a larger filter radius or a finer mesh", () => {
+    const notice = loadPathBrokenNotice(broken, "en");
+    expect(notice).toContain("r_min = 21.4 mm");
+    expect(notice).toContain("larger r_min");
+    expect(notice).toContain("finer mesh");
+  });
+
+  test("a broken design without its length is refused", () => {
+    const { lengthScale: _, ...unmeasured } = broken;
+    expect(() => loadPathBrokenNotice(unmeasured, "en")).toThrow(/length/);
   });
 });

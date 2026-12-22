@@ -14,12 +14,13 @@ use kofem_fem::index_as_u32;
 use kofem_shellize::coupled_model::{CoupledModel, ExplicitCoupledModel};
 use kofem_shellize::geometry::Vec3;
 use kofem_shellize::mid_surface::SHELL_BODY_WALL_SHARE;
-use kofem_shellize::walls::MAX_WALL_SLACK;
+use kofem_shellize::walls::{MAX_WALL, MAX_WALL_SLACK};
 use kofem_shellize::{
     build_coupled_model, build_explicit_coupled_model, build_shell_transition_model,
     detect_curved_walls, detect_wall_pairs, extract_thin_wall_shells, face_props, shell_body_tets,
     shell_wall_tets, CouplingKind, CouplingOptions, CouplingSet, ExtractOptions, ShellExtraction,
-    ShellizeError, ShellizeMesh, TieCouplingDrop, TieCouplingReport, TieSide, TieSurfaces, Wall,
+    ShellNodeLocator, ShellizeError, ShellizeMesh, TieCouplingDrop, TieCouplingReport, TieSide,
+    TieSurfaces, Wall,
 };
 use wasm_bindgen::prelude::*;
 
@@ -300,7 +301,7 @@ getters!(ThinWallRule {
 #[must_use]
 pub fn shell_thin_wall_rule() -> ThinWallRule {
     ThinWallRule {
-        max_wall: ExtractOptions::default().max_wall,
+        max_wall: MAX_WALL,
         body_share: SHELL_BODY_WALL_SHARE,
         slack: MAX_WALL_SLACK,
     }
@@ -309,6 +310,8 @@ pub fn shell_thin_wall_rule() -> ThinWallRule {
 /// Detect the thin walls and collapse them to a mid-surface. `shell_body_ids`
 /// names the bodies marked Shell (`undefined` lets the largest wall's body
 /// win); the result's `shellBody` is `undefined` when no wall was found.
+/// `max_wall` is the thickest wall in mm ([`shell_thin_wall_rule`] reports the
+/// app's).
 ///
 /// # Errors
 /// An internal inconsistency in the wall bookkeeping.
@@ -347,34 +350,41 @@ getters!(CurvedWallSet {
 });
 
 /// Planar thin walls (opposite planar face pairs), one entry per wall: the
-/// kept face, the thickness and the body, as the linear thin-wall check
-/// measures them. Detection only, so it never refuses a body.
+/// kept face, the face opposite it, the kept face's unit normal (x, y, z per
+/// wall), the thickness and the body, as the linear thin-wall check measures
+/// them. Detection only, so it never refuses a body.
 #[wasm_bindgen]
 pub struct PlanarWallSet {
     keep: Vec<i32>,
+    partner: Vec<i32>,
+    normal: Vec<f64>,
     thickness: Vec<f64>,
     body: Vec<i32>,
 }
 
 getters!(PlanarWallSet {
     "keep" => keep: Vec<i32>,
+    "partner" => partner: Vec<i32>,
+    "normal" => normal: Vec<f64>,
     "thickness" => thickness: Vec<f64>,
     "body" => body: Vec<i32>,
 });
 
-/// The planar thin walls of every body, no thicker than `max_wall`.
+/// The planar thin walls of every body, no thicker than `max_wall` in mm.
 #[wasm_bindgen(js_name = detectPlanarWalls)]
 #[must_use]
 pub fn planar_walls(mesh: &ShellizeInput, max_wall: f64) -> PlanarWallSet {
     let walls = detect_wall_pairs(&mesh.mesh, &face_props(&mesh.mesh), max_wall);
     PlanarWallSet {
         keep: walls.iter().map(|wall| wall.keep).collect(),
+        partner: walls.iter().map(|wall| wall.partner).collect(),
+        normal: walls.iter().flat_map(|wall| wall.normal).collect(),
         thickness: walls.iter().map(|wall| wall.thickness).collect(),
         body: walls.iter().map(|wall| wall.body).collect(),
     }
 }
 
-/// The curved thin walls of every body, no thicker than `max_wall`.
+/// The curved thin walls of every body, no thicker than `max_wall` in mm.
 #[wasm_bindgen(js_name = detectCurvedWalls)]
 #[must_use]
 pub fn curved_walls(mesh: &ShellizeInput, max_wall: f64) -> CurvedWallSet {
@@ -935,4 +945,28 @@ pub fn explicit_coupled_model(
     )
     .map_err(|error| to_js(&error))?;
     Ok(ExplicitCoupledResult::from(&model))
+}
+
+// ── Nearest mid-surface node ──────────────────────────────────────────────────
+
+/// The mid-surface node nearest each query point, by index into `vertices`:
+/// where a Shell body's supports, loads and results move between its solid
+/// nodes and its shell. `vertices` holds x, y, z per mid-surface node,
+/// `triangles` three node indices per facet, `queries` x, y, z per point.
+///
+/// # Errors
+/// A malformed or non-finite array, a facet naming a missing node, or a
+/// mid-surface with no node or no facet.
+#[wasm_bindgen(js_name = nearestShellNodes)]
+pub fn nearest_shell_nodes(
+    vertices: &[f64],
+    triangles: &[u32],
+    queries: &[f64],
+) -> Result<Vec<u32>, JsError> {
+    let locator =
+        ShellNodeLocator::from_flat(vertices, triangles).map_err(|error| to_js(&error))?;
+    let nearest = locator
+        .nearest_to_each(queries)
+        .map_err(|error| to_js(&error))?;
+    Ok(indices(nearest))
 }

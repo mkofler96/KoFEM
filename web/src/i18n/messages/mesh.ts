@@ -38,6 +38,22 @@ export const meshMessages = defineMessages({
     es: "Nodos",
     pt: "Nós",
   },
+  nodeCountPending: {
+    en: "Counting the nodes",
+    de: "Knoten werden gezählt",
+    fr: "Comptage des nœuds",
+    it: "Conteggio dei nodi",
+    es: "Contando los nodos",
+    pt: "Contando os nós",
+  },
+  nodeCountUnreadable: {
+    en: (reason: string) => `The nodes cannot be counted: ${reason}`,
+    de: (reason: string) => `Die Knoten lassen sich nicht zählen: ${reason}`,
+    fr: (reason: string) => `Impossible de compter les nœuds : ${reason}`,
+    it: (reason: string) => `Impossibile contare i nodi: ${reason}`,
+    es: (reason: string) => `No se pueden contar los nodos: ${reason}`,
+    pt: (reason: string) => `Não é possível contar os nós: ${reason}`,
+  },
   elements: {
     en: "Elements",
     de: "Elemente",
@@ -47,36 +63,39 @@ export const meshMessages = defineMessages({
     pt: "Elementos",
   },
   sizes: {
-    en: (max: string, min: string) => `max ${max} mm, min ${min} mm`,
-    de: (max: string, min: string) => `max. ${max} mm, min. ${min} mm`,
-    fr: (max: string, min: string) => `max ${max} mm, min ${min} mm`,
-    it: (max: string, min: string) => `max ${max} mm, min ${min} mm`,
-    es: (max: string, min: string) => `máx. ${max} mm, mín. ${min} mm`,
-    pt: (max: string, min: string) => `máx. ${max} mm, mín. ${min} mm`,
+    en: (target: string, min: string) => `target ${target} mm, min ${min} mm`,
+    de: (target: string, min: string) => `Ziel ${target} mm, min. ${min} mm`,
+    fr: (target: string, min: string) => `cible ${target} mm, min ${min} mm`,
+    it: (target: string, min: string) =>
+      `obiettivo ${target} mm, min ${min} mm`,
+    es: (target: string, min: string) =>
+      `objetivo ${target} mm, mín. ${min} mm`,
+    pt: (target: string, min: string) => `alvo ${target} mm, mín. ${min} mm`,
   },
+
   maxSize: {
-    en: (size: string) => `max ${size} mm`,
-    de: (size: string) => `max. ${size} mm`,
-    fr: (size: string) => `max ${size} mm`,
-    it: (size: string) => `max ${size} mm`,
-    es: (size: string) => `máx. ${size} mm`,
-    pt: (size: string) => `máx. ${size} mm`,
+    en: (size: string) => `target ${size} mm`,
+    de: (size: string) => `Ziel ${size} mm`,
+    fr: (size: string) => `cible ${size} mm`,
+    it: (size: string) => `obiettivo ${size} mm`,
+    es: (size: string) => `objetivo ${size} mm`,
+    pt: (size: string) => `alvo ${size} mm`,
   },
   maxElementSize: {
-    en: "Max element size",
-    de: "Max. Elementgröße",
-    fr: "Taille max. d'élément",
-    it: "Dimensione max elemento",
-    es: "Tamaño máx. de elemento",
-    pt: "Tamanho máx. do elemento",
+    en: "Target element size",
+    de: "Ziel-Elementgröße",
+    fr: "Taille cible d'élément",
+    it: "Dimensione obiettivo elemento",
+    es: "Tamaño objetivo de elemento",
+    pt: "Tamanho-alvo do elemento",
   },
   maxElementSizeTip: {
-    en: "Upper bound on the element size, in mm. Any positive value is allowed — size it to the part, not to a fixed range.",
-    de: "Obergrenze der Elementgröße in mm. Jeder positive Wert ist erlaubt – wählen Sie ihn passend zum Bauteil, nicht nach einem festen Bereich.",
-    fr: "Borne supérieure de la taille d'élément, en mm. Toute valeur positive est admise — adaptez-la à la pièce, pas à une plage fixe.",
-    it: "Limite superiore della dimensione degli elementi, in mm. È ammesso qualsiasi valore positivo — dimensionalo sul pezzo, non su un intervallo fisso.",
-    es: "Límite superior del tamaño de elemento, en mm. Se admite cualquier valor positivo: ajústalo a la pieza, no a un rango fijo.",
-    pt: "Limite superior do tamanho do elemento, em mm. Qualquer valor positivo é permitido — dimensione pela peça, não por uma faixa fixa.",
+    en: "Element size to aim for, in mm. Short edges and curves are meshed finer.",
+    de: "Angestrebte Elementgröße in mm. Kurze Kanten und Rundungen werden feiner vernetzt.",
+    fr: "Taille d'élément visée, en mm. Les arêtes courtes et les courbes sont maillées plus finement.",
+    it: "Dimensione degli elementi da ottenere, in mm. Spigoli corti e curve sono meshati più fini.",
+    es: "Tamaño de elemento buscado, en mm. Las aristas cortas y las curvas se mallan más finas.",
+    pt: "Tamanho de elemento pretendido, em mm. Arestas curtas e curvas são malhadas mais finas.",
   },
   minElementSize: {
     en: "Min element size",
@@ -87,12 +106,12 @@ export const meshMessages = defineMessages({
     pt: "Tamanho mín. do elemento",
   },
   minElementSizeTip: {
-    en: "Floor for curvature-driven refinement, in mm. 0 lets Netgen refine fillets without limit.",
-    de: "Untergrenze für die krümmungsabhängige Verfeinerung in mm. Mit 0 verfeinert Netgen Verrundungen unbegrenzt.",
-    fr: "Plancher du raffinement piloté par la courbure, en mm. 0 laisse Netgen raffiner les congés sans limite.",
-    it: "Limite inferiore per il raffinamento guidato dalla curvatura, in mm. Con 0 Netgen raffina i raccordi senza limite.",
-    es: "Límite inferior del refinamiento por curvatura, en mm. Con 0, Netgen refina los redondeos sin límite.",
-    pt: "Limite inferior do refinamento por curvatura, em mm. Com 0, o Netgen refina os arredondamentos sem limite.",
+    en: "Smallest element size, in mm. 0 means no limit.",
+    de: "Kleinste Elementgröße in mm. 0 heißt ohne Grenze.",
+    fr: "Plus petite taille d'élément, en mm. 0 signifie sans limite.",
+    it: "Dimensione minima degli elementi, in mm. 0 significa nessun limite.",
+    es: "Tamaño mínimo de elemento, en mm. 0 significa sin límite.",
+    pt: "Tamanho mínimo do elemento, em mm. 0 significa sem limite.",
   },
   elementOrder: {
     en: "Element order",
@@ -139,6 +158,22 @@ export const meshMessages = defineMessages({
       `Regenera para aplicar los nuevos tamaños: la malla actual se creó con ${sizes}.`,
     pt: (sizes: string) =>
       `Gere de novo para aplicar os novos tamanhos — a malha atual foi gerada com ${sizes}.`,
+  },
+  suggestedSizes: {
+    en: "Suggested sizes",
+    de: "Vorgeschlagene Größen",
+    fr: "Tailles suggérées",
+    it: "Dimensioni suggerite",
+    es: "Tamaños sugeridos",
+    pt: "Tamanhos sugeridos",
+  },
+  suggestedSizesTip: {
+    en: "Suggested sizes: the file does not record the ones this mesh was made with.",
+    de: "Vorgeschlagene Größen: Die Datei enthält nicht die, mit denen dieses Netz erstellt wurde.",
+    fr: "Tailles suggérées : le fichier n'indique pas celles de ce maillage.",
+    it: "Dimensioni suggerite: il file non riporta quelle di questa mesh.",
+    es: "Tamaños sugeridos: el archivo no indica los de esta malla.",
+    pt: "Tamanhos sugeridos: o arquivo não registra os desta malha.",
   },
   bodiesChanged: {
     en: "Regenerate to match the bodies — one was suppressed or restored after this mesh was made.",
@@ -349,35 +384,29 @@ export const meshMessages = defineMessages({
     es: "Prueba un tamaño de elemento más pequeño.",
     pt: "Tente um tamanho de elemento menor.",
   },
-  removeNarrowFaces: {
+  repairNarrowFaces: {
     en: (faces: number) =>
-      faces === 1 ? "Remove narrow face" : `Remove ${faces} narrow faces`,
+      faces === 1 ? "Repair narrow face" : `Repair ${faces} narrow faces`,
     de: (faces: number) =>
       faces === 1
-        ? "Schmale Fläche entfernen"
-        : `${faces} schmale Flächen entfernen`,
+        ? "Schmale Fläche reparieren"
+        : `${faces} schmale Flächen reparieren`,
     fr: (faces: number) =>
       faces === 1
-        ? "Retirer la face étroite"
-        : `Retirer ${faces} faces étroites`,
+        ? "Réparer la face étroite"
+        : `Réparer ${faces} faces étroites`,
     it: (faces: number) =>
-      faces === 1 ? "Rimuovi faccia stretta" : `Rimuovi ${faces} facce strette`,
+      faces === 1 ? "Ripara faccia stretta" : `Ripara ${faces} facce strette`,
     es: (faces: number) =>
-      faces === 1 ? "Quitar cara estrecha" : `Quitar ${faces} caras estrechas`,
+      faces === 1
+        ? "Reparar cara estrecha"
+        : `Reparar ${faces} caras estrechas`,
     pt: (faces: number) =>
       faces === 1
-        ? "Remover face estreita"
-        : `Remover ${faces} faces estreitas`,
+        ? "Reparar face estreita"
+        : `Reparar ${faces} faces estreitas`,
   },
-  removeNarrowFacesTip: {
-    en: "Extend the surrounding faces to close the gap.",
-    de: "Verlängert die umliegenden Flächen, um die Lücke zu schließen.",
-    fr: "Prolonge les faces voisines pour combler l'espace.",
-    it: "Estende le facce circostanti per chiudere la fessura.",
-    es: "Extiende las caras de alrededor para cerrar el hueco.",
-    pt: "Estende as faces ao redor para fechar a fenda.",
-  },
-  removeNarrowFacesNote: {
+  repairNarrowFacesNote: {
     en: "Changes the shape by about the face width, which can affect results right next to it. If that detail matters, fix it in CAD.",
     de: "Ändert die Form etwa um die Flächenbreite, was Ergebnisse direkt daneben beeinflussen kann. Ist dieses Detail wichtig, beheben Sie es im CAD.",
     fr: "Modifie la forme d'environ la largeur de la face, ce qui peut influencer les résultats juste à côté. Si ce détail compte, corrigez-le dans la CAO.",
@@ -408,14 +437,6 @@ export const meshMessages = defineMessages({
       places === 1
         ? "A malha de superfície se sobrepõe em 1 lugar, destacado na vista. Simplifique a geometria ali no CAD e importe de novo."
         : `A malha de superfície se sobrepõe em ${places} lugares, destacados na vista. Simplifique a geometria ali no CAD e importe de novo.`,
-  },
-  logs: {
-    en: "LOGS",
-    de: "PROTOKOLL",
-    fr: "JOURNAL",
-    it: "LOG",
-    es: "REGISTRO",
-    pt: "REGISTRO",
   },
   waiting: {
     en: "Waiting…",
@@ -530,17 +551,17 @@ export const meshMessages = defineMessages({
   },
   maxSizeInvalid: {
     en: (typed: string) =>
-      `Max element size must be a positive number of mm — got "${typed}".`,
+      `Target element size must be a positive number of mm — got "${typed}".`,
     de: (typed: string) =>
-      `Die max. Elementgröße muss eine positive Zahl in mm sein – eingegeben: „${typed}“.`,
+      `Die Ziel-Elementgröße muss eine positive Zahl in mm sein – eingegeben: „${typed}“.`,
     fr: (typed: string) =>
-      `La taille max. d'élément doit être un nombre positif en mm — saisi : « ${typed} ».`,
+      `La taille cible d'élément doit être un nombre positif en mm — saisi : « ${typed} ».`,
     it: (typed: string) =>
-      `La dimensione max degli elementi deve essere un numero positivo in mm — inserito "${typed}".`,
+      `La dimensione obiettivo degli elementi deve essere un numero positivo in mm — inserito "${typed}".`,
     es: (typed: string) =>
-      `El tamaño máx. de elemento debe ser un número positivo en mm; se introdujo "${typed}".`,
+      `El tamaño objetivo de elemento debe ser un número positivo en mm; se introdujo "${typed}".`,
     pt: (typed: string) =>
-      `O tamanho máx. do elemento deve ser um número positivo em mm — foi digitado "${typed}".`,
+      `O tamanho-alvo do elemento deve ser um número positivo em mm — foi digitado "${typed}".`,
   },
   minSizeInvalid: {
     en: (typed: string) =>
@@ -557,46 +578,46 @@ export const meshMessages = defineMessages({
       `O tamanho mín. do elemento deve ser 0 ou um número positivo em mm — foi digitado "${typed}".`,
   },
   minExceedsMax: {
-    en: (min: number, max: number) =>
-      `Min element size (${min} mm) must not exceed max element size (${max} mm).`,
-    de: (min: number, max: number) =>
-      `Die min. Elementgröße (${min} mm) darf die max. Elementgröße (${max} mm) nicht überschreiten.`,
-    fr: (min: number, max: number) =>
-      `La taille min. d'élément (${min} mm) ne doit pas dépasser la taille max. d'élément (${max} mm).`,
-    it: (min: number, max: number) =>
-      `La dimensione min degli elementi (${min} mm) non deve superare la dimensione max (${max} mm).`,
-    es: (min: number, max: number) =>
-      `El tamaño mín. de elemento (${min} mm) no debe superar el tamaño máx. de elemento (${max} mm).`,
-    pt: (min: number, max: number) =>
-      `O tamanho mín. do elemento (${min} mm) não pode passar do tamanho máx. do elemento (${max} mm).`,
+    en: (min: string, max: string) =>
+      `Min element size (${min} mm) must not exceed target element size (${max} mm).`,
+    de: (min: string, max: string) =>
+      `Die min. Elementgröße (${min} mm) darf die Ziel-Elementgröße (${max} mm) nicht überschreiten.`,
+    fr: (min: string, max: string) =>
+      `La taille min. d'élément (${min} mm) ne doit pas dépasser la taille cible d'élément (${max} mm).`,
+    it: (min: string, max: string) =>
+      `La dimensione min degli elementi (${min} mm) non deve superare la dimensione obiettivo (${max} mm).`,
+    es: (min: string, max: string) =>
+      `El tamaño mín. de elemento (${min} mm) no debe superar el tamaño objetivo de elemento (${max} mm).`,
+    pt: (min: string, max: string) =>
+      `O tamanho mín. do elemento (${min} mm) não pode passar do tamanho-alvo do elemento (${max} mm).`,
   },
   minExceedsRegionMax: {
     en: (min: number, solid: string, size: number) =>
-      `Min element size (${min} mm) must not exceed the max element size of ${solid} (${size} mm).`,
+      `Min element size (${min} mm) must not exceed the target element size of ${solid} (${size} mm).`,
     de: (min: number, solid: string, size: number) =>
-      `Die min. Elementgröße (${min} mm) darf die max. Elementgröße von ${solid} (${size} mm) nicht überschreiten.`,
+      `Die min. Elementgröße (${min} mm) darf die Ziel-Elementgröße von ${solid} (${size} mm) nicht überschreiten.`,
     fr: (min: number, solid: string, size: number) =>
-      `La taille min. d'élément (${min} mm) ne doit pas dépasser la taille max. d'élément de ${solid} (${size} mm).`,
+      `La taille min. d'élément (${min} mm) ne doit pas dépasser la taille cible d'élément de ${solid} (${size} mm).`,
     it: (min: number, solid: string, size: number) =>
-      `La dimensione min degli elementi (${min} mm) non deve superare la dimensione max di ${solid} (${size} mm).`,
+      `La dimensione min degli elementi (${min} mm) non deve superare la dimensione obiettivo di ${solid} (${size} mm).`,
     es: (min: number, solid: string, size: number) =>
-      `El tamaño mín. de elemento (${min} mm) no debe superar el tamaño máx. de elemento de ${solid} (${size} mm).`,
+      `El tamaño mín. de elemento (${min} mm) no debe superar el tamaño objetivo de elemento de ${solid} (${size} mm).`,
     pt: (min: number, solid: string, size: number) =>
-      `O tamanho mín. do elemento (${min} mm) não pode passar do tamanho máx. do elemento de ${solid} (${size} mm).`,
+      `O tamanho mín. do elemento (${min} mm) não pode passar do tamanho-alvo do elemento de ${solid} (${size} mm).`,
   },
   regionSizeInvalid: {
     en: (solid: string, typed: string) =>
-      `The max element size of ${solid} must be a positive number of mm — got "${typed}".`,
+      `The target element size of ${solid} must be a positive number of mm — got "${typed}".`,
     de: (solid: string, typed: string) =>
-      `Die max. Elementgröße von ${solid} muss eine positive Zahl in mm sein – eingegeben: „${typed}“.`,
+      `Die Ziel-Elementgröße von ${solid} muss eine positive Zahl in mm sein – eingegeben: „${typed}“.`,
     fr: (solid: string, typed: string) =>
-      `La taille max. d'élément de ${solid} doit être un nombre positif en mm — saisi : « ${typed} ».`,
+      `La taille cible d'élément de ${solid} doit être un nombre positif en mm — saisi : « ${typed} ».`,
     it: (solid: string, typed: string) =>
-      `La dimensione max degli elementi di ${solid} deve essere un numero positivo in mm — inserito "${typed}".`,
+      `La dimensione obiettivo degli elementi di ${solid} deve essere un numero positivo in mm — inserito "${typed}".`,
     es: (solid: string, typed: string) =>
-      `El tamaño máx. de elemento de ${solid} debe ser un número positivo en mm; se introdujo "${typed}".`,
+      `El tamaño objetivo de elemento de ${solid} debe ser un número positivo en mm; se introdujo "${typed}".`,
     pt: (solid: string, typed: string) =>
-      `O tamanho máx. do elemento de ${solid} deve ser um número positivo em mm — foi digitado "${typed}".`,
+      `O tamanho-alvo do elemento de ${solid} deve ser um número positivo em mm — foi digitado "${typed}".`,
   },
   unconfirmedMaterial: {
     en: (count: number, bodies: string) =>
@@ -625,18 +646,32 @@ export const meshMessages = defineMessages({
         : `Escolha os materiais dos corpos ${bodies}: a malha os adicionou`,
   },
   removedInterfaceNotSolid: {
-    en: (a: string, b: string, body: string) =>
-      `The interface ${a} ↔ ${b} is removed, but ${body} is not meshed as a solid. Mesh both bodies as solids to part them there.`,
-    de: (a: string, b: string, body: string) =>
-      `Die Kontaktfläche ${a} ↔ ${b} ist entfernt, aber ${body} wird nicht als Volumen vernetzt. Vernetzen Sie beide Körper als Volumen, um sie dort zu trennen.`,
-    fr: (a: string, b: string, body: string) =>
-      `L'interface ${a} ↔ ${b} est supprimée, mais ${body} n'est pas maillé en volume. Maillez les deux corps en volume pour les séparer à cet endroit.`,
-    it: (a: string, b: string, body: string) =>
-      `L'interfaccia ${a} ↔ ${b} è rimossa, ma ${body} non è meshato come solido. Mesha entrambi i corpi come solidi per separarli lì.`,
-    es: (a: string, b: string, body: string) =>
-      `La interfaz ${a} ↔ ${b} está eliminada, pero ${body} no se malla como sólido. Malle ambos cuerpos como sólidos para separarlos ahí.`,
-    pt: (a: string, b: string, body: string) =>
-      `A interface ${a} ↔ ${b} foi removida, mas ${body} não é malhado como sólido. Gere malha sólida para os dois corpos para separá-los ali.`,
+    en: (name: string, body: string) =>
+      `The interface ${name} is removed, and only solids can be parted there. Set ${body} to Solid.`,
+    de: (name: string, body: string) =>
+      `Die Kontaktfläche ${name} ist entfernt, und dort lassen sich nur Volumenkörper trennen. Setzen Sie ${body} auf Volumen.`,
+    fr: (name: string, body: string) =>
+      `L'interface ${name} est supprimée, et seuls des volumes peuvent y être séparés. Passez ${body} en Volumique.`,
+    it: (name: string, body: string) =>
+      `L'interfaccia ${name} è rimossa, e lì si possono separare solo solidi. Imposta ${body} su Solido.`,
+    es: (name: string, body: string) =>
+      `La interfaz ${name} está eliminada, y ahí solo se pueden separar sólidos. Cambia ${body} a Sólido.`,
+    pt: (name: string, body: string) =>
+      `A interface ${name} foi removida, e ali só se podem separar sólidos. Mude ${body} para Sólido.`,
+  },
+  elementTypeChanged: {
+    en: (bodies: string) =>
+      `Re-mesh: the element type of ${bodies} changed after meshing`,
+    de: (bodies: string) =>
+      `Neu vernetzen: der Elementtyp von ${bodies} wurde nach dem Vernetzen geändert`,
+    fr: (bodies: string) =>
+      `Remailler : le type d'élément de ${bodies} a changé après le maillage`,
+    it: (bodies: string) =>
+      `Rigenera la mesh: il tipo di elemento di ${bodies} è cambiato dopo la mesh`,
+    es: (bodies: string) =>
+      `Volver a mallar: el tipo de elemento de ${bodies} cambió después de mallar`,
+    pt: (bodies: string) =>
+      `Gerar malha de novo: o tipo de elemento de ${bodies} mudou depois da malha`,
   },
   removedAfterMesh: {
     en: (name: string) => `Re-mesh: ${name} was removed after meshing`,
@@ -742,6 +777,28 @@ export const meshMessages = defineMessages({
       `la cara CAD ${face} no está en la superficie de la nueva malla`,
     pt: (face: number) =>
       `a face CAD ${face} não está na superfície da nova malha`,
+  },
+  changedByEdit: {
+    en: (face: number) => `the split changed CAD face ${face}`,
+    de: (face: number) => `das Teilen hat CAD-Fläche ${face} verändert`,
+    fr: (face: number) => `la découpe a modifié la face CAO ${face}`,
+    it: (face: number) => `la divisione ha modificato la faccia CAD ${face}`,
+    es: (face: number) => `la división cambió la cara CAD ${face}`,
+    pt: (face: number) => `a divisão alterou a face CAD ${face}`,
+  },
+  interfaceSideAfterEdit: {
+    en: (face: number) =>
+      `one side of CAD face ${face}, which the split bonded again`,
+    de: (face: number) =>
+      `eine Seite von CAD-Fläche ${face}, die das Teilen wieder verbunden hat`,
+    fr: (face: number) =>
+      `un côté de la face CAO ${face}, que la découpe a de nouveau liée`,
+    it: (face: number) =>
+      `un lato della faccia CAD ${face}, che la divisione ha di nuovo unito`,
+    es: (face: number) =>
+      `un lado de la cara CAD ${face}, que la división volvió a unir`,
+    pt: (face: number) =>
+      `um lado da face CAD ${face}, que a divisão voltou a unir`,
   },
   edgePick: {
     en: "an edge pick",
@@ -931,12 +988,12 @@ export const meshMessages = defineMessages({
     pt: "Aresta média",
   },
   meanEdgeTip: {
-    en: "Mean length of the element edges in this body's mesh. On thin walls it is far below the max size.",
-    de: "Mittlere Länge der Elementkanten im Netz dieses Körpers. An dünnen Wänden liegt sie weit unter der max. Größe.",
-    fr: "Longueur moyenne des arêtes des éléments du maillage de ce corps. Sur les parois minces, elle est bien inférieure à la taille max.",
-    it: "Lunghezza media dei lati degli elementi nella mesh di questo corpo. Sulle pareti sottili è molto inferiore alla dimensione max.",
-    es: "Longitud media de las aristas de los elementos en la malla de este cuerpo. En paredes delgadas queda muy por debajo del tamaño máx.",
-    pt: "Comprimento médio das arestas dos elementos na malha deste corpo. Em paredes finas fica bem abaixo do tamanho máx.",
+    en: "Mean length of the element edges in this body's mesh. On thin walls it is far below the target size.",
+    de: "Mittlere Länge der Elementkanten im Netz dieses Körpers. An dünnen Wänden liegt sie weit unter der Zielgröße.",
+    fr: "Longueur moyenne des arêtes des éléments du maillage de ce corps. Sur les parois minces, elle est bien inférieure à la taille cible.",
+    it: "Lunghezza media dei lati degli elementi nella mesh di questo corpo. Sulle pareti sottili è molto inferiore alla dimensione obiettivo.",
+    es: "Longitud media de las aristas de los elementos en la malla de este cuerpo. En paredes delgadas queda muy por debajo del tamaño objetivo.",
+    pt: "Comprimento médio das arestas dos elementos na malha deste corpo. Em paredes finas fica bem abaixo do tamanho-alvo.",
   },
   volume: {
     en: "Volume",
@@ -1022,13 +1079,35 @@ export const meshMessages = defineMessages({
     es: (estimate: string) => `≈${estimate} elementos`,
     pt: (estimate: string) => `≈${estimate} elementos`,
   },
+  largeMesh: {
+    en: (elements: string) =>
+      `About ${elements} elements may exceed the browser's memory.`,
+    de: (elements: string) =>
+      `Etwa ${elements} Elemente können den Speicher des Browsers übersteigen.`,
+    fr: (elements: string) =>
+      `Environ ${elements} éléments risquent de dépasser la mémoire du navigateur.`,
+    it: (elements: string) =>
+      `Circa ${elements} elementi possono superare la memoria del browser.`,
+    es: (elements: string) =>
+      `Unos ${elements} elementos pueden superar la memoria del navegador.`,
+    pt: (elements: string) =>
+      `Cerca de ${elements} elementos podem exceder a memória do navegador.`,
+  },
+  meshAnyway: {
+    en: "Mesh anyway",
+    de: "Trotzdem vernetzen",
+    fr: "Mailler quand même",
+    it: "Genera comunque",
+    es: "Mallar de todos modos",
+    pt: "Gerar mesmo assim",
+  },
   maxSizeLabel: {
-    en: "Max size",
-    de: "Max. Größe",
-    fr: "Taille max.",
-    it: "Dim. max",
-    es: "Tamaño máx.",
-    pt: "Tamanho máx.",
+    en: "Target size",
+    de: "Zielgröße",
+    fr: "Taille cible",
+    it: "Dim. obiettivo",
+    es: "Tamaño objetivo",
+    pt: "Tamanho-alvo",
   },
   minSizeLabel: {
     en: "Min size",

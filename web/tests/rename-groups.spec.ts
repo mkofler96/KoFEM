@@ -90,7 +90,7 @@ test("renaming keeps the result, and the names survive save and reopen", async (
   await bootstrapCantilever(page);
   await openTree(page, "static");
   await page.getByRole("button", { name: /Run static solve/ }).click();
-  await expect(page.getByText(/Max \|U\|/)).toBeVisible();
+  await expect(page.getByText(/Max \|u\|/)).toBeVisible();
 
   // A name is not physics: renaming must not throw the solved result away.
   await bcEntry(page).click();

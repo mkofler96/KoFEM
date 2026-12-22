@@ -145,7 +145,7 @@ test("edge picking a shell rim creates an edge BC and an edge load", async ({
   expect(bcSelection.nodeIds.length).toBeGreaterThan(2);
   expect(bcSelection.nodeIds.length).toBeLessThan(totalNodes * 0.5);
 
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   const afterBc = await readPickState(page);
   expect(afterBc.bcGroups.length).toBeGreaterThan(0);
   const bcFace = afterBc.bcGroups[afterBc.bcGroups.length - 1].faces[0];
@@ -158,8 +158,12 @@ test("edge picking a shell rim creates an edge BC and an edge load", async ({
 
   await edgePickOnViewport(page);
 
-  // A force on an edge is applied as a work-equivalent line load.
-  await expect(page.getByText(/line load along the edge/)).toBeVisible();
+  // A force on an edge is spread along it by length; the form says so on hover.
+  await expect(
+    page.getByRole("img", {
+      name: "Spread evenly along the picked edges, by length.",
+    }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Apply Load" }).click();
   const afterLoad = await readPickState(page);
@@ -214,7 +218,7 @@ test("only the edge being picked or edited is drawn as a highlighted line", asyn
   expect(await drawnSegments(page, "bc-edge-highlight")).toBe(0);
 
   // Applied, the new support is the one open: its edge, and only its edge.
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   expect(await drawnSegments(page, "pick-edge-highlight")).toBe(0);
   expect(await drawnSegments(page, "bc-edge-highlight")).toBe(drawn);
   expect(await drawnSegments(page, "load-edge-highlight")).toBe(0);
@@ -316,9 +320,7 @@ test("edges on a shell's collapsed side faces survive a re-mesh @pipeline", asyn
     expect(f.count).toBeGreaterThan(2);
     expect(f.count).toBeLessThan(before[i].count);
   });
-  await expect(page.getByTestId("remesh-notice")).toContainText(
-    "Kept 3 support/load/tie groups on their CAD faces.",
-  );
+  await expect(page.getByTestId("remesh-notice")).toHaveCount(0);
 });
 
 // A pick session matches clicks against the undeformed mesh, so it must not

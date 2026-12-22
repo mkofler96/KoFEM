@@ -5,4 +5,4 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 # Proper names clippy::doc_markdown would otherwise want in backticks.
-doc-valid-idents = ["KoFEM", "MFEM", "OCCT", "Netgen", "WebAssembly", ".."]
+doc-valid-idents = ["KoFEM", "MFEM", "OCCT", "Netgen", "CalculiX", "WebAssembly", ".."]

@@ -194,6 +194,11 @@ type Mesh = {
   elements: readonly Pick<Element, "type" | "nodeIds" | "propertyId">[];
 };
 
+// How near a point must lie to a beam's axis or node, as a fraction of the
+// beam's length: for its end nodes here, and for a coupling's reference point
+// on the axis (lib/beamReference).
+export const BEAM_AXIS_TOLERANCE = 1e-6;
+
 export function beamEndNodes(
   mesh: Mesh,
   properties: readonly Pick<Property, "id" | "beamBody">[],
@@ -209,7 +214,7 @@ export function beamEndNodes(
         .flatMap((e) => e.nodeIds),
     );
     if (ids.size === 0) continue;
-    const tolerance = 1e-6 * beam.length;
+    const tolerance = BEAM_AXIS_TOLERANCE * beam.length;
     const at = (point: Vec3, face: number) => {
       for (const id of ids) {
         const node = position.get(id) as Node;
@@ -349,19 +354,31 @@ function solveSection(
   };
 }
 
-export function withBeamSections<P extends Property>(
-  properties: readonly P[],
-  materials: readonly Material[],
-): P[] {
-  return properties.map((property) => {
-    const beam = property.beamBody;
-    if (beam === undefined) return property;
+export function beamSections(
+  properties: readonly Property[],
+  materials: readonly Pick<Material, "id" | "poisson">[],
+): Map<number, BeamSection> {
+  const sections = new Map<number, BeamSection>();
+  for (const property of properties) {
+    if (property.beamBody === undefined) continue;
     const material = materials.find((m) => m.id === property.materialId);
     if (material === undefined)
       throw new Error(
         `beam body ${property.id} names material ${property.materialId}, which the model does not have`,
       );
-    return { ...property, beam: beamSectionOfBody(beam, material) };
+    sections.set(property.id, beamSectionOfBody(property.beamBody, material));
+  }
+  return sections;
+}
+
+export function withBeamSections<P extends Property>(
+  properties: readonly P[],
+  materials: readonly Material[],
+): P[] {
+  const sections = beamSections(properties, materials);
+  return properties.map((property) => {
+    const beam = sections.get(property.id);
+    return beam === undefined ? property : { ...property, beam };
   });
 }
 

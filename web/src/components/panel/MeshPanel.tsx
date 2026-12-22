@@ -1,64 +1,60 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatNumber } from "../../i18n/numbers";
+import { meshSizeLabel } from "../../lib/meshSizing";
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { useMesh } from "../../hooks/useMesh";
 import {
+  useMeshNodeCount,
   useMeshStatistics,
   type MeshStatisticsReading,
 } from "../../hooks/useMeshStatistics";
 import type { BodyMeshStatistics } from "../../lib/meshStatistics";
-import { useEngineGate } from "../../store/engineStore";
+import { useRunGate } from "../../hooks/useRunGate";
+import { LargeMeshDialog } from "./LargeMeshDialog";
 import {
   meshSizesChanged,
   suppressionMismatch,
   type MeshSizes,
 } from "../../store/geometrySlice";
-import { estimateElementCount } from "../../lib/meshSizing";
+import { formatEstimate } from "../../lib/meshEstimate";
 import { listRefinements, type Refinement } from "../../lib/refinements";
 import { solidName } from "../../lib/regions";
 import { ADD_REFINEMENT, itemSelection } from "../../store/viewSlice";
-import type { GeometryMeasure } from "../../lib/meshSizing";
 import { ProgressCard } from "./ProgressCard";
 import { MeshOverlapCard } from "./MeshOverlapCard";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
+import { useShownText } from "../../hooks/useShownText";
 import styles from "./Panel.module.css";
+import { dialogMessages } from "../../i18n/messages/dialogs";
 import { beamMessages } from "../../i18n/messages/beams";
-import { beamSectionOfBody } from "../../lib/beamBodies";
+import { beamSections } from "../../lib/beamBodies";
 import { useFemModule } from "../../hooks/useFemModule";
 import { MODEL_UNITS } from "../../lib/modelUnits";
 
 type MeshText = (typeof meshMessages)["en"];
 
-// Rough element count the current max size implies, as "12K"/"1.2M" — the size
-// fields are unbounded, so this is what tells the user a value is about to cost
-// them minutes of meshing before they click.
-function formatEstimate(measure: GeometryMeasure, size: string): string | null {
-  const parsed = parseFloat(size);
-  if (!Number.isFinite(parsed) || parsed <= 0) return null;
-  const count = estimateElementCount(measure, parsed);
-  if (!Number.isFinite(count)) return null;
-  if (count >= 1e6) return `${(count / 1e6).toPrecision(2)}M`;
-  if (count >= 1e3) return `${Math.round(count / 1e3)}K`;
-  return `${Math.round(count)}`;
-}
-
-function formatNumber(value: number, intlTag: string): string {
-  return value.toLocaleString(intlTag, { maximumSignificantDigits: 3 });
+function formatMeasure(value: number, intlTag: string): string {
+  return formatNumber(value, intlTag, { maximumSignificantDigits: 3 });
 }
 
 // Mass from tonnes (the app's N·mm·t system) in kg, or in g below 1 kg.
 function formatMass(tonnes: number, intlTag: string): string {
   const kg = tonnes * 1000;
   return kg >= 1
-    ? `${formatNumber(kg, intlTag)} kg`
-    : `${formatNumber(kg * 1000, intlTag)} g`;
+    ? `${formatMeasure(kg, intlTag)} kg`
+    : `${formatMeasure(kg * 1000, intlTag)} g`;
 }
 
-function formatSizes({ max, min }: MeshSizes, text: MeshText): string {
-  return text.sizes(String(max), String(min));
+function formatSizes(
+  { max, min }: MeshSizes,
+  text: MeshText,
+  intlTag: string,
+): string {
+  return text.sizes(meshSizeLabel(max, intlTag), meshSizeLabel(min, intlTag));
 }
 
 // The Mesh entry of the model tree: the mesh's size, its settings and
@@ -82,10 +78,12 @@ export function MeshPanel() {
         </div>
       )}
 
-      <MeshOverlapCard
-        maxElementSize={mesh.maxElementSize}
-        minElementSize={mesh.minElementSize}
-      />
+      {!isMeshing && (
+        <MeshOverlapCard
+          maxElementSize={mesh.maxElementSize}
+          minElementSize={mesh.minElementSize}
+        />
+      )}
 
       {hasMesh && <MeshCounts />}
 
@@ -125,25 +123,49 @@ export function MeshPanel() {
 }
 
 function MeshCounts() {
-  const nodeCount = useModelStore((s) => s.nodes.length);
+  const nodeCount = useMeshNodeCount();
   const elementCount = useModelStore((s) => s.elements.length);
   const text = useT(meshMessages);
   const intlTag = useIntlTag();
+  const noCount =
+    nodeCount === null
+      ? text.nodeCountPending
+      : nodeCount.kind === "unreadable"
+        ? text.nodeCountUnreadable(nodeCount.reason)
+        : null;
   return (
-    <div className={styles.statTiles} data-testid="mesh-summary">
-      <div className={styles.statTile}>
-        <span className={styles.statTileKey}>{text.nodes}</span>
-        <span className={styles.statTileVal}>
-          {nodeCount.toLocaleString(intlTag)}
-        </span>
+    <>
+      <div className={styles.statTiles} data-testid="mesh-summary">
+        <div className={styles.statTile}>
+          <span className={styles.statTileKey}>{text.nodes}</span>
+          {nodeCount?.kind === "value" ? (
+            <span className={styles.statTileVal}>
+              {formatNumber(nodeCount.nodes, intlTag)}
+            </span>
+          ) : (
+            <span
+              className={styles.statTileVal}
+              role="img"
+              aria-label={noCount ?? undefined}
+              title={noCount ?? undefined}
+            >
+              –
+            </span>
+          )}
+        </div>
+        <div className={styles.statTile}>
+          <span className={styles.statTileKey}>{text.elements}</span>
+          <span className={styles.statTileVal}>
+            {formatNumber(elementCount, intlTag)}
+          </span>
+        </div>
       </div>
-      <div className={styles.statTile}>
-        <span className={styles.statTileKey}>{text.elements}</span>
-        <span className={styles.statTileVal}>
-          {elementCount.toLocaleString(intlTag)}
-        </span>
-      </div>
-    </div>
+      {nodeCount?.kind === "unreadable" && (
+        <p className={styles.formNote} data-testid="mesh-node-count-error">
+          {text.nodeCountUnreadable(nodeCount.reason)}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -153,8 +175,8 @@ type MeshControls = Omit<
 >;
 
 // The settings, refinements and the action that applies them: Generate before
-// there is a mesh, Regenerate after — highlighted, with the reason, once the
-// settings, the refinements or the bodies no longer match the mesh.
+// there is a mesh, Regenerate after; a note above says why once the mesh is out
+// of date.
 function MeshSettings({
   hasMesh,
   isMeshing,
@@ -164,13 +186,14 @@ function MeshSettings({
   isMeshing: boolean;
   mesh: MeshControls;
 }) {
-  const isRunning = useModelStore((s) => s.isRunning);
   const meshSizes = useModelStore((s) => s.meshSizes);
   const properties = useModelStore((s) => s.properties);
   const meshSuppressedIds = useModelStore((s) => s.meshSuppressedIds);
   const faceSizes = useModelStore((s) => s.faceSizes);
-  const engine = useEngineGate();
+  const gate = useRunGate("mesh");
   const text = useT(meshMessages);
+  const dialogText = useT(dialogMessages);
+  const intlTag = useIntlTag();
   const {
     elementOrder,
     setElementOrder,
@@ -178,8 +201,11 @@ function MeshSettings({
     setMaxElementSize,
     minElementSize,
     setMinElementSize,
-    geometryMeasure,
+    estimate,
     meshVolume,
+    cancelMesh,
+    largeMeshElements,
+    answerLargeMesh,
   } = mesh;
 
   const sizesChanged =
@@ -194,19 +220,35 @@ function MeshSettings({
   const bodies = suppressionMismatch(properties, meshSuppressedIds, hasMesh);
   const bodiesChanged =
     bodies.stillMeshed.length > 0 || bodies.missing.length > 0;
-  const estimate =
-    geometryMeasure && formatEstimate(geometryMeasure, maxElementSize);
 
   return (
     <section className={styles.meshSection}>
       <div className={styles.sectionHead}>
-        <h2 className={styles.sectionTitle}>{text.settings}</h2>
-        {estimate && (
+        <h2 className={styles.sectionTitle}>
+          {text.settings}
+          {hasMesh && meshSizes === null && (
+            <span
+              role="img"
+              aria-label={text.suggestedSizes}
+              title={text.suggestedSizesTip}
+              className={styles.suggestedMark}
+              data-testid="mesh-sizes-unknown"
+            >
+              ≈
+            </span>
+          )}
+        </h2>
+        {estimate?.kind === "elements" && (
           <span className={styles.sectionAside} data-testid="mesh-estimate">
-            {text.elementsEstimate(estimate)}
+            {text.elementsEstimate(formatEstimate(estimate.elements, intlTag))}
           </span>
         )}
       </div>
+      {estimate?.kind === "failed" && (
+        <div className={styles.errorBanner} data-testid="mesh-estimate-error">
+          {estimate.reason}
+        </div>
+      )}
       <div className={styles.sizeGrid}>
         <SizeField
           label={text.maxSizeLabel}
@@ -248,7 +290,7 @@ function MeshSettings({
       <RefinementList />
       {sizesChanged && meshSizes && (
         <p className={styles.formNote} data-testid="mesh-sizes-changed">
-          {text.sizesChanged(formatSizes(meshSizes, text))}
+          {text.sizesChanged(formatSizes(meshSizes, text, intlTag))}
         </p>
       )}
       {bodiesChanged && (
@@ -257,16 +299,10 @@ function MeshSettings({
         </p>
       )}
       <button
-        className={
-          hasMesh && !sizesChanged && !bodiesChanged
-            ? styles.outlineBtn
-            : styles.meshVolBtn
-        }
+        className={styles.solveBtn}
         data-testid="mesh-generate"
-        // A mesh queued behind a running import, split or solve would mesh
-        // with settings from before it — and its worker reset would kill it.
-        disabled={isMeshing || isRunning || engine.blocked}
-        title={engine.reason}
+        disabled={gate.blocked}
+        title={gate.reason}
         onClick={meshVolume}
       >
         {isMeshing
@@ -275,6 +311,21 @@ function MeshSettings({
             ? text.regenerateMesh
             : text.generateMesh}
       </button>
+      {isMeshing && (
+        <button
+          className={`${styles.cancelBtn} ${styles.cancelRun}`}
+          data-testid="mesh-cancel"
+          onClick={cancelMesh}
+        >
+          {dialogText.cancel}
+        </button>
+      )}
+      {largeMeshElements !== null && (
+        <LargeMeshDialog
+          elements={largeMeshElements}
+          onAnswer={answerLargeMesh}
+        />
+      )}
     </section>
   );
 }
@@ -294,6 +345,7 @@ function SizeField({
   tip: string;
   onChange(value: string): void;
 }) {
+  const text = useShownText(value, onChange);
   return (
     <label className={styles.sizeField} title={tip}>
       {label}
@@ -301,11 +353,12 @@ function SizeField({
         <input
           className={styles.unitInputField}
           data-testid={testId}
-          type="number"
-          step="any"
-          value={value}
+          type="text"
+          inputMode="decimal"
+          value={text.value}
           disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => text.onChange(e.target.value)}
+          onBlur={text.onBlur}
         />
         <span className={styles.unitSuffix}>mm</span>
       </span>
@@ -439,28 +492,15 @@ function BeamBodies() {
       }),
     [properties, elements],
   );
-  const sections = useMemo(() => {
-    if (!fem.ready) return null;
-    return new Map(
-      rows.map(({ id }) => {
-        const property = properties.find((p) => p.id === id);
-        const beam = property?.beamBody;
-        if (property === undefined || beam === undefined)
-          throw new Error(`beam body ${id} is not in the model`);
-        const material = materials.find((m) => m.id === property.materialId);
-        if (material === undefined)
-          throw new Error(
-            `beam body ${id} names material ${property.materialId}, which the model does not have`,
-          );
-        return [id, beamSectionOfBody(beam, material)] as const;
-      }),
-    );
-  }, [fem.ready, rows, properties, materials]);
+  const sections = useMemo(
+    () => (fem.ready ? beamSections(properties, materials) : null),
+    [fem.ready, properties, materials],
+  );
   if (rows.length === 0) return null;
   const area = `${MODEL_UNITS.length}²`;
   const moment = `${MODEL_UNITS.length}⁴`;
   const number = (value: number) =>
-    value.toLocaleString(intlTag, { maximumSignificantDigits: 4 });
+    formatNumber(value, intlTag, { maximumSignificantDigits: 4 });
   return (
     <section className={styles.meshSection}>
       {fem.error !== null && <p className={styles.fieldError}>{fem.error}</p>}
@@ -473,7 +513,7 @@ function BeamBodies() {
             data-testid={`mesh-beam-${id}`}
           >
             <strong>{solidName(properties, id)}</strong>:{" "}
-            {text.beamElements(count.toLocaleString(intlTag))}
+            {text.beamElements(formatNumber(count, intlTag))}
             {section !== undefined &&
               (
                 [
@@ -522,10 +562,10 @@ function BodyRow({
     <tr>
       <th scope="row">{name}</th>
       <td data-testid={`mesh-body-${body}-edge`}>
-        {formatNumber(meanEdgeLength, intlTag)} mm
+        {formatMeasure(meanEdgeLength, intlTag)} mm
       </td>
       <td data-testid={`mesh-body-${body}-volume`}>
-        {formatNumber(volume / 1000, intlTag)} cm³
+        {formatMeasure(volume / 1000, intlTag)} cm³
       </td>
       <td
         data-testid={`mesh-body-${body}-mass`}

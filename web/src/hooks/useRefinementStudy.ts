@@ -12,6 +12,7 @@
 
 import type { ElementStress } from "../lib/stressFields";
 import { useMemo } from "react";
+import { requireTerms } from "../store/termsGate";
 import { useModelStore, type ModelState } from "../store/modelStore";
 import type { MeshSizes } from "../store/geometrySlice";
 import type {
@@ -26,6 +27,7 @@ import {
   nextLevelNodes,
   parseRefinementSettings,
   sizeLabel,
+  solverNodes,
   studyFingerprint,
   STUDY_NODE_BUDGET,
   type RefinementSettings,
@@ -42,6 +44,8 @@ import { modelShellRim } from "../lib/shellRim";
 import { shellFaceNodes } from "../lib/cadShell";
 import { computeResultRange } from "../lib/resultField";
 import { sendToWorker } from "../workers/sharedWorker";
+import { WorkerResetError } from "../lib/workerError";
+import { cancelRun } from "../workers/cancelRun";
 import { intlTag, tr, useLocale } from "../i18n/useLocale";
 import { studiesMessages } from "../i18n/messages/studies";
 import { planeMessages } from "../i18n/messages/plane";
@@ -72,9 +76,9 @@ type StudySource = Pick<
 >;
 
 // The sizes of the first level, and whether the current mesh is that level.
-// A mesh made in this session records its sizes, and is level 0 as it is. An
-// opened analysis does not record them: level 0 is then meshed at the Mesh
-// settings.
+// A mesh made in this session, or opened from a file that records its sizes,
+// is level 0 as it is. A file that does not record them leaves level 0 to be
+// meshed at the Mesh settings.
 function studyBase(s: StudySource): { sizes: MeshSizes; remesh: boolean } {
   if (s.meshSizes !== null) return { sizes: s.meshSizes, remesh: false };
   return {
@@ -158,12 +162,6 @@ function entryCount(s: StudySource): number {
   );
 }
 
-// Nodes the solver works on: a quadratic tetrahedron adds a node on each edge,
-// about seven per vertex on a Netgen mesh.
-function solverNodes(vertices: number, elementOrder: number): number {
-  return elementOrder === 2 ? 8 * vertices : vertices;
-}
-
 function levelSnapshot(s: ModelState): RefinementLevelSnapshot {
   return {
     nodes: s.nodes,
@@ -219,6 +217,24 @@ function levelMetrics(s: ModelState, sizes: MeshSizes): StudyLevel {
     maxDisplacement: disp.max,
     maxVonMises: vm === null ? null : vm.max,
   };
+}
+
+export function cancelRefinementStudy(): void {
+  const model = useModelStore.getState();
+  const study = model.refinementStudy;
+  if (study === null || study.status !== "running") return;
+  cancelRun("study");
+  model.returnToLastRefinementLevel();
+  model.setRefinementStudy({
+    ...study,
+    status: "done",
+    step: null,
+    phase: null,
+    stopNote: tr(studiesMessages).cancelledAfter(
+      study.levels.length,
+      study.plannedSizes.length,
+    ),
+  });
 }
 
 export function useRefinementStudy() {
@@ -296,7 +312,11 @@ export function useRefinementStudy() {
     return plannedMaxSizes(sizes, settings);
   }, [refusal, settings, source, nodes.length]);
 
-  async function start(): Promise<void> {
+  function start(): void {
+    requireTerms(() => void startNow());
+  }
+
+  async function startNow(): Promise<void> {
     const get = useModelStore.getState;
     const s0 = get();
     const refused = refinementRefusal(s0);
@@ -321,6 +341,12 @@ export function useRefinementStudy() {
         throw new Error(tr(studiesMessages).modelChanged);
     };
 
+    const run = s0.beginRun("study");
+    if (run === null) return;
+    // Over before its end: New analysis took its model away.
+    const assertActive = () => {
+      if (!get().runIsActive(run)) throw new WorkerResetError();
+    };
     let current: RefinementStudyRun = {
       status: "running",
       settings,
@@ -342,9 +368,9 @@ export function useRefinementStudy() {
     // Straight to the result: the chart fills the centre and the levels land
     // on the right as they finish.
     get().showRefinementResult();
-    s0.setRunning(true);
     try {
       await loadFemModule();
+      assertActive();
       for (let k = 0; k < settings.levels; k++) {
         const sizes = levelSizes(base, k, settings.ratio);
         const text = tr(studiesMessages);
@@ -376,19 +402,15 @@ export function useRefinementStudy() {
             step: text.meshingAt(label, sizeLabel(sizes.max)),
             phase: "meshing",
           });
-          get().setMeshing(true);
-          let reply;
-          try {
-            reply = await runVolumeMesh({
-              stepBytes,
-              geometryFormat: get().geometryFormat,
-              properties: get().properties,
-              interfaces: get().interfaces,
-              sizes,
-            });
-          } finally {
-            get().setMeshing(false);
-          }
+          const reply = await runVolumeMesh({
+            stepBytes,
+            geometryFormat: get().geometryFormat,
+            properties: get().properties,
+            interfaces: get().interfaces,
+            sizes,
+            log: "solve",
+          });
+          assertActive();
           if (reply.kind === "overlaps") {
             get().setMeshOverlaps(reply.overlaps);
             throw new Error(text.overlaps(sizeLabel(sizes.max)));
@@ -400,6 +422,22 @@ export function useRefinementStudy() {
               `${text.groupsLost(sizeLabel(sizes.max))} ${get().remeshNotice ?? ""}`.trim(),
             );
           checkLevelMaterials(get().properties, sizes.max);
+          // The estimate that let this level be meshed can fall short of
+          // what Netgen makes: the limit holds for the mesh that is solved.
+          const meshed = solverNodes(get().nodes.length, get().elementOrder);
+          if (meshed > STUDY_NODE_BUDGET) {
+            const note = text.meshTooLarge(
+              sizeLabel(sizes.max),
+              meshed.toLocaleString(intlTag()),
+              STUDY_NODE_BUDGET.toLocaleString(intlTag()),
+            );
+            get().returnToLastRefinementLevel();
+            if (current.levels.length < 2) throw new Error(text.coarsen(note));
+            publish({
+              stopNote: text.stoppedAfter(current.levels.length, note),
+            });
+            break;
+          }
         }
         const model = get();
         publish({
@@ -415,9 +453,10 @@ export function useRefinementStudy() {
             vonMises: Float64Array;
             stress: ElementStress;
             rotations?: Float64Array;
-          }>("solve", solvePayload(model));
-        get().setResult({ displacements, vonMises, stress, rotations });
+          }>("solve", solvePayload(model), "solve");
+        assertActive();
         assertUnchanged();
+        get().setResult({ displacements, vonMises, stress, rotations });
         const level = levelMetrics(get(), sizes);
         checkLevelDisplacement(level.maxDisplacement, sizes.max);
         const levels = [...current.levels, level];
@@ -436,6 +475,7 @@ export function useRefinementStudy() {
       }
       publish({ status: "done", step: null, phase: null });
     } catch (err) {
+      if (!get().runIsActive(run)) return;
       console.error("[refinement study] failed:", err);
       publish({
         status: "failed",
@@ -444,9 +484,15 @@ export function useRefinementStudy() {
         error: err instanceof Error ? err.message : String(err),
       });
     } finally {
-      get().setRunning(false);
+      get().endRun(run);
     }
   }
 
-  return { run, refusal, settingsErrors: errors, plannedSizes, start };
+  return {
+    run,
+    refusal,
+    settingsErrors: errors,
+    plannedSizes,
+    start,
+  };
 }

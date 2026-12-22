@@ -10,7 +10,6 @@
 
 import type {
   ContactPairs,
-  ContactRun,
   ContactSolution,
   ElasticModel,
   GeneralContactOptions,
@@ -20,11 +19,15 @@ import type {
 import type {
   ContactDefinition,
   ContactResult,
+  ContactStabilisation,
   GeneralContactReport,
 } from "../contact.js";
 import type { VertexIndexer } from "../solveMeshPacking.js";
 import type { Node } from "../../workers/solverTypes.js";
 import { release } from "./rustFailure.js";
+import { tr } from "../../i18n/useLocale.js";
+import { refusalMessages } from "../../i18n/messages/refusals.js";
+import { listed } from "./rigidBody.js";
 
 export interface ContactFemModule {
   ContactPairs: typeof ContactPairs;
@@ -43,14 +46,16 @@ const CG_STEP = 50;
 const YIELD_AFTER_MS = 200;
 
 // The contact solve refused a body only contact holds: its load drives it in
-// a motion nothing holds. `vertex` is one of its vertices (indexed as the
-// solve's), `direction` the motion's unit direction, or its axis where it
-// `turns`.
+// a motion nothing holds, or one the weak springs that stabilise the solve
+// hold a share of its load against, more than the limit they may (KOF-597;
+// `stabilised` null for the former). `vertex` is one of its vertices (indexed as the solve's),
+// `direction` the motion's unit direction, or its axis where it `turns`.
 export class ContactUnheldError extends Error {
   constructor(
     readonly vertex: number,
     readonly direction: [number, number, number],
     readonly turns: boolean,
+    readonly stabilised: Stabilised | null,
     cause: unknown,
   ) {
     super(
@@ -60,9 +65,67 @@ export class ContactUnheldError extends Error {
   }
 }
 
-// `err`, thrown by `run.advance`, as a ContactUnheldError where the run says
-// it refused a body only contact holds.
-function unheldOr(run: ContactRun, err: unknown): unknown {
+// The contact solve refused a body only contact holds because reaching the
+// contact would carry it `travel` (model units) rigidly, further than its
+// own `size` (its bounding-box diagonal): a small-deformation solve does not
+// follow a move that large (KOF-627). `vertex` is one of its vertices.
+export class ContactTravelError extends Error {
+  constructor(
+    readonly vertex: number,
+    readonly travel: number,
+    readonly size: number,
+    cause: unknown,
+  ) {
+    super(
+      `reaching the contact carries the body of vertex ${vertex} by ${travel}, more than its size ${size}`,
+      { cause },
+    );
+  }
+}
+
+// What a run that can refuse a body only contact holds reports after it has:
+// ContactRun, and LargeDeformationRun with contact.
+export interface UnheldReport {
+  readonly unheldNode: number | undefined;
+  readonly unheldDirection: Float64Array | undefined;
+  readonly unheldTurns: boolean;
+  // Only a large-deformation run stabilises a body with springs.
+  readonly stabilisedShare?: number | undefined;
+  readonly stabilisedLimit?: number | undefined;
+  // Only a small-deformation run refuses a body for how far it moves.
+  readonly travelNode?: number | undefined;
+  readonly travelDistance?: number | undefined;
+  readonly travelSize?: number | undefined;
+}
+
+// The share of a body's load stabilising springs held, and the most they may.
+export interface Stabilised {
+  share: number;
+  limit: number;
+}
+
+function stabilisedOf(run: UnheldReport): Stabilised | null {
+  const { stabilisedShare: share, stabilisedLimit: limit } = run;
+  if (share === undefined && limit === undefined) return null;
+  if (share === undefined || limit === undefined)
+    throw new Error("the run gives a stabilised share without its limit");
+  return { share, limit };
+}
+
+// `err`, thrown by `run.advance`, as a ContactUnheldError or a
+// ContactTravelError where the run says it refused a body only contact holds.
+export function unheldOr(run: UnheldReport, err: unknown): unknown {
+  const { travelNode, travelDistance, travelSize } = run;
+  if (travelNode !== undefined) {
+    if (travelDistance === undefined || travelSize === undefined)
+      throw new Error(
+        "the run names a travelling body without its distance and size",
+        {
+          cause: err,
+        },
+      );
+    return new ContactTravelError(travelNode, travelDistance, travelSize, err);
+  }
   const vertex = run.unheldNode;
   const direction = run.unheldDirection;
   if (vertex === undefined || direction === undefined) return err;
@@ -70,6 +133,7 @@ function unheldOr(run: ContactRun, err: unknown): unknown {
     vertex,
     [direction[0], direction[1], direction[2]],
     run.unheldTurns,
+    stabilisedOf(run),
     err,
   );
 }
@@ -95,7 +159,8 @@ export function contactPairs(
 }
 
 // Solve `elastic` (assembled) with contact over `pairs` and the ties `ties`
-// (an empty table for none), and with contact between all bodies (KOF-502)
+// (an empty table for none), each pair sliding finitely where its flag in
+// `finiteSliding` is 1, and with contact between all bodies (KOF-502)
 // when `general` is given, which the solve takes over; `options` sets each
 // correction's tolerance, preconditioner and CG budget. The caller frees the
 // solution. Throws a ContactUnheldError for a body only contact holds that
@@ -108,6 +173,7 @@ export async function runContactSolve(
   fixedValues: Float64Array,
   forces: Float64Array,
   options: SolveOptions,
+  finiteSliding: Uint8Array,
   general: GeneralContactOptions | null,
   log: (line: string) => void,
 ): Promise<ContactSolution> {
@@ -119,6 +185,7 @@ export async function runContactSolve(
     forces,
     options,
     ACTIVE_SET_LIMIT,
+    finiteSliding,
     general,
   );
   let finished = false;
@@ -210,7 +277,71 @@ export function readContact(
     closed: solution.closed,
     area: solution.area,
     contactIndex: solution.pairs,
+    normal: solution.normal,
     force: solution.force,
     iterations: solution.iterations,
+    stabilisation: stabilisationOf(solution, id),
   };
+}
+
+// The body whose stabilising springs hold the largest share of its load,
+// where they hold any.
+function stabilisationOf(
+  solution: ContactSolution,
+  id: (vertex: number) => number,
+): ContactStabilisation | null {
+  const vertex = solution.stabilisedNode;
+  const share = solution.stabilisedShare;
+  const limit = solution.stabilisedLimit;
+  if (vertex === undefined && share === undefined && limit === undefined)
+    return null;
+  if (vertex === undefined || share === undefined || limit === undefined)
+    throw new Error(
+      "the contact solution names a stabilised body without its share and limit",
+    );
+  return { nodeId: id(vertex), share, limit };
+}
+
+// The refusal for a contact error the Rust module raised about particular
+// pairs (FemError::ContactPair, KOF-627), with each named as the user names
+// the contact, from `names` in the order the pairs were given; null for any
+// other error. The module sets the pairs on the error as `contactPairs`,
+// whether the solve added each as `contactPairsAdded`, and the reason, in
+// the module's words, as `contactPairReason`.
+export function contactPairRefusal(
+  err: unknown,
+  names: readonly string[],
+): string | null {
+  if (!(err instanceof Error)) return null;
+  const { contactPairs, contactPairsAdded, contactPairReason } = err as {
+    contactPairs?: unknown;
+    contactPairsAdded?: unknown;
+    contactPairReason?: unknown;
+  };
+  if (contactPairs === undefined) return null;
+  if (
+    !(contactPairs instanceof Uint32Array) ||
+    !(contactPairsAdded instanceof Uint8Array) ||
+    contactPairsAdded.length !== contactPairs.length ||
+    typeof contactPairReason !== "string"
+  )
+    throw new Error(
+      "a contact-pair error lacks its pairs, whether they were added, or its reason",
+      { cause: err },
+    );
+  const text = tr(refusalMessages);
+  if (contactPairsAdded.some((added) => added === 1))
+    return text.contactAddedProblem(contactPairReason);
+  const named = [...contactPairs].map((pair) => {
+    const name = names[pair];
+    if (name === undefined)
+      throw new Error(
+        `contact pair ${pair} is one the user picked, but only ${names.length} contact(s) were given — the model is inconsistent`,
+        { cause: err },
+      );
+    return `"${name}"`;
+  });
+  return named.length === 1
+    ? text.contactProblem(named[0], contactPairReason)
+    : text.contactsProblem(listed(named), contactPairReason);
 }

@@ -1,0 +1,240 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>KOF-559 review</title>
+<style>
+:root{--bg:#fff;--fg:#1d1f23;--mut:#5c6370;--card:#f4f5f7;--line:#d9dce1;--red:#c0362c;--redbg:#fbe4e2;
+--green:#1e7b34;--greenbg:#e0f2e5;--accent:#2457c5;--accbg:#e6edfb;--amber:#9a6200;--amberbg:#fdf1dc;
+--s0:#e9ebef;--s1:#c9ced6;--s2:#b0b6c0;--sheet:#3b73d9;--wx:#2a9d8f;--wy:#8e5cc9;--prism:#7fc8bd}
+@media (prefers-color-scheme:dark){:root{--bg:#16181c;--fg:#e6e7ea;--mut:#9aa0aa;--card:#1f2228;--line:#353a42;
+--red:#f2827a;--redbg:#3a1f1d;--green:#6fd08a;--greenbg:#183222;--accent:#8fb0ff;--accbg:#1c2640;--amber:#f0b54f;--amberbg:#3a2c12;
+--s0:#3a3f48;--s1:#2d3139;--s2:#252930;--sheet:#6d9cf0;--wx:#4cc2b3;--wy:#b38ae6;--prism:#3f8f85}}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,sans-serif;margin:0 auto;padding:16px;max-width:980px}
+h2{font-size:1.2rem;margin:2em 0 .5em;padding-top:.6em;border-top:1px solid var(--line)}
+h2:first-child{border:0;margin-top:0;padding-top:0}
+h3{font-size:1rem;margin:1.2em 0 .3em}
+p,li{max-width:72ch} code{font-size:.88em;background:var(--card);padding:1px 4px;border-radius:3px}
+.tldr{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin:12px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.card h4{margin:0 0 4px;font-size:.95rem}
+.card.ok{border-left:5px solid var(--green)} .card.fix{border-left:5px solid var(--accent)} .card.ask{border-left:5px solid var(--amber)}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:1px 8px;border-radius:10px;margin-bottom:6px}
+.tag.ok{background:var(--greenbg);color:var(--green)} .tag.fix{background:var(--accbg);color:var(--accent)} .tag.ask{background:var(--amberbg);color:var(--amber)}
+.figs{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start;margin:10px 0}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+figcaption{font-size:.85rem;color:var(--mut);margin-top:6px}
+figcaption b{color:var(--fg)}
+svg{width:100%;height:auto;display:block;max-height:420px}
+svg .s0{fill:var(--s0);stroke:var(--mut);stroke-width:.8} svg .s1{fill:var(--s1);stroke:var(--mut);stroke-width:.8} svg .s2{fill:var(--s2);stroke:var(--mut);stroke-width:.8}
+svg .ghost{fill:none;stroke:var(--line);stroke-width:.8}
+svg .sheet{fill-opacity:.55;stroke-width:1.2}
+svg .base{fill:var(--sheet);stroke:var(--sheet)} svg .wx{fill:var(--wx);stroke:var(--wx)} svg .wy{fill:var(--wy);stroke:var(--wy)}
+svg .cline{stroke:var(--fg);stroke-width:2.6}
+svg .vtx{fill:var(--fg);stroke:var(--bg);stroke-width:2}
+svg .node{fill:var(--sheet);stroke:var(--bg);stroke-width:1.5}
+svg .bad{fill:var(--red);fill-opacity:.55;stroke:var(--red);stroke-width:1.5}
+svg .bad-node{fill:var(--red)}
+svg .mid{stroke:var(--mut);stroke-width:1.2;stroke-dasharray:5 4}
+svg .dim{stroke:var(--mut);stroke-width:1}
+svg .kept{stroke:var(--accent);stroke-width:4} svg .inner{stroke:var(--amber);stroke-width:3;stroke-dasharray:6 4}
+svg .hit1{fill:var(--green)} svg .hit2{fill:var(--red)}
+svg .c-facet.s0,svg .c-facet.s1,svg .c-facet.s2{fill:var(--sheet);fill-opacity:.75}
+svg .c-prism.s0,svg .c-prism.s1,svg .c-prism.s2{fill:var(--prism)}
+svg .c-lost.s0,svg .c-lost.s1,svg .c-lost.s2{fill:var(--red)}
+svg .c-fixed.s0,svg .c-fixed.s1,svg .c-fixed.s2{fill:var(--green)}
+svg .lbl{fill:var(--fg);font:13px system-ui,sans-serif} svg .sm{font-size:12px} svg .xs{font-size:10.5px;fill:var(--mut)}
+svg .strong{font-weight:700} svg .warn{fill:var(--red)} svg .ok{fill:var(--green)}
+svg .badge{fill:#fff;font-weight:700;font-size:11px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.85rem;margin:6px 0}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+.tw{overflow-x:auto}
+td,th{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top} th{background:var(--card)}
+td.bad{color:var(--red);font-weight:600} td.good{color:var(--green);font-weight:600}
+.msg{border:1px solid var(--red);background:var(--redbg);border-radius:6px;padding:10px 12px;font-size:.9rem}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;font-size:.9rem}
+.flow div{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.flow .x{border-color:var(--red);background:var(--redbg)} .flow .y{border-color:var(--green);background:var(--greenbg)}
+.opt{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.opt .card ul{padding-left:18px;margin:6px 0}
+.rec{font-size:.8rem;font-weight:700;color:var(--green)}
+pre{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto;font-size:12px;line-height:1.4}
+pre.red{border-left:4px solid var(--red)} pre.green{border-left:4px solid var(--green)}
+details{margin:8px 0} summary{cursor:pointer;font-weight:600}
+</style></head><body>
+
+<h2>In one minute</h2>
+<p>This PR adds a test for the corner of an open box, where three shell walls meet. The test found
+one real bug, which is now fixed. Answering the issue's side question led to one more small,
+result-neutral fix. <b>Nothing in this PR waits on you.</b> One optional follow-up question is at the end.</p>
+<div class="tldr">
+ <div class="card ok"><span class="tag ok">done</span><h4>Test gap closed</h4>
+  The new test fails if the shell weld handles only one corner per node, as the issue asked.</div>
+ <div class="card fix"><span class="tag fix">bug fixed</span><h4>Open box corners were refused</h4>
+  A finely meshed box corner marked Shell got an "outside every thin wall" refusal. Now it is accepted. Results of models that already worked don't change.</div>
+ <div class="card fix"><span class="tag fix">small fix</span><h4>One corner found twice</h4>
+  Only a solid block counted as two walls hit this. Now it is found once. Nothing measurable changes.</div>
+ <div class="card ask"><span class="tag ask">optional, your call</span><h4>Earlier, clearer refusal for blocks?</h4>
+  Should a chunky solid stop being split into two walls at all? It is refused later anyway.</div>
+</div>
+
+<h2>1 · The part the test builds</h2>
+<p>An open box corner: a base plate and two side walls, each 3 mm thick and marked Shell. The app replaces
+each wall with its <b>mid-surface</b>, a sheet halfway through its thickness. The three sheets must meet
+along three corner lines, and all three lines must end at one shared vertex.</p>
+<div class="figs">
+ <figure><svg viewBox="-159 -180 318 360" role="img" aria-label="Open box corner: base plate and two side walls, all 3 mm thick"><polygon class="solid s1" points="-135.1,78.0 0.0,156.0 0.0,140.4 -135.1,62.4"/><polygon class="solid s2" points="135.1,78.0 0.0,156.0 0.0,140.4 135.1,62.4"/><polygon class="solid s0" points="0.0,-15.6 -135.1,62.4 0.0,140.4 135.1,62.4"/><polygon class="solid s1" points="-13.5,-7.8 121.6,70.2 121.6,-70.2 -13.5,-148.2"/><polygon class="solid s2" points="135.1,62.4 121.6,70.2 121.6,-70.2 135.1,-78.0"/><polygon class="solid s0" points="0.0,-156.0 -13.5,-148.2 121.6,-70.2 135.1,-78.0"/><polygon class="solid s1" points="-135.1,62.4 -121.6,70.2 -121.6,-70.2 -135.1,-78.0"/><polygon class="solid s2" points="0.0,0.0 -121.6,70.2 -121.6,-70.2 0.0,-140.4"/><polygon class="solid s0" points="-13.5,-148.2 -135.1,-78.0 -121.6,-70.2 0.0,-140.4"/><text class="lbl" x="0.0" y="89.8" text-anchor="middle">base plate</text><text class="lbl" x="97.3" y="-40.6" text-anchor="middle">wall X</text><text class="lbl" x="-97.3" y="-40.6" text-anchor="middle">wall Y</text><line class="dim" x1="-135.1" y1="-78.0" x2="-135.1" y2="-101.4"/><line class="dim" x1="-121.6" y1="-70.2" x2="-121.6" y2="-93.6"/><line class="dim arrow2" x1="-135.1" y1="-96.2" x2="-121.6" y2="-88.4"/><text class="lbl sm" x="-128.3" y="-104.1" text-anchor="middle">t = 3 mm</text></svg><figcaption><b>The solid part</b> (30 × 30 mm base, 30 mm walls). Seen from inside the box.</figcaption></figure>
+ <figure><svg viewBox="-159 -180 318 360" role="img" aria-label="Shell model: three mid-surfaces meeting along three corner lines at one vertex"><polygon class="ghost s1" points="-135.1,78.0 0.0,156.0 0.0,140.4 -135.1,62.4"/><polygon class="ghost s2" points="135.1,78.0 0.0,156.0 0.0,140.4 135.1,62.4"/><polygon class="ghost s0" points="0.0,-15.6 -135.1,62.4 0.0,140.4 135.1,62.4"/><polygon class="ghost s1" points="-13.5,-7.8 121.6,70.2 121.6,-70.2 -13.5,-148.2"/><polygon class="ghost s2" points="135.1,62.4 121.6,70.2 121.6,-70.2 135.1,-78.0"/><polygon class="ghost s0" points="0.0,-156.0 -13.5,-148.2 121.6,-70.2 135.1,-78.0"/><polygon class="ghost s1" points="-135.1,62.4 -121.6,70.2 -121.6,-70.2 -135.1,-78.0"/><polygon class="ghost s2" points="0.0,0.0 -121.6,70.2 -121.6,-70.2 0.0,-140.4"/><polygon class="ghost s0" points="-13.5,-148.2 -135.1,-78.0 -121.6,-70.2 0.0,-140.4"/><polygon class="sheet base" points="0.0,0.0 -128.3,74.1 0.0,148.2 128.3,74.1"/><polygon class="sheet wx" points="0.0,0.0 128.3,74.1 128.3,-74.1 0.0,-148.2"/><polygon class="sheet wy" points="0.0,0.0 -128.3,74.1 -128.3,-74.1 0.0,-148.2"/><line class="cline" x1="0.0" y1="0.0" x2="-128.3" y2="74.1"/><line class="cline" x1="0.0" y1="0.0" x2="128.3" y2="74.1"/><line class="cline" x1="0.0" y1="0.0" x2="0.0" y2="-148.2"/><circle class="vtx" cx="0.0" cy="0.0" r="6"/><text class="lbl strong" x="-10.0" y="-8.0" text-anchor="end">shared vertex</text><text class="lbl sm" x="-87.8" y="76.7" text-anchor="middle">corner line</text><text class="lbl sm" x="94.6" y="80.6" text-anchor="middle">corner line</text><text class="lbl sm" x="8.0" y="-117.0" text-anchor="start">corner line</text></svg><figcaption><b>What the shell model must become</b>: three mid-surfaces (blue base, teal wall X, purple wall Y) that share every node along the black corner lines.</figcaption></figure>
+</div>
+
+<h2>2 · What the new test guards</h2>
+<p>Near the corner, a mesh node of the base plate is close to <i>two</i> side walls at once. It must move onto
+both walls' mid-planes. The issue showed that code handling only the first nearby wall still passed every
+test, because no test had such a node. The open box has them. Plan view from above:</p>
+<div class="figs">
+ <figure><svg viewBox="-54 -234 312 258" role="img" aria-label="Plan view of the base plate&#x27;s mid-surface near the corner, correct (develop and this branch)"><polygon class="solid s0" points="0.0,0.0 102.0,0.0 102.0,-204.0 0.0,-204.0"/><polygon class="solid s0" points="102.0,0.0 204.0,0.0 204.0,-102.0 102.0,-102.0"/><text class="lbl sm" x="6.8" y="-156.4" text-anchor="start">wall X</text><text class="lbl sm" x="197.2" y="-15.3" text-anchor="end">wall Y</text><polygon class="sheet base" points="51.0,-51.0 204.0,-51.0 204.0,-204.0 51.0,-204.0"/><line class="mid" x1="51.0" y1="0.0" x2="51.0" y2="-204.0"/><line class="mid" x1="0.0" y1="-51.0" x2="204.0" y2="-51.0"/><text class="lbl xs" x="51.0" y="-210.0" text-anchor="middle">wall X mid-plane</text><text class="lbl xs" x="200.6" y="-38.0" text-anchor="end">wall Y mid-plane</text><circle class="node" cx="51.0" cy="-68.0" r="4"/><circle class="node" cx="51.0" cy="-102.0" r="4"/><circle class="node" cx="51.0" cy="-136.0" r="4"/><circle class="node" cx="51.0" cy="-170.0" r="4"/><circle class="vtx" cx="51.0" cy="-51.0" r="5"/><text class="lbl sm" x="61.0" y="-59.0" text-anchor="start">lands on y = 1.5</text><text class="lbl sm" x="136.0" y="-142.8" text-anchor="middle">base plate mid-surface</text></svg><figcaption><b>Correct.</b> The node moves onto both mid-planes (dashed), and the base sheet ends exactly on the corner lines.</figcaption></figure>
+ <figure><svg viewBox="-54 -234 312 258" role="img" aria-label="Plan view of the base plate&#x27;s mid-surface near the corner, with the bug (break after the first corner)"><polygon class="solid s0" points="0.0,0.0 102.0,0.0 102.0,-204.0 0.0,-204.0"/><polygon class="solid s0" points="102.0,0.0 204.0,0.0 204.0,-102.0 102.0,-102.0"/><text class="lbl sm" x="6.8" y="-156.4" text-anchor="start">wall X</text><text class="lbl sm" x="197.2" y="-15.3" text-anchor="end">wall Y</text><polygon class="sheet base" points="51.0,-34.0 68.0,-51.0 204.0,-51.0 204.0,-204.0 51.0,-204.0"/><polygon class="bad" points="51.0,-34.0 68.0,-51.0 51.0,-51.0"/><line class="mid" x1="51.0" y1="0.0" x2="51.0" y2="-204.0"/><line class="mid" x1="0.0" y1="-51.0" x2="204.0" y2="-51.0"/><text class="lbl xs" x="51.0" y="-210.0" text-anchor="middle">wall X mid-plane</text><text class="lbl xs" x="200.6" y="-38.0" text-anchor="end">wall Y mid-plane</text><circle class="node" cx="51.0" cy="-68.0" r="4"/><circle class="node" cx="51.0" cy="-102.0" r="4"/><circle class="node" cx="51.0" cy="-136.0" r="4"/><circle class="node" cx="51.0" cy="-170.0" r="4"/><circle class="vtx" cx="51.0" cy="-51.0" r="5"/><circle class="node bad-node" cx="51.0" cy="-34.0" r="5"/><text class="lbl sm warn" x="75.0" y="-20.0" text-anchor="start">stays at y = 1.0</text><text class="lbl sm" x="136.0" y="-142.8" text-anchor="middle">base plate mid-surface</text></svg><figcaption><b>With the bug</b> (the issue's <code>break</code> mutation). The node takes only one mid-plane and stays at y = 1.0, so the base sheet sticks 0.5 mm past wall Y's mid-plane (red). The test now fails on this.</figcaption></figure>
+</div>
+<p>The test checks four things. The vertex sits at (1.5, 1.5, 1.5). It is on all three corner lines. No sheet
+overhangs or falls short. Every corner-line edge is shared by exactly its two walls. Schematic: the red sliver
+is exaggerated in width; the 0.5 mm offset is the measured one.</p>
+<details><summary>Red with the mutation, green without (test output)</summary>
+<pre class="red">running 4 tests
+test material_beside_the_vertex_block_is_refused ... ok
+test outer_vertex_block_is_covered ... ok
+test open_box_corner_welds_at_the_three_wall_vertex ... FAILED
+test open_box_corner_tets_are_covered ... ok
+
+failures:
+
+---- open_box_corner_welds_at_the_three_wall_vertex stdout ----
+
+thread &#x27;open_box_corner_welds_at_the_three_wall_vertex&#x27; (9755) panicked at crates/kofem-shellize/tests/stages.rs:1154:13:
+wall 0 ends at 1 along axis 1, not on wall 2&#x27;s mid-plane 1.5
+
+
+failures:
+    open_box_corner_welds_at_the_three_wall_vertex
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 1.49s
+
+error: test failed, to rerun pass `-p kofem-shellize --test stages`</pre>
+<pre class="green">running 4 tests
+test outer_vertex_block_is_covered ... ok
+test material_beside_the_vertex_block_is_refused ... ok
+test open_box_corner_welds_at_the_three_wall_vertex ... ok
+test open_box_corner_tets_are_covered ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 1.42s</pre></details>
+
+<h2>3 · The bug the test found: open box corners were refused</h2>
+<p>Before replacing a wall's solid elements with a shell, the app checks that the walls account for every
+element. Otherwise material would silently vanish. It uses two rules: "within half a thickness of a
+mid-surface" and "inside the strip along a corner line". Split the 3 × 3 × 3 mm corner cube into eight small cubes
+and colour each by the rule that covers it. Seen from outside the box:</p>
+<div class="legend"><span style="--c:var(--sheet)">near a mid-surface</span><span style="--c:var(--prism)">along a corner line</span>
+<span style="--c:var(--red)">nothing (before)</span><span style="--c:var(--green)">new vertex rule (after)</span></div>
+<div class="figs">
+ <figure><svg viewBox="-116 -237 232 272" role="img" aria-label="Corner region split into eight cubes of t/2, coloured by covering rule; before: the outer cube beyond the vertex is covered by no rule"><polygon class="c-facet s1" points="0.0,-61.5 -39.0,-84.0 -39.0,-129.0 0.0,-106.5"/><polygon class="c-facet s2" points="0.0,-61.5 39.0,-84.0 39.0,-129.0 0.0,-106.5"/><polygon class="c-facet s0" points="0.0,-106.5 39.0,-129.0 0.0,-151.5 -39.0,-129.0"/><polygon class="c-prism s1" points="-53.3,-30.7 -92.2,-53.2 -92.2,-98.2 -53.3,-75.8"/><polygon class="c-prism s2" points="-53.3,-30.7 -14.3,-53.2 -14.3,-98.2 -53.3,-75.8"/><polygon class="c-prism s0" points="-53.3,-75.8 -14.3,-98.2 -53.3,-120.8 -92.2,-98.2"/><polygon class="c-prism s1" points="53.3,-30.7 14.3,-53.2 14.3,-98.2 53.3,-75.8"/><polygon class="c-prism s2" points="53.3,-30.7 92.2,-53.2 92.2,-98.2 53.3,-75.8"/><polygon class="c-prism s0" points="53.3,-75.8 92.2,-98.2 53.3,-120.8 14.3,-98.2"/><polygon class="c-facet s1" points="0.0,-123.0 -39.0,-145.5 -39.0,-190.5 0.0,-168.0"/><polygon class="c-facet s2" points="0.0,-123.0 39.0,-145.5 39.0,-190.5 0.0,-168.0"/><polygon class="c-facet s0" points="0.0,-168.0 39.0,-190.5 0.0,-213.0 -39.0,-190.5"/><polygon class="c-lost s1" points="0.0,-0.0 -39.0,-22.5 -39.0,-67.5 0.0,-45.0"/><polygon class="c-lost s2" points="0.0,-0.0 39.0,-22.5 39.0,-67.5 0.0,-45.0"/><polygon class="c-lost s0" points="0.0,-45.0 39.0,-67.5 0.0,-90.0 -39.0,-67.5"/><polygon class="c-facet s1" points="-53.3,-92.2 -92.2,-114.7 -92.2,-159.7 -53.3,-137.2"/><polygon class="c-facet s2" points="-53.3,-92.2 -14.3,-114.7 -14.3,-159.7 -53.3,-137.2"/><polygon class="c-facet s0" points="-53.3,-137.2 -14.3,-159.7 -53.3,-182.2 -92.2,-159.7"/><polygon class="c-facet s1" points="53.3,-92.2 14.3,-114.7 14.3,-159.7 53.3,-137.2"/><polygon class="c-facet s2" points="53.3,-92.2 92.2,-114.7 92.2,-159.7 53.3,-137.2"/><polygon class="c-facet s0" points="53.3,-137.2 92.2,-159.7 53.3,-182.2 14.3,-159.7"/><polygon class="c-prism s1" points="0.0,-61.5 -39.0,-84.0 -39.0,-129.0 0.0,-106.5"/><polygon class="c-prism s2" points="0.0,-61.5 39.0,-84.0 39.0,-129.0 0.0,-106.5"/><polygon class="c-prism s0" points="0.0,-106.5 39.0,-129.0 0.0,-151.5 -39.0,-129.0"/><text class="lbl strong warn" x="0.0" y="11.5" text-anchor="middle">covered by nothing</text></svg><figcaption><b>Before (develop).</b> The outer cube is past the end of every corner strip and too far (up to √3 · t/2) from every mid-surface. Elements there count as lost.</figcaption></figure>
+ <figure><svg viewBox="-116 -237 232 272" role="img" aria-label="Corner region split into eight cubes of t/2, coloured by covering rule; after: the vertex block covers the outer cube"><polygon class="c-facet s1" points="0.0,-61.5 -39.0,-84.0 -39.0,-129.0 0.0,-106.5"/><polygon class="c-facet s2" points="0.0,-61.5 39.0,-84.0 39.0,-129.0 0.0,-106.5"/><polygon class="c-facet s0" points="0.0,-106.5 39.0,-129.0 0.0,-151.5 -39.0,-129.0"/><polygon class="c-prism s1" points="-53.3,-30.7 -92.2,-53.2 -92.2,-98.2 -53.3,-75.8"/><polygon class="c-prism s2" points="-53.3,-30.7 -14.3,-53.2 -14.3,-98.2 -53.3,-75.8"/><polygon class="c-prism s0" points="-53.3,-75.8 -14.3,-98.2 -53.3,-120.8 -92.2,-98.2"/><polygon class="c-prism s1" points="53.3,-30.7 14.3,-53.2 14.3,-98.2 53.3,-75.8"/><polygon class="c-prism s2" points="53.3,-30.7 92.2,-53.2 92.2,-98.2 53.3,-75.8"/><polygon class="c-prism s0" points="53.3,-75.8 92.2,-98.2 53.3,-120.8 14.3,-98.2"/><polygon class="c-facet s1" points="0.0,-123.0 -39.0,-145.5 -39.0,-190.5 0.0,-168.0"/><polygon class="c-facet s2" points="0.0,-123.0 39.0,-145.5 39.0,-190.5 0.0,-168.0"/><polygon class="c-facet s0" points="0.0,-168.0 39.0,-190.5 0.0,-213.0 -39.0,-190.5"/><polygon class="c-fixed s1" points="0.0,-0.0 -39.0,-22.5 -39.0,-67.5 0.0,-45.0"/><polygon class="c-fixed s2" points="0.0,-0.0 39.0,-22.5 39.0,-67.5 0.0,-45.0"/><polygon class="c-fixed s0" points="0.0,-45.0 39.0,-67.5 0.0,-90.0 -39.0,-67.5"/><polygon class="c-facet s1" points="-53.3,-92.2 -92.2,-114.7 -92.2,-159.7 -53.3,-137.2"/><polygon class="c-facet s2" points="-53.3,-92.2 -14.3,-114.7 -14.3,-159.7 -53.3,-137.2"/><polygon class="c-facet s0" points="-53.3,-137.2 -14.3,-159.7 -53.3,-182.2 -92.2,-159.7"/><polygon class="c-facet s1" points="53.3,-92.2 14.3,-114.7 14.3,-159.7 53.3,-137.2"/><polygon class="c-facet s2" points="53.3,-92.2 92.2,-114.7 92.2,-159.7 53.3,-137.2"/><polygon class="c-facet s0" points="53.3,-137.2 92.2,-159.7 53.3,-182.2 14.3,-159.7"/><polygon class="c-prism s1" points="0.0,-61.5 -39.0,-84.0 -39.0,-129.0 0.0,-106.5"/><polygon class="c-prism s2" points="0.0,-61.5 39.0,-84.0 39.0,-129.0 0.0,-106.5"/><polygon class="c-prism s0" points="0.0,-106.5 39.0,-129.0 0.0,-151.5 -39.0,-129.0"/><text class="lbl strong ok" x="0.0" y="11.5" text-anchor="middle">vertex block</text></svg><figcaption><b>After.</b> A third rule covers the small block where all three walls overlap. It is bounded by the three walls' thicknesses, so material sticking out past a wall is still refused.</figcaption></figure>
+</div>
+<h3>What that meant for a user</h3>
+<div class="flow"><div>Open box, walls marked Shell</div>→<div>fine mesh (element size &lt; wall thickness)</div>→<div class="x">refused</div></div>
+<div class="msg">Body 1 is marked "Shell", but 6 of its 43902 elements (0.0 % of its volume) lie outside every thin wall the
+shell idealisation found — a small face, a thick block, or a curved face whose thickness is not steady, that the shells
+would drop. Split that part into a body of its own and keep it Solid, or set the body to Solid.</div>
+<p>That is the real message for the test part on develop. It is confusing, because nothing is wrong with the part. With this PR the same
+part is accepted.</p>
+<div class="tw"><table><tr><th>Case</th><th>develop</th><th>this PR</th></tr>
+<tr><td>Open box corner (test part)</td><td class="bad">6 of 43 902 elements lost → refused</td><td class="good">accepted</td></tr>
+<tr><td>One element in the outer cube</td><td class="bad">refused</td><td class="good">accepted</td></tr>
+<tr><td>One element sticking out past a wall</td><td>refused</td><td>still refused</td></tr>
+<tr><td>Any model that worked before</td><td colspan="2">same elements, same results (the check returns either all elements or a refusal)</td></tr>
+</table></div>
+<details><summary>Red on develop's coverage code (test output)</summary><pre class="red">running 4 tests
+test material_beside_the_vertex_block_is_refused ... ok
+test outer_vertex_block_is_covered ... FAILED
+test open_box_corner_welds_at_the_three_wall_vertex ... ok
+test open_box_corner_tets_are_covered ... FAILED
+
+failures:
+
+---- outer_vertex_block_is_covered stdout ----
+
+thread &#x27;outer_vertex_block_is_covered&#x27; (10071) panicked at crates/kofem-shellize/tests/stages.rs:1230:37:
+the vertex block is covered: UncoveredShellBody { body: 1, lost: 1, total: 1, percent: 100.0 }
+
+---- open_box_corner_tets_are_covered stdout ----
+
+thread &#x27;open_box_corner_tets_are_covered&#x27; (10069) panicked at crates/kofem-shellize/tests/stages.rs:1251:48:
+fully covered: UncoveredShellBody { body: 1, lost: 6, total: 43902, percent: 0.013666803334691852 }
+
+
+failures:
+    open_box_corner_tets_are_covered
+    outer_vertex_block_is_covered
+
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 19 filtered out; finished in 1.68s
+
+error: test failed, to rerun pass `-p kofem-shellize --test stages`</pre></details>
+
+<h2>4 · The side question: one corner found twice</h2>
+<p>The issue noticed that the corner search sometimes reports the same pair of walls twice. It searches two ways:
+<b>①</b> two kept faces share an edge, or <b>②</b> each kept face touches the other wall's inner face. For a
+real L-corner only one of them can fire. Both fire only for a solid block that is thin enough in <i>two</i>
+directions to count as two walls at once. The only case in the whole test suite is a 40 × 20 × 20 mm block checked with a
+25 mm maximum wall thickness.</p>
+<div class="figs">
+ <figure><svg viewBox="-44 -204 268 233" role="img" aria-label="Cross-section of a real L-corner: only the shared-edge search finds it"><polygon class="solid s0" points="0.0,0.0 180.0,0.0 180.0,-27.0 27.0,-27.0 27.0,-180.0 0.0,-180.0"/><line class="kept" x1="0.0" y1="0.0" x2="0.0" y2="-180.0"/><line class="kept" x1="0.0" y1="0.0" x2="180.0" y2="0.0"/><line class="inner" x1="27.0" y1="-27.0" x2="180.0" y2="-27.0"/><line class="inner" x1="27.0" y1="-27.0" x2="27.0" y2="-180.0"/><circle class="hit1" cx="0.0" cy="0.0" r="7"/><text class="lbl badge" x="0.0" y="5.0" text-anchor="middle">①</text><text class="lbl sm" x="99.0" y="-81.0" text-anchor="middle">only ① fires</text></svg><figcaption><b>Real L-corner.</b> Found once.</figcaption></figure>
+ <figure><svg viewBox="-99 -211 379 253" role="img" aria-label="Cross-section of the 40 x 20 x 20 block: corner found once at the shared edge (1) and again at the two touching edges (2)"><polygon class="solid s0" points="0.0,0.0 180.0,0.0 180.0,-180.0 0.0,-180.0"/><line class="kept" x1="0.0" y1="0.0" x2="0.0" y2="-180.0"/><line class="kept" x1="0.0" y1="0.0" x2="180.0" y2="0.0"/><line class="inner" x1="180.0" y1="0.0" x2="180.0" y2="-180.0"/><line class="inner" x1="0.0" y1="-180.0" x2="180.0" y2="-180.0"/><line class="mid" x1="90.0" y1="0.0" x2="90.0" y2="-180.0"/><line class="mid" x1="0.0" y1="-90.0" x2="180.0" y2="-90.0"/><text class="lbl xs" x="-5.4" y="-99.0" text-anchor="end">face 2 (kept)</text><text class="lbl xs" x="90.0" y="17.6" text-anchor="middle">face 4 (kept)</text><text class="lbl xs" x="185.4" y="-81.0" text-anchor="start">face 3 (inner)</text><text class="lbl xs" x="90.0" y="-187.4" text-anchor="middle">face 5 (inner)</text><circle class="hit1" cx="0.0" cy="0.0" r="7"/><circle class="hit2" cx="0.0" cy="-180.0" r="7"/><circle class="hit2" cx="180.0" cy="0.0" r="7"/><text class="lbl badge" x="0.0" y="5.0" text-anchor="middle">①</text><text class="lbl badge" x="0.0" y="-175.0" text-anchor="middle">②</text><text class="lbl badge" x="180.0" y="5.0" text-anchor="middle">②</text><text class="lbl sm" x="90.0" y="-98.0" text-anchor="middle">20 × 20 mm</text></svg><figcaption><b>Solid block read as two 20 mm walls.</b> Found at the shared edge ① and again at the two touching edges ②, so the corner was counted twice.</figcaption></figure>
+</div>
+<h3>What I measured, and why I just fixed it</h3>
+<div class="tw"><table><tr><th></th><th>before</th><th>after (② skipped when ① already found the pair)</th></tr>
+<tr><td>Corners for the block's wall pair</td><td class="bad">2</td><td class="good">1</td></tr>
+<tr><td>The block's shell nodes</td><td>18 nodes</td><td>identical, bit for bit</td></tr>
+<tr><td>What the user gets for that block</td><td>refused (40 of 384 elements, 10.4 %)</td><td>same refusal</td></tr>
+<tr><td>Real CAD models in the shellize web tests that hit it</td><td>0 of 289 tests (checked with a crash probe)</td><td>—</td></tr>
+<tr><td>Shell / coupled results, stored references</td><td colspan="2">unchanged; all tests green</td></tr>
+</table></div>
+<p><b>Correction to the first version of this page:</b> I wrote there that any local fix would move the block's
+mid-surface. I measured it, and it moves nothing. So it falls under "fix it if it's local and moves no result". A new unit test,
+<code>one_corner_per_wall_pair</code>, failed with two corners and passes with one.</p>
+<details><summary>Red, then green (unit test output)</summary><pre class="red">running 1 test
+test corner::tests::one_corner_per_wall_pair ... FAILED
+failures:
+---- corner::tests::one_corner_per_wall_pair stdout ----
+thread &#x27;corner::tests::one_corner_per_wall_pair&#x27; (14281) panicked at crates/kofem-shellize/src/corner.rs:512:9:
+assertion `left == right` failed
+  left: [[2, 4], [2, 4]]
+ right: [[2, 4]]
+failures:
+    corner::tests::one_corner_per_wall_pair
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.11s
+error: test failed, to rerun pass `-p kofem-shellize --lib`</pre><pre class="green">running 1 test
+test corner::tests::one_corner_per_wall_pair ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s</pre></details>
+
+<h2>5 · The one question left for you (optional)</h2>
+<p>Should the app stop treating a chunky solid as "two crossing walls" in the first place? Today it does, then refuses
+the body at the coverage check. Either way, the user cannot make a wrong shell model from it. The choice is only about
+<i>which message</i> they see and <i>when</i>.</p>
+<div class="opt">
+ <div class="card ok"><span class="rec">RECOMMENDED</span><h4>A · Leave it</h4><ul>
+  <li><b>User sees:</b> the "lie outside every thin wall … a thick block …" refusal above, with the lost share (10.4 % here).</li>
+  <li><b>Work:</b> none.</li><li><b>Risk:</b> none; behaviour is the same as today.</li></ul></div>
+ <div class="card ask"><h4>B · Follow-up issue: refuse earlier</h4><ul>
+  <li><b>User sees:</b> a clearer reason, e.g. "this body is thick in two directions, so it is no thin wall".</li>
+  <li><b>Work:</b> a change in wall detection (<code>walls.rs</code>), with its own tests. Results don't move.</li>
+  <li><b>Risk:</b> low, but wall detection feeds every shell model, so it needs a careful review.</li></ul></div>
+</div>
+<p>Reply on the PR with A or B. If B, I'll open the Linear issue. This PR merges the same either way.</p>
+
+<h2>Checks run</h2>
+<ul>
+<li><code>just check</code>: pass</li>
+<li><code>just test-rust -p kofem-shellize</code>: 2 + 18 + 5 + 23 pass</li>
+<li><code>just test-web</code> with the issue's 18 shellize filters: 289 pass, 0 fail</li>
+<li>Stored references (<code>web/tests/fixtures/engine-solves</code>, <code>examples/validation/oracle-reference.json</code>): untouched</li>
+<li>No UI change, so no screenshots</li>
+</ul>
+<p style="color:var(--mut);font-size:.8rem">Evidence for commit 6ad3473.</p>
+</body></html>

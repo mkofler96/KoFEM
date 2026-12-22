@@ -27,11 +27,11 @@ import { requireShellBodyMaterial, shellSections } from "../shellSections.js";
 import { buildReferenceCouplings, referencePointIds } from "../coupling.js";
 import {
   extractThinWallShells,
+  shellThinWallRule,
   shellBodyTets,
   buildCoupledModel,
   buildShellTransitionModel,
   dropCouplingsOnFixedNodes,
-  shellNodeLocator,
   isShellPoolIndex,
   concatCouplings,
   type CoupledModel,
@@ -68,12 +68,12 @@ import {
   type SolveLog,
 } from "./coupled.js";
 import {
-  buildNearestVertexLocator,
+  mapToShellNodes,
   maxFacetStressPerNode,
   meanFacetTensorPerNode,
   shellStressAtCentroid,
   shellTensorsAtCorners,
-  type NearestLocator,
+  type ShellNodeMap,
 } from "./shellMapping.js";
 
 export interface SolveFields {
@@ -179,7 +179,10 @@ function extractShellsOrThrow(
   mesh: ShellizeMesh,
   shellBodyIds: Set<number>,
 ): ShellExtraction {
-  const shells = extractThinWallShells(mesh, { shellBodyIds });
+  const shells = extractThinWallShells(mesh, {
+    maxWall: shellThinWallRule().max_wall,
+    shellBodyIds,
+  });
   if (shells.shellBody < 0)
     throw new Error(
       tr(refusalMessages).shellNoThinWalls([...shellBodyIds].join(", ")),
@@ -414,21 +417,19 @@ export function rebuildPoolSurface(
 // ── Solve-time auto-shell coupled to the solid bodies (→ Rust mixed solve) ────
 
 // Map pool displacements onto every original store node: solid nodes directly,
-// the shelled body's nodes from their nearest mid-surface node.
+// the shelled body's nodes from their nearest mid-surface node (`shellNodes`
+// gives its pool index).
 export function mapCoupledDisplacements(
   rd: Float64Array,
   nodes: Node[],
   model: CoupledModel,
-  nearestShell: NearestLocator,
+  shellNodes: ShellNodeMap,
 ): Float64Array {
   const displacements = new Float64Array(3 * nodes.length);
   for (let i = 0; i < nodes.length; i++) {
     const rp = model.refPool.get(i);
     const sp = rp !== undefined ? rp : model.solidPool.get(i);
-    const pi =
-      sp !== undefined
-        ? sp
-        : nearestShell([nodes[i].x, nodes[i].y, nodes[i].z]);
+    const pi = sp !== undefined ? sp : shellNodes.ofNode(nodes[i].id);
     displacements[3 * i] = rd[3 * pi];
     displacements[3 * i + 1] = rd[3 * pi + 1];
     displacements[3 * i + 2] = rd[3 * pi + 2];
@@ -447,15 +448,13 @@ export function mapCoupledDisplacements(
 export function mapCoupledVonMises(
   vmTets: Float64Array,
   vmTris: Float64Array,
-  nodes: Node[],
   elements: Element[],
   model: CoupledModel,
-  nearestShell: NearestLocator,
+  shellNodes: ShellNodeMap,
   shellBody: number,
   wallTets: Set<number>,
 ): Float64Array {
   const vmByShellNode = maxFacetStressPerNode(model.triangles, vmTris);
-  const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const vonMises = new Float64Array(elements.length);
   let solidIdx = 0;
   for (let e = 0; e < elements.length; e++) {
@@ -466,8 +465,7 @@ export function mapCoupledVonMises(
     } else {
       vonMises[e] = shellStressAtCentroid(
         elements[e],
-        nodeById,
-        nearestShell,
+        shellNodes.ofElement(elements[e]),
         vmByShellNode,
         "stress mapping",
       );
@@ -483,14 +481,12 @@ export function mapCoupledVonMises(
 export function mapCoupledStress(
   stressTets: Float64Array,
   stressTris: ElementStress,
-  nodes: Node[],
   elements: Element[],
   model: CoupledModel,
-  nearestShell: NearestLocator,
+  shellNodes: ShellNodeMap,
   shellBody: number,
   wallTets: Set<number>,
 ): ElementStress {
-  const nodeById = new Map(nodes.map((n) => [n.id, n]));
   return mapSurfaces((surface) => {
     const byShellNode = meanFacetTensorPerNode(
       model.triangles,
@@ -511,8 +507,7 @@ export function mapCoupledStress(
         parts.push(
           shellTensorsAtCorners(
             elements[e],
-            nodeById,
-            nearestShell,
+            shellNodes.ofNode,
             byShellNode,
             "stress mapping",
           ),
@@ -558,6 +553,46 @@ export interface AutoCoupledSolve {
     stress_tets: Float64Array;
     stress_tris: ElementStress;
   }) => ElementStress;
+}
+
+// The pool index of the mid-surface node nearest each node and wall element
+// the coupled path moves onto the shell: a node that no solid tet or
+// reference point pools (where a support, load or displacement goes), and
+// each wall element of the shelled body with its corners (where its stress
+// comes from). One call into the Rust locator maps them all.
+function coupledShellNodes(
+  nodes: Node[],
+  elements: Element[],
+  model: CoupledModel,
+  shells: ShellExtraction,
+  wallTets: Set<number>,
+): ShellNodeMap {
+  const wallElements = elements.filter(
+    (element, e) => element.propertyId === shells.shellBody && wallTets.has(e),
+  );
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const mapped = new Set<number>();
+  nodes.forEach((node, i) => {
+    if (!model.refPool.has(i) && !model.solidPool.has(i)) mapped.add(node.id);
+  });
+  for (const element of wallElements)
+    for (const nodeId of element.nodeIds) mapped.add(nodeId);
+  const local = mapToShellNodes(
+    { vertices: shells.shellVerts, triangles: shells.shellTris },
+    nodes.filter((node) => mapped.has(node.id)),
+    wallElements,
+    nodeById,
+  );
+  const toPool = (shellNode: number): number => {
+    const pool = model.shellPool[shellNode];
+    if (pool === undefined)
+      throw new Error(`auto-shell: shell node ${shellNode} has no pool node`);
+    return pool;
+  };
+  return {
+    ofNode: (nodeId) => toPool(local.ofNode(nodeId)),
+    ofElement: (element) => toPool(local.ofElement(element)),
+  };
 }
 
 // Build the coupled solve of an all-tet multibody model whose Shell body is
@@ -615,18 +650,20 @@ export function prepareAutoCoupledSolve(
   reportTieCouplings(model.tieReports, log);
   if (model.coupling.ref.length === 0 && couplings.length === 0) return null; // shell doesn't couple to the solid
 
-  const nearestShell = shellNodeLocator(model);
+  const shellNodes = coupledShellNodes(
+    nodes,
+    elements,
+    model,
+    shells,
+    wallTets,
+  );
   const poolOf = (nodeId: number): number => {
     const vi = vid(nodeId, "coupled bc");
     const rp = model.refPool.get(vi);
     if (rp !== undefined) return rp;
     const sp = model.solidPool.get(vi);
     if (sp !== undefined) return sp;
-    return nearestShell([
-      mesh.V[3 * vi],
-      mesh.V[3 * vi + 1],
-      mesh.V[3 * vi + 2],
-    ]);
+    return shellNodes.ofNode(nodeId);
   };
   const refPoolIndices = new Set(model.refPool.values());
   const isRefPoint = (pi: number) => refPoolIndices.has(pi);
@@ -733,15 +770,14 @@ export function prepareAutoCoupledSolve(
         result.displacements,
         nodes,
         model,
-        nearestShell,
+        shellNodes,
       ),
       vonMises: mapCoupledVonMises(
         result.von_mises_tets,
         result.von_mises_tris,
-        nodes,
         elements,
         model,
-        nearestShell,
+        shellNodes,
         shells.shellBody,
         wallTets,
       ),
@@ -750,10 +786,9 @@ export function prepareAutoCoupledSolve(
       mapCoupledStress(
         result.stress_tets,
         result.stress_tris,
-        nodes,
         elements,
         model,
-        nearestShell,
+        shellNodes,
         shells.shellBody,
         wallTets,
       ),
@@ -842,15 +877,14 @@ export function preparePureShellSolve(
       `pure shell: property ${prop.id} references material ${prop.materialId}, which does not exist`,
     );
 
-  const nearestShell = buildNearestVertexLocator(shells.shellVerts);
-  const shellOf = (nodeId: number): number => {
-    const vi = vid(nodeId, "pure shell bc");
-    return nearestShell([
-      mesh.V[3 * vi],
-      mesh.V[3 * vi + 1],
-      mesh.V[3 * vi + 2],
-    ]);
-  };
+  // Every node and element of the model is the shell's, so all of them map
+  // onto the mid-surface, in one call into the Rust locator.
+  const shellNodes = mapToShellNodes(
+    { vertices: shells.shellVerts, triangles: shells.shellTris },
+    nodes,
+    elements,
+    new Map(nodes.map((nd) => [nd.id, nd])),
+  );
 
   // Reuse the coupled BC/load mapping (work-equivalent loads, 6·node+dof), then
   // fold it into the shell solver's fixed_vertices/fixed_dofs/point_loads form.
@@ -859,7 +893,12 @@ export function preparePureShellSolve(
   // because only the coupled assembler applies one.
   const noReferencePoints: (poolIndex: number) => boolean = () => false;
   const dirichlet = coupledToShellDirichlet(
-    coupledFixedDofs(constraints, shellOf, () => true, noReferencePoints),
+    coupledFixedDofs(
+      constraints,
+      shellNodes.ofNode,
+      () => true,
+      noReferencePoints,
+    ),
   );
   // Faces wound outward from their tets, so a pressure pushes into the body.
   // Every node is a shell node, so every node takes a nodal moment.
@@ -874,7 +913,7 @@ export function preparePureShellSolve(
   const nodalLoads = coupledLoads(
     loads,
     pressures.remaining,
-    shellOf,
+    shellNodes.ofNode,
     () => true,
     nodes,
     vid,
@@ -903,14 +942,18 @@ export function preparePureShellSolve(
     bcsJson: JSON.stringify({ ...dirichlet, point_loads }),
     shellBody: shells.shellBody,
     dirichlet,
-    supports: supportOwners(constraints, shells.shellVerts.length / 3, shellOf),
+    supports: supportOwners(
+      constraints,
+      shells.shellVerts.length / 3,
+      shellNodes.ofNode,
+    ),
     mapResult: (result) => {
       // Displacements: every store node takes its nearest mid-surface node's
       // three translations (the mid-surface is offset ~t/2 from the original
       // solid faces).
       const displacements = new Float64Array(3 * nodes.length);
       for (let i = 0; i < nodes.length; i++) {
-        const si = nearestShell([nodes[i].x, nodes[i].y, nodes[i].z]);
+        const si = shellNodes.ofNode(nodes[i].id);
         displacements[3 * i] = result.displacements[3 * si];
         displacements[3 * i + 1] = result.displacements[3 * si + 1];
         displacements[3 * i + 2] = result.displacements[3 * si + 2];
@@ -922,21 +965,18 @@ export function preparePureShellSolve(
         shells.shellTris,
         result.von_mises,
       );
-      const nodeById = new Map(nodes.map((nd) => [nd.id, nd]));
       const vonMises = new Float64Array(elements.length);
       for (let e = 0; e < elements.length; e++)
         vonMises[e] = shellStressAtCentroid(
           elements[e],
-          nodeById,
-          nearestShell,
+          shellNodes.ofElement(elements[e]),
           vmByShellNode,
           "pure shell stress mapping",
         );
       return { displacements, vonMises };
     },
-    mapStress: (result) => {
-      const nodeById = new Map(nodes.map((nd) => [nd.id, nd]));
-      return mapSurfaces((surface) => {
+    mapStress: (result) =>
+      mapSurfaces((surface) => {
         const byShellNode = meanFacetTensorPerNode(
           shells.shellTris,
           result.stress[surface],
@@ -945,15 +985,13 @@ export function preparePureShellSolve(
           elements.map((element) =>
             shellTensorsAtCorners(
               element,
-              nodeById,
-              nearestShell,
+              shellNodes.ofNode,
               byShellNode,
               "pure shell stress mapping",
             ),
           ),
         );
-      });
-    },
+      }),
   };
 }
 

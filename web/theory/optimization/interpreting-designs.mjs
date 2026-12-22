@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { tex } from "../operators/math.mjs";
-import { source, table } from "./evidence.mjs";
+import { table } from "./evidence.mjs";
 
 export default {
   slug: "optimization/interpreting-designs",
@@ -33,17 +34,27 @@ export default {
     <p>Early iterations look gray and blurred: densities start uniform and
       move by at most the move limit per step. A shape that looks finished can
       still be reorganising, so judge the final result, not an early frame.</p>
-    <p><strong>Cancel</strong> terminates the solver worker. The partial run
-      and its live density are discarded; there is no best-so-far design.
+    <p><strong>Cancel</strong> terminates the solver worker and keeps the
+      last design it streamed, marked "Cancelled at iteration N — not
+      converged": it is the design of that iteration, not a best-so-far one
+      and not an optimum. Its history, report, STL name and saved file say it
+      was cancelled, and <strong>Run again</strong> starts a fresh run with
+      the same settings.
       Changing any optimization setting also clears an existing result. A
-      saved analysis file keeps the optimization settings but not the density
-      result, so re-run to restore it.</p>
+      saved analysis file keeps the optimization settings and a finished
+      run: its densities, history and convergence come back when the file is
+      opened.</p>
 
     <h2 id="threshold">Densities, gray elements and the threshold</h2>
     <p>A density between 0 and 1 is a numerical intermediate, not a
       manufacturable porous material. Penalization and filtering push most
       elements towards 0 or 1, but gray elements remain along member
-      boundaries, in a band whose width is set mainly by the filter radius.</p>
+      boundaries, in a band whose width is set mainly by the filter radius.
+      A SIMP run with <strong>Crisp design</strong> (the default) projects
+      the densities to nearly 0 or 1, so that band shrinks to about one
+      element and the threshold changes the shape little; see
+      <a href="/theory/optimization/constraints-and-convergence/#projection">the
+      Heaviside projection</a>.</p>
     <p>The Results view hides elements below a <strong>threshold</strong>
       (default ${tex("ρ≥0.5")}). The element view draws the boundary of the
       kept elements, which shows exactly what was analysed but makes curved
@@ -103,9 +114,11 @@ export default {
         stress is not controlled. With one, a relaxed element-centre aggregate
         is controlled, not the stress of the rebuilt part.</li>
       <li><strong>The design space and supports.</strong> Every element of a
-        design region is a design variable, including those at supports and
-        loads. Check
-        that the interpreted shape still carries each load into each support.</li>
+        design region is a design variable, except, by default, those at its
+        supports and loads, which are kept solid
+        (<a href="/theory/optimization/simp/#domains">design domains</a>).
+        Check that the interpreted shape still carries each load into each
+        support.</li>
       <li><strong>Discretisation and filter.</strong> The minimum member size
         follows from ${tex("r_{\\mathrm{min}}")} and the mesh; a different
         choice gives a different, locally optimal design.</li>
@@ -123,13 +136,13 @@ export default {
       [
         [
           "Design domain",
-          "Every element of a design region is a design variable. Regions can be kept solid or kept empty.",
+          "Every element of a design region is a design variable, except, by default, those at its supports and loads. Regions can be kept solid or kept empty.",
           "Keep-in and keep-out selections finer than a region.",
         ],
         [
           "Stress limit",
           "All-solid SIMP models only.",
-          "Shell and coupled stress constraints.",
+          "Shell, coupled and 2D stress constraints.",
         ],
         [
           "Loads and supports",
@@ -153,13 +166,13 @@ export default {
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
-      <li>${source("web/src/lib/solve/topOptRust.ts", 515, "density streaming")} and
-        ${source("web/src/hooks/useTopOpt.ts", 347, "cancellation")}.</li>
-      <li>${source("web/src/store/viewSlice.ts", 24, "default threshold")},
-        ${source("web/src/lib/densityField.ts", 253, "thresholded STL export")} and
-        ${source("web/src/lib/analysisFile.ts", 99, "settings, not densities, in saved files")}.</li>
-      <li>${source("web/src/lib/regions.ts", 143, "regions kept solid or empty")} and
-        ${source("crates/kofem-fem/src/topology/optimize.rs", 115, "how the optimizer holds them")}.</li>
+      <li>${sourceLink("web/src/lib/solve/topOptRust.ts", "if (step.stream)", "density streaming")} and
+        ${sourceLink("web/src/hooks/useTopOpt.ts", "keepCancelledDesign();", "cancellation")}.</li>
+      <li>${sourceLink("web/src/store/viewSlice.ts", "export const DEFAULT_DENSITY_THRESHOLD", "default threshold")},
+        ${sourceLink("web/src/lib/densityField.ts", "export function buildDensityStl(", "thresholded STL export")} and
+        ${sourceLink("web/src/lib/analysisFile.ts", "// A finished optimization (KOF-632), its density", "settings and a finished run in saved files")}.</li>
+      <li>${sourceLink("web/src/lib/regions.ts", "export function passiveElements(", "regions kept solid or empty")} and
+        ${sourceLink("crates/kofem-fem/src/topology/optimize.rs", "/// Elements kept", "how the optimizer holds them")}.</li>
       <li>Bendsøe and Sigmund, <cite>Topology Optimization: Theory, Methods and Applications</cite>, Springer (2003), on interpreting and post-processing density results.</li>
     </ol>`,
 };

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // KOF-466: before the part is meshed, the mesh row of the pre-flight checks
-// says there is no mesh, not "Mesh ready · 0 nodes".
+// says there is no mesh, not "Mesh ready · 0 nodes". An optimization lists it
+// after its static case's row, which fails with it (KOF-622).
 
 import { test, expect } from "./coverage";
 import { gotoApp } from "./fixtures/app";
@@ -17,6 +18,8 @@ for (const study of ["static", "topopt"] as const) {
     await fakeImport(page);
     await openTree(page, study);
 
-    await expect(page.getByTestId("check-fail").first()).toHaveText("No mesh");
+    await expect(
+      page.getByTestId("check-fail").filter({ hasText: /^No mesh$/ }),
+    ).toBeVisible();
   });
 }

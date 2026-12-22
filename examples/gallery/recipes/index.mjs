@@ -10,6 +10,7 @@
 
 import { validateRecipe } from "../../validation/lib/recipe.mjs";
 import angleBracket from "./angle-bracket.mjs";
+import hookInterlock from "./hook-interlock.mjs";
 import mbbBeamTopopt from "./mbb-beam-topopt.mjs";
 import plateWithHoleSymmetry from "./plate-with-hole-symmetry.mjs";
 
@@ -17,6 +18,7 @@ const recipes = {
   "mbb-beam-topopt": mbbBeamTopopt,
   "angle-bracket": angleBracket,
   "plate-with-hole-symmetry": plateWithHoleSymmetry,
+  "hook-interlock": hookInterlock,
 };
 
 for (const [id, recipe] of Object.entries(recipes)) validateRecipe(id, recipe);

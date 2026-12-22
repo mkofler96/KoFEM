@@ -15,12 +15,15 @@ mod beam;
 mod boundary_summary;
 mod contact;
 mod convergence;
+mod extrusion;
 mod failure;
 mod field;
 mod interface_split;
 mod large_deformation;
+mod mesh_estimate;
 mod mesh_statistics;
 mod mixed;
+mod moment;
 mod outline;
 mod plane;
 mod quality;
@@ -34,6 +37,7 @@ mod statistics;
 mod stiffness;
 mod tie;
 mod topology;
+mod wall_bending;
 
 pub use beam::BeamModel;
 pub use boundary_summary::{
@@ -47,15 +51,18 @@ pub use convergence::{
     clamped_free_wedge_exponent, extrapolate_to_zero_size, fit_convergence_rate,
     relative_element_sizes, ConvergenceRate, ZeroSizeExtrapolation,
 };
+pub use extrusion::extrude_planar_surface;
 pub use failure::{record_panics, take_panic_message};
 pub use field::{check_field_expression, evaluate_field_expression};
 pub use large_deformation::{LargeDeformationRun, LargeDeformationSolution};
-pub use mesh_statistics::{mesh_body_statistics, mesh_mean_edge_length, MeshBodyStatistics};
+pub use mesh_statistics::{
+    mesh_body_statistics, mesh_mean_edge_length, mesh_node_count, MeshBodyStatistics,
+};
 pub use mixed::MixedModel;
 pub use outline::{outer_faces, unique_edges, MeshOuterFaces};
 pub use plane::{PlaneModel, PlaneSettings, PLANE_STRESS_STRIDE};
 pub use quality::{tet_quality, TetMeshQuality};
-pub use report::report_stats;
+pub use report::{report_stats, report_stats_element_nodes};
 pub use rigid_body::{free_rigid_motions_js, FreeMotions};
 pub use shell::ShellModel;
 pub use shellize::{
@@ -70,14 +77,16 @@ use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatu
 use kofem_fem::{
     assemble_stiffness, corner_stress_tensors, fold_onto_vertices, fold_onto_vertices_at,
     load_on_held_nodes, nodal_residual, prepare_coupled_static, prepare_static,
-    prepare_tied_static, solve_pcg_with, summarize_reactions, summarize_reactions_at, von_mises,
-    widen_translations, AmgSettings, BoundaryFaces, CgSettings, CoupledReduction, Coupling,
-    CouplingKind, ElementOrder, FemError, IcPreconditioner, Isotropic, PcgRun, PcgStatus,
-    PreconditionerChoice, PreparedCoupled, PreparedIc, PreparedTied, ReactionSummary, ShellSurface,
-    StoppingRule, SurfaceLoadKind, TetMesh, TieReport, ALL_DOFS, DOFS_PER_NODE,
+    prepare_tied_static, solve_pcg_with, summarize_solid_reactions, summarize_solid_reactions_at,
+    von_mises, widen_translations, with_outward_normals, AmgSettings, BoundaryFaces, CgSettings,
+    CoupledReduction, Coupling, CouplingKind, ElementOrder, FemError, IcPreconditioner, Isotropic,
+    PcgRun, PcgStatus, PreconditionerChoice, PreparedCoupled, PreparedIc, PreparedTied,
+    ReactionSummary, ShellSurface, StoppingRule, SurfaceLoadKind, TetMesh, TieReport, ALL_DOFS,
+    DOFS_PER_NODE,
 };
 use kofem_fem::{
-    corner_stress_tensors_thermal, count_as_f64, thermal_load, thermal_strains_at_centres,
+    corner_stress_tensors_thermal, count_as_f64, index_as_u32, thermal_load,
+    thermal_strains_at_centres,
 };
 use wasm_bindgen::prelude::*;
 
@@ -87,6 +96,10 @@ use stiffness::{Loan, Stiffness};
 extern "C" {
     #[wasm_bindgen(js_namespace = Reflect, js_name = set)]
     fn reflect_set(target: &JsValue, key: &str, value: &str) -> bool;
+    #[wasm_bindgen(js_namespace = Reflect, js_name = set)]
+    fn reflect_set_u32s(target: &JsValue, key: &str, value: Vec<u32>) -> bool;
+    #[wasm_bindgen(js_namespace = Reflect, js_name = set)]
+    fn reflect_set_u8s(target: &JsValue, key: &str, value: Vec<u8>) -> bool;
 }
 
 fn to_js(error: &FemError) -> JsError {
@@ -103,21 +116,43 @@ fn with_class(js_error: JsError, error: &FemError) -> JsError {
     if let Some(reason) = class.reason() {
         reflect_set(&target, "numericalReason", reason);
     }
+    // The pairs a contact error is about, so the app names them as the user
+    // does (KOF-627): `contactPairs` indexes the pairs given, and
+    // `contactPairsAdded` is 1 for a pair the solve added.
+    if let FemError::ContactPair {
+        pairs,
+        added,
+        reason,
+    } = error
+    {
+        reflect_set_u32s(
+            &target,
+            "contactPairs",
+            pairs.iter().copied().map(index_as_u32).collect(),
+        );
+        reflect_set_u8s(
+            &target,
+            "contactPairsAdded",
+            added.iter().map(|&added| u8::from(added)).collect(),
+        );
+        reflect_set(&target, "contactPairReason", reason);
+    }
     js_error
 }
 
 /// Values per support in a `supportReactions` result: force, moment about the
-/// centroid, centroid, held vertex count.
-pub const REACTION_STRIDE: usize = 10;
+/// centroid, centroid, held vertex count, outward normal.
+pub const REACTION_STRIDE: usize = 13;
 
 /// Values per held vertex at the end of a `supportReactions` result.
-pub const NODAL_STRIDE: usize = 7;
+pub const NODAL_STRIDE: usize = 10;
 
 /// A reaction summary as `supportReactions` returns it: `REACTION_STRIDE`
 /// values per support (Fx, Fy, Fz, Mx, My, Mz, the centroid x, y, z, the
-/// vertices it holds), then the applied force (3), the applied force on
-/// supported DOFs (3), the number of held vertices and `NODAL_STRIDE` values
-/// for each (support, x, y, z, Fx, Fy, Fz).
+/// vertices it holds, its outward normal nx, ny, nz), then the applied force
+/// (3), the applied force on supported DOFs (3), the number of held vertices
+/// and `NODAL_STRIDE` values for each (support, x, y, z, Fx, Fy, Fz, nx, ny,
+/// nz). A normal is zero where there is no body surface.
 fn flatten_reactions(summary: &ReactionSummary) -> Vec<f64> {
     let mut out = Vec::with_capacity(REACTION_STRIDE * summary.supports.len() + 7);
     for support in &summary.supports {
@@ -125,6 +160,7 @@ fn flatten_reactions(summary: &ReactionSummary) -> Vec<f64> {
         out.extend_from_slice(&support.moment);
         out.extend_from_slice(&support.centroid);
         out.push(count_as_f64(support.vertices));
+        out.extend_from_slice(&support.normal);
     }
     out.extend_from_slice(&summary.applied);
     out.extend_from_slice(&summary.applied_on_supports);
@@ -134,6 +170,7 @@ fn flatten_reactions(summary: &ReactionSummary) -> Vec<f64> {
         out.push(count_as_f64(node.support));
         out.extend_from_slice(&node.position);
         out.extend_from_slice(&node.force);
+        out.extend_from_slice(&node.normal);
     }
     out
 }
@@ -386,6 +423,30 @@ impl ElasticModel {
         } else {
             forces.to_vec()
         };
+        // The contact's push on a node is balanced by the solution as a load
+        // is, not by the support that holds the node.
+        let pushed = match &solution.contact_force {
+            Some(contact) => {
+                if contact.len() != forces.len() {
+                    return Err(JsError::new(&format!(
+                        "support reactions: {} contact forces for {} forces",
+                        contact.len(),
+                        forces.len()
+                    )));
+                }
+                forces
+                    .iter()
+                    .zip(contact)
+                    .map(|(force, push)| force + push)
+                    .collect()
+            }
+            None => forces.to_vec(),
+        };
+        let wide_pushed = if pushed.len() == self.mesh.dof_count() {
+            widen_translations(&pushed)
+        } else {
+            pushed.clone()
+        };
         let residual = match &solution.internal_force {
             Some(internal_force) => {
                 if internal_force.len() != forces.len() {
@@ -398,7 +459,7 @@ impl ElasticModel {
                 widen_translations(
                     &internal_force
                         .iter()
-                        .zip(forces)
+                        .zip(&pushed)
                         .map(|(internal, force)| internal - force)
                         .collect::<Vec<_>>(),
                 )
@@ -407,10 +468,10 @@ impl ElasticModel {
                 self.stiffness
                     .with("supportReactions", |stiffness| match &solution.reduction {
                         Some(reduction) => reduction
-                            .reactions(stiffness, &solution.full_dofs, &wide_forces)
+                            .reactions(stiffness, &solution.full_dofs, &wide_pushed)
                             .map_err(|error| to_js(&error)),
                         None => Ok(widen_translations(
-                            &nodal_residual(stiffness, &solution.full_dofs, forces)
+                            &nodal_residual(stiffness, &solution.full_dofs, &pushed)
                                 .map_err(|error| to_js(&error))?,
                         )),
                     })?
@@ -422,8 +483,8 @@ impl ElasticModel {
             let deformed = self.deformed_nodes(&solution.full_dofs)?;
             let reactions = fold_onto_vertices_at(&self.mesh, &residual, &deformed)
                 .map_err(|error| to_js(&error))?;
-            summarize_reactions_at(
-                self.mesh.vertices(),
+            summarize_solid_reactions_at(
+                &self.mesh,
                 &deformed[..self.mesh.vertex_count()],
                 &reactions,
                 &loads,
@@ -433,14 +494,17 @@ impl ElasticModel {
         } else {
             let reactions =
                 fold_onto_vertices(&self.mesh, &residual).map_err(|error| to_js(&error))?;
-            summarize_reactions(self.mesh.vertices(), &reactions, &loads, owners, supports)
+            summarize_solid_reactions(&self.mesh, &reactions, &loads, owners, supports)
         }
         .map_err(|error| to_js(&error))?;
         // Counted before folding: a free edge node's load is not on a support
         // because one of its ends is.
         summary.applied_on_supports =
             load_on_held_nodes(&self.mesh, &wide_forces, owners).map_err(|error| to_js(&error))?;
-        Ok(flatten_reactions(&summary))
+        // A reaction is drawn on the outer side of the surface it acts on.
+        Ok(flatten_reactions(&with_outward_normals(
+            summary, &self.mesh,
+        )))
     }
 
     /// Where every node is once moved by `displacements` (3 per node).
@@ -497,6 +561,7 @@ impl ElasticModel {
             level_sizes: prepared.levels.iter().map(|level| level.unknowns).collect(),
             reduction: None,
             internal_force: None,
+            contact_force: None,
         })
     }
 
@@ -675,6 +740,10 @@ impl ElasticModel {
     /// `startSolve`, 3 per node. With `general`, also contact between and
     /// within every solid body wherever their surfaces meet
     /// (`kofem_fem::general_contact`), the picked pairs taking precedence.
+    /// `finite_sliding` holds a flag per pair: 1 takes its pairing anew on
+    /// the displaced surfaces (`kofem_fem::contact::Sliding::Finite`), 0 once,
+    /// on the undeformed geometry; general contact's pairs slide as its
+    /// options say.
     /// Returns a run the caller advances in steps; each correction solve
     /// stops at the options' tolerance and fails after their iteration
     /// budget, and the active set must settle within `max_iterations`
@@ -687,7 +756,7 @@ impl ElasticModel {
     /// constraints or forces, or a zero iteration limit.
     #[allow(
         clippy::too_many_arguments,
-        reason = "the tied solve's inputs plus the contact pairs and their iteration limit"
+        reason = "the tied solve's inputs plus the contact pairs, their iteration limit and sliding"
     )]
     #[wasm_bindgen(js_name = startContactSolve)]
     pub fn start_contact_solve(
@@ -699,8 +768,10 @@ impl ElasticModel {
         forces: &[f64],
         options: &SolveOptions,
         max_iterations: usize,
+        finite_sliding: &[u8],
         general: Option<GeneralContactOptions>,
     ) -> Result<ContactRun, JsError> {
+        let picked_sliding = contact::picked_sliding(finite_sliding)?;
         let stiffness = self
             .stiffness
             .with("startContactSolve", |assembled| Ok(assembled.clone()))?;
@@ -719,7 +790,8 @@ impl ElasticModel {
                 vertex_ties,
                 options.settings,
                 options.preconditioner,
-            ),
+            )
+            .and_then(|solver| solver.with_sliding(&picked_sliding)),
             Some(general) => general.settings(&self.mesh).and_then(|settings| {
                 ContactCg::general(
                     &self.mesh,
@@ -728,7 +800,9 @@ impl ElasticModel {
                     settings,
                     options.settings,
                     options.preconditioner,
-                )
+                )?
+                .with_sliding(&picked_sliding)?
+                .with_found_sliding(general.sliding())
             }),
         }
         .map_err(|error| to_js(&error))?;
@@ -749,6 +823,7 @@ impl ElasticModel {
         Ok(ContactRun {
             run,
             unheld: None,
+            travel: None,
             status: NewtonStatus::Solving {
                 increment: 1,
                 iteration: 1,
@@ -1055,6 +1130,7 @@ impl SolveRun {
             full_dofs,
             reduction: self.reduction,
             internal_force: None,
+            contact_force: None,
         })
     }
 }
@@ -1165,6 +1241,10 @@ pub struct ElasticSolution {
     /// A large-deformation solve's internal force at the solution, for its
     /// reactions: the stiffness times the displacements is not that force.
     pub(crate) internal_force: Option<Vec<f64>>,
+    /// A contact solve's force of the contact on each node (3 per node),
+    /// for its reactions: a support that holds a node the contact pushes on
+    /// does not react that push (KOF-627).
+    pub(crate) contact_force: Option<Vec<f64>>,
 }
 
 #[wasm_bindgen]
@@ -1280,10 +1360,11 @@ pub(crate) fn add_surface_load(
         },
         "traction" => SurfaceLoadKind::Traction(vector(values)?),
         "force" => SurfaceLoadKind::Force(vector(values)?),
+        "moment" => SurfaceLoadKind::Moment(vector(values)?),
         other => {
             return Err(JsError::new(&format!(
                 "surface load {load}: unknown kind \"{other}\"; expected \"pressure\", \
-                 \"traction\" or \"force\""
+                 \"traction\", \"force\" or \"moment\""
             )))
         }
     };

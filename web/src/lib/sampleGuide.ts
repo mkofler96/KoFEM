@@ -20,8 +20,6 @@ export const SAMPLE = {
   exampleId: "wall-bracket",
   url: "/samples/wall-bracket.step",
   fileName: "wall-bracket.step",
-  // The Tutorial tile's picture, written by tests/tutorial-capture.spec.ts.
-  thumbnail: "/samples/wall-bracket.png",
   // CAD face ids of public/samples/wall-bracket.step (the mesh's
   // surfaceFaceIds numbering; tests/integration/sample-guide.test.mjs pins them).
   boltHoleFaces: [34, 35, 36],
@@ -55,7 +53,11 @@ const covers = (picked: Set<number>, wanted: readonly number[]) =>
 function holesFixed(groups: NamedBcGroup[]): boolean {
   const fixed = new Set<number>();
   for (const g of groups) {
-    if (g.value !== 0 || ![0, 1, 2].every((d) => g.dofs.includes(d))) continue;
+    if (
+      g.values.some((value) => value !== 0) ||
+      ![0, 1, 2].every((d) => g.dofs.includes(d))
+    )
+      continue;
     for (const f of g.faces)
       if (f.cadFaceId !== undefined) fixed.add(f.cadFaceId);
   }

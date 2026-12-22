@@ -11,7 +11,7 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { boxHexMesh } from "../../examples/validation/lib/mesh.mjs";
-import { openTree } from "./fixtures/tree";
+import { addBoundary, openTree } from "./fixtures/tree";
 
 interface ContactResultState {
   nodeIds: number[];
@@ -27,8 +27,7 @@ type Store = {
       displacements: Float64Array;
       contact?: ContactResultState | null;
     } | null;
-    generalContact: boolean;
-    contactLimit: number | null;
+    generalContact: { limit: number | null; finiteSliding: boolean } | null;
   };
   setState(s: object): void;
 };
@@ -106,10 +105,32 @@ async function openPushedBars(page: Page, elementOrder = 1) {
     },
     { nodes, elements, constraints, elementOrder },
   );
-  await openTree(page, "static");
+}
+
+// Boundary conditions → + Add → Contact between all bodies, with the search
+// distance `limit` typed when given (empty for Auto).
+async function addGeneralContact(page: Page, limit?: string) {
+  await addBoundary(page, "generalContact");
+  await expect(page.getByTestId("contact-limit")).toHaveValue("");
+  await expect(page.getByTestId("contact-limit")).toHaveAttribute(
+    "placeholder",
+    /Auto/,
+  );
+  if (limit !== undefined) await page.getByTestId("contact-limit").fill(limit);
+  await page.getByTestId("add-general-contact").click();
+  await expect(page.getByTestId("tree-generalContact-1")).toBeVisible();
+}
+
+function generalContact(page: Page) {
+  return page.evaluate(
+    () =>
+      (window as unknown as { __kofemStore: Store }).__kofemStore.getState()
+        .generalContact,
+  );
 }
 
 async function solved(page: Page) {
+  await openTree(page, "static");
   await page.getByRole("button", { name: /Run static solve/ }).click();
   await expect
     .poll(() =>
@@ -122,10 +143,49 @@ async function solved(page: Page) {
     .toBe(true);
 }
 
-test("contact between all bodies is off by default", async ({ page }) => {
+// A boundary condition of its own (KOF-613), offered by + Add and absent
+// until added; the Solve panel no longer holds it.
+test("contact between all bodies is off until added as a boundary condition", async ({
+  page,
+}) => {
   await openPushedBars(page);
-  await expect(page.getByTestId("general-contact")).not.toBeChecked();
+  expect(await generalContact(page)).toBeNull();
+  await expect(page.getByTestId("tree-generalContact-1")).toHaveCount(0);
+  await openTree(page, "static");
+  await expect(page.getByTestId("general-contact")).toHaveCount(0);
   await expect(page.getByTestId("contact-limit")).toHaveCount(0);
+  await expect(page.getByTestId("finite-sliding")).toHaveCount(0);
+  await addGeneralContact(page);
+  expect(await generalContact(page)).toEqual({
+    limit: null,
+    finiteSliding: false,
+  });
+  // Deleted from the tree, it is gone.
+  await page.getByTestId("tree-delete-generalContact-1").click();
+  await page
+    .getByRole("dialog", { name: /^Delete / })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(page.getByTestId("tree-generalContact-1")).toHaveCount(0);
+  expect(await generalContact(page)).toBeNull();
+});
+
+// Removed in its own panel, it asks first, as every other delete does
+// (KOF-664).
+test("removing it in its panel asks first", async ({ page }) => {
+  await openPushedBars(page);
+  await addGeneralContact(page);
+  await page.getByTestId("general-contact-remove").click();
+  const dialog = page.getByRole("dialog", {
+    name: "Delete Contact between all bodies?",
+  });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("tree-generalContact-1")).toBeVisible();
+  expect(await generalContact(page)).not.toBeNull();
+  await page.getByTestId("general-contact-remove").click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByTestId("tree-generalContact-1")).toHaveCount(0);
+  expect(await generalContact(page)).toBeNull();
 });
 
 test("with it off, the bars pass through each other: no contact", async ({
@@ -145,12 +205,7 @@ test("with it on and no contact picked, the bars carry 84 000 N at a uniform 5 2
   page,
 }) => {
   await openPushedBars(page);
-  await page.getByTestId("general-contact").check();
-  await expect(page.getByTestId("contact-limit")).toHaveValue("");
-  await expect(page.getByTestId("contact-limit")).toHaveAttribute(
-    "placeholder",
-    /Auto/,
-  );
+  await addGeneralContact(page);
   await solved(page);
   const contact = await page.evaluate(() => {
     const found = (
@@ -169,8 +224,8 @@ test("with it on and no contact picked, the bars carry 84 000 N at a uniform 5 2
     expect(Math.abs(pressure - 5250) / 5250).toBeLessThan(1e-4);
   expect(contact.closed.every((closed) => closed === 1)).toBe(true);
   expect(contact.general?.touchingInterfaces).toBe(1);
-  // The study's Solve panel, where the option is set, says what it found.
-  await openTree(page, "static");
+  // Its own editor says what it found.
+  await page.getByTestId("tree-generalContact-1").click();
   await expect(page.getByTestId("general-contact-touching")).toHaveText(
     "Touching interfaces1 of 1",
   );
@@ -181,32 +236,13 @@ test("with it on and no contact picked, the bars carry 84 000 N at a uniform 5 2
 
 test("a search distance is kept as typed; empty is Auto", async ({ page }) => {
   await openPushedBars(page);
-  await page.getByTestId("general-contact").check();
-  await page.getByTestId("contact-limit").fill("0.6");
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as { __kofemStore: Store }).__kofemStore.getState()
-          .contactLimit,
-    ),
-  ).toBe(0.6);
+  await addGeneralContact(page, "0.6");
+  expect((await generalContact(page))?.limit).toBe(0.6);
   await page.getByTestId("contact-limit").fill("-1");
   await expect(page.getByTestId("contact-limit-invalid")).toBeVisible();
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as { __kofemStore: Store }).__kofemStore.getState()
-          .contactLimit,
-    ),
-  ).toBe(0.6);
+  expect((await generalContact(page))?.limit).toBe(0.6);
   await page.getByTestId("contact-limit").fill("");
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as { __kofemStore: Store }).__kofemStore.getState()
-          .contactLimit,
-    ),
-  ).toBeNull();
+  expect((await generalContact(page))?.limit).toBeNull();
   // 0.6 mm covers the 0.5 mm gap: found before the solve, no round after.
   await page.getByTestId("contact-limit").fill("0.6");
   await solved(page);
@@ -218,11 +254,36 @@ test("a search distance is kept as typed; empty is Auto", async ({ page }) => {
   expect(rounds).toBe(0);
 });
 
+// Its pairs slide finitely where it is set to (KOF-613), and the tree says
+// so; under large deformation there is no choice to make.
+test("its sliding is set on it", async ({ page }) => {
+  await openPushedBars(page);
+  await addBoundary(page, "generalContact");
+  await page.getByTestId("general-contact-sliding").check();
+  await page.getByTestId("add-general-contact").click();
+  expect(await generalContact(page)).toEqual({
+    limit: null,
+    finiteSliding: true,
+  });
+  await expect(page.getByTestId("tree-generalContact-1")).toContainText(
+    "Finite sliding",
+  );
+  await page.getByTestId("tree-generalContact-1").click();
+  await page.getByTestId("general-contact-sliding").uncheck();
+  expect((await generalContact(page))?.finiteSliding).toBe(false);
+  await openTree(page, "static");
+  await page.getByTestId("large-deformation").check();
+  await page.getByTestId("tree-generalContact-1").click();
+  await expect(page.getByTestId("general-contact-sliding")).toHaveCount(0);
+  await expect(page.getByTestId("general-contact-sliding-large")).toBeVisible();
+});
+
 test("second-order elements refuse it before the solve, by name", async ({
   page,
 }) => {
   await openPushedBars(page, 2);
-  await page.getByTestId("general-contact").check();
+  await addGeneralContact(page);
+  await openTree(page, "static");
   await expect(
     page.getByText(
       /Contact between all bodies is solved with linear elements only/,

@@ -18,7 +18,7 @@
 
 use kofem_fem::{
     element_nodal_field, element_nodal_von_mises, tensor_von_mises, AveragingOptions, ElementMesh,
-    NodalAveraging,
+    ElementOrder, NodalAveraging,
 };
 
 fn assert_close(actual: f64, expected: f64, what: &str) {
@@ -269,7 +269,9 @@ fn a_shell_node_takes_the_worse_of_its_two_fitted_surfaces() {
         &mesh,
         &bodies,
         &[&upper, &lower],
-        options(NodalAveraging::ByElementType),
+        options(NodalAveraging::ByElementType {
+            triangles: ElementOrder::Linear,
+        }),
     )
     .expect("recovered");
     for (slot, (&value, &node)) in field.iter().zip(&triangles).enumerate() {

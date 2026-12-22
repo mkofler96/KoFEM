@@ -131,11 +131,15 @@
 //                                       surfaces (Boundary conditions → + Add →
 //                                       Contact): every face of A, then every
 //                                       face of B, picked as for a tie. The
-//                                       solve finds where they touch; nothing
-//                                       else is set. Linear elements only.
+//                                       solve finds where they touch; only
+//                                       its sliding is set. Linear elements
+//                                       only.
 // @property {string} name
 // @property {FaceRef[]} facesA
 // @property {FaceRef[]} facesB
+// @property {"finite"} [sliding]       paired anew on the displaced surfaces,
+//                                       as the contact's Finite sliding sets
+//                                       it; absent: small sliding
 //
 // @typedef {object} Probe               what the Results panel's hand check reads
 //   One of:
@@ -157,8 +161,12 @@
 //       a probe placed there by its coordinates reads it (MPa). `surface`
 //       ("top", "middle" or "bottom") is required on a shell model and
 //       absent on a solid one.
+//   { kind: "contactForce", contact: string, unit: "N" }
+//       the normal force the recipe's contact of that name carries (N), as
+//       its Contact section shows it: pressure × area summed over its
+//       conditions (KOF-660)
 //   Any probe may carry `divideBy` (a positive number, e.g. the nominal
-//   stress, to read Kt) and must carry `unit` ("mm", "rad", "MPa", "").
+//   stress, to read Kt) and must carry `unit` ("mm", "rad", "MPa", "N", "").
 //
 //   A topology optimisation (`optimize`) is read out by one more kind:
 //   { kind: "compliance", unit: "N·mm" }
@@ -182,12 +190,14 @@
 //                                       a user types. The run takes the place of the
 //                                       static solve.
 // @property {"min_compliance"} objective
-// @property {number} volumeFraction     "Volume frac.", in (0, 1)
+// @property {number} volumeFraction     "Volume fraction", in (0, 1)
 // @property {number} penalty            "Penalty p", ≥ 1
-// @property {number} filterRadius       "Filter r_min", mm, > 0
+// @property {number} filterRadius       "Filter radius", mm, > 0
 // @property {number} moveLimit          Advanced → "Move limit", in (0, 1]
 // @property {number} maxIterations      Advanced → "Max iters", a whole number > 0
 // @property {number} tolerance          Advanced → "Tolerance", > 0
+// @property {boolean} projection        "Crisp design": the Heaviside projection
+// @property {boolean} keepLoadsAndSupportsSolid  "Keep loads and supports solid"
 //
 // @typedef {object} Recipe
 // @property {() => string} step         the STEP text of the geometry file the
@@ -204,6 +214,13 @@
 // @property {Load[]} loads
 // @property {Tie[]} [ties]              absent: the model has no tie
 // @property {Contact[]} [contacts]      absent: the model has no contact
+// @property {{ increments: number }} [largeDeformation]
+//                                       solved with large deformation over
+//                                       that many load increments, every
+//                                       material linear elastic (St. Venant–
+//                                       Kirchhoff), as the Solve panel's
+//                                       Large deformation sets it; absent:
+//                                       small deformation
 // @property {{ formula: string }} [temperature]
 //                                       a temperature change ΔT (°C) over the
 //                                       model, a formula in x, y, z (mm), as
@@ -230,6 +247,13 @@ const HAND_CHECK_QUANTITIES = inLocale(handCheckMessages, "en");
  * file's legacy `quantity`. A hand check's is the English of its catalog entry
  * (`quantityKey`), so the page, the file and the app name it alike.
  */
+// The minimum element size: the recipe's, or max / 10 — the worker's default,
+// which the GUI test types into the Mesh panel's min field.
+export function minSizeOf(recipe) {
+  const { maxElementSize, minElementSize } = recipe.mesh;
+  return minElementSize === undefined ? maxElementSize / 10 : minElementSize;
+}
+
 export function readoutQuantity(readout) {
   if (readout.quantityKey === undefined) return readout.quantity;
   if (!Object.hasOwn(HAND_CHECK_QUANTITIES, readout.quantityKey))
@@ -501,6 +525,7 @@ const RECIPE_KEYS = new Set([
   "loads",
   "ties",
   "contacts",
+  "largeDeformation",
   "temperature",
   "optimize",
   "readout",
@@ -588,6 +613,17 @@ export function validateRecipe(id, r) {
       names.add(entry.material.name);
     });
   }
+  if (r.largeDeformation !== undefined) {
+    const increments = r.largeDeformation?.increments;
+    if (!Number.isInteger(increments) || increments < 1 || increments > 100)
+      throw new Error(
+        `${at}: largeDeformation.increments must be a whole number from 1 to 100, as the Solve panel takes it`,
+      );
+    if (r.contacts?.some((c) => c.sliding !== undefined))
+      throw new Error(
+        `${at}: a contact's sliding is for small deformation; large deformation always slides finitely`,
+      );
+  }
   if (!Array.isArray(r.supports) || r.supports.length === 0)
     throw new Error(`${at}: needs at least one support`);
   r.supports.forEach((s, i) => {
@@ -661,12 +697,16 @@ export function validateRecipe(id, r) {
         throw new Error(`${w}: needs a name`);
       faceRefs(c.facesA, `${w}.facesA`);
       faceRefs(c.facesB, `${w}.facesB`);
+      if (c.sliding !== undefined && c.sliding !== "finite")
+        throw new Error(
+          `${w}: sliding must be "finite" (absent for small sliding)`,
+        );
       const extra = Object.keys(c).filter(
-        (key) => !["name", "facesA", "facesB"].includes(key),
+        (key) => !["name", "facesA", "facesB", "sliding"].includes(key),
       );
       if (extra.length > 0)
         throw new Error(
-          `${w}: a contact has nothing to set but its name and faces, got ${extra.join(", ")}`,
+          `${w}: a contact has nothing to set but its name, faces and sliding, got ${extra.join(", ")}`,
         );
     });
   }
@@ -732,6 +772,17 @@ export function validateRecipe(id, r) {
         `${at}: stress probe supports field "vonMises", stat "max"`,
       );
     if (p.faces !== undefined) faceRefs(p.faces, `${at}.readout.probe`);
+  } else if (p.kind === "contactForce") {
+    if (p.unit !== "N")
+      throw new Error(`${at}: a contact force probe reads newtons, unit "N"`);
+    if (!(r.contacts ?? []).some((c) => c.name === p.contact))
+      throw new Error(
+        `${at}: the contact force probe names contact ${JSON.stringify(p.contact)}, which the recipe does not have`,
+      );
+    if (p.faces !== undefined || p.at !== undefined)
+      throw new Error(
+        `${at}: a contact force probe names its contact, not faces or a point`,
+      );
   } else throw new Error(`${at}: unknown probe kind "${p.kind}"`);
 }
 
@@ -761,6 +812,14 @@ function validateOptimization(at, r) {
     "a whole number > 0",
   );
   check("tolerance", (v) => v > 0, "positive");
+  if (typeof o.projection !== "boolean")
+    throw new Error(
+      `${at}: optimize.projection must be true or false, the "Crisp design" box`,
+    );
+  if (typeof o.keepLoadsAndSupportsSolid !== "boolean")
+    throw new Error(
+      `${at}: optimize.keepLoadsAndSupportsSolid must be true or false, the "Keep loads and supports solid" box`,
+    );
   if (r.mesh.order !== 1)
     throw new Error(
       `${at}: the optimizer runs on linear tetrahedra; mesh.order must be 1`,

@@ -192,21 +192,6 @@ const FIGURE_SVG_STYLE = `
         font-size: 11px;
         font-family: var(--mono);
       }
-      svg.conv .tol {
-        stroke: var(--caution);
-        stroke-width: 1;
-        stroke-dasharray: 4 3;
-      }
-      svg.conv .tol-label {
-        fill: var(--muted);
-        font-size: 10.5px;
-        font-family: var(--sans);
-      }
-      svg.conv .ci-ring {
-        fill: none;
-        stroke: var(--text);
-        stroke-width: 1.2;
-      }
       svg.conv .line {
         fill: none;
         stroke-width: 2;
@@ -222,22 +207,13 @@ const FIGURE_SVG_STYLE = `
       svg.conv .mark {
         stroke-width: 2;
       }
-      svg.conv .mark.s1.under {
+      svg.conv .mark.s1 {
         fill: var(--s1);
         stroke: var(--bg);
       }
-      svg.conv .mark.s2.under {
+      svg.conv .mark.s2 {
         fill: var(--s2);
         stroke: var(--bg);
-      }
-      svg.conv .mark.over {
-        fill: var(--bg);
-      }
-      svg.conv .mark.s1.over {
-        stroke: var(--s1);
-      }
-      svg.conv .mark.s2.over {
-        stroke: var(--s2);
       }
       svg.conv .hit {
         fill: transparent;
@@ -822,15 +798,6 @@ const STYLE = `
       }
       .swatch.s2 {
         background: var(--s2);
-      }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
       }
       .dash {
         width: 16px;

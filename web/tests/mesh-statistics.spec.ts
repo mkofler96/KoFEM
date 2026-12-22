@@ -56,7 +56,9 @@ test("a body whose material has no density shows no mass @pipeline", async ({
 }) => {
   await openExample(page);
   await page.getByTestId("tree-material-1").click();
-  await page.getByTitle(/^Stored with the material/).fill("0");
+  await page
+    .getByRole("textbox", { name: "Density ρ (t/mm³)", exact: true })
+    .fill("0");
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
   await openTree(page, "mesh");

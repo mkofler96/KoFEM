@@ -567,15 +567,6 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
-      }
       .dash {
         width: 16px;
         border-top: 2px dashed var(--muted);
@@ -758,6 +749,8 @@
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -780,7 +773,7 @@
     </details><details class="docs-group">
       <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
       <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
@@ -802,7 +795,7 @@
     </details><details class="docs-group">
       <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
       <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
@@ -968,23 +961,24 @@
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/engine/cpp/beam_region.cpp#L502">Straight-prism check, axis and end faces</a>
-        in the engine; <a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/web/src/lib/beamBodies.ts#L107">section mesh and beam nodes</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/engine/cpp/beam_region.cpp#__KOFEM_LINE_OF__val%20beam_region(int">Straight-prism check, axis and end faces</a>
+        in the engine; <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/beamBodies.ts#__KOFEM_LINE_OF__export%20function%20meshBeamBodies(">section mesh and beam nodes</a>
         in the app;
-        <a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/crates/kofem-fem/src/beam/face_section.rs#L133">section of a face</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/crates/kofem-fem/src/beam/cross_section.rs#L314">section properties</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/face_section.rs#__KOFEM_LINE_OF__pub%20fn%20beam_face_section(">section of a face</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/cross_section.rs#__KOFEM_LINE_OF__pub%20fn%20cross_section_properties(">section properties</a>
         in the Rust module.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/crates/kofem-fem/src/beam/element.rs#L276">element stiffness</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/crates/kofem-fem/src/beam/element.rs#L322">Timoshenko bending block</a>;
-        <a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/web/src/lib/solve/beams.ts#L174">beam–solid joints</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/web/src/lib/solve/beams.ts#L82">clamped beam ends</a>;
-        <a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/crates/kofem-fem/src/beam/section_forces.rs#L87">section forces</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/crates/kofem-fem/src/beam/section_stress.rs#L66">section stress</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/6a5f3913d809e2fdb6a00acc2b194be60e73a4e9/crates/kofem-fem/src/beam/surface_display.rs#L80">the drawn shape</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/element.rs#__KOFEM_LINE_OF__fn%20local_stiffness(">element stiffness</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/element.rs#__KOFEM_LINE_OF__fn%20bending_plane(flexural%3A">Timoshenko bending block</a>;
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/beams.ts#__KOFEM_LINE_OF__export%20function%20beamJointCouplings(">beam–solid joints</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/beams.ts#__KOFEM_LINE_OF__export%20function%20withBeamEndClamps(">clamped beam ends</a>;
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/section_forces.rs#__KOFEM_LINE_OF__pub%20fn%20beam_section_forces(">section forces</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/section_stress.rs#__KOFEM_LINE_OF__impl%20SectionStress">section stress</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/surface_display.rs#__KOFEM_LINE_OF__pub%20fn%20beam_shape(input%3A">the drawn shape</a>.</li>
       <li>C. A. Felippa, <cite>Introduction to Finite Element Methods</cite>,
         University of Colorado Boulder, chapter 13, “Advanced one-dimensional
         elements”: the Timoshenko plane beam with interdependent
-        interpolation. <a href="https://www.colorado.edu/engineering/CAS/courses.d/IFEM.d/">Open course notes</a>.</li>
+        interpolation. The course notes are no longer online at the
+        university.</li>
       <li>R. van Leeuwen, <cite>sectionproperties</cite> (MIT licence),
         theory documentation: warping function, torsion constant, shear
         functions, shear areas and section stresses.
@@ -1012,6 +1006,8 @@
         <a href="/theory/">Theory</a>
         <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

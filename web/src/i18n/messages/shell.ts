@@ -166,6 +166,14 @@ export const shellMessages = defineMessages({
     es: "desactualizada",
     pt: "desatualizada",
   },
+  nodesNotCounted: {
+    en: "not counted",
+    de: "nicht gezählt",
+    fr: "non comptés",
+    it: "non contati",
+    es: "sin contar",
+    pt: "não contados",
+  },
   nodeCount: {
     en: (count: string) => `${count} nodes`,
     de: (count: string) => `${count} Knoten`,
@@ -380,6 +388,14 @@ export const shellMessages = defineMessages({
     es: "Acoplamiento",
     pt: "Acoplamento",
   },
+  kindGeneralContact: {
+    en: "Contact between all bodies",
+    de: "Kontakt zwischen allen Körpern",
+    fr: "Contact entre tous les corps",
+    it: "Contatto tra tutti i corpi",
+    es: "Contacto entre todos los cuerpos",
+    pt: "Contato entre todos os corpos",
+  },
   kindTemperature: {
     en: "Temperature change",
     de: "Temperaturänderung",
@@ -499,6 +515,14 @@ export const shellMessages = defineMessages({
     it: "Nuovo accoppiamento",
     es: "Nuevo acoplamiento",
     pt: "Novo acoplamento",
+  },
+  newGeneralContact: {
+    en: "New contact between all bodies",
+    de: "Neuer Kontakt zwischen allen Körpern",
+    fr: "Nouveau contact entre tous les corps",
+    it: "Nuovo contatto tra tutti i corpi",
+    es: "Nuevo contacto entre todos los cuerpos",
+    pt: "Novo contato entre todos os corpos",
   },
   newTemperature: {
     en: "New temperature change",
@@ -626,6 +650,69 @@ export const statusMessages = defineMessages({
     es: (count: number) => `${count} nodos`,
     pt: (count: number) => `${count} nós`,
   },
+  tetrahedra: {
+    en: (count: number) =>
+      count === 1 ? "1 tetrahedron" : `${count} tetrahedra`,
+    de: (count: number) => `${count} Tetraeder`,
+    fr: (count: number) =>
+      count === 1 ? "1 tétraèdre" : `${count} tétraèdres`,
+    it: (count: number) => (count === 1 ? "1 tetraedro" : `${count} tetraedri`),
+    es: (count: number) =>
+      count === 1 ? "1 tetraedro" : `${count} tetraedros`,
+    pt: (count: number) =>
+      count === 1 ? "1 tetraedro" : `${count} tetraedros`,
+  },
+  hexahedra: {
+    en: (count: number) =>
+      count === 1 ? "1 hexahedron" : `${count} hexahedra`,
+    de: (count: number) => `${count} Hexaeder`,
+    fr: (count: number) => (count === 1 ? "1 hexaèdre" : `${count} hexaèdres`),
+    it: (count: number) => (count === 1 ? "1 esaedro" : `${count} esaedri`),
+    es: (count: number) => (count === 1 ? "1 hexaedro" : `${count} hexaedros`),
+    pt: (count: number) => (count === 1 ? "1 hexaedro" : `${count} hexaedros`),
+  },
+  shellTriangles: {
+    en: (count: number) =>
+      count === 1 ? "1 shell triangle" : `${count} shell triangles`,
+    de: (count: number) =>
+      count === 1 ? "1 Schalendreieck" : `${count} Schalendreiecke`,
+    fr: (count: number) =>
+      count === 1 ? "1 triangle de coque" : `${count} triangles de coque`,
+    it: (count: number) =>
+      count === 1 ? "1 triangolo guscio" : `${count} triangoli guscio`,
+    es: (count: number) =>
+      count === 1 ? "1 triángulo de lámina" : `${count} triángulos de lámina`,
+    pt: (count: number) =>
+      count === 1 ? "1 triângulo de casca" : `${count} triângulos de casca`,
+  },
+  beamElements: {
+    en: (count: number) =>
+      count === 1 ? "1 beam element" : `${count} beam elements`,
+    de: (count: number) =>
+      count === 1 ? "1 Balkenelement" : `${count} Balkenelemente`,
+    fr: (count: number) =>
+      count === 1 ? "1 élément poutre" : `${count} éléments poutre`,
+    it: (count: number) =>
+      count === 1 ? "1 elemento trave" : `${count} elementi trave`,
+    es: (count: number) =>
+      count === 1 ? "1 elemento viga" : `${count} elementos viga`,
+    pt: (count: number) =>
+      count === 1 ? "1 elemento de viga" : `${count} elementos de viga`,
+  },
+  planeTriangles: {
+    en: (count: number) =>
+      count === 1 ? "1 2D triangle" : `${count} 2D triangles`,
+    de: (count: number) =>
+      count === 1 ? "1 2D-Dreieck" : `${count} 2D-Dreiecke`,
+    fr: (count: number) =>
+      count === 1 ? "1 triangle 2D" : `${count} triangles 2D`,
+    it: (count: number) =>
+      count === 1 ? "1 triangolo 2D" : `${count} triangoli 2D`,
+    es: (count: number) =>
+      count === 1 ? "1 triángulo 2D" : `${count} triángulos 2D`,
+    pt: (count: number) =>
+      count === 1 ? "1 triângulo 2D" : `${count} triângulos 2D`,
+  },
   nodesFixed: {
     en: (count: number) => `${count} nodes fixed`,
     de: (count: number) => `${count} Knoten gelagert`,
@@ -633,30 +720,6 @@ export const statusMessages = defineMessages({
     it: (count: number) => `${count} nodi vincolati`,
     es: (count: number) => `${count} nodos fijos`,
     pt: (count: number) => `${count} nós fixos`,
-  },
-  faceLoads: {
-    en: (count: number) => `${count} face load${count > 1 ? "s" : ""}`,
-    de: (count: number) =>
-      count > 1 ? `${count} Flächenlasten` : `${count} Flächenlast`,
-    fr: (count: number) =>
-      `${count} charge${count > 1 ? "s" : ""} sur face${count > 1 ? "s" : ""}`,
-    it: (count: number) =>
-      count > 1 ? `${count} carichi su faccia` : `${count} carico su faccia`,
-    es: (count: number) =>
-      count > 1 ? `${count} cargas en cara` : `${count} carga en cara`,
-    pt: (count: number) =>
-      count > 1 ? `${count} cargas em face` : `${count} carga em face`,
-  },
-  nodalLoadDofs: {
-    en: (count: number) => `${count} nodal load DOF${count > 1 ? "s" : ""}`,
-    de: (count: number) =>
-      count > 1
-        ? `${count} Knotenlast-Freiheitsgrade`
-        : `${count} Knotenlast-Freiheitsgrad`,
-    fr: (count: number) => `${count} DDL de charge nodale`,
-    it: (count: number) => `${count} GdL di carico nodale`,
-    es: (count: number) => `${count} GDL de carga nodal`,
-    pt: (count: number) => `${count} GDL de carga nodal`,
   },
   reprGeometry: {
     en: "Geometry",

@@ -26,6 +26,7 @@ import {
   buildShellTransitionModel,
   couplingMpcCodes,
   extractThinWallShells,
+  shellThinWallRule,
   shellWallTets,
 } from "../../src/lib/shellize.ts";
 import { loadFem } from "../support/wasm.mjs";
@@ -139,12 +140,15 @@ for (const expected of CASES) {
 
     beforeAll(() => {
       const mesh = meshOf(step, size);
-      shells = extractThinWallShells(mesh);
+      shells = extractThinWallShells(mesh, {
+        maxWall: shellThinWallRule().max_wall,
+      });
       if (shells.shellBody < 0) return;
       try {
         transition = buildShellTransitionModel(
           mesh,
           extractThinWallShells(mesh, {
+            maxWall: shellThinWallRule().max_wall,
             shellBodyIds: new Set([shells.shellBody]),
           }),
         );
@@ -208,7 +212,9 @@ describe("full-crane-hook.step — bodies kept apart from the shells", () => {
 
   beforeAll(() => {
     mesh = meshOf("full-crane-hook.step", 6);
-    shells = extractThinWallShells(mesh);
+    shells = extractThinWallShells(mesh, {
+      maxWall: shellThinWallRule().max_wall,
+    });
     wallTets = shellWallTets(mesh, shells);
   });
 
@@ -254,7 +260,9 @@ describe("full-crane-hook.step — explicit mixed model with the pin/eye tie", (
 
   beforeAll(() => {
     const mesh = meshOf("full-crane-hook.step", 6);
-    const shells = extractThinWallShells(mesh);
+    const shells = extractThinWallShells(mesh, {
+      maxWall: shellThinWallRule().max_wall,
+    });
     const model = buildCoupledModel(mesh, shells, shellWallTets(mesh, shells));
     const { byBody, byFace } = surfaceVertices(mesh);
     const toPool = (vertices) =>

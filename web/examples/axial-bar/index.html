@@ -47,7 +47,7 @@
               "https://kofem.org/examples/axial-bar/axial-bar-mesh-convergence.png",
               "https://kofem.org/examples/axial-bar/axial-bar-convergence-rate.png"
             ],
-            "dateModified": "2026-12-07",
+            "dateModified": "2026-12-21",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -606,15 +606,6 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
-      }
       .dash {
         width: 16px;
         border-top: 2px dashed var(--muted);
@@ -798,6 +789,8 @@
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -896,6 +889,7 @@
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
             <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
             <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
       </nav>
@@ -986,6 +980,7 @@
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
             <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
             <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
         <button type="button" class="theme-toggle" hidden>Dark theme</button>
@@ -1011,7 +1006,7 @@
           <p class="viewer-hint" hidden></p>
         </div>
         <div class="colorbar"><span data-legend="min">0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span data-legend="max">0.474&nbsp;mm</span></div>
-        <figcaption><span data-legend="name">Displacement magnitude |U|</span>, deformed shape, displacements drawn 200 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
+        <figcaption><span data-legend="name">Displacement magnitude |u|</span>, deformed shape, displacements drawn 200 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
       <div class="table-wrap">
@@ -1037,7 +1032,7 @@
       
       <h2 id="problem">The problem</h2>
       <figure class="diagram">
-        <picture class="figure-image theme-light fig"><source srcset="/examples/axial-bar/axial-bar-diagram.svg" type="image/svg+xml" /><img src="/examples/axial-bar/axial-bar-diagram.png" width="640" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark fig"><source srcset="/examples/axial-bar/axial-bar-diagram-dark.svg" type="image/svg+xml" /><img src="/examples/axial-bar/axial-bar-diagram.png" width="640" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture>
+        <picture class="figure-image theme-light fig"><source srcset="/examples/axial-bar/axial-bar-diagram.svg" type="image/svg+xml" /><img src="/examples/axial-bar/axial-bar-diagram.png" width="690" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark fig"><source srcset="/examples/axial-bar/axial-bar-diagram-dark.svg" type="image/svg+xml" /><img src="/examples/axial-bar/axial-bar-diagram.png" width="690" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture>
         <figcaption>Prismatic bar of length L along x, W × H section. Sketch, not to scale.</figcaption>
       </figure>
       
@@ -1093,7 +1088,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 25 mm maximum element size: 2,991 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>911 nodes, 2,733 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-0f2a856ff85e); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-3804bda828b3">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The bar is the STEP file a user imports, meshed by Netgen with
@@ -1124,9 +1119,9 @@
       <section class="study" id="convergence" data-study="axial-bar">
         <h3>Mesh convergence: Axial bar, P1 vs. P2</h3>
         <figure class="chart">
-          <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span><span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
+          <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/axial-bar/axial-bar-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/axial-bar/axial-bar-mesh-convergence.png" width="440" height="250" alt="Axial bar, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/axial-bar/axial-bar-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/axial-bar/axial-bar-mesh-convergence.png" width="440" height="250" alt="Axial bar, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
         <p>Both orders level off a few tenths of a percent below P·L/(E·A): what remains is the clamp, which stops the lateral contraction at x = 0, not the mesh.</p>
         <h4>Convergence rate</h4>
@@ -1158,7 +1153,7 @@
             </tbody>
           </table>
         </div>
-        <p>Expected: an energy-type result converges at 2p on a smooth solution (P1: 2, P2: 4), but the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r<sup>λ</sup> with λ = 0.71, which caps it at 2λ = 1.42. The error shrinks as h<sup>rate</sup>. <a href="https://github.com/mkofler96/KoFEM/blob/main/examples/validation/lib/rates.mjs">Method</a>.</p>
+        <p>Expected: an energy-type result converges at 2p on a smooth solution (P1: 2, P2: 4), but the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r<sup>λ</sup> with λ = 0.71, which caps it at 2λ = 1.42. The error shrinks as h<sup>rate</sup>. <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/examples/validation/lib/rates.mjs">Method</a>.</p>
         <details>
           <summary>Data</summary>
           <div class="table-wrap">
@@ -1246,8 +1241,8 @@
       <p>
         In the app: <a href="/app/?example=axial-bar" data-testid="reproduce-open">open the model</a>,
         then Studies → Static 1 → Run static solve, select the result plot and set Field to
-        Ux. Under Min and max, the panel shows
-        <span class="readout" data-testid="app-readout" data-field="Ux" data-stat="Max Ux" data-value="4.739e-1 mm">Max Ux 4.739e-1 mm</span>.
+        ux. Under Min and max, the panel shows
+        <span class="readout" data-testid="app-readout" data-field="Ux" data-stat="Max ux" data-value="4.739e-1 mm">Max ux 4.739e-1 mm</span>.
       </p>
       <p>Or build it yourself, as this page's number was built:</p>
       <ol class="steps">
@@ -1296,6 +1291,8 @@
         <a href="/theory/">Theory</a>
         <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

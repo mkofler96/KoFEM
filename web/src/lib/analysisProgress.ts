@@ -90,7 +90,7 @@ export function failProgress(
 }
 
 // The engine as the card sees it: ready, loading for the first time on this
-// page, loading again after a mesh (sharedWorker.resetWorker), or failed.
+// page, loading again after a mesh (sharedWorker.restartWorker), or failed.
 export type EngineState = "ready" | "starting" | "restarting" | "failed";
 
 // What the card shows. "starting": running, before the worker named a stage.
@@ -111,11 +111,16 @@ export type ProgressView =
   | { kind: "done"; seconds: number }
   | { kind: "failed" };
 
+// `resultCleared`: the mesh or result the run made is gone (the model
+// changed, KOF-622). Its "done" line went with it; a failure, which made
+// nothing, keeps its line.
 export function progressView(
   state: AnalysisProgress | null,
   engine: EngineState,
+  resultCleared: boolean,
 ): ProgressView | null {
   if (state === null) return null;
+  if (state.kind === "done" && resultCleared) return null;
   if (state.kind !== "running") return state;
   // A failed engine fails the run it holds.
   if (engine === "failed") return { kind: "failed" };
@@ -123,7 +128,7 @@ export function progressView(
   if (stage === null)
     // While the engine loads, the request waits in the worker's queue. Once
     // a stage has arrived the request runs; a load after that is the restart
-    // a mesh triggers when it ends (sharedWorker.resetWorker), and belongs
+    // a mesh triggers when it ends (sharedWorker.restartWorker), and belongs
     // to the next request.
     return engine === "ready"
       ? { kind: "starting" }

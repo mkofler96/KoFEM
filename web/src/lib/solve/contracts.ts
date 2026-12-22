@@ -53,6 +53,13 @@ export interface TopOptSettings {
   maxIterations: number;
   tolerance: number; // convergence on max |Δρ|, default 0.01
   passive?: { solid?: number[]; void?: number[] }; // reserved, element indices
+  /** KOF-644: keep the design elements with a node at a support or an
+   *  applied load solid; `passive` roles still win. */
+  keepLoadsAndSupportsSolid: boolean;
+  /** KOF-249, SIMP only: filter the densities and project them toward void
+   *  and solid, with the projection sharpening in stages. Off: Sigmund's
+   *  sensitivity filter (or, with a stress limit, the density filter). */
+  projection: boolean;
   streamEvery?: number; // live density every N iterations (KOF-240), default 1
 }
 
@@ -72,6 +79,8 @@ export interface TopOptHistoryEntry {
   max_change: number;
   stress?: number;
   max_stress?: number;
+  /** The projection's sharpness β at this step, on a projected run (KOF-249). */
+  beta?: number;
 }
 
 /** Triangle SURFACE mesh input to the Kirchhoff shell solve (shellRust.ts): `vertices` is xyz

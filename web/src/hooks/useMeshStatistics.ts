@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useModelStore } from "../store/modelStore";
 import {
   meshBodyStatistics,
+  meshNodeCount,
   type BodyMeshStatistics,
 } from "../lib/meshStatistics";
 import { useFemModule } from "./useFemModule";
@@ -37,4 +38,29 @@ export function useMeshStatistics(): MeshStatisticsReading | null {
       };
     }
   }, [ready, error, nodes, elements, properties, materials]);
+}
+
+export type NodeCountReading =
+  { kind: "value"; nodes: number } | { kind: "unreadable"; reason: string };
+
+// Every node the solve has unknowns at, at the chosen element order
+// (KOF-634): null without a mesh or while the Rust module loads.
+export function useMeshNodeCount(): NodeCountReading | null {
+  const { ready, error } = useFemModule();
+  const nodes = useModelStore((s) => s.nodes);
+  const elements = useModelStore((s) => s.elements);
+  const order = useModelStore((s) => s.elementOrder);
+  return useMemo((): NodeCountReading | null => {
+    if (elements.length === 0) return null;
+    if (error !== null) return { kind: "unreadable", reason: error };
+    if (!ready) return null;
+    try {
+      return { kind: "value", nodes: meshNodeCount(nodes, elements, order) };
+    } catch (err) {
+      return {
+        kind: "unreadable",
+        reason: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }, [ready, error, nodes, elements, order]);
 }

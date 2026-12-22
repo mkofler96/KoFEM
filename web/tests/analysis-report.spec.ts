@@ -250,7 +250,7 @@ test("a coupled shell and solid model's report lists both families @pipeline", a
         createBcGroup(
           faces: { label: string; nodeIds: number[]; geometry: string }[],
           dofs: number[],
-          value: number,
+          values: number[],
         ): void;
         createLoadGroup(
           faces: { label: string; nodeIds: number[]; geometry: string }[],
@@ -271,7 +271,7 @@ test("a coupled shell and solid model's report lists both families @pipeline", a
       .createBcGroup(
         [{ label: "Block top", nodeIds: near(30), geometry: "face" }],
         [0, 1, 2],
-        0,
+        [0, 0, 0],
       );
     store
       .getState()
@@ -449,4 +449,84 @@ test("a topology optimization gets its own section in the report @pipeline", asy
   );
   // The static figures still show the static result, not the density.
   await expect(report.getByTestId("report-figure-current")).toBeVisible();
+});
+
+// KOF-632: the report's 99th percentile is the one the Results panel shows,
+// the volume-weighted percentile the safety factor also reads. Measured in
+// the QA test of 13 Dec: the panel shows 0.3200 MPa on the shell roof and
+// 56.36 MPa on the unaveraged cantilever.
+async function shownP99(page: Page): Promise<number> {
+  await page.getByTestId("tree-plot-1").click();
+  await page.getByTestId("plot-field").selectOption("Von Mises stress");
+  const p99 = page.getByTestId("percentile-value-99");
+  await expect(p99).toBeVisible();
+  return Number(await p99.getAttribute("data-value"));
+}
+
+test("the shell roof's report states the 99th percentile Results shows @pipeline", async ({
+  page,
+  browser,
+}) => {
+  await solveExample(page, "scordelis-lo-roof");
+  const shown = await shownP99(page);
+  expect(shown).toBeCloseTo(0.32, 4);
+  const { report } = await saveReport(page, browser);
+  expect(await valueOf(report, "report-p99-von-mises")).toBe(shown);
+});
+
+test("the unaveraged cantilever's report states the 99th percentile Results shows @pipeline", async ({
+  page,
+  browser,
+}) => {
+  await solveExample(page, "cantilever-beam");
+  await page.getByTestId("tree-plot-1").click();
+  await page.getByTestId("plot-field").selectOption("Von Mises stress");
+  await page.getByTestId("nodal-averaging").selectOption("none");
+  const shown = await shownP99(page);
+  expect(shown).toBeCloseTo(56.36, 2);
+  const { report } = await saveReport(page, browser);
+  expect(await valueOf(report, "report-p99-von-mises")).toBe(shown);
+});
+
+// KOF-632: the report states what the view did and read. The axial bar with
+// the stress unaveraged, a probe at mid-length on the top face and the
+// figures drawn ×10: the report lists the probe with the panel's value and
+// labels its marker in the figure, says the stress is unaveraged and the
+// figures are drawn ×10, and gives the clamp's reaction moment.
+test("the report lists the probes, labels their markers and states the averaging and the drawing scale @pipeline", async ({
+  page,
+  browser,
+}) => {
+  await solveExample(page, "axial-bar");
+  await page.getByTestId("tree-plot-1").click();
+  await page.getByTestId("plot-field").selectOption("Von Mises stress");
+  await page.getByTestId("nodal-averaging").selectOption("none");
+  await page.getByTestId("deform-scale-input").fill("10");
+  await page.getByTestId("deform-scale-input").press("Enter");
+  await page.getByTestId("probe-at-x").fill("500");
+  await page.getByTestId("probe-at-y").fill("100");
+  await page.getByTestId("probe-at-z").fill("50");
+  await page.getByTestId("probe-at-add").click();
+  const value = page.getByTestId("probe-value-1");
+  await expect(value).toHaveAttribute("data-value", /\d/);
+  const shown = Number(await value.getAttribute("data-value"));
+
+  const { report } = await saveReport(page, browser);
+  await expect(report.getByTestId("report-probe-P1")).toHaveAttribute(
+    "data-value",
+    String(shown),
+  );
+  await expect(report.getByTestId("report-figure-current")).toHaveAttribute(
+    "data-labels",
+    /(^|,)P1(,|$)/,
+  );
+  await expect(report.getByTestId("report-averaging")).toHaveAttribute(
+    "data-method",
+    "none",
+  );
+  await expect(report.getByTestId("report-deform-scale")).toHaveAttribute(
+    "data-value",
+    "10",
+  );
+  await expect(report.getByTestId("report-reaction-moment-0")).toBeVisible();
 });

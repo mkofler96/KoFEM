@@ -8,6 +8,24 @@ bindings, a separate WASM module joined to the engine in TS). Finite-element
 code goes in Rust only.
 The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
 
+## Product principle
+
+KoFEM absorbs numerical complexity rather than transferring it to the user.
+Technical details must remain accurate and accessible, but the default
+interface communicates only information relevant to the user's engineering
+decisions. The first priority of the UI is not to overwhelm the user.
+
+- Keep displayed text to a minimum. Prefer a symbol with the explanation on
+  hover over plain text, and give the symbol an accessible name. Errors, and
+  anything the user must act on, stay visible as text.
+- Before adding a notice, setting or warning, try to make the method handle
+  the case. Show it only if the user would decide something differently.
+- This does not relax "No silent fallbacks": a wrong or missing result is
+  still an error. A numerical detail that changes no decision belongs in the
+  Theory Guide. Negative example:
+  [KOF-609 / PR #776](https://github.com/mkofler96/KoFEM/pull/776) added a
+  panel note about a rare averaging detail.
+
 ## Implementation
 
 - Solver paths are routed in `web/src/lib/solve/route.ts`, which refuses a
@@ -53,7 +71,7 @@ The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
   say so and work from what is open.
 - Analytics require opt-in consent. Use `web/src/lib/analytics.ts`; never
   send model data, filenames, results, or raw errors.
-- Keep UI copy brief and user-focused; link to technical detail and extended
+- Write UI copy for the user, and link to technical detail and extended
   limitations. Negative example: [KOF-266 / PR #479](https://github.com/mkofler96/KoFEM/pull/479)
   overloaded the homepage hero with explanations. Read that example only
   when working on homepage copy.
@@ -62,7 +80,7 @@ The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
 
 ```sh
 git config core.hooksPath .githooks
-bash scripts/install-tools.sh   # just and wasm-bindgen, pinned
+bash scripts/install-tools.sh   # just, wasm-bindgen and gitleaks, pinned
 just setup                      # web dependencies, the engine, the Rust module
 cd web && bun run dev
 ```
@@ -72,14 +90,15 @@ cd web && bun run dev
 them; whatever follows a recipe name goes to its runner
 (`just test-e2e couplings --repeat-each 20`).
 
-| Command          | Runs                                                   | For changes to                           |
-| ---------------- | ------------------------------------------------------ | ---------------------------------------- |
-| `just check`     | `cargo fmt`, `clippy`, `tsc`, `eslint`, `prettier`     | anything                                 |
-| `just check-cpp` | `clang-tidy` (`docker-clang-tidy.sh` without an emsdk) | `engine/cpp`                             |
-| `just test-rust` | `cargo test --workspace`                               | `crates/`                                |
-| `just test-web`  | `bun test`: `web/tests/unit`, `web/tests/integration`  | `web/src`, `engine/cpp`, any solver path |
-| `just test-e2e`  | Playwright: `web/tests/*.spec.ts`                      | anything a user sees                     |
-| `just test`      | all three                                              | several parts, before a PR               |
+| Command              | Runs                                                   | For changes to                           |
+| -------------------- | ------------------------------------------------------ | ---------------------------------------- |
+| `just check`         | `cargo fmt`, `clippy`, `tsc`, `eslint`, `prettier`     | anything                                 |
+| `just check-cpp`     | `clang-tidy` (`docker-clang-tidy.sh` without an emsdk) | `engine/cpp`                             |
+| `just check-secrets` | `gitleaks` over the whole history                      | anything                                 |
+| `just test-rust`     | `cargo test --workspace`                               | `crates/`                                |
+| `just test-web`      | `bun test`: `web/tests/unit`, `web/tests/integration`  | `web/src`, `engine/cpp`, any solver path |
+| `just test-e2e`      | Playwright: `web/tests/*.spec.ts`                      | anything a user sees                     |
+| `just test`          | all three                                              | several parts, before a PR               |
 
 Web scripts fetch the matching compiled engine and build the Rust module
 (`scripts/build-fem-wasm.sh`; needs Rust, the `wasm32-unknown-unknown` target
@@ -154,17 +173,14 @@ write the minimal code that makes it pass, then clean up with the suite green.
   return them with the issue. A comment starting **Decision recorded in the
   KoFEM Operations Desk** is the maintainer's decision, the newest one wins,
   and it overrides an `## Open decisions` section still in the description.
-- Record the evidence as one self-contained review HTML in the Linear
-  issue's Resources, where the maintainer reviews it in the Operations Desk.
-  Upload it before the PR is opened and reference it from the PR's
-  `## Interactive review` section; on later pushes upload a new revision,
-  remove the old one, and update the head marker. Say what the reader is
-  looking at and what it proves. The `pr` skill has the format, the upload
-  steps and what to leave out. No evidence comments on the issue.
+- Record the evidence as one self-contained, static review HTML, published
+  as the PR's `Review` artifact (its Artifacts tab) as soon as the PR is
+  open, and again for every later push. Say what the reader is looking at
+  and what it proves. The `pr` skill has the format, the publish steps and
+  what to leave out. No evidence comments on the issue.
 - Any change a user can see in the UI needs before/after screenshots
-  (Playwright, desktop and phone width) in that review HTML. GitHub does not
-  always accept images, so Linear is the record; the PR only references the
-  file.
+  (Playwright, desktop and phone width) in that review HTML, embedded as
+  `data:` images.
 - Feature PRs do not edit `CHANGELOG.md`. Releases require an explicit request;
   `prepare-release` creates the Linear plan and readiness tasks;
   `create-release` rechecks them and opens the version/changelog PR. The legacy

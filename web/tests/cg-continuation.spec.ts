@@ -114,21 +114,30 @@ test("CG pauses, resumes repeatedly without changing results, and stops explicit
       dialog.getByRole("button", { name: "Continue" }),
     ).toBeDisabled();
   }
-  // A competing request must fail while the solve waits for the answer.
-  const busy = await page.evaluate(() =>
-    (window as TestWindow).__kofem.sendToWorker("init", {}).then(
-      () => "unexpected success",
-      (error: Error) => error.message,
-    ),
-  );
-  expect(busy).toContain("busy");
+  // A competing request waits its turn while the solve waits for the answer:
+  // it must not enter the engine, whose stack the paused solve holds, and it
+  // must not be refused either (KOF-630: the pre-flight checks were).
+  await page.evaluate(() => {
+    const scope = window as TestWindow & { __competing?: string };
+    scope.__competing = "waiting";
+    scope.__kofem.sendToWorker("init", {}).then(
+      () => (scope.__competing = "answered"),
+      (error: Error) => (scope.__competing = error.message),
+    );
+  });
+  const competing = () =>
+    page.evaluate(
+      () => (window as TestWindow & { __competing?: string }).__competing,
+    );
   await extra.fill("1");
   await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog).toContainText(`${cap + 1} iterations`);
+  expect(await competing()).toBe("waiting");
   await extra.fill("1000");
   await dialog.getByRole("button", { name: "Continue" }).click();
   expect(await outcome(page)).toEqual({ fields: baseline });
   await expect(dialog).toBeHidden();
+  await expect.poll(competing).toBe("answered");
 
   await startSolve(page, cap);
   await expect(dialog).toBeVisible();
@@ -180,7 +189,7 @@ test("CG pauses, resumes repeatedly without changing results, and stops explicit
   await expect(dialog).toBeVisible();
   await page.evaluate(() => (window as TestWindow).__kofem.resetWorker());
   expect(await outcome(page)).toEqual({
-    error: expect.stringContaining("Worker reset"),
+    error: expect.stringContaining("The engine was restarted"),
   });
   await expect(dialog).toBeHidden();
 });

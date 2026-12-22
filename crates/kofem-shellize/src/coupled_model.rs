@@ -11,9 +11,8 @@ use crate::coupling_set::{CouplingKind, CouplingSet};
 use crate::error::ShellizeError;
 use crate::footprint::shell_footprint_couplings;
 use crate::geometry::{
-    dist2, max_of, median_tet_edge, tet_mesh_boundary, unique_in_order, ShellizeMesh, Vec3,
+    max_of, median_tet_edge, tet_mesh_boundary, unique_in_order, ShellizeMesh, Vec3,
 };
-use crate::grid::SpatialGrid;
 use crate::mid_surface::ShellExtraction;
 use crate::partners::{auto_detect_couplings, partner_search_radius};
 use crate::seam::{seam_shell_nodes, seam_tolerance};
@@ -455,57 +454,4 @@ pub fn build_explicit_coupled_model(
         shell_pool_index,
         tie_reports,
     })
-}
-
-/// Nearest shell mid-surface node to a point — used to map the shelled body's
-/// boundary conditions and displacement result (the mid-surface is offset ~t/2
-/// from the solid surface). Expanding ring search on a 15-unit grid.
-#[derive(Debug)]
-pub struct ShellNodeLocator {
-    grid: SpatialGrid,
-    pool: Vec<Vec3>,
-}
-
-const LOCATOR_CELL: f64 = 15.0;
-const LOCATOR_RINGS: i32 = 6;
-
-impl ShellNodeLocator {
-    /// # Errors
-    /// Never in practice (the cell size is a positive constant).
-    pub fn new(model: &CoupledModel) -> Result<Self, ShellizeError> {
-        Self::build(model.pool.clone(), &model.shell_pool)
-    }
-
-    fn build(pool: Vec<Vec3>, shell_pool: &[usize]) -> Result<Self, ShellizeError> {
-        let grid = SpatialGrid::new(
-            shell_pool.iter().copied(),
-            |index| pool[index],
-            LOCATOR_CELL,
-        )?;
-        Ok(Self { grid, pool })
-    }
-
-    /// # Errors
-    /// [`ShellizeError::NoShellNodeNear`] when no shell node lies within the
-    /// searched rings — mapping onto an arbitrary node would misplace a BC.
-    pub fn nearest(&self, point: Vec3) -> Result<usize, ShellizeError> {
-        for ring in 0..=LOCATOR_RINGS {
-            let mut best: Option<(usize, f64)> = None;
-            for node in self.grid.candidates(point, ring.into(), ring.into()) {
-                let distance = dist2(point, self.pool[node]);
-                if best.is_none_or(|(_, current)| distance < current) {
-                    best = Some((node, distance));
-                }
-            }
-            if let Some((node, _)) = best {
-                return Ok(node);
-            }
-        }
-        Err(ShellizeError::NoShellNodeNear {
-            radius: f64::from(LOCATOR_RINGS) * LOCATOR_CELL,
-            point_x: point[0],
-            point_y: point[1],
-            point_z: point[2],
-        })
-    }
 }

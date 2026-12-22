@@ -30,7 +30,8 @@
 //              line, not over the whole cylinder).
 
 import { SpatialGrid } from "./spatialGrid.js";
-import { tr } from "../i18n/useLocale.js";
+import { intlTag, tr } from "../i18n/useLocale.js";
+import { formatFixed } from "../i18n/numbers.js";
 import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
 
 export type TieExtent = "full" | "region";
@@ -138,6 +139,47 @@ export function bodyMembership(
       set.add(el.propertyId);
     }
   return bodies;
+}
+
+// Why a connection can tie nothing, or null when it can (KOF-627): Surface A
+// empty; Surface B empty on faces of one body, which have no interface to
+// split; or both surfaces the same faces of one body. Refused before the
+// solve, so the error names the cause rather than what follows from it.
+export function tieRefusal(
+  ties: readonly TieDefinition[],
+  elements: TieElement[],
+): string | null {
+  if (ties.length === 0) return null;
+  const bodyOf = bodyMembership(elements);
+  const text = tr(boundaryChecksMessages);
+  for (const tie of ties) {
+    if (nodeIdsOf(tie.facesA).size === 0) return text.tieNoSurfaceA(tie.name);
+    const { a, b } = tieSides(tie, bodyOf);
+    if (a.length > 0 && b.length > 0) continue;
+    return nodeIdsOf(tie.facesB).size === 0
+      ? text.tieOneBody(tie.name)
+      : text.tieSameFaces(tie.name);
+  }
+  return null;
+}
+
+// The regions (property ids) each tie joins, for the bodies a tie holds
+// together (unconnectedBodies in lib/interfaces.ts); none for a tie that can
+// tie nothing (tieRefusal).
+export function tiedBodies(
+  ties: readonly TieDefinition[],
+  elements: TieElement[],
+): number[][] {
+  if (ties.length === 0) return [];
+  const bodyOf = bodyMembership(elements);
+  return ties.map((tie) => {
+    const { a, b } = tieSides(tie, bodyOf);
+    if (a.length === 0 || b.length === 0) return [];
+    const regions = new Set<number>();
+    for (const id of [...a, ...b])
+      for (const body of bodyOf.get(id) ?? []) regions.add(body);
+    return [...regions].sort((first, second) => first - second);
+  });
 }
 
 // The two node sets a connection actually joins.
@@ -573,7 +615,7 @@ export function assertValidTiedMesh(
     throw new Error(
       tr(boundaryChecksMessages).tiePullsApart(
         tieName,
-        gap.toFixed(2),
+        formatFixed(gap, 2, intlTag()),
         problem,
       ),
     );

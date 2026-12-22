@@ -6,11 +6,13 @@
 // one field against the iteration, on its own value axis, with the bound of
 // the constraint on that field as a line. Pure, so the component only draws.
 
+import { parseStored } from "../i18n/numbers";
 import type { ConvergencePoint } from "./topOptProgress";
-import type { TopOptConvergence } from "./topOptConvergence";
+import { cancelledNotice, type TopOptConvergence } from "./topOptConvergence";
 import type { TopOptSettingsState } from "../store/topOptSlice";
 import { tr } from "../i18n/useLocale";
 import { optimizeMessages } from "../i18n/messages/optimize";
+import { COMPLIANCE_UNIT } from "./topOptSettings";
 
 export type TopOptChartField = "compliance" | "volume" | "stress";
 
@@ -115,6 +117,24 @@ export function topOptChartLayout(
   };
 }
 
+// The value axis's labels: the top, middle and bottom of the range, top
+// first. A flat range has the one value, in the middle: three labels at one
+// height would draw over each other (and share their key, KOF-629).
+export function chartTicks(
+  range: { min: number; max: number } | null,
+  box: TopOptChartBox,
+): { value: number; y: number }[] {
+  if (range === null) return [];
+  if (!(range.max > range.min))
+    return [{ value: range.max, y: (box.top + box.bottom) / 2 }];
+  return [range.max, (range.max + range.min) / 2, range.min].map((value) => ({
+    value,
+    y:
+      box.top +
+      ((range.max - value) / (range.max - range.min)) * (box.bottom - box.top),
+  }));
+}
+
 // The bound of the run's constraint on a field, drawn as a dashed line: the
 // volume target of minimum compliance, the compliance limit of minimum
 // volume, or a SIMP run's stress limit. Changing a setting clears the result,
@@ -134,7 +154,7 @@ export function chartBound(
           ? settings.maxStress
           : null;
   if (text === null || text.trim() === "") return null;
-  const value = Number(text);
+  const value = parseStored(text);
   if (!Number.isFinite(value)) return null;
   const name =
     field === "volume"
@@ -158,14 +178,19 @@ export function chartStatus(
       ? text.starting
       : text.iterationOf(lastIteration, maxIterations);
   if (result === null) return null;
-  return result.converged
-    ? text.convergedAfter(result.iterations)
-    : text.stoppedAtLimit(result.iterations);
+  switch (result.outcome) {
+    case "converged":
+      return text.convergedAfter(result.iterations);
+    case "limit":
+      return text.stoppedAtLimit(result.iterations);
+    case "cancelled":
+      return cancelledNotice(result.iterations);
+  }
 }
 
 export function chartAxis(field: TopOptChartField, stressUnit: string): string {
   const text = tr(optimizeMessages);
-  if (field === "compliance") return text.compliance;
+  if (field === "compliance") return `${text.compliance} (${COMPLIANCE_UNIT})`;
   if (field === "volume") return text.volumeFractionAxis;
   return text.stressAxis(stressUnit);
 }

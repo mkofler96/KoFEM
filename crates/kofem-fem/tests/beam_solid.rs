@@ -510,7 +510,7 @@ fn refusal(model: &BeamSolid) -> String {
         amg(),
     )
     .err()
-    .expect("a joint off the face's centroid or inside the beam is refused");
+    .expect("a joint off the face's centroid is refused");
     let FemError::Coupling { coupling, reason } = error else {
         unreachable!("refused for another reason: {error}");
     };
@@ -536,15 +536,6 @@ fn a_shell_coupling_without_shell_facets_is_refused() {
     model.couplings[0].kind = CouplingKind::RelaxedMpc { relaxation: 1.0 };
     let reason = refusal(&model);
     assert!(reason.contains("no shell elements"), "{reason}");
-}
-
-#[test]
-fn a_joint_at_a_node_inside_the_beam_is_refused() {
-    let mut model = BeamSolid::cantilever(ElementOrder::Linear);
-    // Move the joint to the beam's second node, which two elements share.
-    model.couplings[0].reference = model.beam_nodes[1];
-    let reason = refusal(&model);
-    assert!(reason.contains("end"), "{reason}");
 }
 
 #[test]

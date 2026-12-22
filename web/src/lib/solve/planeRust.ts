@@ -9,6 +9,7 @@ import type {
   PlaneSettings,
   SolveRun,
 } from "../../wasm/fem/kofem_wasm.js";
+import type { PlaneEdgeMidpoint } from "../../store/geometrySlice.js";
 import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
 import { parseReactions, type ReactionSummary } from "./reactions.js";
 import { release } from "./rustFailure.js";
@@ -49,6 +50,9 @@ export interface PlaneSolveInput {
     // x, y, z per vertex, on the frame's plane.
     vertices: readonly number[];
     triangles: readonly number[];
+    // Where a quadratic triangle puts the midpoint of an edge on a curved
+    // CAD edge: on the curve (KOF-635). Other edges take their chord's middle.
+    edgeMidpoints: readonly PlaneEdgeMidpoint[];
     materialOfTriangle: readonly number[];
   };
   materials: readonly { young_modulus: number; poisson_ratio: number }[];
@@ -102,8 +106,9 @@ function defaultIterationLimit(dofCount: number): number {
   return Math.max(1000, Math.ceil(20 * Math.sqrt(dofCount)));
 }
 
-// The caller frees the model.
-function createPlaneModel(
+// The model with its edge groups, supports and loads; the caller frees it.
+// The solve and the topology optimizer (topOptRust.ts) build it alike.
+export function createPlaneModel(
   fem: PlaneFemModule,
   input: PlaneSolveInput,
 ): PlaneModel {
@@ -118,6 +123,8 @@ function createPlaneModel(
     model = new fem.PlaneModel(
       Float64Array.from(mesh.vertices),
       Uint32Array.from(mesh.triangles),
+      Uint32Array.from(mesh.edgeMidpoints.flatMap(({ a, b }) => [a, b])),
+      Float64Array.from(mesh.edgeMidpoints.flatMap(({ point }) => point)),
       Uint32Array.from(mesh.materialOfTriangle),
       Float64Array.from(
         input.materials.flatMap((m) => [m.young_modulus, m.poisson_ratio]),

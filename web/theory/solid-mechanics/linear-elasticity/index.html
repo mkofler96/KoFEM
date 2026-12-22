@@ -567,15 +567,6 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
-      }
       .dash {
         width: 16px;
         border-top: 2px dashed var(--muted);
@@ -758,6 +749,8 @@
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -780,7 +773,7 @@
     </details><details class="docs-group" open>
       <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/" aria-current="page">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
       <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
@@ -802,7 +795,7 @@
     </details><details class="docs-group" open>
       <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/" aria-current="page">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
       <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
@@ -1025,20 +1018,20 @@
     <ul>
       <li>Each material stores <math><mi>E</mi></math> (MPa), <math><mi>ν</mi></math> and a density. The material form
         rejects <math><mi>E</mi><mo>≤</mo></math>​<math><mn>0</mn></math> and <math><mi>ν</mi></math> outside <math><mo stretchy="false" lspace="0" rspace="0">(</mo><mo form="prefix" lspace="0" rspace="0">−</mo><mn>1</mn><mo>,</mo><mn>0.5</mn><mo stretchy="false" lspace="0" rspace="0">)</mo></math>
-        (<a href="https://github.com/mkofler96/KoFEM/blob/be696035ae87212c8c5b06872f43c6bf1b48e3d6/web/src/components/panel/MaterialsPanel.tsx#L51">MaterialsPanel.tsx</a>).
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/panel/MaterialsPanel.tsx#__KOFEM_LINE_OF__if%20(!isFinite(youngModulus)">MaterialsPanel.tsx</a>).
         Density is stored but does not enter the static solve.</li>
       <li>The solid solver requires <math><mi>E</mi></math> and <math><mi>ν</mi></math> for every material and selects
         one material per element from the element’s body
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/amg.ts#L301">amg.ts</a>). It checks the same
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__export%20function%20createRustSolidModel(">amg.ts</a>). It checks the same
         ranges again and refuses a material outside them
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/material.rs#L17">material.rs</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/material.rs#__KOFEM_LINE_OF__pub%20fn%20new(index%3A">material.rs</a>).</li>
       <li>It converts each material to <math><mi>λ</mi></math> and <math><mi>μ</mi></math> with the formulas above
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/material.rs#L45">material.rs</a>); the mixed
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/material.rs#__KOFEM_LINE_OF__pub%20fn%20lame(%26self)">material.rs</a>); the mixed
         solid–shell solve uses the same solid elements.</li>
       <li>Stress for the von Mises result uses the same law,
         <math><msub><mi>σ</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><mi>λ</mi><msub><mi>ε</mi><mrow><mi>k</mi><mi>k</mi></mrow></msub><msub><mi>δ</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>+</mo><mn>2</mn><mi>μ</mi><msub><mi>ε</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></math>;</span> only its deviatoric part
         <math><mn>2</mn><mi>μ</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><msub><mi>ε</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>−</mo><msub><mi>ε</mi><mrow><mi>k</mi><mi>k</mi></mrow></msub><msub><mi>δ</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo lspace="0" rspace="0">/</mo><mn>3</mn><mo stretchy="false" lspace="0" rspace="0">)</mo></math> enters von Mises
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/stress.rs#L59">stress.rs</a>).
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#__KOFEM_LINE_OF__pub%20fn%20von_mises(mesh%3A">stress.rs</a>).
         <a href="/theory/results/displacement-and-stress/">Displacement and stress</a>
         explains where it is sampled.</li>
     </ul>
@@ -1075,6 +1068,8 @@
         <a href="/theory/">Theory</a>
         <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

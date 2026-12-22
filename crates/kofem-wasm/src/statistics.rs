@@ -15,6 +15,7 @@ use kofem_fem::{
 };
 use wasm_bindgen::prelude::*;
 
+use crate::mixed::element_order;
 use crate::to_js;
 
 /// The volume-weighted `quantiles` (each in [0, 1]) of `values`, one per node.
@@ -128,7 +129,8 @@ impl SafetyFactorRows {
 
 /// The safety factors against yield of the von Mises stress at each
 /// element's nodes, recovered as the plot recovers it with its averaging
-/// (`method`, `threshold`, `across_bodies`, as in [`element_nodal_field`]):
+/// (`method`, `threshold`, `across_bodies`, `triangle_order`, as in
+/// [`element_nodal_field`]):
 /// from the stress tensors `top` and, for shells, `bottom` (see
 /// [`element_nodal_von_mises`]), or from `von_mises` values for a saved result
 /// without tensors; exactly one of `top` and `von_mises` is given,
@@ -163,6 +165,7 @@ pub fn safety_factors(
     method: &str,
     threshold: f64,
     across_bodies: bool,
+    triangle_order: u8,
 ) -> Result<SafetyFactorRows, JsError> {
     if yield_materials.len() != yield_strengths.len() {
         return Err(JsError::new(&format!(
@@ -206,7 +209,7 @@ pub fn safety_factors(
             element_bodies,
             body_materials,
             yield_strengths: &yields,
-            averaging: averaging(method, threshold, across_bodies)?,
+            averaging: averaging(method, threshold, across_bodies, triangle_order)?,
         },
         quantile,
     )
@@ -215,17 +218,20 @@ pub fn safety_factors(
 }
 
 /// The plot's averaging from its `method` name (`"none"`, `"mean"`,
-/// `"patch"` or `"element"`), `threshold` and `across_bodies`.
+/// `"patch"` or `"element"`), `threshold`, `across_bodies` and the order the
+/// triangles were solved at (`triangle_order`, 1 or 2; shells are 1).
 fn averaging(
     method: &str,
     threshold: f64,
     across_bodies: bool,
+    triangle_order: u8,
 ) -> Result<AveragingOptions, JsError> {
+    let triangles = element_order(triangle_order)?;
     let method = match method {
         "none" => NodalAveraging::None,
         "mean" => NodalAveraging::Mean,
         "patch" => NodalAveraging::PatchRecovery,
-        "element" => NodalAveraging::ByElementType,
+        "element" => NodalAveraging::ByElementType { triangles },
         other => {
             return Err(JsError::new(&format!(
                 "nodal averaging is \"none\", \"mean\", \"patch\" or \"element\", got \"{other}\""
@@ -359,8 +365,9 @@ impl FieldPeak {
 /// Where `values` (one per node at `points`, x, y, z each) is largest, and
 /// which of the idealised groups in `conditions` hold that node or a node it
 /// shares an element with. `shell_triangles` holds three node indices per
-/// shell facet; `element_nodes` every element's node indices, element `e`
-/// from `element_offsets[e]` to `element_offsets[e + 1]`.
+/// shell facet, `plane_triangles` three per triangle of a 2D model;
+/// `element_nodes` every element's node indices, element `e` from
+/// `element_offsets[e]` to `element_offsets[e + 1]`.
 ///
 /// # Errors
 /// The checks of [`kofem_fem::field_peak`].
@@ -369,6 +376,7 @@ pub fn field_peak(
     points: &[f64],
     values: &[f64],
     shell_triangles: &[u32],
+    plane_triangles: &[u32],
     element_nodes: &[u32],
     element_offsets: &[u32],
     conditions: &PeakConditions,
@@ -377,6 +385,7 @@ pub fn field_peak(
         points,
         values,
         shell_triangles,
+        plane_triangles,
         element_nodes,
         element_offsets,
         groups: &conditions.groups,
@@ -391,8 +400,9 @@ pub fn field_peak(
 /// order, the elements in family order (tetrahedra, then hexahedra, then
 /// triangles); `bodies` each element's body. `method` is "none" (every element
 /// keeps its values), "mean" (the volume-weighted mean), "patch" (patch
-/// recovery) or "element" (the mean for solid elements, patch recovery for
-/// triangles); a node is averaged where its elements differ by no more than
+/// recovery) or "element" (the mean for solid elements and quadratic
+/// triangles, patch recovery for the others), with `triangle_order` the order
+/// the triangles were solved at (1 or 2; shells are 1); a node is averaged where its elements differ by no more than
 /// `threshold` (0 to 1) of the field's range, across bodies only when
 /// `across_bodies`. The mesh arrays are those of [`nodal_percentiles`].
 ///
@@ -415,6 +425,7 @@ pub fn element_nodal_field(
     method: &str,
     threshold: f64,
     across_bodies: bool,
+    triangle_order: u8,
 ) -> Result<Vec<f64>, JsError> {
     kofem_fem::element_nodal_field(
         &ElementMesh {
@@ -427,7 +438,7 @@ pub fn element_nodal_field(
         },
         bodies,
         values,
-        averaging(method, threshold, across_bodies)?,
+        averaging(method, threshold, across_bodies, triangle_order)?,
     )
     .map_err(|error| to_js(&error))
 }
@@ -459,6 +470,7 @@ pub fn element_nodal_von_mises(
     method: &str,
     threshold: f64,
     across_bodies: bool,
+    triangle_order: u8,
 ) -> Result<Vec<f64>, JsError> {
     let bottom: Vec<f64>;
     let surfaces: Vec<&[f64]> = match bottom_tensors {
@@ -479,7 +491,7 @@ pub fn element_nodal_von_mises(
         },
         bodies,
         &surfaces,
-        averaging(method, threshold, across_bodies)?,
+        averaging(method, threshold, across_bodies, triangle_order)?,
     )
     .map_err(|error| to_js(&error))
 }

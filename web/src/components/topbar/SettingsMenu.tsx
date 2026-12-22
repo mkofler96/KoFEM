@@ -10,17 +10,29 @@ import {
 } from "../../i18n/locale";
 import { useLocaleStore, useT } from "../../i18n/useLocale";
 import { topbarMessages } from "../../i18n/messages/topbar";
+import {
+  FEATURE_FLAGS,
+  useFeatureFlags,
+  type FeatureFlag,
+} from "../../lib/featureFlags";
 import topBarStyles from "./TopBar.module.css";
 import styles from "./SiteMenu.module.css";
 
 // The gear button of the top bar and its popover: the app's language
-// (KOF-468), kept for the next visit.
+// (KOF-468), kept for the next visit, and on dev the feature flags.
 export function SettingsMenu() {
   const [open, setOpen] = useState(false);
   const [notLoaded, setNotLoaded] = useState<Locale | null>(null);
   const locale = useLocaleStore((s) => s.locale);
   const setLocale = useLocaleStore((s) => s.setLocale);
   const text = useT(topbarMessages);
+  const flagsOffered = useFeatureFlags((s) => s.offered);
+  const enabled = useFeatureFlags((s) => s.enabled);
+  const setFlag = useFeatureFlags((s) => s.setFlag);
+  const storageProblem = useFeatureFlags((s) => s.storageProblem);
+  const flagLabel: Record<FeatureFlag, string> = {
+    netgenRs: text.flagNetgenRs,
+  };
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -93,6 +105,28 @@ export function SettingsMenu() {
             <p className={styles.error} role="alert">
               {text.languageNotLoaded(LOCALE_NAMES[notLoaded])}
             </p>
+          )}
+          {flagsOffered && (
+            <fieldset className={styles.flags}>
+              <legend>{text.featureFlags}</legend>
+              {FEATURE_FLAGS.map((flag) => (
+                <label key={flag} className={styles.flag}>
+                  <input
+                    type="checkbox"
+                    checked={enabled.has(flag)}
+                    onChange={(e) => setFlag(flag, e.target.checked)}
+                  />
+                  <span>{flagLabel[flag]}</span>
+                </label>
+              ))}
+              {storageProblem !== null && (
+                <p className={styles.error} role="alert">
+                  {storageProblem === "blocked"
+                    ? text.flagsBlocked
+                    : text.flagsUnreadable}
+                </p>
+              )}
+            </fieldset>
           )}
         </div>
       )}

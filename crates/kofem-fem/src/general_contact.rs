@@ -56,12 +56,13 @@
 //! refused ([`FemError::ContactPenetration`]) rather than returned passing
 //! through.
 //!
-//! References: A. Popp, M. W. Gee, W. A. Wall, "A finite deformation mortar
-//! contact formulation using a primal–dual active set strategy", IJNME 79
-//! (2009) 1354–1391, §4 (contact search between the slave and master
-//! surfaces); M. A. Puso, T. A. Laursen, "A mortar segment-to-segment contact
-//! method for large deformation solid mechanics", CMAME 193 (2004) 601–629
-//! (opposing normals as the condition for two segments to meet).
+//! References: M. Mayr, A. Popp, "Scalable computational kernels for mortar
+//! finite element methods", preprint (2022), <https://arxiv.org/abs/2202.03933>
+//! (§2.3, Algorithm 1: the master faces in the vicinity of each slave face that
+//! the mortar integrals need); M. A. Puso, T. A. Laursen, "A mortar
+//! segment-to-segment contact method for large deformation solid mechanics",
+//! CMAME 193 (2004) 601–629 (opposing normals as the condition for two segments
+//! to meet).
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};

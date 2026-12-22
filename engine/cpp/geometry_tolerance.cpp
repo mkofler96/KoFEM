@@ -14,7 +14,9 @@
 #include <gp_Vec.hxx>
 #include <gp_XYZ.hxx>
 
+#include <array>
 #include <cmath>
+#include <cstdio>
 #include <stdexcept>
 
 bool parallel(const gp_Dir& a, const gp_Dir& b) {
@@ -30,6 +32,12 @@ double length_tolerance(const TopoDS_Shape& shape) {
 std::string body_name(int body) { return "body " + std::to_string(body); }
 
 std::string face_name(int face) { return "face " + std::to_string(face); }
+
+std::string mm(double value) {
+    std::array<char, 32> text{};
+    std::snprintf(text.data(), text.size(), "%.4g", value);
+    return text.data();
+}
 
 // BRepGProp_Face turns the surface normal round for a reversed face.
 gp_Dir outward_normal(const TopoDS_Face& face, const char* caller, const std::string& what) {

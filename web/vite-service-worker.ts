@@ -37,7 +37,6 @@ const PUBLIC_FILES = [
   "apple-touch-icon.png",
   "kofem_logo.svg",
   "samples/wall-bracket.step",
-  "samples/wall-bracket.png",
   "examples/start-panel.json",
 ];
 // Every font: the app's stylesheets and the analysis report's (lib/report).
@@ -48,6 +47,16 @@ const WORKER_SOURCES = [
   "src/serviceWorker/sw.ts",
   "src/serviceWorker/precache.ts",
 ];
+
+// The netgen-rs mesher, a 27 MB module that only a feature flag loads: an
+// offline install leaves it out, and its loader with it.
+const NOT_PRECACHED_ASSET =
+  /^\/assets\/kofem_netgen_wasm(_bg)?-[^/]+\.(js|wasm)$/;
+
+/** Whether an offline install stores the built asset at `url`. */
+export function isPrecachedAsset(url: string): boolean {
+  return !url.endsWith(".map") && !NOT_PRECACHED_ASSET.test(url);
+}
 
 /** A file the build stores for offline use, with its bytes. */
 export interface BuiltFile {
@@ -200,8 +209,8 @@ const toUrl = (root: string, file: string) =>
   `/${relative(root, file).split(sep).join("/")}`;
 
 export interface ServiceWorkerOptions {
-  /** The start screen's example figures: URL path → file on disk. */
-  startScreenFiles: () => Map<string, string>;
+  /** The start screen's pictures, made by the build (vite-start-tiles.ts). */
+  startScreenFiles: () => Promise<BuiltFile[]>;
 }
 
 export function serviceWorker(options: ServiceWorkerOptions): PluginOption {
@@ -242,9 +251,11 @@ export function serviceWorker(options: ServiceWorkerOptions): PluginOption {
       const built: BuiltFile[] = [];
       const page = join(outDir, "app/index.html");
       built.push({ url: APP_PAGE, bytes: readFileSync(page) });
-      for (const file of filesUnder(join(outDir, "assets")))
-        if (!file.endsWith(".map"))
-          built.push({ url: toUrl(outDir, file), bytes: readFileSync(file) });
+      for (const file of filesUnder(join(outDir, "assets"))) {
+        const url = toUrl(outDir, file);
+        if (isPrecachedAsset(url))
+          built.push({ url, bytes: readFileSync(file) });
+      }
 
       const publicDir = config.publicDir;
       const publicFiles = [
@@ -260,8 +271,7 @@ export function serviceWorker(options: ServiceWorkerOptions): PluginOption {
           throw new Error(`${file}, which the app loads, is missing`);
         built.push({ url: toUrl(publicDir, file), bytes: readFileSync(file) });
       }
-      for (const [url, file] of options.startScreenFiles())
-        built.push({ url, bytes: readFileSync(file) });
+      built.push(...(await options.startScreenFiles()));
 
       for (const file of appIdentityFiles()) {
         const target = join(outDir, file.url);

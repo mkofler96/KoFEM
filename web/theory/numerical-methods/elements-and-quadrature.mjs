@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
-import { codeSource, mfemSource } from "./sources.mjs";
+import { mfemSource } from "./sources.mjs";
 import { figure } from "../figures/index.mjs";
 
 export default {
@@ -298,7 +299,27 @@ export default {
     <p><strong>Measured in KoFEM.</strong> An internal study of a 3 mm
       sheet-metal bracket found that order 2 on the same tetrahedral mesh about doubled the
       maximum displacement. Halving the order-1 element size changed it by
-      only 2.6%. KoFEM does not currently warn about this case.</p>
+      only 2.6%. The CalculiX manual says the same of its four-node
+      tetrahedron: it "tends to be too stiff in bending, e.g. for slender
+      beams or thin plates under bending"
+      (<a href="http://www.dhondt.de/ccx_2.21.pdf">CalculiX CrunchiX User's
+      Manual 2.21</a>, §6.2.6, p. 99).</p>
+    <p><strong>How KoFEM checks.</strong> A wall that only stretches or
+      shears is carried exactly by order-1 elements, however few span it, so
+      the check reads the solved result. For each wall of a solid body it
+      splits the strain on the two faces into stretching, their mean, and
+      bending, half their difference, and takes the wall's bending energy.
+      On a cantilever plate, ${tex("n")} order-1 elements through the
+      thickness bend ${tex("r(n) = n^2/(n^2 + 4.1)")} as far as converged
+      elements (one element: 20%; four: 80%), so the converged solve would
+      hold ${tex("U_b(1 - r)/r")} more energy than the ${tex("U_b")} the wall
+      shows. KoFEM warns after the solve when that lacks at least 20% of the
+      model's compliance over all its walls, the shortfall of four elements through a wall in
+      pure bending, and suggests order 2 or a shell
+      (${sourceLink("web/src/lib/solve/thinWall.ts", "export const THIN_WALL_SHORTFALL", "thinWall.ts")},
+      ${sourceLink("crates/kofem-fem/src/wall_bending.rs", "pub fn wall_bending(", "wall_bending.rs")}).
+      A thin wall that the load stretches, twists as a tube, or holds across
+      its thickness raises no warning.</p>
     <p>For a thin-walled or bending-dominated solid:</p>
     <ul>
       <li>compare order 1 with order 2 on the same mesh before trusting the
@@ -336,20 +357,20 @@ export default {
       <li>The app offers <em>Linear (1st order)</em> and
         <em>Quadratic (2nd order)</em>; the worker sends that order to the
         solid solve
-        (${codeSource("web/src/workers/solver.worker.ts", 770, "solver.worker.ts")}).</li>
+        (${sourceLink("web/src/workers/solver.worker.ts", "// stay fully constrained. Defaults to 1 (linear)", "solver.worker.ts")}).</li>
       <li>The Rust module adds the order-2 edge, face and centre nodes from the
         vertices; element geometry comes from vertex positions only
-        (${codeSource("crates/kofem-fem/src/mesh.rs", 278, "mesh.rs")}).</li>
+        (${sourceLink("crates/kofem-fem/src/mesh.rs", "/// The same mesh with elements of `order`. Quadratic elements", "mesh.rs")}).</li>
       <li>Per-element ${tex("λ")} and ${tex("μ")} are computed from each body’s ${tex("E")} and ${tex("ν")}, and the
         element stiffness is integrated with the rules in the table above
-        (${codeSource("crates/kofem-fem/src/element.rs", 133, "element.rs")};
+        (${sourceLink("crates/kofem-fem/src/element.rs", "pub fn tet4_stiffness(corners:", "element.rs")};
         ${mfemSource("fem/bilininteg.cpp", 3054, "MFEM default rule")}).</li>
       <li>Surface loads on triangular and quadrilateral faces are integrated
         as described above
-        (${codeSource("crates/kofem-fem/src/surface.rs", 229, "surface.rs")};
+        (${sourceLink("crates/kofem-fem/src/surface.rs", "pub fn apply(", "surface.rs")};
         ${mfemSource("fem/lininteg.cpp", 387, "MFEM face rule")} for quadrilaterals).</li>
       <li>The mixed solid–shell solve reuses this solid stiffness at order 1
-        (${codeSource("crates/kofem-fem/src/coupled_static.rs", 412, "coupled_static.rs")}).</li>
+        (${sourceLink("crates/kofem-fem/src/coupled_static.rs", "pub fn solve_coupled_static(", "coupled_static.rs")}).</li>
     </ul>
     <p>How these element contributions combine into one system is explained in
       <a href="/theory/numerical-methods/assembly/">Assembly</a>.</p>

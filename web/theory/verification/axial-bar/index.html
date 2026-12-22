@@ -567,15 +567,6 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
-      }
       .dash {
         width: 16px;
         border-top: 2px dashed var(--muted);
@@ -761,6 +752,8 @@
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -783,7 +776,7 @@
     </details><details class="docs-group">
       <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
       <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group" open>
@@ -805,7 +798,7 @@
     </details><details class="docs-group">
       <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
       <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group" open>
@@ -862,31 +855,31 @@
 
     <h2 id="pipeline">Trace the complete solve</h2>
     <ol>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/9d5e4f33d61bb9b93935dce5273e060b35ece086/examples/validation/axial-bar-study.mjs#L38">The study’s model builder</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/examples/validation/axial-bar-study.mjs#__KOFEM_LINE_OF__function%20axialBarModel(title%2C">The study’s model builder</a>
         takes the public case’s inputs and makes a structured hex volume mesh,
         material, support and end-force group.
         The baseline is order 1 on a 20 × 4 × 4 grid: 320 elements,
         525 vertices and 1575 displacement DOFs before elimination. (The public
         example is now built from its STEP file, meshed by Netgen with
         tetrahedra, as a user builds it in the app.)</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/examples/validation/lib/app-model.mjs#L96">The app-model adapter</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/examples/validation/lib/app-model.mjs#__KOFEM_LINE_OF__export%20function%20solverBcs(model)">The app-model adapter</a>
         selects the loaded boundary quads and sends a face-force group.
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/surface.rs#L229">Boundary assembly</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#__KOFEM_LINE_OF__pub%20fn%20apply(">Boundary assembly</a>
         divides force by selected area and integrates
         <math><msub><mi>f</mi><mrow><mi>a</mi><mi>i</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><msub><mo largeop="true">∫</mo><mrow><msub><mi>Γ</mi><mi>N</mi></msub></mrow></msub><msub><mi>N</mi><mi>a</mi></msub><msub><mi>t</mi><mi>i</mi></msub><mspace width="0.17em"/><mi>d</mi><mi>S</mi></math>.</span>
         Thus the traction is 100 MPa and nodal contributions sum to 1000000 N.
         See <a href="/theory/numerical-methods/loads-and-constraints/">loads and constraints</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/amg.ts#L197">The solid solve</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__export%20async%20function%20solveSolidInRust(">The solid solve</a>
         builds the Rust model, assembles isotropic elasticity and eliminates
         the fixed end. The
         <a href="/theory/operators/integration-by-parts/#weak-form">weak form</a>
         and <a href="/theory/numerical-methods/assembly/">assembly page</a>
         explain these steps.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/cg.rs#L129">Conjugate gradients with AMG multigrid</a>,
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#__KOFEM_LINE_OF__pub%20fn%20advance(">Conjugate gradients with AMG multigrid</a>,
         the app’s default solver, stops when <math><mo stretchy="false" lspace="0" rspace="0">|</mo><mi mathvariant="bold" class="math-bold">r</mi><msub><mo stretchy="false" lspace="0" rspace="0">|</mo><mn>2</mn></msub><mo lspace="0" rspace="0">/</mo><mo stretchy="false" lspace="0" rspace="0">|</mo><mi mathvariant="bold" class="math-bold">b</mi><msub><mo stretchy="false" lspace="0" rspace="0">|</mo><mn>2</mn></msub><mo>≤</mo></math>​<span class="math-nowrap"><math><msup><mn>10</mn><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>6</mn></mrow></msup></math>,</span>
         with an initial 5000-iteration budget. This small study does not request
         continuation. See <a href="/theory/numerical-methods/linear-solve/#residual">which residual is tested</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/stress.rs#L59">Recovery</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#__KOFEM_LINE_OF__pub%20fn%20von_mises(mesh%3A">Recovery</a>
         returns vertex translations and one von Mises sample per element centre.
         The study measures those arrays directly, before the app’s
         <a href="/theory/results/displacement-and-stress/#averaging">nodal averaging</a>.</li>
@@ -960,9 +953,9 @@
     <h2 id="sources">Run record and sources</h2>
     <p><a href="/theory/axial-bar.json">Download inputs, solver settings and full-precision results</a>
       of the four solves.</p>
-    <p><a href="https://github.com/mkofler96/KoFEM/blob/9d5e4f33d61bb9b93935dce5273e060b35ece086/examples/validation/axial-bar-study.mjs#L1">Study and measurement source</a>
+    <p><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/examples/validation/axial-bar-study.mjs#__KOFEM_LINE_OF__%2F%2F%20SPDX-FileCopyrightText%3A">Study and measurement source</a>
       reuses the public case’s inputs and the solver wrapper. See also
-      <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/resultField.ts#L84">app averaging and extrema</a>
+      <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/resultField.ts#__KOFEM_LINE_OF__export%20function%20averagedField(">app averaging and extrema</a>
       and the <a href="/theory/foundations/reading-a-study/">complete reading path</a>.</p>
     <ul class="refs"><li>Gere and Goodno, <cite>Mechanics of Materials</cite>, axially loaded members.</li>
       <li>Timoshenko and Goodier, <cite>Theory of Elasticity</cite>, third edition (1970), Saint-Venant’s principle and end effects.</li>
@@ -979,6 +972,8 @@
         <a href="/theory/">Theory</a>
         <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

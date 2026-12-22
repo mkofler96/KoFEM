@@ -567,15 +567,6 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
-      }
       .dash {
         width: 16px;
         border-top: 2px dashed var(--muted);
@@ -758,6 +749,8 @@
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -780,7 +773,7 @@
     </details><details class="docs-group">
       <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group" open>
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/" aria-current="page">Algebraic multigrid</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/" aria-current="page">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
       <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
@@ -802,7 +795,7 @@
     </details><details class="docs-group">
       <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group" open>
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/" aria-current="page">Algebraic multigrid</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/" aria-current="page">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
       <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
@@ -1110,34 +1103,34 @@
       </table>
     </div>
     <ul>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/static_solve.rs#L165">The solid solve</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/static_solve.rs#__KOFEM_LINE_OF__SmoothedAggregation%3A%3Anew(matrix%2C%20node_coordinates">The solid solve</a>
         builds the hierarchy after eliminating the constraints and marks the
         constrained unknowns;
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/amg.rs#L841">the setup</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__pub%20fn%20with_node_blocks(">the setup</a>
         repeats aggregation and prolongator construction level by level.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/amg.rs#L326">Strong couplings</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/amg.rs#L377">the three-phase aggregation</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/amg.rs#L730">the rigid-body modes</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/amg.rs#L447">the tentative prolongator</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/amg.rs#L581">its smoothing</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/amg.rs#L615">the Galerkin product</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20strong_couplings(">Strong couplings</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20aggregate(couplings%3A">the three-phase aggregation</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20rigid_body_modes(">the rigid-body modes</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20tentative_prolongator(">the tentative prolongator</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20smooth_prolongator(">its smoothing</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20galerkin(matrix%3A">the Galerkin product</a>
         implement the steps above. A coarse unknown whose mode was dropped
         keeps a unit diagonal and a zero right-hand side.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/amg.rs#L995">The V-cycle</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__impl%20Preconditioner%20for%20SmoothedAggregation%20%7B">The V-cycle</a>
         is applied by
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/cg.rs#L129">preconditioned CG</a>.
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/amg.ts#L581">amg.ts</a> writes the
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#__KOFEM_LINE_OF__pub%20fn%20advance(">preconditioned CG</a>.
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__%60AMG%20preconditioner%20ready%3A%20multigrid%20levels">amg.ts</a> writes the
         unknowns of every level to the solve log, and a singular coarsest
         level raises
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/error.rs#L102">the setup error</a>.</li>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/error.rs#__KOFEM_LINE_OF__%22the%20coarsest%20multigrid">the setup error</a>.</li>
       <li>In topology optimization the stiffness changes with the densities
         each design. A threshold of 0 makes the aggregates follow the mesh
         rather than the densities, so
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/topology/simp.rs#L399">the SIMP solve</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__amg.replace_fine_matrix(matrix)%3F%3B">the SIMP solve</a>
         keeps the coarse levels for
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/topology/simp.rs#L76">three designs</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__pub%20const%20AMG_REBUILD_EVERY%3A">three designs</a>,
         swapping in only the new fine matrix, before rebuilding them.</li>
-      <li>In <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/coupled_static.rs#L510">a solve with couplings</a>,
+      <li>In <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#__KOFEM_LINE_OF__let%20amg%20%3D%20SmoothedAggregation%3A%3Awith_node_blocks(">a solve with couplings</a>,
         a coupling’s reference point carries rotations instead of
         translations, and its modes are set accordingly. Pure shell models do
         not use multigrid; they solve with incomplete Cholesky preconditioning.</li>
@@ -1185,7 +1178,7 @@
         edition (2003), multigrid as a preconditioner for CG.</li>
     </ol><nav class="pager" aria-label="Reading order">
       <a class="prev" rel="prev" href="/theory/numerical-methods/linear-solve/"><small>Previous</small>← Linear solve</a>
-      <a class="next" rel="next" href="/theory/results/displacement-and-stress/"><small>Next</small>Displacement and stress →</a></nav>
+      <a class="next" rel="next" href="/theory/numerical-methods/bodies-held-by-contact/"><small>Next</small>Bodies held only by contact →</a></nav>
       </main>
       <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#smooth-error">Why local sweeps stall</a></li><li><a href="#coarse-correction">Coarse-level correction</a></li><li><a href="#aggregation">Aggregates from strong couplings</a></li><li><a href="#rigid-body-modes">Rigid-body modes on every level</a></li><li><a href="#prolongator-smoothing">Smoothing the prolongator</a></li><li><a href="#v-cycle">The V-cycle inside CG</a></li><li><a href="#worked-example">Worked example: one coarse level for a bar</a></li><li><a href="#refinement">Iterations under mesh refinement</a></li><li><a href="#limits">When multigrid struggles or fails</a></li><li><a href="#implementation">KoFEM implementation</a></li><li><a href="#decision">Why KoFEM uses smoothed aggregation</a></li><li><a href="#references">Sources and further reading</a></li></ul></nav>
     </div><footer class="site-footer">
@@ -1196,6 +1189,8 @@
         <a href="/theory/">Theory</a>
         <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

@@ -176,6 +176,9 @@ const RECTANGLE: PlaneBasisMesh = {
   uv: Float64Array.from([0, 0, 2, 0, 2, 1, 0, 1]),
   triangles: Int32Array.from([0, 1, 2, 0, 2, 3]),
   boundaryEdges: Int32Array.from([0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0, 4]),
+  // The bottom side bulges like a curved CAD edge would.
+  edgeSegments: Int32Array.from([0, 1, 1, 2, 2, 3, 3, 0]),
+  edgeMidpoints: Float64Array.from([1, -0.1, 5, 2, 0.5, 5, 1, 1, 5, 0, 0.5, 5]),
   triangleBodies: Int32Array.from([1, 1]),
   frame: TOP,
   depth: 5,
@@ -219,6 +222,12 @@ describe("the 2D mesh", () => {
         { a: 2, b: 3, face: 3 },
         { a: 3, b: 0, face: 4 },
       ],
+      edgeMidpoints: [
+        { a: 0, b: 1, point: [1, -0.1, 5] },
+        { a: 1, b: 2, point: [2, 0.5, 5] },
+        { a: 2, b: 3, point: [1, 1, 5] },
+        { a: 3, b: 0, point: [0, 0.5, 5] },
+      ],
     });
     // The model keeps its own name (KOF-543).
     expect(state.modelName).toBe("Plate");
@@ -257,7 +266,7 @@ describe("the 2D mesh", () => {
     state.createBcGroup(
       [{ label: "Face 1", nodeIds: [100, 101], cadFaceId: 4 }],
       [0, 1, 2],
-      0,
+      [0, 0, 0],
     );
     state.applyPlaneMesh(RECTANGLE, sizes);
     const [group] = useModelStore.getState().bcGroups;

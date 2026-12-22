@@ -567,15 +567,6 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
-      }
       .dash {
         width: 16px;
         border-top: 2px dashed var(--muted);
@@ -758,6 +749,8 @@
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -780,7 +773,7 @@
     </details><details class="docs-group">
       <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
       <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
@@ -802,7 +795,7 @@
     </details><details class="docs-group">
       <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
       <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
@@ -835,17 +828,27 @@
     <p>Early iterations look gray and blurred: densities start uniform and
       move by at most the move limit per step. A shape that looks finished can
       still be reorganising, so judge the final result, not an early frame.</p>
-    <p><strong>Cancel</strong> terminates the solver worker. The partial run
-      and its live density are discarded; there is no best-so-far design.
+    <p><strong>Cancel</strong> terminates the solver worker and keeps the
+      last design it streamed, marked "Cancelled at iteration N — not
+      converged": it is the design of that iteration, not a best-so-far one
+      and not an optimum. Its history, report, STL name and saved file say it
+      was cancelled, and <strong>Run again</strong> starts a fresh run with
+      the same settings.
       Changing any optimization setting also clears an existing result. A
-      saved analysis file keeps the optimization settings but not the density
-      result, so re-run to restore it.</p>
+      saved analysis file keeps the optimization settings and a finished
+      run: its densities, history and convergence come back when the file is
+      opened.</p>
 
     <h2 id="threshold">Densities, gray elements and the threshold</h2>
     <p>A density between 0 and 1 is a numerical intermediate, not a
       manufacturable porous material. Penalization and filtering push most
       elements towards 0 or 1, but gray elements remain along member
-      boundaries, in a band whose width is set mainly by the filter radius.</p>
+      boundaries, in a band whose width is set mainly by the filter radius.
+      A SIMP run with <strong>Crisp design</strong> (the default) projects
+      the densities to nearly 0 or 1, so that band shrinks to about one
+      element and the threshold changes the shape little; see
+      <a href="/theory/optimization/constraints-and-convergence/#projection">the
+      Heaviside projection</a>.</p>
     <p>The Results view hides elements below a <strong>threshold</strong>
       (default <math><mi>ρ</mi><mo>≥</mo></math>​<span class="math-nowrap"><math><mn>0.5</mn></math>).</span> The element view draws the boundary of the
       kept elements, which shows exactly what was analysed but makes curved
@@ -905,9 +908,11 @@
         stress is not controlled. With one, a relaxed element-centre aggregate
         is controlled, not the stress of the rebuilt part.</li>
       <li><strong>The design space and supports.</strong> Every element of a
-        design region is a design variable, including those at supports and
-        loads. Check
-        that the interpreted shape still carries each load into each support.</li>
+        design region is a design variable, except, by default, those at its
+        supports and loads, which are kept solid
+        (<a href="/theory/optimization/simp/#domains">design domains</a>).
+        Check that the interpreted shape still carries each load into each
+        support.</li>
       <li><strong>Discretisation and filter.</strong> The minimum member size
         follows from <math><msub><mi>r</mi><mrow><mi mathvariant="normal">min</mi></mrow></msub></math> and the mesh; a different
         choice gives a different, locally optimal design.</li>
@@ -921,19 +926,19 @@
     <h2 id="open-work">Current limits</h2>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Optimization scope in KoFEM; scroll horizontally if needed"><table class="shell-table">
     <caption>Optimization scope in KoFEM</caption><thead><tr><th scope="col">Topic</th><th scope="col">Current behaviour</th><th scope="col">Not yet available</th></tr></thead>
-    <tbody><tr><th scope="row">Design domain</th><td>Every element of a design region is a design variable. Regions can be kept solid or kept empty.</td><td>Keep-in and keep-out selections finer than a region.</td></tr><tr><th scope="row">Stress limit</th><td>All-solid SIMP models only.</td><td>Shell and coupled stress constraints.</td></tr><tr><th scope="row">Loads and supports</th><td>One load case; fixed supports with zero displacement; design-independent loads.</td><td>Multiple load cases, prescribed displacements, self-weight.</td></tr><tr><th scope="row">Materials</th><td>Each body keeps its own material; the density scales that material’s stiffness.</td><td>Choosing between materials as part of the design.</td></tr><tr><th scope="row">Result and export</th><td>Density, history and STL of the thresholded surface. No automatic reanalysis or CAD output.</td><td>Re-analysis is a manual workflow.</td></tr></tbody></table></div>
+    <tbody><tr><th scope="row">Design domain</th><td>Every element of a design region is a design variable, except, by default, those at its supports and loads. Regions can be kept solid or kept empty.</td><td>Keep-in and keep-out selections finer than a region.</td></tr><tr><th scope="row">Stress limit</th><td>All-solid SIMP models only.</td><td>Shell, coupled and 2D stress constraints.</td></tr><tr><th scope="row">Loads and supports</th><td>One load case; fixed supports with zero displacement; design-independent loads.</td><td>Multiple load cases, prescribed displacements, self-weight.</td></tr><tr><th scope="row">Materials</th><td>Each body keeps its own material; the density scales that material’s stiffness.</td><td>Choosing between materials as part of the design.</td></tr><tr><th scope="row">Result and export</th><td>Density, history and STL of the thresholded surface. No automatic reanalysis or CAD output.</td><td>Re-analysis is a manual workflow.</td></tr></tbody></table></div>
     <p><a href="/theory/verification/strategy/">Verification strategy</a>
       explains how evidence for the static solver is organised.</p>
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/topOptRust.ts#L515">density streaming</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/hooks/useTopOpt.ts#L347">cancellation</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/store/viewSlice.ts#L24">default threshold</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/densityField.ts#L253">thresholded STL export</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/analysisFile.ts#L99">settings, not densities, in saved files</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/regions.ts#L143">regions kept solid or empty</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/topology/optimize.rs#L115">how the optimizer holds them</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/topOptRust.ts#__KOFEM_LINE_OF__if%20(step.stream)">density streaming</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/hooks/useTopOpt.ts#__KOFEM_LINE_OF__keepCancelledDesign()%3B">cancellation</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/viewSlice.ts#__KOFEM_LINE_OF__export%20const%20DEFAULT_DENSITY_THRESHOLD">default threshold</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/densityField.ts#__KOFEM_LINE_OF__export%20function%20buildDensityStl(">thresholded STL export</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/analysisFile.ts#__KOFEM_LINE_OF__%2F%2F%20A%20finished%20optimization%20(KOF-632)%2C%20its%20density">settings and a finished run in saved files</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/regions.ts#__KOFEM_LINE_OF__export%20function%20passiveElements(">regions kept solid or empty</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/optimize.rs#__KOFEM_LINE_OF__%2F%2F%2F%20Elements%20kept">how the optimizer holds them</a>.</li>
       <li>Bendsøe and Sigmund, <cite>Topology Optimization: Theory, Methods and Applications</cite>, Springer (2003), on interpreting and post-processing density results.</li>
     </ol><nav class="pager" aria-label="Reading order">
       <a class="prev" rel="prev" href="/theory/optimization/constraints-and-convergence/"><small>Previous</small>← Constraints and convergence</a>
@@ -948,6 +953,8 @@
         <a href="/theory/">Theory</a>
         <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

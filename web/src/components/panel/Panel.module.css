@@ -298,6 +298,21 @@
   margin-bottom: 8px;
 }
 
+/* A checkbox with its hint beside the label, not in it, so reading the hint
+   does not toggle the box. */
+.checkboxHintRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Marks a material form still holding the structural-steel defaults (KOF-562);
    its title says to check them. */
 .defaultsTag {
@@ -316,6 +331,30 @@
   font-style: italic;
   margin: -4px 0 8px 88px;
   line-height: 1.4;
+}
+
+/* HintIcon's symbol; keeps its case so an uppercase heading leaves ⓘ as ⓘ. */
+.hintIcon {
+  margin-left: 4px;
+  color: var(--muted);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: help;
+}
+
+/* A value the user must not take as it is, and the mark beside it. Joined to
+   .statVal, as it sets the colour of every value. */
+.hintIconWarning,
+.statVal.statValWarning {
+  color: var(--warn);
+}
+
+.hintIcon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 50%;
 }
 
 /* Inline validation message under a form field, aligned with the input (past
@@ -401,6 +440,11 @@
   color: var(--muted);
   width: 80px;
   flex-shrink: 0;
+  /* A long compound ("Mittelungsschwelle") breaks inside the column instead
+     of running out of it (KOF-622): hyphenated in the page's language where
+     the browser can, else at any letter. */
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 
 .formInput {
@@ -947,6 +991,17 @@ label.sectionHeadAction {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
 }
 
+/* The finite-sliding row inside a contact's card, aligned with the card's
+   other rows rather than with the panel's form fields. */
+.contactSliding {
+  padding: 4px 8px 4px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.contactSliding > * {
+  margin: 0;
+}
+
 .tieSideRow {
   display: flex;
   align-items: center;
@@ -1004,7 +1059,8 @@ label.sectionHeadAction {
 }
 
 .checkOk,
-.checkFail {
+.checkFail,
+.checkPending {
   flex-shrink: 0;
   width: 15px;
   height: 15px;
@@ -1021,11 +1077,44 @@ label.sectionHeadAction {
   background: var(--warn-soft);
   color: var(--warn);
 }
+.checkPending {
+  color: var(--muted);
+}
+
+/* Cancel under a run's button, as wide as it. */
+.cancelRun {
+  width: 100%;
+  margin-top: 8px;
+}
 
 .checkLabel {
   font-size: 12px;
   color: var(--ink-2);
   line-height: 1.5;
+}
+
+.checkAction {
+  display: block;
+  margin-top: 4px;
+  padding: 3px 10px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background 100ms,
+    border-color 100ms;
+}
+.checkAction:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-2);
+}
+.checkAction:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ── Error banner ───────────────────────────────────────────── */
@@ -1107,123 +1196,6 @@ label.sectionHeadAction {
   margin-top: 1px;
 }
 
-/* ── Mesh volume button ─────────────────────────────────────── */
-
-.meshVolBtn {
-  width: 100%;
-  margin-top: 4px;
-  padding: 11px 0;
-  background: var(--accent);
-  border: none;
-  border-radius: var(--r-md);
-  color: #fff;
-  font-size: 13.5px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    background 100ms,
-    box-shadow 100ms;
-}
-
-.meshVolBtn:hover:not(:disabled) {
-  background: #1750b3;
-  box-shadow: 0 4px 12px rgba(31, 95, 208, 0.3);
-}
-
-.meshVolBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* ── Log panel (VSCode-style collapsable) ───────────────────── */
-
-.logSection {
-  margin-top: 14px;
-  border: 1px solid #30363d;
-  border-radius: var(--r-md);
-  overflow: hidden;
-}
-
-.logHeader {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 5px 10px;
-  background: #161b22;
-  border: none;
-  border-bottom: 1px solid #30363d;
-  cursor: pointer;
-  user-select: none;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: #8b949e;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
-  text-align: left;
-  transition: background 100ms;
-}
-
-.logHeader:hover {
-  background: #21262d;
-}
-
-.logChevron {
-  font-size: 7px;
-  display: inline-block;
-  transition: transform 150ms ease;
-  color: #6e7681;
-  flex-shrink: 0;
-}
-
-.logChevronOpen {
-  transform: rotate(90deg);
-}
-
-.logSpinner {
-  margin-left: 2px;
-  color: var(--accent);
-  animation: logPulse 1s ease-in-out infinite;
-}
-
-@keyframes logPulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.3;
-  }
-}
-
-.logBadge {
-  margin-left: auto;
-  background: #21262d;
-  color: #8b949e;
-  border-radius: 10px;
-  padding: 1px 6px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.logBody {
-  background: #161b22;
-  padding: 8px 10px;
-  max-height: 180px;
-  overflow-y: auto;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: 11.5px;
-  line-height: 1.7;
-}
-
-.logLine {
-  color: #c9d1d9;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
 .logEmpty {
   color: #6e7681;
   font-style: italic;
@@ -1252,6 +1224,109 @@ label.sectionHeadAction {
   transition:
     border-color 100ms ease,
     background 100ms ease;
+}
+
+/* Results → + Add: a heading per kind of result over the card that lists its
+   rows, each row a name and, at its end, the field's symbol. */
+.addGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.addGroupLabel {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.addList {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(13 17 23 / 4%);
+  overflow: hidden;
+}
+
+.addRow {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+
+.addRow:first-child {
+  border-top: none;
+}
+
+/* A component of the stress tensor, folded out under its row. */
+.addRowNested {
+  padding-left: 28px;
+  background: var(--surface-2);
+}
+
+.addRow:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.addRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.addRow:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.addRowChevron {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 100ms ease;
+}
+
+.addRowChevronOpen {
+  transform: rotate(180deg);
+}
+
+@media (pointer: coarse) {
+  .addRow {
+    min-height: 44px;
+  }
+}
+
+/* A symbol set in Computer Modern, as the Theory Guide and the analysis
+   report set it (public/fonts/README.md). Its strokes are thinner than the
+   panel's text, so it is set larger and darker than a caption. */
+@font-face {
+  font-family: "KoFEM Math";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/kofem-math.woff2") format("woff2");
+}
+
+.math {
+  flex-shrink: 0;
+  font-size: 17px;
+  color: var(--ink-2);
+}
+
+.math math {
+  font-family: "KoFEM Math", math;
+  math-style: normal;
 }
 
 .addChoice:hover:not(:disabled),
@@ -1535,6 +1610,13 @@ label.sectionHeadAction {
 .sectionAside {
   font-size: 11px;
   color: var(--muted);
+}
+
+.suggestedMark {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+  cursor: help;
 }
 
 .fieldLabel {

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, tex } from "../operators/math.mjs";
 import { figure } from "../figures/index.mjs";
-import { beamSource } from "./sources.mjs";
 
 export default {
   slug: "beams/formulation",
@@ -162,23 +162,24 @@ export default {
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
-      <li>${beamSource("engine/cpp/beam_region.cpp", 502, "Straight-prism check, axis and end faces")}
-        in the engine; ${beamSource("web/src/lib/beamBodies.ts", 107, "section mesh and beam nodes")}
+      <li>${sourceLink("engine/cpp/beam_region.cpp", "val beam_region(int", "Straight-prism check, axis and end faces")}
+        in the engine; ${sourceLink("web/src/lib/beamBodies.ts", "export function meshBeamBodies(", "section mesh and beam nodes")}
         in the app;
-        ${beamSource("crates/kofem-fem/src/beam/face_section.rs", 133, "section of a face")} and
-        ${beamSource("crates/kofem-fem/src/beam/cross_section.rs", 314, "section properties")}
+        ${sourceLink("crates/kofem-fem/src/beam/face_section.rs", "pub fn beam_face_section(", "section of a face")} and
+        ${sourceLink("crates/kofem-fem/src/beam/cross_section.rs", "pub fn cross_section_properties(", "section properties")}
         in the Rust module.</li>
-      <li>${beamSource("crates/kofem-fem/src/beam/element.rs", 276, "element stiffness")} and
-        ${beamSource("crates/kofem-fem/src/beam/element.rs", 322, "Timoshenko bending block")};
-        ${beamSource("web/src/lib/solve/beams.ts", 174, "beam–solid joints")} and
-        ${beamSource("web/src/lib/solve/beams.ts", 82, "clamped beam ends")};
-        ${beamSource("crates/kofem-fem/src/beam/section_forces.rs", 87, "section forces")},
-        ${beamSource("crates/kofem-fem/src/beam/section_stress.rs", 66, "section stress")} and
-        ${beamSource("crates/kofem-fem/src/beam/surface_display.rs", 80, "the drawn shape")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/beam/element.rs", "fn local_stiffness(", "element stiffness")} and
+        ${sourceLink("crates/kofem-fem/src/beam/element.rs", "fn bending_plane(flexural:", "Timoshenko bending block")};
+        ${sourceLink("web/src/lib/solve/beams.ts", "export function beamJointCouplings(", "beam–solid joints")} and
+        ${sourceLink("web/src/lib/solve/beams.ts", "export function withBeamEndClamps(", "clamped beam ends")};
+        ${sourceLink("crates/kofem-fem/src/beam/section_forces.rs", "pub fn beam_section_forces(", "section forces")},
+        ${sourceLink("crates/kofem-fem/src/beam/section_stress.rs", "impl SectionStress", "section stress")} and
+        ${sourceLink("crates/kofem-fem/src/beam/surface_display.rs", "pub fn beam_shape(input:", "the drawn shape")}.</li>
       <li>C. A. Felippa, <cite>Introduction to Finite Element Methods</cite>,
         University of Colorado Boulder, chapter 13, “Advanced one-dimensional
         elements”: the Timoshenko plane beam with interdependent
-        interpolation. <a href="https://www.colorado.edu/engineering/CAS/courses.d/IFEM.d/">Open course notes</a>.</li>
+        interpolation. The course notes are no longer online at the
+        university.</li>
       <li>R. van Leeuwen, <cite>sectionproperties</cite> (MIT licence),
         theory documentation: warping function, torsion constant, shear
         functions, shear areas and section stresses.

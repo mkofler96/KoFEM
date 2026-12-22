@@ -113,7 +113,11 @@ test.describe("Tutorial figure capture", () => {
               getState(): {
                 surfaceTriangles: [number, number, number][] | null;
                 surfaceFaceIds: number[] | null;
-                createBcGroup(f: FaceEntry[], dofs: number[], v: number): void;
+                createBcGroup(
+                  f: FaceEntry[],
+                  dofs: number[],
+                  values: number[],
+                ): void;
                 createLoadGroup(
                   f: FaceEntry[],
                   dof: number,
@@ -142,7 +146,7 @@ test.describe("Tutorial figure capture", () => {
             nodeIds: nodesOf([f]),
           })),
           [0, 1, 2],
-          0,
+          [0, 0, 0],
         );
         // dof 1 = Uy; negative force pulls the hub down.
         store
@@ -182,7 +186,7 @@ test.describe("Tutorial figure capture", () => {
 
     await page.locator('[data-testid^="tree-bc-"]').first().click();
     await Promise.race([
-      expect(page.getByTitle("Delete BC")).toBeVisible(),
+      expect(page.getByTitle("Delete support")).toBeVisible(),
       fatalError,
     ]);
     await settleViewport(page);

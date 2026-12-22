@@ -9,6 +9,7 @@ import { isCadBody } from "../store/geometrySlice";
 import { booleanBodySources } from "../lib/booleanBodies";
 import type { RepairHingesOptions } from "../wasm/pkg/kofem_wasm";
 import type { CadFaceProperties } from "../lib/cadFaceProperties";
+import { runningText } from "./useRunGate";
 import { tr } from "../i18n/useLocale";
 import { geometryMessages } from "../i18n/messages/geometry";
 
@@ -50,7 +51,6 @@ export function useGeometryEdit() {
   const properties = useModelStore((s) => s.properties);
   const applyGeometryEdit = useModelStore((s) => s.applyGeometryEdit);
   const undoGeometryEdit = useModelStore((s) => s.undoGeometryEdit);
-  const setRunning = useModelStore((s) => s.setRunning);
   const splitError = useModelStore((s) => s.splitError);
   const setSplitError = useModelStore((s) => s.setSplitError);
   const [isSplitting, setIsSplitting] = useState(false);
@@ -78,7 +78,7 @@ export function useGeometryEdit() {
     }
     // The pieces of a split body stay regions of it (KOF-257): connected at
     // the cut, each with the settings of the body it came from.
-    return run<EditReply & { bodySources: number[] }>(
+    return run<EditReply & { bodySources: number[]; faceSources: number[] }>(
       "split_geometry",
       {
         split: {
@@ -90,6 +90,7 @@ export function useGeometryEdit() {
       },
       (reply) => reply.bodySources,
       "regions",
+      (reply) => reply.faceSources,
     );
   }
 
@@ -166,14 +167,13 @@ export function useGeometryEdit() {
     return run("split_cone_tips", { faceIds });
   }
 
-  // Remove the faces a failed mesh could not mesh, closing the gap with the
-  // faces around them. Changes the shape slightly: the card says so.
-  function removeFaces(faceIds: number[]): Promise<boolean> {
+  // maxWidth in mm
+  function repairFaces(faceIds: number[], maxWidth: number): Promise<boolean> {
     if (!stepBytes) {
-      setSplitError(tr(geometryMessages).noFileToRemoveFaces);
+      setSplitError(tr(geometryMessages).noFileToRepairFaces);
       return Promise.resolve(false);
     }
-    return run("remove_faces", { faceIds });
+    return run("repair_faces", { faceIds, maxWidth });
   }
 
   // `bodySources` maps the edited model's bodies back to the old ones when the
@@ -185,20 +185,29 @@ export function useGeometryEdit() {
       | "boolean_geometry"
       | "repair_hinges"
       | "split_cone_tips"
-      | "remove_faces",
+      | "repair_faces",
     edit: Record<string, unknown>,
     bodySources?: (reply: Reply) => number[],
     piecesAs?: "regions" | "bodies",
+    // Which old face each face of the edited geometry is, when the edit left
+    // it unchanged: the groups on it are kept.
+    faceSources?: (reply: Reply) => number[],
   ): Promise<boolean> {
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const runId = beginRun("geometry");
+    if (runId === null) {
+      setSplitError(runningText());
+      return false;
+    }
     setSplitError(null);
     setIsSplitting(true);
-    setRunning(true);
     try {
-      const reply = await sendToWorker<Reply>(type, {
-        bytes: stepBytes,
-        format: geometryFormat,
-        ...edit,
-      });
+      const reply = await sendToWorker<Reply>(
+        type,
+        { bytes: stepBytes, format: geometryFormat, ...edit },
+        "geometry",
+      );
+      if (!runIsActive(runId)) return false;
       applyGeometryEdit(
         reply.bytes,
         reply.cadFaces,
@@ -211,9 +220,12 @@ export function useGeometryEdit() {
         reply.bodyCount,
         bodySources?.(reply),
         piecesAs,
+        faceSources?.(reply),
       );
       return true;
     } catch (err) {
+      // New analysis replaced the model and the worker with it.
+      if (!runIsActive(runId)) return false;
       // The worker may already hold the edited shape the store did not take;
       // replace it so the next mesh reloads the file the store has.
       resetWorker();
@@ -224,7 +236,7 @@ export function useGeometryEdit() {
       return false;
     } finally {
       setIsSplitting(false);
-      setRunning(false);
+      endRun(runId);
     }
   }
 
@@ -242,7 +254,7 @@ export function useGeometryEdit() {
     combine,
     repairHinges,
     splitConeTips,
-    removeFaces,
+    repairFaces,
     undo,
     isSplitting,
     splitError,

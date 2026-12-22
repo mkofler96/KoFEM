@@ -55,6 +55,20 @@ gh attestation verify oci://ghcr.io/mkofler96/kofem-web@sha256:<digest> \
 
 `latest` follows `main` and `dev` follows `develop`.
 
+A public site may need a legal notice (Impressum), a privacy notice and its
+own part of the Terms of Use (liability, law and courts). Write them as HTML
+fragments, `impressum.html`, `privacy.html` and `terms.html`, in one folder and
+mount it. Without one, `/impressum/`, `/privacy/` and `/terms/` say that the
+site's operator has published none. The container refuses to start if
+`KOFEM_LEGAL` names a folder without all three files. Users accept the Terms
+once per version, and the version is built into the app (`TERMS_VERSION`): a
+changed `terms.html` asks users again only with a build that bumps it.
+
+```bash
+docker run -v ./legal:/etc/kofem/legal:ro \
+  -e KOFEM_LEGAL=/etc/kofem/legal ghcr.io/mkofler96/kofem-web:latest
+```
+
 Option B — Build it yourself
 
 ```bash
@@ -64,10 +78,12 @@ bash scripts/fetch-wasm-engine.sh
 bash scripts/build-fem-wasm.sh
 # Fetch the example dataset, the examples too large for git, into examples/dataset/.
 just fetch-dataset
+# Index the source lines the example and theory pages cite.
+(cd web && bun run source:lines)
 
 # Build context is web/ (Dockerfile lives at web/Dockerfile), plus the /examples/
 # files as the named contexts "gallery" and "dataset". Run from the repository root.
-docker build -t kofem-web --build-context gallery=./examples/gallery/site --build-context dataset=./examples/dataset/site ./web
+docker build -t kofem-web --build-context gallery=./examples/gallery/site --build-context dataset=./examples/dataset/site --build-arg VITE_GIT_VERSION=local-$(git rev-parse --short HEAD) ./web
 docker run kofem-web
 ```
 

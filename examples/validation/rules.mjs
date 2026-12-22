@@ -20,6 +20,8 @@
 //              the geometry; its triangles lie on the basis face, or on no
 //              face for a cut plane, which the app stores as no face ids;
 //   no hexes   its analysis file holds no hexahedra (Netgen meshes tetrahedra);
+//   mesh sizes its analysis file records the sizes its mesh was made with
+//              (meshSizes), as the app does after meshing;
 //   CAD faces  every support, load and tie face entry is a whole CAD face
 //              (cadFaceId), so it survives a re-mesh as in the app;
 //   handCheck  its analysis file carries a hand check in the probe shape the
@@ -50,6 +52,7 @@ import {
 import cases from "./cases/index.mjs";
 import { readAnalysisSetup } from "./lib/app-model.mjs";
 import { modelStepPath, sameModelStep } from "./lib/model-step.mjs";
+import { minSizeOf } from "./lib/recipe.mjs";
 
 const VTK_HEXAHEDRON = 12;
 const VTK_QUADRATIC_HEXAHEDRON = 25;
@@ -174,6 +177,7 @@ function violations(id) {
     out.push(`${id}.vtu has hexahedral cells`);
   if (setup.elementTypes.some((t) => t === "CHEXA"))
     out.push(`${id}.vtu lists CHEXA elements`);
+  if (recipe) out.push(...meshSizeViolations(id, recipe, setup));
   const geometryFaces = geometryFaceIds(id, setup, out);
   // A tie's two surfaces are face picks like a support's.
   const ties = (setup.tieGroups ?? []).flatMap((g) => [
@@ -222,6 +226,40 @@ function violations(id) {
   return out;
 }
 
+function meshSizeViolations(id, recipe, setup) {
+  const sizes = setup.meshSizes;
+  if (!sizes) return [`${id}.vtu does not record its mesh sizes (meshSizes)`];
+  const out = [];
+  const max = recipe.mesh.maxElementSize;
+  const min = minSizeOf(recipe);
+  if (sizes.max !== max)
+    out.push(
+      `${id}.vtu: meshSizes.max is ${sizes.max} mm, the recipe meshes at ${max} mm`,
+    );
+  if (sizes.min !== min)
+    out.push(
+      `${id}.vtu: meshSizes.min is ${sizes.min} mm, the recipe's is ${min} mm`,
+    );
+  const faces = {};
+  for (const entry of setup.faceSizes ?? [])
+    for (const face of entry.faceIds) faces[face] = Number(entry.size);
+  if (JSON.stringify(sizes.faces) !== JSON.stringify(faces))
+    out.push(
+      `${id}.vtu: meshSizes.faces ${JSON.stringify(sizes.faces)} are not its face sizes ${JSON.stringify(faces)}`,
+    );
+  // A region's own size is the one on its body (properties), which the
+  // Mesh panel shows and meshes with.
+  const regions = {};
+  for (const p of setup.properties)
+    if (p.maxElementSize !== undefined)
+      regions[p.id] = Number(p.maxElementSize);
+  if (JSON.stringify(sizes.regions) !== JSON.stringify(regions))
+    out.push(
+      `${id}.vtu: meshSizes.regions ${JSON.stringify(sizes.regions)} are not its region sizes ${JSON.stringify(regions)}`,
+    );
+  return out;
+}
+
 // A topology optimisation's read-out is the Results panel's final compliance
 // after the run: the analysis file opens on the Optimize step with the
 // recipe's settings, as a user types them, and the published record carries
@@ -242,6 +280,8 @@ function optimizationViolations(id, recipe, setup) {
     moveLimit: String(o.moveLimit),
     maxIterations: String(o.maxIterations),
     tolerance: String(o.tolerance),
+    projection: o.projection,
+    keepLoadsAndSupportsSolid: o.keepLoadsAndSupportsSolid,
   };
   for (const [key, value] of Object.entries(expected))
     if (setup.topOpt?.[key] !== value)

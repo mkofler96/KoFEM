@@ -5,10 +5,12 @@
 //! picked surface pairs, and the contact solve as a run the worker advances
 //! in steps, one active-set iteration at a time.
 
-use kofem_fem::contact::{ContactCg, ContactState, UnheldMotion};
+use kofem_fem::contact::{ContactCg, ContactState, Sliding, UnheldMotion};
+use kofem_fem::finite_contact::Stabilisation;
 use kofem_fem::general_contact::{GeneralContact, GeneralReport, DEFAULT_ROUNDS};
 use kofem_fem::index_as_u32;
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonStatus};
+use kofem_fem::widen_translations;
 use kofem_fem::FemError;
 use kofem_fem::TetMesh;
 use wasm_bindgen::prelude::*;
@@ -47,18 +49,23 @@ impl ContactPairs {
 
 /// Contact between all bodies for `ElasticModel.startContactSolve`: faces
 /// within `limit` (a length) of each other are paired before the solve; by
-/// default 1 % of the model's bounding box diagonal.
+/// default 1 % of the model's bounding box diagonal. With `finite_sliding`
+/// the pairs found slide finitely (`kofem_fem::contact::Sliding::Finite`).
 #[wasm_bindgen]
 pub struct GeneralContactOptions {
     limit: Option<f64>,
+    finite_sliding: bool,
 }
 
 #[wasm_bindgen]
 impl GeneralContactOptions {
     #[wasm_bindgen(constructor)]
     #[must_use]
-    pub fn new(limit: Option<f64>) -> GeneralContactOptions {
-        GeneralContactOptions { limit }
+    pub fn new(limit: Option<f64>, finite_sliding: bool) -> GeneralContactOptions {
+        GeneralContactOptions {
+            limit,
+            finite_sliding,
+        }
     }
 }
 
@@ -71,6 +78,38 @@ impl GeneralContactOptions {
         };
         GeneralContact::new(limit, DEFAULT_ROUNDS)
     }
+
+    /// How the pairs found slide.
+    pub(crate) fn sliding(&self) -> Sliding {
+        sliding(self.finite_sliding)
+    }
+}
+
+/// Finite sliding where `finite`, else small.
+pub(crate) fn sliding(finite: bool) -> Sliding {
+    if finite {
+        Sliding::Finite
+    } else {
+        Sliding::Small
+    }
+}
+
+/// The sliding of each picked contact from its flag in `flags`: 1 for
+/// finite sliding, 0 for small.
+///
+/// # Errors
+/// A flag other than 0 or 1.
+pub(crate) fn picked_sliding(flags: &[u8]) -> Result<Vec<Sliding>, JsError> {
+    flags
+        .iter()
+        .enumerate()
+        .map(|(index, &flag)| match flag {
+            0 | 1 => Ok(sliding(flag == 1)),
+            _ => Err(JsError::new(&format!(
+                "contact {index}: finite sliding flag {flag}, expected 0 or 1"
+            ))),
+        })
+        .collect()
 }
 
 /// A contact solve in progress (from `ElasticModel.startContactSolve`).
@@ -80,6 +119,10 @@ pub struct ContactRun {
     /// Why the solve was refused, when a body only contact holds is loaded
     /// in a motion nothing holds.
     pub(crate) unheld: Option<(usize, UnheldMotion)>,
+    /// Why the solve was refused, when reaching the contact that holds a
+    /// body would carry it further than its own size: a vertex of it, how
+    /// far and its size.
+    pub(crate) travel: Option<(usize, f64, f64)>,
     pub(crate) status: NewtonStatus,
     pub(crate) preconditioner: String,
     /// The mesh's vertices: the nodes the app has, numbered first.
@@ -100,13 +143,39 @@ impl ContactRun {
         self.status = match self.run.advance(budget) {
             Ok(status) => status,
             Err(error) => {
-                if let FemError::ContactUnheld { node, motion } = error {
-                    self.unheld = Some((node, motion));
+                match error {
+                    FemError::ContactUnheld { node, motion } => self.unheld = Some((node, motion)),
+                    FemError::ContactTravel { node, travel, size } => {
+                        self.travel = Some((node, travel, size));
+                    }
+                    _ => {}
                 }
                 return Err(to_js(&error));
             }
         };
         Ok(self.status == NewtonStatus::Converged)
+    }
+
+    /// After `advance` refused a body that reaching its contact would carry
+    /// further than its own size: a vertex of it.
+    #[wasm_bindgen(getter, js_name = travelNode)]
+    #[must_use]
+    pub fn travel_node(&self) -> Option<u32> {
+        self.travel.map(|(node, _, _)| index_as_u32(node))
+    }
+
+    /// How far the solve would carry that body, in model units.
+    #[wasm_bindgen(getter, js_name = travelDistance)]
+    #[must_use]
+    pub fn travel_distance(&self) -> Option<f64> {
+        self.travel.map(|(_, travel, _)| travel)
+    }
+
+    /// That body's size, its bounding-box diagonal.
+    #[wasm_bindgen(getter, js_name = travelSize)]
+    #[must_use]
+    pub fn travel_size(&self) -> Option<f64> {
+        self.travel.map(|(_, _, size)| size)
     }
 
     /// After `advance` refused a body only contact holds: a vertex of it.
@@ -139,7 +208,8 @@ impl ContactRun {
     pub fn iteration(&self) -> usize {
         match self.status {
             NewtonStatus::Solving { iteration, .. } => iteration.saturating_sub(1),
-            NewtonStatus::Iterated { iteration, .. } => iteration,
+            NewtonStatus::Iterated { iteration, .. }
+            | NewtonStatus::Travelled { iteration, .. } => iteration,
             // Linear elasticity has no stability check to run.
             NewtonStatus::Checking { .. } | NewtonStatus::Converged => 0,
         }
@@ -225,6 +295,7 @@ impl ContactRun {
                 report: report.clone(),
                 touching_interfaces: state.touching_interfaces(),
             });
+        let reduction = self.run.solver().tie_reduction().cloned();
         let solution = self.run.into_solution().map_err(|error| to_js(&error))?;
         let iterations = solution
             .increments
@@ -238,15 +309,23 @@ impl ContactRun {
             .sum();
         Ok(ContactSolution {
             general,
+            stabilisation: None,
             elastic: ElasticSolution {
-                full_dofs: solution.displacements.clone(),
+                // A tied solve's reactions go through its ties, which take
+                // all six DOFs of a node.
+                full_dofs: if reduction.is_some() {
+                    widen_translations(&solution.displacements)
+                } else {
+                    solution.displacements.clone()
+                },
                 displacements: solution.displacements,
                 iterations: cg_iterations,
                 relative_residual: solution.relative_residual,
                 unused_vertices: solution.unused_vertices,
                 level_sizes: Vec::new(),
-                reduction: None,
+                reduction,
                 internal_force: None,
+                contact_force: Some(state.nodal_force.clone()),
             },
             state,
             iterations,
@@ -267,6 +346,9 @@ pub struct ContactSolution {
     iterations: usize,
     vertex_count: usize,
     general: Option<GeneralContactReport>,
+    /// The body whose weak springs hold the largest share of its load, under
+    /// large deformation.
+    stabilisation: Option<Stabilisation>,
 }
 
 impl ContactSolution {
@@ -285,10 +367,11 @@ impl ContactSolution {
 impl ContactSolution {
     /// The solution `elastic` with its contact `state` over picked contacts
     /// only, reached in `iterations` Newton (active-set) iterations, on a
-    /// mesh of `vertex_count` vertices.
+    /// mesh of `vertex_count` vertices, the body whose springs hold the
+    /// largest share of its load `stabilisation`.
     pub(crate) fn new(
         elastic: ElasticSolution,
-        state: ContactState,
+        (state, stabilisation): (ContactState, Option<Stabilisation>),
         iterations: usize,
         vertex_count: usize,
     ) -> Self {
@@ -298,6 +381,7 @@ impl ContactSolution {
             iterations,
             vertex_count,
             general: None,
+            stabilisation,
         }
     }
 }
@@ -355,11 +439,25 @@ impl ContactSolution {
             .collect()
     }
 
-    /// The area each slave vertex's pressure acts on (Dⱼⱼ).
+    /// The area each slave vertex's pressure is taken over: pressure times area
+    /// is its normal force (see `ContactState::area`).
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn area(&self) -> Vec<f64> {
         self.at_vertices(&self.state.area)
+    }
+
+    /// The unit direction each slave vertex's condition holds it along, 3
+    /// per vertex: the outward normal of the vertex's own surface, less what
+    /// a support holds. The condition pushes the vertex with
+    /// −pressure·area·normal.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn normal(&self) -> Vec<f64> {
+        self.at_vertices(&self.state.normal)
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     /// The contact pair each slave vertex's condition belongs to, as an
@@ -417,6 +515,30 @@ impl ContactSolution {
     #[must_use]
     pub fn general(&self) -> Option<GeneralContactReport> {
         self.general.clone()
+    }
+
+    /// Under large deformation, a vertex of the body only contact holds
+    /// whose weak stabilising springs hold the largest share of its load
+    /// at the solution; undefined where the springs hold nothing.
+    #[wasm_bindgen(getter, js_name = stabilisedNode)]
+    #[must_use]
+    pub fn stabilised_node(&self) -> Option<u32> {
+        self.stabilisation.map(|held| index_as_u32(held.node))
+    }
+
+    /// That share, at most `stabilisedLimit`.
+    #[wasm_bindgen(getter, js_name = stabilisedShare)]
+    #[must_use]
+    pub fn stabilised_share(&self) -> Option<f64> {
+        self.stabilisation.map(|held| held.share)
+    }
+
+    /// With `stabilisedShare`, the most of a body's load the springs may
+    /// hold.
+    #[wasm_bindgen(getter, js_name = stabilisedLimit)]
+    #[must_use]
+    pub fn stabilised_limit(&self) -> Option<f64> {
+        self.stabilisation.map(|held| held.limit)
     }
 }
 

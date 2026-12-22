@@ -19,6 +19,7 @@
 import { fmt, fmtSmallErr } from "./format.mjs";
 import { tex, texBlock } from "./tex.mjs";
 import { siteFooter, siteHeader } from "../../../web/site-layout.mjs";
+import { sourceUrl, treeUrl } from "../../../web/source-links.mjs";
 
 import {
   RESULT_VIEWER_HEAD,
@@ -28,7 +29,6 @@ import { FIELDS, viewerUrl } from "./viewer.mjs";
 import { isPlaneDiscretization, readoutQuantity } from "./recipe.mjs";
 
 const SITE = "https://kofem.org";
-const REPO = "https://github.com/mkofler96/KoFEM";
 const MINUS = "−";
 
 const esc = (s) =>
@@ -39,6 +39,12 @@ const esc = (s) =>
     .replace(/"/g, "&quot;");
 
 const minus = (s) => s.replace(/^-/, MINUS);
+// Three significant digits, written out where toPrecision would switch to an
+// exponent (1367 → 1370, not 1.37e+3).
+const threeDigits = (x) => {
+  const s = x.toPrecision(3);
+  return s.includes("e+") ? String(Number(s)) : s;
+};
 
 /** Five significant digits as HTML — the digits run.mjs prints, typeset. */
 function num(x) {
@@ -237,8 +243,12 @@ const imagePath = (id) => `/examples/${id}.png`;
 // view (public/theory/viewer.js) can relabel them when the reader switches
 // fields.
 function fieldRange(fig) {
-  const v = (x) => withUnit(minus(x.toPrecision(3)), fig.unit);
-  return `<span data-legend="min">${v(fig.min)}</span><span class="bar" aria-hidden="true"></span><span data-legend="max">${v(fig.max)}</span>`;
+  const v = (x) => withUnit(minus(threeDigits(x)), fig.unit);
+  const top =
+    fig.cap === undefined
+      ? `<span data-legend="max">${v(fig.max)}</span>`
+      : `<span data-legend="max" role="img" aria-label="at least ${v(fig.max)}, peak ${v(fig.peak)}" title="Peak ${v(fig.peak)}">≥ ${v(fig.max)}</span>`;
+  return `<span data-legend="min">${v(fig.min)}</span><span class="bar" aria-hidden="true"></span>${top}`;
 }
 
 /**
@@ -248,6 +258,7 @@ function fieldRange(fig) {
  */
 function resultFigure(e) {
   const fig = e.figure;
+  if (fig.kind === "design") return designFigure(e);
   const name = FIELDS[fig.field]?.name;
   if (!name)
     throw new Error(`${e.id}: no name for figure field "${fig.field}"`);
@@ -263,6 +274,26 @@ function resultFigure(e) {
         </div>
         <div class="colorbar">${fieldRange(fig)}</div>
         <figcaption><span data-legend="name">${esc(name)}</span>, ${esc(shape)}. The result of running the model that Open in KoFEM loads.</figcaption>
+      </figure>`;
+}
+
+/**
+ * An optimized design's figure (KOF-315): the surface the app's Smooth
+ * boundary view draws, in one colour, so there is no colour bar to read.
+ */
+function designFigure(e) {
+  const fig = e.figure;
+  const level = e.settings?.threshold;
+  if (typeof level !== "number")
+    throw new Error(`${e.id}: a design figure needs settings.threshold`);
+  const view = `Smooth boundary (isosurface) at density ${level}`;
+  return `
+      <figure class="result result-viewer" data-viewer="${viewerUrl(e.id)}" data-aspect="${fig.width} / ${fig.height}">
+        <div class="viewer-stage">
+          <img src="${imagePath(e.id)}" width="${fig.width}" height="${fig.height}" alt="${esc(`${e.name}: the optimized design, its smooth boundary at density ${level}`)}" />
+          <p class="viewer-hint" hidden></p>
+        </div>
+        <figcaption>${esc(view)}, as the app draws the optimized design. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>`;
 }
 
@@ -392,7 +423,8 @@ const kTick = (e) =>
   e >= 6 ? `${10 ** (e - 6)}M` : e >= 3 ? `${10 ** (e - 3)}k` : `${10 ** e}`;
 const pctTick = (e) => (e < 0 ? (10 ** e).toFixed(-e) : String(10 ** e));
 
-function chart(study, tolPct) {
+/** The study's differences from the reference against DOFs, log–log. */
+export function convergenceChart(study) {
   const points = study.series.flatMap((s) => s.points);
   for (const p of points)
     if (Math.abs(p.errPct) < 1e-9)
@@ -400,10 +432,7 @@ function chart(study, tolPct) {
         `study "${study.id}": an exact result (0 % error) cannot be placed on the log error axis`,
       );
   const [x0, x1] = decadeRange(points.map((p) => p.dofs));
-  const [y0, y1] = decadeRange([
-    ...points.map((p) => Math.abs(p.errPct)),
-    tolPct,
-  ]);
+  const [y0, y1] = decadeRange(points.map((p) => Math.abs(p.errPct)));
   const pw = W - PAD.l - PAD.r,
     ph = H - PAD.t - PAD.b;
   const X = (v) => PAD.l + ((Math.log10(v) - x0) / (x1 - x0)) * pw;
@@ -422,9 +451,6 @@ function chart(study, tolPct) {
       `<text class="tick" x="${PAD.l - 6}" y="${f(Y(10 ** e) + 3.5)}" text-anchor="end">${pctTick(e)}</text>`,
     );
 
-  const tolY = f(Y(tolPct));
-  const tol = `<line class="tol" x1="${PAD.l}" x2="${PAD.l + pw}" y1="${tolY}" y2="${tolY}"/><text class="tol-label" x="${PAD.l + pw - 4}" y="${f(Y(tolPct) - 5)}" text-anchor="end">tolerance ±${tolPct} %</text>`;
-
   const series = study.series
     .map((s, i) => {
       const path = s.points
@@ -435,14 +461,10 @@ function chart(study, tolPct) {
         .join(" ");
       const marks = s.points
         .map((p) => {
-          const under = p.errPct < 0;
           const tip = `${s.label}, ${p.mesh}: ${int(p.dofs)} DOFs, difference ${p.errPct > 0 ? "+" : MINUS}${Math.abs(p.errPct).toFixed(2)} %${p.ci ? " (the example's mesh)" : ""}`;
           const cx = f(X(p.dofs)),
             cy = f(Y(Math.abs(p.errPct)));
-          const ci = p.ci
-            ? `<circle class="ci-ring" cx="${cx}" cy="${cy}" r="9"/>`
-            : "";
-          return `<g><title>${esc(tip)}</title><circle class="hit" cx="${cx}" cy="${cy}" r="10"/><circle class="mark s${i + 1}${under ? " under" : " over"}" cx="${cx}" cy="${cy}" r="4.5"/>${ci}</g>`;
+          return `<g><title>${esc(tip)}</title><circle class="hit" cx="${cx}" cy="${cy}" r="10"/><circle class="mark s${i + 1}" cx="${cx}" cy="${cy}" r="4.5"/></g>`;
         })
         .join("");
       return `<path class="line s${i + 1}" d="${path}"/>${marks}`;
@@ -454,7 +476,6 @@ function chart(study, tolPct) {
             ${grid.join("\n            ")}
             <line class="axis" x1="${PAD.l}" x2="${PAD.l + pw}" y1="${PAD.t + ph}" y2="${PAD.t + ph}"/>
             <line class="axis" x1="${PAD.l}" x2="${PAD.l}" y1="${PAD.t}" y2="${PAD.t + ph}"/>
-            ${tol}
             ${series}
             <text class="axis-title" x="${PAD.l + pw}" y="${H - 5}" text-anchor="end">degrees of freedom</text>
           </svg>`;
@@ -523,7 +544,7 @@ function rateChart(study, rates) {
       const marks = rel
         .map((h, j) => {
           const tip = `${s.label}, ${s.levels[j]}: discretisation error ${errs[j].toPrecision(2)} %`;
-          return `<g><title>${esc(tip)}</title><circle class="hit" cx="${f(X(h))}" cy="${f(Y(errs[j]))}" r="10"/><circle class="mark s${i + 1} under" cx="${f(X(h))}" cy="${f(Y(errs[j]))}" r="4.5"/></g>`;
+          return `<g><title>${esc(tip)}</title><circle class="hit" cx="${f(X(h))}" cy="${f(Y(errs[j]))}" r="10"/><circle class="mark s${i + 1}" cx="${f(X(h))}" cy="${f(Y(errs[j]))}" r="4.5"/></g>`;
         })
         .join("");
       return `${guide}<path class="line s${i + 1}" d="${path}"/>${marks}`;
@@ -599,7 +620,7 @@ function rateSection(study, def, row) {
             </tbody>
           </table>
         </div>
-        <p>${theory}${noRate} The error shrinks as h<sup>rate</sup>. <a href="${REPO}/blob/main/examples/validation/lib/rates.mjs">Method</a>.</p>`;
+        <p>${theory}${noRate} The error shrinks as h<sup>rate</sup>. <a href="${sourceUrl("examples/validation/lib/rates.mjs")}">Method</a>.</p>`;
 }
 
 function convergenceSection(study, def, row) {
@@ -627,9 +648,9 @@ function convergenceSection(study, def, row) {
       <section class="study" id="convergence" data-study="${study.id}">
         <h3>Mesh convergence: ${esc(study.title)}</h3>
         <figure class="chart">
-          <div class="legend">${legend}<span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
-          ${chart(study, row.tolPct)}
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          <div class="legend">${legend}</div>
+          ${convergenceChart(study)}
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
         <p>${esc(def.note)}</p>${rateSection(study, def, row)}
         <details>
@@ -660,14 +681,24 @@ function inApp(e) {
   if (!e.readout)
     return `<p>In the app: <a href="/app/?example=${encodeURIComponent(e.id)}" data-testid="reproduce-open">open the model</a>, with its supports, loads and settings.</p>`;
   const { field, stat, value } = e.readout;
-  const plotField = field === "|U|" ? "Displacement (magnitude)" : field;
+  const symbol = APP_SYMBOLS[field];
+  if (symbol === undefined)
+    throw new Error(`${e.id}: no app symbol for the read-out field "${field}"`);
+  // The app stores a plot's field under one name (data-field, the value of
+  // its Field list) and shows it under another.
+  const stored = field === "|U|" ? "Displacement (magnitude)" : field;
+  const shown = field === "|U|" ? stored : symbol;
   return `<p>
         In the app: <a href="/app/?example=${encodeURIComponent(e.id)}" data-testid="reproduce-open">open the model</a>,
         then Studies → Static 1 → Run static solve, select the result plot and set Field to
-        ${esc(plotField)}. Under Min and max, the panel shows
-        <span class="readout" data-testid="app-readout" data-field="${esc(plotField)}" data-stat="${esc(`${stat} ${field}`)}" data-value="${esc(value)}">${esc(`${stat} ${field}`)} ${esc(value)}</span>.
+        ${esc(shown)}. Under Min and max, the panel shows
+        <span class="readout" data-testid="app-readout" data-field="${esc(stored)}" data-stat="${esc(`${stat} ${symbol}`)}" data-value="${esc(value)}">${esc(`${stat} ${symbol}`)} ${esc(value)}</span>.
       </p>`;
 }
+
+// A read-out's field as the app writes it in its legend and its Min and max
+// rows (web/src/lib/resultField.ts, resultFieldSymbol).
+const APP_SYMBOLS = { "|U|": "|u|", Ux: "ux", Uy: "uy", Uz: "uz" };
 
 const DOF_NAMES = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
 const AXES = ["x", "y", "z"];
@@ -685,7 +716,7 @@ function planeStep(d, point) {
 
 /** A recipe's optimization study, as the Optimize panel asks for it. */
 function optimizeStep(o) {
-  return `Add an optimization study and run it: minimum compliance, volume fraction ${trim(o.volumeFraction)}, penalty p = ${trim(o.penalty)}, filter r<sub>min</sub> = ${trim(o.filterRadius)} mm; under Advanced, move limit ${trim(o.moveLimit)}, at most ${trim(o.maxIterations)} iterations, tolerance ${trim(o.tolerance)}.`;
+  return `Add an optimization study and run it: minimum compliance, volume fraction ${trim(o.volumeFraction)}, penalty p = ${trim(o.penalty)}, filter r<sub>min</sub> = ${trim(o.filterRadius)} mm, Crisp design ${o.projection ? "checked" : "unchecked"}, Keep loads and supports solid ${o.keepLoadsAndSupportsSolid ? "checked" : "unchecked"}; under Advanced, move limit ${trim(o.moveLimit)}, at most ${trim(o.maxIterations)} iterations, tolerance ${trim(o.tolerance)}.`;
 }
 
 /** The GUI steps that rebuild a recipe example from its STEP file (lib/recipe.mjs). */
@@ -770,6 +801,15 @@ export function byHand(e) {
       (l, i) =>
         `Load “${esc(l.name)}”: ${load(l)} on ${faces(l.faces, pickOf("loads", i))}.`,
     ),
+    ...(r.contacts ?? []).map(
+      (c) =>
+        `Contact “${esc(c.name)}”: side A ${faces(c.facesA, showcasePick)}, side B ${faces(c.facesB, showcasePick)}${c.sliding === "finite" ? ", Finite sliding" : ""}.`,
+    ),
+    ...(r.largeDeformation
+      ? [
+          `In the Solve panel, tick Large deformation with ${r.largeDeformation.increments} load increments.`,
+        ]
+      : []),
     ...(r.temperature
       ? [
           `Under Boundary conditions, add a temperature change ΔT = ${esc(r.temperature.formula)} °C.`,
@@ -833,9 +873,9 @@ export function renderIndexPage(data, allEntries) {
       derives the answer and compares KoFEM's result with it.</p>
       <p class="meta">
         ${passed} of ${benchmarks.length} benchmarks within their tolerance ·
-        engine ${esc(data.engine)} · ${esc(data.generated)} ·
+        <span class="build-name" title="Engine build ${esc(data.engine)}">${esc(data.generated)}</span> ·
         <a href="/examples/results.json">results.json</a> ·
-        <a href="${REPO}/tree/develop/examples">source</a>
+        <a href="${treeUrl("examples")}">source</a>
       </p>
       ${groups}
 
@@ -1026,9 +1066,10 @@ function meshRows(e) {
   ];
 }
 
-// The solver line: every example is solved as the app solves it.
+// The solver line: every example is solved as the app solves it. Which builds
+// solved it means nothing to a reader, so their names are on hover.
 function solverText(e, data) {
-  const engine = esc(e.engine ?? data.engine);
+  const engine = e.engine ?? data.engine;
   // The Rust module's build (lib/provenance.mjs): a case's comes with the
   // results, a showcase's with its record.
   const fem = e.kind === "case" ? (e.fem ?? data.fem) : e.fem;
@@ -1036,17 +1077,22 @@ function solverText(e, data) {
     throw new Error(
       `${e.id}: solved by the Rust module, but the published data names no build of it (fem); regenerate with ${e.kind === "case" ? "bun run validate:report" : "its generator (examples/gallery/)"}`,
     );
+  const built = (name, build) =>
+    `<span class="build-name" title="Build ${esc(build)}">${name}</span>`;
+  const rust = built("KoFEM's Rust module", fem);
+  const kernel = built("the KoFEM engine", engine);
+  const geometry = `geometry and mesh by ${kernel} (OCCT, Netgen)`;
   if (e.recipe?.optimize)
-    return `The app's topology optimizer (SIMP with MMA, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
+    return `The app's topology optimizer (SIMP with MMA) in ${rust}; ${geometry}`;
   if (e.mesh.elementType === "CPLANE3")
-    return `The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
+    return `The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner) in ${rust}; ${geometry}`;
   if (e.mesh.elementType === "CTETRA+CTRIA3")
-    return `The app's coupled shell–solid solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
+    return `The app's coupled shell–solid solver (conjugate gradients with algebraic multigrid) in ${rust}; ${geometry}`;
   if (e.mesh.elementType === "CTETRA+CBEAM")
-    return `The app's coupled beam–solid solver (conjugate gradients, KoFEM's Rust module, build ${esc(fem)}); geometry, beam axes and sections by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
+    return `The app's coupled beam–solid solver (conjugate gradients) in ${rust}; geometry, beam axes and sections by ${kernel} (OCCT, Netgen)`;
   if (e.mesh.elementType === "CTRIA3")
-    return `The app's shell solver (conjugate gradients, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
-  return `The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
+    return `The app's shell solver (conjugate gradients) in ${rust}; ${geometry}`;
+  return `The app's default solver (conjugate gradients with algebraic multigrid) in ${rust}; ${geometry}`;
 }
 
 /**

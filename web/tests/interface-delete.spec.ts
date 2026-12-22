@@ -14,7 +14,7 @@ import path from "path";
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { gotoApp, importStep } from "./fixtures/app";
-import { openTree } from "./fixtures/tree";
+import { openTree, setElementType } from "./fixtures/tree";
 
 const TWO_BOXES = path.resolve("..", "test_files", "two_boxes.stp");
 
@@ -144,4 +144,38 @@ test("a deleted interface gives each body its own nodes and stays deleted throug
   await expect(page.getByTestId("tree-mesh-1")).not.toContainText(
     "out of date",
   );
+});
+
+// KOF-665: a body set to Shell after its interface was deleted and the model
+// meshed. The mesh no longer matches the element type, so it is out of date;
+// re-meshing is refused by the interface's name, with the way out.
+test("a body set to Shell after its interface is deleted marks the mesh out of date and names the way out @pipeline", async ({
+  page,
+}) => {
+  await importStep(page, TWO_BOXES);
+  await row(page).hover();
+  await page.getByTestId("tree-delete-interface-1").click();
+  await confirmDialog(page).getByRole("button", { name: "Delete" }).click();
+  await mesh(page, "add-mesh");
+  await expect(page.getByTestId("tree-mesh-1")).not.toContainText(
+    "out of date",
+  );
+
+  await setElementType(page, 1, "shell");
+  await expect(page.getByTestId("tree-mesh-1")).toContainText("out of date");
+  await openTree(page, "static");
+  await expect(
+    page.getByText("Re-mesh: the element type of Body 1 changed after meshing"),
+  ).toBeVisible();
+
+  await openTree(page, "mesh");
+  await page
+    .getByRole("button")
+    .filter({ hasText: /generate mesh/i })
+    .click();
+  await expect(
+    page.getByText(
+      "The interface Body 1 ↔ Body 2 is removed, and only solids can be parted there. Set Body 1 to Solid.",
+    ),
+  ).toBeVisible();
 });

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useMeshNodeCount } from "../../hooks/useMeshStatistics";
 import { Fragment } from "react";
 import { useModelStore, loadKind } from "../../store/modelStore";
 import { APP_VERSION } from "../../lib/version";
@@ -10,6 +11,9 @@ import type { Projection } from "../../lib/projection";
 import { EngineStatus } from "./EngineStatus";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { statusMessages } from "../../i18n/messages/shell";
+import { modelSummaryMessages } from "../../i18n/messages/viewport";
+import { loadCounts } from "../../lib/modelDisplay";
+import type { ElementType } from "../../store/geometrySlice";
 import {
   isPicking,
   pickedCadFaceId,
@@ -22,16 +26,29 @@ import { MODEL_UNITS } from "../../lib/modelUnits";
 import styles from "./StatusBar.module.css";
 
 type StatusText = (typeof statusMessages)["en"];
+type LoadText = (typeof modelSummaryMessages)["en"];
 
-function countLabel(text: StatusText, kind: CountKind, value: number): string {
-  return {
-    nodes: () => text.nodes(value),
-    hexes: () => `${value} CHEXA`,
-    tets: () => `${value} CTETRA`,
-    fixedNodes: () => text.nodesFixed(value),
-    faceLoads: () => text.faceLoads(value),
-    nodalLoadDofs: () => text.nodalLoadDofs(value),
-  }[kind]();
+type CountLabel = { label: string; term?: ElementType };
+
+function countLabel(
+  text: StatusText,
+  loadText: LoadText,
+  kind: CountKind,
+  value: number,
+): CountLabel {
+  const labels: Record<CountKind, () => CountLabel> = {
+    nodes: () => ({ label: text.nodes(value) }),
+    hexes: () => ({ label: text.hexahedra(value), term: "CHEXA" }),
+    tets: () => ({ label: text.tetrahedra(value), term: "CTETRA" }),
+    shells: () => ({ label: text.shellTriangles(value), term: "CTRIA3" }),
+    beams: () => ({ label: text.beamElements(value), term: "CBEAM" }),
+    planes: () => ({ label: text.planeTriangles(value), term: "CPLANE3" }),
+    fixedNodes: () => ({ label: text.nodesFixed(value) }),
+    faceLoads: () => ({ label: loadText.faceLoads(value) }),
+    edgeLoads: () => ({ label: loadText.edgeLoads(value) }),
+    pointLoads: () => ({ label: loadText.pointLoads(value) }),
+  };
+  return labels[kind]();
 }
 
 function pickedCadFace(
@@ -172,8 +189,7 @@ export function StatusBar() {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
   const constraints = useModelStore((s) => s.constraints);
-  const loads = useModelStore((s) => s.loads);
-  const surfaceLoads = useModelStore((s) => s.surfaceLoads);
+  const couplingGroups = useModelStore((s) => s.couplingGroups);
   const result = useModelStore((s) => s.result);
   const mode = useModelStore((s) => s.mode);
   const picking = useModelStore(isPicking);
@@ -194,12 +210,14 @@ export function StatusBar() {
   const cadFaces = useModelStore((s) => s.cadFaces);
   const onStartScreen = useModelStore(showStartScreen);
   const text = useT(statusMessages);
+  const loadText = useT(modelSummaryMessages);
   const intl = useIntlTag();
   const picked = pickedCadFace(cadFaces, pickedFaceId);
   const pickedLabel =
     picked &&
     cadFaceLabel(picked.id, picked.face, text, intl, MODEL_UNITS.length);
 
+  const nodeCount = useMeshNodeCount();
   const hasGeometry = nodes.length > 0 || !!stepSurface;
   const hasSurface = nodes.length > 0;
 
@@ -208,16 +226,21 @@ export function StatusBar() {
     return !hasSurface;
   }
 
-  const hexCount = elements.filter((e) => e.type === "CHEXA").length;
-  const tetCount = elements.filter((e) => e.type === "CTETRA").length;
+  const ofType = (type: ElementType) =>
+    elements.filter((e) => e.type === type).length;
+  const loaded = loadCounts(loadGroups, couplingGroups);
   const counts = stepCounts(treeGroup, {
-    nodes: nodes.length,
-    hexes: hexCount,
-    tets: tetCount,
+    ...(nodeCount?.kind === "value" && { nodes: nodeCount.nodes }),
+    hexes: ofType("CHEXA"),
+    tets: ofType("CTETRA"),
+    shells: ofType("CTRIA3"),
+    beams: ofType("CBEAM"),
+    planes: ofType("CPLANE3"),
     fixedNodes: new Set(constraints.map((c) => c.nodeId)).size,
-    faceLoads: surfaceLoads.length,
-    nodalLoadDofs: loads.length,
-  }).map(({ kind, value }) => countLabel(text, kind, value));
+    faceLoads: loaded.face,
+    edgeLoads: loaded.edge,
+    pointLoads: loaded.point,
+  }).map(({ kind, value }) => countLabel(text, loadText, kind, value));
 
   // Load glyphs are only drawn outside the deformed-result view. Moment arrows
   // look identical in both display modes (they have no per-node form), so the
@@ -243,10 +266,12 @@ export function StatusBar() {
                   {pickedLabel}
                 </span>
               )
-            : counts.map((count, i) => (
-                <Fragment key={count}>
+            : counts.map(({ label, term }, i) => (
+                <Fragment key={label}>
                   {i > 0 && <span className={styles.sep}>·</span>}
-                  <span className={styles.stat}>{count}</span>
+                  <span className={styles.stat} title={term}>
+                    {label}
+                  </span>
                 </Fragment>
               ))}
       </div>
@@ -371,7 +396,7 @@ export function StatusBar() {
         </span>
         <a
           className={styles.discLink}
-          href="https://github.com/mkofler96/KoFEM/blob/main/DISCLAIMER.md"
+          href="/terms/"
           target="_blank"
           rel="noopener"
           title={text.noWarrantyTip}

@@ -629,6 +629,66 @@ export const refusalMessages = defineMessages({
     pt: (body: number, motion: string) =>
       `O corpo ${body} só é segurado pelo contato, que não consegue retê-lo: a carga o faria ${motion}.`,
   },
+  contactProblem: {
+    en: (contact: string, reason: string) => `Contact ${contact}: ${reason}`,
+    de: (contact: string, reason: string) => `Kontakt ${contact}: ${reason}`,
+    fr: (contact: string, reason: string) => `Contact ${contact} : ${reason}`,
+    it: (contact: string, reason: string) => `Contatto ${contact}: ${reason}`,
+    es: (contact: string, reason: string) => `Contacto ${contact}: ${reason}`,
+    pt: (contact: string, reason: string) => `Contato ${contact}: ${reason}`,
+  },
+  contactsProblem: {
+    en: (contacts: string, reason: string) => `Contacts ${contacts}: ${reason}`,
+    de: (contacts: string, reason: string) => `Kontakte ${contacts}: ${reason}`,
+    fr: (contacts: string, reason: string) =>
+      `Contacts ${contacts} : ${reason}`,
+    it: (contacts: string, reason: string) => `Contatti ${contacts}: ${reason}`,
+    es: (contacts: string, reason: string) =>
+      `Contactos ${contacts}: ${reason}`,
+    pt: (contacts: string, reason: string) => `Contatos ${contacts}: ${reason}`,
+  },
+  contactAddedProblem: {
+    en: (reason: string) =>
+      `A contact the solve added where the bodies meet: ${reason}`,
+    de: (reason: string) =>
+      `Ein Kontakt, den die Berechnung dort ergänzt hat, wo sich die Körper berühren: ${reason}`,
+    fr: (reason: string) =>
+      `Un contact ajouté par le calcul là où les corps se touchent : ${reason}`,
+    it: (reason: string) =>
+      `Un contatto aggiunto dal calcolo dove i corpi si toccano: ${reason}`,
+    es: (reason: string) =>
+      `Un contacto que el cálculo añadió donde los cuerpos se tocan: ${reason}`,
+    pt: (reason: string) =>
+      `Um contato que o cálculo adicionou onde os corpos se tocam: ${reason}`,
+  },
+  contactTooFar: {
+    en: (body: number, travel: string, size: string) =>
+      `Body ${body} would have to move ${travel} mm to reach the contact that holds it, more than its own size (${size} mm). A small-deformation solve does not follow a move that large: close the gap in the model, or add a support.`,
+    de: (body: number, travel: string, size: string) =>
+      `Körper ${body} müsste sich ${travel} mm bewegen, um den Kontakt zu erreichen, der ihn hält, mehr als seine eigene Größe (${size} mm). Eine Berechnung mit kleinen Verformungen folgt keiner so großen Bewegung: Schließen Sie den Spalt im Modell oder fügen Sie eine Lagerung hinzu.`,
+    fr: (body: number, travel: string, size: string) =>
+      `Le corps ${body} devrait se déplacer de ${travel} mm pour atteindre le contact qui le tient, plus que sa propre taille (${size} mm). Un calcul en petites déformations ne suit pas un déplacement aussi grand : fermez l'écart dans le modèle ou ajoutez un appui.`,
+    it: (body: number, travel: string, size: string) =>
+      `Il corpo ${body} dovrebbe spostarsi di ${travel} mm per raggiungere il contatto che lo trattiene, più della sua stessa dimensione (${size} mm). Un calcolo a piccole deformazioni non segue uno spostamento così grande: chiudi la distanza nel modello o aggiungi un vincolo.`,
+    es: (body: number, travel: string, size: string) =>
+      `El cuerpo ${body} tendría que moverse ${travel} mm para alcanzar el contacto que lo sujeta, más que su propio tamaño (${size} mm). Un cálculo de pequeñas deformaciones no sigue un movimiento tan grande: cierre la separación en el modelo o añada un apoyo.`,
+    pt: (body: number, travel: string, size: string) =>
+      `O corpo ${body} teria de se mover ${travel} mm para alcançar o contato que o segura, mais do que o próprio tamanho (${size} mm). Um cálculo de pequenas deformações não acompanha um movimento tão grande: feche a folga no modelo ou adicione um apoio.`,
+  },
+  contactBarelyHolds: {
+    en: (body: number, motion: string, share: string, limit: string) =>
+      `Contact barely holds body ${body}: its load would make it ${motion}, and the stabilising springs would carry ${share} % of it (limit ${limit} %).`,
+    de: (body: number, motion: string, share: string, limit: string) =>
+      `Der Kontakt hält Körper ${body} kaum: Seine Last würde ihn ${motion}, und die stabilisierenden Federn müssten ${share} % davon tragen (Grenze ${limit} %).`,
+    fr: (body: number, motion: string, share: string, limit: string) =>
+      `Le contact retient à peine le corps ${body} : sa charge le ferait ${motion}, et les ressorts de stabilisation en porteraient ${share} % (limite ${limit} %).`,
+    it: (body: number, motion: string, share: string, limit: string) =>
+      `Il contatto trattiene a malapena il corpo ${body}: il suo carico lo farebbe ${motion}, e le molle di stabilizzazione ne porterebbero il ${share} % (limite ${limit} %).`,
+    es: (body: number, motion: string, share: string, limit: string) =>
+      `El contacto apenas retiene el cuerpo ${body}: su carga lo haría ${motion}, y los resortes de estabilización soportarían el ${share} % (límite ${limit} %).`,
+    pt: (body: number, motion: string, share: string, limit: string) =>
+      `O contato mal retém o corpo ${body}: a carga o faria ${motion}, e as molas de estabilização suportariam ${share} % dela (limite ${limit} %).`,
+  },
   holdOneBody: {
     en: "Add a support or connect it to another body.",
     de: "Fügen Sie eine Lagerung hinzu oder verbinden Sie ihn mit einem anderen Körper.",
@@ -645,74 +705,139 @@ export const refusalMessages = defineMessages({
     es: "Añade apoyos o únelos a otros cuerpos.",
     pt: "Adicione apoios ou ligue-os a outros corpos.",
   },
+  // One warning for the bodies that take the same remedies (KOF-633); how
+  // thin each wall is goes in thinWallDetail, on hover. Where quadratic
+  // elements are a remedy, the row switches to them, so it names no panel.
   thinWall: {
-    en: (body: number, across: string, thickness: string) =>
-      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.`,
-    de: (body: number, across: string, thickness: string) =>
-      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente (Netz-Bereich) oder setzen Sie den Körper auf Schale.`,
-    fr: (body: number, across: string, thickness: string) =>
-      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques (panneau Maillage) ou passez le corps en Coque.`,
-    it: (body: number, across: string, thickness: string) =>
-      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici (pannello Mesh) o imposta il corpo su Guscio.`,
-    es: (body: number, across: string, thickness: string) =>
-      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos (panel Malla) o cambia el cuerpo a Lámina.`,
-    pt: (body: number, across: string, thickness: string) =>
-      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha) ou mude o corpo para Casca.`,
+    en: (bodies: string, count: number) =>
+      count === 1
+        ? `Thin wall on body ${bodies}: results may be far too stiff. Use quadratic elements or set the body to Shell.`
+        : `Thin walls on bodies ${bodies}: results may be far too stiff. Use quadratic elements or set the bodies to Shell.`,
+    de: (bodies: string, count: number) =>
+      count === 1
+        ? `Dünne Wand an Körper ${bodies}: die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente oder setzen Sie den Körper auf Schale.`
+        : `Dünne Wände an den Körpern ${bodies}: die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente oder setzen Sie die Körper auf Schale.`,
+    fr: (bodies: string, count: number) =>
+      count === 1
+        ? `Paroi mince sur le corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques ou passez le corps en Coque.`
+        : `Parois minces sur les corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques ou passez les corps en Coque.`,
+    it: (bodies: string, count: number) =>
+      count === 1
+        ? `Parete sottile sul corpo ${bodies}: i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici o imposta il corpo su Guscio.`
+        : `Pareti sottili sui corpi ${bodies}: i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici o imposta i corpi su Guscio.`,
+    es: (bodies: string, count: number) =>
+      count === 1
+        ? `Pared delgada en el cuerpo ${bodies}: los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos o cambia el cuerpo a Lámina.`
+        : `Paredes delgadas en los cuerpos ${bodies}: los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos o cambia los cuerpos a Lámina.`,
+    pt: (bodies: string, count: number) =>
+      count === 1
+        ? `Parede fina no corpo ${bodies}: os resultados podem ficar rígidos demais. Use elementos quadráticos ou mude o corpo para Casca.`
+        : `Paredes finas nos corpos ${bodies}: os resultados podem ficar rígidos demais. Use elementos quadráticos ou mude os corpos para Casca.`,
   },
   // The model refuses a shell (contact, KOF-505), so only quadratic elements.
   thinWallQuadratic: {
-    en: (body: number, across: string, thickness: string) =>
-      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Use quadratic elements (Mesh panel).`,
-    de: (body: number, across: string, thickness: string) =>
-      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente (Netz-Bereich).`,
-    fr: (body: number, across: string, thickness: string) =>
-      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques (panneau Maillage).`,
-    it: (body: number, across: string, thickness: string) =>
-      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici (pannello Mesh).`,
-    es: (body: number, across: string, thickness: string) =>
-      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos (panel Malla).`,
-    pt: (body: number, across: string, thickness: string) =>
-      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha).`,
+    en: (bodies: string, count: number) =>
+      count === 1
+        ? `Thin wall on body ${bodies}: results may be far too stiff. Use quadratic elements.`
+        : `Thin walls on bodies ${bodies}: results may be far too stiff. Use quadratic elements.`,
+    de: (bodies: string, count: number) =>
+      count === 1
+        ? `Dünne Wand an Körper ${bodies}: die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente.`
+        : `Dünne Wände an den Körpern ${bodies}: die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente.`,
+    fr: (bodies: string, count: number) =>
+      count === 1
+        ? `Paroi mince sur le corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques.`
+        : `Parois minces sur les corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques.`,
+    it: (bodies: string, count: number) =>
+      count === 1
+        ? `Parete sottile sul corpo ${bodies}: i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici.`
+        : `Pareti sottili sui corpi ${bodies}: i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici.`,
+    es: (bodies: string, count: number) =>
+      count === 1
+        ? `Pared delgada en el cuerpo ${bodies}: los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos.`
+        : `Paredes delgadas en los cuerpos ${bodies}: los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos.`,
+    pt: (bodies: string, count: number) =>
+      count === 1
+        ? `Parede fina no corpo ${bodies}: os resultados podem ficar rígidos demais. Use elementos quadráticos.`
+        : `Paredes finas nos corpos ${bodies}: os resultados podem ficar rígidos demais. Use elementos quadráticos.`,
   },
   // The model refuses quadratic elements, so only a shell.
   thinWallShell: {
-    en: (body: number, across: string, thickness: string) =>
-      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Set the body to Shell.`,
-    de: (body: number, across: string, thickness: string) =>
-      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Setzen Sie den Körper auf Schale.`,
-    fr: (body: number, across: string, thickness: string) =>
-      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Passez le corps en Coque.`,
-    it: (body: number, across: string, thickness: string) =>
-      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Imposta il corpo su Guscio.`,
-    es: (body: number, across: string, thickness: string) =>
-      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Cambia el cuerpo a Lámina.`,
-    pt: (body: number, across: string, thickness: string) =>
-      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Mude o corpo para Casca.`,
+    en: (bodies: string, count: number) =>
+      count === 1
+        ? `Thin wall on body ${bodies}: results may be far too stiff. Set the body to Shell.`
+        : `Thin walls on bodies ${bodies}: results may be far too stiff. Set the bodies to Shell.`,
+    de: (bodies: string, count: number) =>
+      count === 1
+        ? `Dünne Wand an Körper ${bodies}: die Ergebnisse können viel zu steif sein. Setzen Sie den Körper auf Schale.`
+        : `Dünne Wände an den Körpern ${bodies}: die Ergebnisse können viel zu steif sein. Setzen Sie die Körper auf Schale.`,
+    fr: (bodies: string, count: number) =>
+      count === 1
+        ? `Paroi mince sur le corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Passez le corps en Coque.`
+        : `Parois minces sur les corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Passez les corps en Coque.`,
+    it: (bodies: string, count: number) =>
+      count === 1
+        ? `Parete sottile sul corpo ${bodies}: i risultati possono essere decisamente troppo rigidi. Imposta il corpo su Guscio.`
+        : `Pareti sottili sui corpi ${bodies}: i risultati possono essere decisamente troppo rigidi. Imposta i corpi su Guscio.`,
+    es: (bodies: string, count: number) =>
+      count === 1
+        ? `Pared delgada en el cuerpo ${bodies}: los resultados pueden ser demasiado rígidos. Cambia el cuerpo a Lámina.`
+        : `Paredes delgadas en los cuerpos ${bodies}: los resultados pueden ser demasiado rígidos. Cambia los cuerpos a Lámina.`,
+    pt: (bodies: string, count: number) =>
+      count === 1
+        ? `Parede fina no corpo ${bodies}: os resultados podem ficar rígidos demais. Mude o corpo para Casca.`
+        : `Paredes finas nos corpos ${bodies}: os resultados podem ficar rígidos demais. Mude os corpos para Casca.`,
   },
   // The model refuses both, so the one remedy left is a finer mesh.
   thinWallRefine: {
+    en: (bodies: string, count: number) =>
+      count === 1
+        ? `Thin wall on body ${bodies}: results may be far too stiff. This model takes neither quadratic elements nor shells: refine the mesh across the wall (Mesh panel).`
+        : `Thin walls on bodies ${bodies}: results may be far too stiff. This model takes neither quadratic elements nor shells: refine the mesh across the walls (Mesh panel).`,
+    de: (bodies: string, count: number) =>
+      count === 1
+        ? `Dünne Wand an Körper ${bodies}: die Ergebnisse können viel zu steif sein. Dieses Modell erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wand (Netz-Bereich).`
+        : `Dünne Wände an den Körpern ${bodies}: die Ergebnisse können viel zu steif sein. Dieses Modell erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wände (Netz-Bereich).`,
+    fr: (bodies: string, count: number) =>
+      count === 1
+        ? `Paroi mince sur le corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Ce modèle n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur de la paroi (panneau Maillage).`
+        : `Parois minces sur les corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Ce modèle n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur des parois (panneau Maillage).`,
+    it: (bodies: string, count: number) =>
+      count === 1
+        ? `Parete sottile sul corpo ${bodies}: i risultati possono essere decisamente troppo rigidi. Questo modello non accetta né elementi quadratici né gusci: infittisci la mesh attraverso la parete (pannello Mesh).`
+        : `Pareti sottili sui corpi ${bodies}: i risultati possono essere decisamente troppo rigidi. Questo modello non accetta né elementi quadratici né gusci: infittisci la mesh attraverso le pareti (pannello Mesh).`,
+    es: (bodies: string, count: number) =>
+      count === 1
+        ? `Pared delgada en el cuerpo ${bodies}: los resultados pueden ser demasiado rígidos. Este modelo no admite elementos cuadráticos ni láminas: refina la malla a través de la pared (panel Malla).`
+        : `Paredes delgadas en los cuerpos ${bodies}: los resultados pueden ser demasiado rígidos. Este modelo no admite elementos cuadráticos ni láminas: refina la malla a través de las paredes (panel Malla).`,
+    pt: (bodies: string, count: number) =>
+      count === 1
+        ? `Parede fina no corpo ${bodies}: os resultados podem ficar rígidos demais. Este modelo não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`
+        : `Paredes finas nos corpos ${bodies}: os resultados podem ficar rígidos demais. Este modelo não aceita elementos quadráticos nem cascas: refine a malha através das paredes (painel Malha).`,
+  },
+  thinWallDetail: {
     en: (body: number, across: string, thickness: string) =>
-      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. This model takes neither quadratic elements nor shells: refine the mesh across the wall (Mesh panel).`,
+      `Body ${body}: about ${across} linear elements across ${thickness} mm.`,
     de: (body: number, across: string, thickness: string) =>
-      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Dieses Modell erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wand (Netz-Bereich).`,
+      `Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm.`,
     fr: (body: number, across: string, thickness: string) =>
-      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Ce modèle n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur de la paroi (panneau Maillage).`,
+      `Corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur.`,
     it: (body: number, across: string, thickness: string) =>
-      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Questo modello non accetta né elementi quadratici né gusci: infittisci la mesh attraverso la parete (pannello Mesh).`,
+      `Corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore.`,
     es: (body: number, across: string, thickness: string) =>
-      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Este modelo no admite elementos cuadráticos ni láminas: refina la malla a través de la pared (panel Malla).`,
+      `Cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor.`,
     pt: (body: number, across: string, thickness: string) =>
-      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Este modelo não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`,
+      `Corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura.`,
   },
   // The check failing is a defect in KoFEM, not in the model, so the user is
   // told what to do without the check rather than why it failed.
   thinWallCheckFailed: {
-    en: "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements (Mesh panel), and please report this problem.",
-    de: "Die Wanddicke konnte nicht geprüft werden, daher würde eine für lineare Elemente zu dünne Wand nicht gemeldet. Verwenden Sie zur Sicherheit quadratische Elemente (Netz-Bereich) und melden Sie bitte dieses Problem.",
-    fr: "L'épaisseur des parois n'a pas pu être vérifiée : une paroi trop mince pour des éléments linéaires ne serait pas signalée. Par sécurité, utilisez des éléments quadratiques (panneau Maillage) et signalez ce problème.",
-    it: "Non è stato possibile controllare lo spessore delle pareti, quindi una parete troppo sottile per elementi lineari non verrebbe segnalata. Per sicurezza usa elementi quadratici (pannello Mesh) e segnala questo problema.",
-    es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. Por seguridad, usa elementos cuadráticos (panel Malla) e informa de este problema.",
-    pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. Por segurança, use elementos quadráticos (painel Malha) e comunique este problema.",
+    en: "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements, and please report this problem.",
+    de: "Die Wanddicke konnte nicht geprüft werden, daher würde eine für lineare Elemente zu dünne Wand nicht gemeldet. Verwenden Sie zur Sicherheit quadratische Elemente und melden Sie bitte dieses Problem.",
+    fr: "L'épaisseur des parois n'a pas pu être vérifiée : une paroi trop mince pour des éléments linéaires ne serait pas signalée. Par sécurité, utilisez des éléments quadratiques et signalez ce problème.",
+    it: "Non è stato possibile controllare lo spessore delle pareti, quindi una parete troppo sottile per elementi lineari non verrebbe segnalata. Per sicurezza usa elementi quadratici e segnala questo problema.",
+    es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. Por seguridad, usa elementos cuadráticos e informa de este problema.",
+    pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. Por segurança, use elementos quadráticos e comunique este problema.",
   },
   // Quadratic elements are refused, so the safe choice is a finer mesh.
   thinWallCheckFailedRefine: {
@@ -724,42 +849,42 @@ export const refusalMessages = defineMessages({
     pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. Este modelo não aceita elementos quadráticos: por segurança, refine a malha através das paredes finas (painel Malha) e comunique este problema.",
   },
   generalContactNotSolid: {
-    en: "Contact between all bodies is solved on all-solid models only, without shells, bodies solved as shells or couplings. Turn it off in the solver settings, or solve every body as a solid without couplings.",
-    de: "Kontakt zwischen allen Körpern wird nur in reinen Volumenmodellen ohne Schalen, als Schale gerechnete Körper oder Kopplungen gelöst. Schalten Sie ihn in den Solver-Einstellungen aus, oder rechnen Sie alle Körper als Volumen ohne Kopplungen.",
-    fr: "Le contact entre tous les corps n'est résolu que sur des modèles entièrement volumiques, sans coques, corps calculés en coque ni couplages. Désactivez-le dans les paramètres du solveur, ou calculez tous les corps en volume sans couplages.",
-    it: "Il contatto tra tutti i corpi si risolve solo su modelli interamente solidi, senza gusci, corpi calcolati come gusci o accoppiamenti. Disattivalo nelle impostazioni del solutore, oppure calcola tutti i corpi come solidi senza accoppiamenti.",
-    es: "El contacto entre todos los cuerpos solo se resuelve en modelos totalmente sólidos, sin láminas, cuerpos calculados como lámina ni acoplamientos. Desactívalo en los ajustes del solver, o calcula todos los cuerpos como sólidos sin acoplamientos.",
-    pt: "O contato entre todos os corpos só é resolvido em modelos totalmente sólidos, sem cascas, corpos calculados como casca ou acoplamentos. Desative-o nas configurações do solver, ou calcule todos os corpos como sólidos sem acoplamentos.",
+    en: "Contact between all bodies is solved on all-solid models only, without shells, bodies solved as shells or couplings. Remove contact between all bodies under Boundary conditions, or solve every body as a solid without couplings.",
+    de: "Kontakt zwischen allen Körpern wird nur in reinen Volumenmodellen ohne Schalen, als Schale gerechnete Körper oder Kopplungen gelöst. Entfernen Sie den Kontakt zwischen allen Körpern unter Randbedingungen, oder rechnen Sie alle Körper als Volumen ohne Kopplungen.",
+    fr: "Le contact entre tous les corps n'est résolu que sur des modèles entièrement volumiques, sans coques, corps calculés en coque ni couplages. Supprimez le contact entre tous les corps dans Conditions aux limites, ou calculez tous les corps en volume sans couplages.",
+    it: "Il contatto tra tutti i corpi si risolve solo su modelli interamente solidi, senza gusci, corpi calcolati come gusci o accoppiamenti. Rimuovi il contatto tra tutti i corpi in Condizioni al contorno, oppure calcola tutti i corpi come solidi senza accoppiamenti.",
+    es: "El contacto entre todos los cuerpos solo se resuelve en modelos totalmente sólidos, sin láminas, cuerpos calculados como lámina ni acoplamientos. Elimina el contacto entre todos los cuerpos en Condiciones de contorno, o calcula todos los cuerpos como sólidos sin acoplamientos.",
+    pt: "O contato entre todos os corpos só é resolvido em modelos totalmente sólidos, sem cascas, corpos calculados como casca ou acoplamentos. Remova o contato entre todos os corpos em Condições de contorno, ou calcule todos os corpos como sólidos sem acoplamentos.",
   },
   generalContactOrder: {
     en: (order: number) =>
-      `Contact between all bodies is solved with linear elements only, but element order ${order} is selected. Set Element order to Linear in the Mesh panel, or turn contact between all bodies off.`,
+      `Contact between all bodies is solved with linear elements only, but element order ${order} is selected. Set Element order to Linear in the Mesh panel, or remove contact between all bodies under Boundary conditions.`,
     de: (order: number) =>
-      `Kontakt zwischen allen Körpern wird nur mit linearen Elementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear, oder schalten Sie den Kontakt zwischen allen Körpern aus.`,
+      `Kontakt zwischen allen Körpern wird nur mit linearen Elementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear, oder entfernen Sie den Kontakt zwischen allen Körpern unter Randbedingungen.`,
     fr: (order: number) =>
-      `Le contact entre tous les corps se résout uniquement avec des éléments linéaires, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage, ou désactivez le contact entre tous les corps.`,
+      `Le contact entre tous les corps se résout uniquement avec des éléments linéaires, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage, ou supprimez le contact entre tous les corps dans Conditions aux limites.`,
     it: (order: number) =>
-      `Il contatto tra tutti i corpi si risolve solo con elementi lineari, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh, oppure disattiva il contatto tra tutti i corpi.`,
+      `Il contatto tra tutti i corpi si risolve solo con elementi lineari, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh, oppure rimuovi il contatto tra tutti i corpi in Condizioni al contorno.`,
     es: (order: number) =>
-      `El contacto entre todos los cuerpos solo se resuelve con elementos lineales, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de elementos a Lineal en el panel Malla, o desactiva el contacto entre todos los cuerpos.`,
+      `El contacto entre todos los cuerpos solo se resuelve con elementos lineales, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de elementos a Lineal en el panel Malla, o elimina el contacto entre todos los cuerpos en Condiciones de contorno.`,
     pt: (order: number) =>
-      `O contato entre todos os corpos só é resolvido com elementos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem de elementos como Linear no painel Malha, ou desative o contato entre todos os corpos.`,
+      `O contato entre todos os corpos só é resolvido com elementos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem de elementos como Linear no painel Malha, ou remova o contato entre todos os corpos em Condições de contorno.`,
   },
   largeDeformationGeneralContact: {
-    en: "Large deformation cannot be combined with contact between all bodies yet. Turn one of them off in the solver settings.",
-    de: "Große Verformungen lassen sich noch nicht mit Kontakt zwischen allen Körpern kombinieren. Schalten Sie eines davon in den Solver-Einstellungen aus.",
-    fr: "Les grandes déformations ne peuvent pas encore être combinées avec le contact entre tous les corps. Désactivez l'un des deux dans les paramètres du solveur.",
-    it: "Le grandi deformazioni non si possono ancora combinare con il contatto tra tutti i corpi. Disattiva uno dei due nelle impostazioni del solutore.",
-    es: "Las grandes deformaciones aún no se pueden combinar con el contacto entre todos los cuerpos. Desactiva uno de los dos en los ajustes del solver.",
-    pt: "Grandes deformações ainda não podem ser combinadas com o contato entre todos os corpos. Desative um deles nas configurações do solver.",
+    en: "Large deformation cannot be combined with contact between all bodies yet. Turn off Large deformation in the solver settings, or remove contact between all bodies under Boundary conditions.",
+    de: "Große Verformungen lassen sich noch nicht mit Kontakt zwischen allen Körpern kombinieren. Schalten Sie Große Verformungen in den Solver-Einstellungen aus, oder entfernen Sie den Kontakt zwischen allen Körpern unter Randbedingungen.",
+    fr: "Les grandes déformations ne peuvent pas encore être combinées avec le contact entre tous les corps. Désactivez Grandes déformations dans les paramètres du solveur, ou supprimez le contact entre tous les corps dans Conditions aux limites.",
+    it: "Le grandi deformazioni non si possono ancora combinare con il contatto tra tutti i corpi. Disattiva Grandi deformazioni nelle impostazioni del solutore, oppure rimuovi il contatto tra tutti i corpi in Condizioni al contorno.",
+    es: "Las grandes deformaciones aún no se pueden combinar con el contacto entre todos los cuerpos. Desactiva Grandes deformaciones en los ajustes del solver, o elimina el contacto entre todos los cuerpos en Condiciones de contorno.",
+    pt: "Grandes deformações ainda não podem ser combinadas com o contato entre todos os corpos. Desative Grandes deformações nas configurações do solver, ou remova o contato entre todos os corpos em Condições de contorno.",
   },
   topOptGeneralContact: {
-    en: "Topology optimization does not support contact between all bodies. Turn it off in the solver settings to optimize.",
-    de: "Die Topologieoptimierung unterstützt keinen Kontakt zwischen allen Körpern. Schalten Sie ihn in den Solver-Einstellungen aus, um zu optimieren.",
-    fr: "L'optimisation topologique ne prend pas en charge le contact entre tous les corps. Désactivez-le dans les paramètres du solveur pour optimiser.",
-    it: "L'ottimizzazione topologica non supporta il contatto tra tutti i corpi. Disattivalo nelle impostazioni del solutore per ottimizzare.",
-    es: "La optimización topológica no admite el contacto entre todos los cuerpos. Desactívalo en los ajustes del solver para optimizar.",
-    pt: "A otimização topológica não suporta o contato entre todos os corpos. Desative-o nas configurações do solver para otimizar.",
+    en: "Topology optimization does not support contact between all bodies. Remove contact between all bodies under Boundary conditions to optimize.",
+    de: "Die Topologieoptimierung unterstützt keinen Kontakt zwischen allen Körpern. Entfernen Sie den Kontakt zwischen allen Körpern unter Randbedingungen, um zu optimieren.",
+    fr: "L'optimisation topologique ne prend pas en charge le contact entre tous les corps. Supprimez le contact entre tous les corps dans Conditions aux limites pour optimiser.",
+    it: "L'ottimizzazione topologica non supporta il contatto tra tutti i corpi. Rimuovi il contatto tra tutti i corpi in Condizioni al contorno per ottimizzare.",
+    es: "La optimización topológica no admite el contacto entre todos los cuerpos. Elimina el contacto entre todos los cuerpos en Condiciones de contorno para optimizar.",
+    pt: "A otimização topológica não suporta o contato entre todos os corpos. Remova o contato entre todos os corpos em Condições de contorno para otimizar.",
   },
   planeConflict: {
     en: (feature: PlaneConflict) =>

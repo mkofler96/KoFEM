@@ -21,6 +21,48 @@ export const boundaryChecksMessages = defineMessages({
     pt: (tie: string, node: number) =>
       `A ligação "${tie}" faz referência ao nó ${node}, que não está na malha — selecione suas superfícies novamente depois de refazer a malha`,
   },
+  tieSameFaces: {
+    en: (tie: string) =>
+      `Tie "${tie}" has the same faces as Surface A and Surface B, so it ties nothing. Pick Surface B on the other body.`,
+    de: (tie: string) =>
+      `Verbindung "${tie}" hat als Fläche A und Fläche B dieselben Flächen und verbindet daher nichts. Wählen Sie Fläche B auf dem anderen Körper.`,
+    fr: (tie: string) =>
+      `La liaison "${tie}" a les mêmes faces comme surface A et surface B, elle ne lie donc rien. Sélectionnez la surface B sur l'autre corps.`,
+    it: (tie: string) =>
+      `Il tie "${tie}" ha le stesse facce come superficie A e superficie B, quindi non collega nulla. Seleziona la superficie B sull'altro corpo.`,
+    es: (tie: string) =>
+      `La unión "${tie}" tiene las mismas caras como superficie A y superficie B, así que no une nada. Selecciona la superficie B en el otro cuerpo.`,
+    pt: (tie: string) =>
+      `A ligação "${tie}" tem as mesmas faces como superfície A e superfície B, então não liga nada. Selecione a superfície B no outro corpo.`,
+  },
+  tieOneBody: {
+    en: (tie: string) =>
+      `Tie "${tie}" has Surface B empty, so it splits Surface A between the two bodies that meet on it, but Surface A lies on one body only. Pick Surface B on the other body.`,
+    de: (tie: string) =>
+      `Verbindung "${tie}" hat keine Fläche B und teilt daher Fläche A zwischen den zwei Körpern, die sich dort treffen, aber Fläche A liegt nur auf einem Körper. Wählen Sie Fläche B auf dem anderen Körper.`,
+    fr: (tie: string) =>
+      `La liaison "${tie}" n'a pas de surface B : elle partage donc la surface A entre les deux corps qui s'y rejoignent, mais la surface A ne se trouve que sur un corps. Sélectionnez la surface B sur l'autre corps.`,
+    it: (tie: string) =>
+      `Il tie "${tie}" ha la superficie B vuota, quindi divide la superficie A tra i due corpi che vi si incontrano, ma la superficie A sta su un solo corpo. Seleziona la superficie B sull'altro corpo.`,
+    es: (tie: string) =>
+      `La unión "${tie}" tiene la superficie B vacía, así que reparte la superficie A entre los dos cuerpos que se encuentran en ella, pero la superficie A está en un solo cuerpo. Selecciona la superficie B en el otro cuerpo.`,
+    pt: (tie: string) =>
+      `A ligação "${tie}" tem a superfície B vazia, então divide a superfície A entre os dois corpos que se encontram nela, mas a superfície A está em um só corpo. Selecione a superfície B no outro corpo.`,
+  },
+  tieNoSurfaceA: {
+    en: (tie: string) =>
+      `Tie "${tie}" has no faces on Surface A. Pick its faces, or delete the tie.`,
+    de: (tie: string) =>
+      `Verbindung "${tie}" hat keine Flächen auf Fläche A. Wählen Sie ihre Flächen oder löschen Sie die Verbindung.`,
+    fr: (tie: string) =>
+      `La liaison "${tie}" n'a aucune face sur la surface A. Sélectionnez ses faces ou supprimez la liaison.`,
+    it: (tie: string) =>
+      `Il tie "${tie}" non ha facce sulla superficie A. Seleziona le sue facce o elimina il tie.`,
+    es: (tie: string) =>
+      `La unión "${tie}" no tiene caras en la superficie A. Selecciona sus caras o elimina la unión.`,
+    pt: (tie: string) =>
+      `A ligação "${tie}" não tem faces na superfície A. Selecione suas faces ou exclua a ligação.`,
+  },
   tiePullsApart: {
     en: (tie: string, gap: string, problem: string) =>
       `Tie "${tie}" pulls nodes up to ${gap} mm apart together, which ${problem}. Tie surfaces that touch or nearly touch, or set the connection to a region with a search distance below the element size.`,
@@ -116,17 +158,17 @@ export const boundaryChecksMessages = defineMessages({
       `O nó ${node} é preso pelos dois acoplamentos cinemáticos "${first}" e "${second}" — um grau de liberdade só pode ser eliminado por uma restrição. Torne um deles distribuído ou selecione superfícies que não se sobreponham.`,
   },
   momentOnSolidNode: {
-    en: (node: number, dof: number, value: number) =>
+    en: (node: number, dof: number, value: string) =>
       `Node ${node} carries a moment (DOF ${dof} = ${value}), but it is a solid node with no rotational DOF, so the moment would be dropped. Apply the moment to a face, or couple the surface to a reference point and apply it there.`,
-    de: (node: number, dof: number, value: number) =>
+    de: (node: number, dof: number, value: string) =>
       `Knoten ${node} trägt ein Moment (FHG ${dof} = ${value}), ist aber ein Volumenknoten ohne Rotationsfreiheitsgrad, das Moment ginge verloren. Setzen Sie das Moment auf einer Fläche an oder koppeln Sie die Fläche an einen Referenzpunkt und setzen Sie es dort an.`,
-    fr: (node: number, dof: number, value: number) =>
+    fr: (node: number, dof: number, value: string) =>
       `Le nœud ${node} porte un moment (DDL ${dof} = ${value}), mais c'est un nœud volumique sans degré de liberté en rotation, le moment serait perdu. Appliquez le moment sur une face, ou couplez la surface à un point de référence et appliquez-le à ce point.`,
-    it: (node: number, dof: number, value: number) =>
+    it: (node: number, dof: number, value: string) =>
       `Il nodo ${node} porta un momento (GDL ${dof} = ${value}), ma è un nodo solido senza gradi di libertà rotazionali, quindi il momento andrebbe perso. Applica il momento a una faccia, o accoppia la superficie a un punto di riferimento e applicalo lì.`,
-    es: (node: number, dof: number, value: number) =>
+    es: (node: number, dof: number, value: string) =>
       `El nodo ${node} tiene un momento (GDL ${dof} = ${value}), pero es un nodo sólido sin grados de libertad de rotación, así que el momento se perdería. Aplica el momento a una cara, o acopla la superficie a un punto de referencia y aplícalo ahí.`,
-    pt: (node: number, dof: number, value: number) =>
+    pt: (node: number, dof: number, value: string) =>
       `O nó ${node} recebe um momento (GL ${dof} = ${value}), mas é um nó sólido sem grau de liberdade de rotação, então o momento seria perdido. Aplique o momento a uma face, ou acople a superfície a um ponto de referência e aplique-o ali.`,
   },
 });

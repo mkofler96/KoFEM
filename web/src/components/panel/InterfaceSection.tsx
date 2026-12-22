@@ -12,6 +12,8 @@ import {
 import { requestDelete } from "../../store/confirmDelete";
 import { useT } from "../../i18n/useLocale";
 import { geometryMessages } from "../../i18n/messages/geometry";
+import { HintIcon } from "./HintIcon";
+import { NameField } from "./GroupCard";
 import styles from "./Panel.module.css";
 
 // One body-to-body interface, opened from Boundary conditions in the model
@@ -24,14 +26,21 @@ export function InterfaceSection({ id }: { id: number }) {
   const properties = useModelStore((s) => s.properties);
   const setInterfaceType = useModelStore((s) => s.setInterfaceType);
   const removeInterface = useModelStore((s) => s.removeInterface);
+  const renameInterface = useModelStore((s) => s.renameInterface);
   const text = useT(geometryMessages);
   if (!iface || iface.removed) return null;
   const typeNotes: Record<InterfaceType, string> = {
     bonded: text.bondedNote,
   };
   const active = isInterfaceActive(iface, properties);
+  const label = interfaceLabel(iface, properties);
   return (
     <>
+      <NameField
+        key={iface.id}
+        name={label}
+        onRename={(name) => renameInterface(iface.id, name)}
+      />
       <div className={styles.formRow}>
         <span className={styles.formLabel}>{text.sharedFaces}</span>
         <span data-testid={`interface-faces-${iface.id}`}>
@@ -39,9 +48,13 @@ export function InterfaceSection({ id }: { id: number }) {
         </span>
       </div>
       <div className={styles.formRow}>
-        <span className={styles.formLabel}>{text.interfaceType}</span>
+        <span className={styles.formLabel}>
+          {text.interfaceType}
+          <HintIcon symbol="ⓘ" hint={typeNotes[iface.type]} tone="hint" />
+        </span>
         <select
           className={styles.formSelect}
+          aria-label={text.interfaceType}
           data-testid={`interface-type-${iface.id}`}
           value={iface.type}
           onChange={(e) =>
@@ -55,7 +68,6 @@ export function InterfaceSection({ id }: { id: number }) {
           ))}
         </select>
       </div>
-      <p className={styles.formNote}>{typeNotes[iface.type]}</p>
       {!active && (
         <p className={styles.formNote} data-testid="interface-inactive-note">
           {text.interfaceInactive}
@@ -64,11 +76,7 @@ export function InterfaceSection({ id }: { id: number }) {
       <button
         className={styles.dangerLink}
         title={text.deleteInterface}
-        onClick={() =>
-          requestDelete(interfaceLabel(iface, properties), () =>
-            removeInterface(iface.id),
-          )
-        }
+        onClick={() => requestDelete(label, () => removeInterface(iface.id))}
       >
         {text.deleteInterface}
       </button>

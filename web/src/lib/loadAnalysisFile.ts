@@ -6,6 +6,7 @@ import { parseAnalysisFile } from "./analysisFile";
 import { parseReport } from "./bugReport";
 import { looksLikeZip } from "./zip";
 import { setWorkflow } from "./analytics";
+import { markSaved } from "./unsavedWork";
 import { clearWorkerLogs } from "../hooks/useWorkerLogs";
 import { sendToWorker } from "../workers/sharedWorker";
 import type { CadFaceProperties } from "./cadFaceProperties";
@@ -16,8 +17,8 @@ export const ANALYSIS_FILE_ACCEPT = ".vtu,.zip";
 
 /**
  * Open a saved analysis (.vtu) or a problem report (.zip) in place of the
- * current model. Throws when the file cannot be read; the model is then left
- * as it was.
+ * current model. Throws when the file cannot be read (a NotKofemFileError
+ * when it is no KoFEM file at all); the model is then left as it was.
  */
 export async function loadAnalysisFile(file: File): Promise<void> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -31,10 +32,11 @@ export async function loadAnalysisFile(file: File): Promise<void> {
     const cad = report.cad && {
       ...report.cad,
       faces: (
-        await sendToWorker<{ cadFaces: CadFaceProperties[] }>("parse_step", {
-          bytes: report.cad.bytes,
-          format: report.cad.format,
-        })
+        await sendToWorker<{ cadFaces: CadFaceProperties[] }>(
+          "parse_step",
+          { bytes: report.cad.bytes, format: report.cad.format },
+          "geometry",
+        )
       ).cadFaces,
     };
     loadAnalysis(report.analysis);
@@ -49,5 +51,6 @@ export async function loadAnalysisFile(file: File): Promise<void> {
     loadAnalysis(parseAnalysisFile(new TextDecoder("utf-8").decode(bytes)));
     clearWorkerLogs();
   }
+  markSaved(useModelStore.getState());
   setWorkflow("saved_file");
 }

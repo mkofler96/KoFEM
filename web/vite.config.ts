@@ -12,23 +12,32 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, extname, join, sep } from "node:path";
+import { dirname, extname, join } from "node:path";
 import react from "@vitejs/plugin-react";
 import istanbul from "vite-plugin-istanbul";
 import { injectSiteLayout } from "./site-layout.mjs";
+import {
+  buildCommit,
+  readSourceLineIndex,
+  withBuildSource,
+} from "./source-links.mjs";
 import { llmsTxt } from "./src/lib/siteCapabilities";
 import {
   analyticsPlugin,
   analyticsSnippet,
   injectAnalytics,
 } from "./vite-analytics";
+import { featureFlagsBuilt, featureFlagsGuard } from "./vite-feature-flags";
 import { localeChunks } from "./vite-locales";
 import { serviceWorker } from "./vite-service-worker";
+import { siteFiles } from "./vite-site-files";
+import { startTiles } from "./vite-start-tiles";
 
 const htmlEntry = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
-// The static pages (index.html, 404.html, privacy/index.html, and examples/index.html
-// plus one examples/<id>/index.html per example, which
+// The static pages (index.html, 404.html, privacy/index.html,
+// impressum/index.html, and examples/index.html plus one
+// examples/<id>/index.html per example, which
 // examples/validation/run.mjs --report generates, and the theory and notes
 // pages their generate.mjs writes) are fully static — Vite
 // emits them byte-for-byte, they import no hashed assets. Feeding them as extra
@@ -44,6 +53,8 @@ const STATIC_PAGES = [
   "index.html",
   "404.html",
   "privacy/index.html",
+  "impressum/index.html",
+  "terms/index.html",
   "examples/index.html",
   ...readdirSync(htmlEntry("./examples/"), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -55,44 +66,6 @@ const STATIC_PAGES = [
     .filter((entry) => String(entry).endsWith("index.html"))
     .map((entry) => `notes/${entry}`),
 ];
-
-// The files each example is opened and drawn from live outside web/, with
-// everything else example-related: the <id>.vtu and <id>.model.step the app's
-// `?example=` loader fetches, the <id>.step its page offers for import and the
-// <id>.png figure of its page. They are served at /examples/, next to the
-// pages, from two folders: examples/gallery/site/, and the example dataset's
-// site/ for the examples too large for git (examples/README.md), which
-// `bun run dataset:fetch` fetches. The Docker build receives them as the named
-// build contexts "gallery" and "dataset" (web/Dockerfile), so the image serves
-// every file itself.
-const SITE_DIRS = [
-  htmlEntry("../examples/gallery/site/"),
-  htmlEntry("../examples/dataset/site/"),
-];
-
-// Every file of the site folders by its path under /examples/. A path in both
-// folders would serve one and hide the other, so it is refused.
-function siteFiles(): Map<string, string> {
-  const files = new Map<string, string>();
-  for (const dir of SITE_DIRS) {
-    if (!existsSync(dir))
-      throw new Error(
-        `${dir} is missing: run \`bun run dataset:fetch\` (just fetch-dataset) for the example dataset, or pass the folder as a Docker build context (web/Dockerfile).`,
-      );
-    for (const entry of readdirSync(dir, { recursive: true })) {
-      const file = join(dir, String(entry));
-      if (!statSync(file).isFile()) continue;
-      const path = String(entry).split(sep).join("/");
-      const other = files.get(path);
-      if (other)
-        throw new Error(
-          `/examples/${path} is in two site folders: ${other} and ${file}`,
-        );
-      files.set(path, file);
-    }
-  }
-  return files;
-}
 
 // three.js for the result viewers of the Theory Guide and the example pages
 // (public/theory/viewer.js), served from the installed package rather than a
@@ -107,27 +80,10 @@ const THREE_VENDOR: Record<string, string> = {
   ),
 };
 
-// The figure of every example the app's start screen lists, which the
-// service worker stores so the start screen shows offline (KOF-395).
-function startScreenFigures(): Map<string, string> {
-  const panel = JSON.parse(
-    readFileSync(htmlEntry("./public/examples/start-panel.json"), "utf8"),
-  ) as { sections: { examples: { id: string }[] }[] };
-  const files = siteFiles();
-  const figures = new Map<string, string>();
-  for (const { examples } of panel.sections)
-    for (const { id } of examples) {
-      const file = files.get(`${id}.png`);
-      if (!file)
-        throw new Error(
-          `the start screen lists example "${id}", which has no ${id}.png in the site folders`,
-        );
-      figures.set(`/examples/${id}.png`, file);
-    }
-  return figures;
-}
-
-const copyStaticPages = (snippet: string): PluginOption => ({
+const copyStaticPages = (
+  snippet: string,
+  withSource: (html: string) => string,
+): PluginOption => ({
   name: "copy-static-pages",
   apply: "build",
   closeBundle() {
@@ -142,9 +98,11 @@ const copyStaticPages = (snippet: string): PluginOption => ({
     writeFileSync(htmlEntry("./dist/llms.txt"), llmsTxt());
     for (const page of STATIC_PAGES) {
       const html = injectAnalytics(
-        injectSiteLayout(
-          readFileSync(htmlEntry(`./${page}`), "utf8"),
-          `/${page}`,
+        withSource(
+          injectSiteLayout(
+            readFileSync(htmlEntry(`./${page}`), "utf8"),
+            `/${page}`,
+          ),
         ),
         snippet,
       );
@@ -288,13 +246,23 @@ const coveragePlugins: PluginOption[] = process.env.COVERAGE
   : [];
 
 export default defineConfig(({ mode }) => {
+  const tiles = startTiles();
+  const env = loadEnv(mode, process.cwd(), "");
+  // The example and theory pages link KoFEM's source at this commit, each
+  // cited line numbered from the tree's line index (source-links.mjs).
+  const commit = buildCommit(env);
+  const sourceLines = readSourceLineIndex();
+  const withSource = (html: string) =>
+    withBuildSource(html, commit, sourceLines);
+  const flagsBuilt = featureFlagsBuilt({
+    mode,
+    value: env.VITE_FEATURE_FLAGS,
+  });
   // VITE_GA_ID (empty prefix loads it from .env files and the process env). When
   // set at build time it is baked in; when unset the snippet ships a placeholder
   // for runtime substitution by the Docker entrypoint (or stays inert on other
   // static hosts). See vite-analytics.ts.
-  const gaSnippet = analyticsSnippet(
-    loadEnv(mode, process.cwd(), "").VITE_GA_ID,
-  );
+  const gaSnippet = analyticsSnippet(env.VITE_GA_ID);
 
   return {
     // Multi-page: "/" serves the static marketing landing (index.html); the
@@ -307,20 +275,27 @@ export default defineConfig(({ mode }) => {
         name: "site-layout",
         transformIndexHtml: {
           order: "pre",
-          handler: (html, context) => injectSiteLayout(html, context.path),
+          handler: (html, context) =>
+            withSource(injectSiteLayout(html, context.path)),
         },
       },
       localeChunks(),
       react(),
-      copyStaticPages(gaSnippet),
+      copyStaticPages(gaSnippet, withSource),
       serveGallery(),
       analyticsPlugin(gaSnippet),
-      serviceWorker({ startScreenFiles: startScreenFigures }),
+      tiles.plugin,
+      serviceWorker({ startScreenFiles: tiles.files }),
+      featureFlagsGuard(flagsBuilt),
       ...coveragePlugins,
     ],
     worker: {
       format: "es",
-      plugins: () => [localeChunks(), ...coveragePlugins],
+      plugins: () => [
+        localeChunks(),
+        featureFlagsGuard(flagsBuilt),
+        ...coveragePlugins,
+      ],
     },
     build: {
       target: "esnext",

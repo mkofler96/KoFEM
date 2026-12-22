@@ -9,6 +9,7 @@ import { LoadSection } from "./LoadSection";
 import { TemperatureSection } from "./TemperatureSection";
 import { TieSection } from "./TieSection";
 import { ContactSection } from "./ContactSection";
+import { GeneralContactSection } from "./GeneralContactSection";
 import { CouplingSection } from "./CouplingSection";
 import { InterfaceSection } from "./InterfaceSection";
 import type { SectionFocus } from "./sectionFocus";
@@ -28,6 +29,11 @@ export const BOUNDARY_KINDS: {
     kind: "contact",
     label: "Contact",
     hint: "Surfaces that press where they touch and can separate",
+  },
+  {
+    kind: "generalContact",
+    label: "Contact between all bodies",
+    hint: "Solid bodies touch wherever they meet, no faces picked.",
   },
   {
     kind: "coupling",
@@ -63,6 +69,10 @@ export function useBoundaryKinds(): typeof BOUNDARY_KINDS {
     load: { label: text.kindLoad, hint: text.kindLoadHint },
     tie: { label: text.kindTie, hint: text.kindTieHint },
     contact: { label: text.kindContact, hint: text.kindContactHint },
+    generalContact: {
+      label: text.kindGeneralContact,
+      hint: text.kindGeneralContactHint,
+    },
     coupling: { label: text.kindCoupling, hint: text.kindCouplingHint },
     temperature: {
       label: text.kindTemperature,
@@ -134,6 +144,9 @@ export function BoundaryConditionsPanel({ target }: { target: TreeTarget }) {
             {tie !== undefined && <TieSection onError={setError} focus={tie} />}
             {contact !== undefined && (
               <ContactSection onError={setError} focus={contact} />
+            )}
+            {focusFor(target, "generalContact") !== undefined && (
+              <GeneralContactSection />
             )}
             {coupling !== undefined && (
               <CouplingSection onError={setError} focus={coupling} />

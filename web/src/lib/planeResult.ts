@@ -26,9 +26,19 @@ export const isPlaneField = (field: string): field is PlaneField =>
   (PLANE_FIELDS as readonly string[]).includes(field);
 
 // One value per triangle corner, the corners in each triangle's node order.
+// `order` is the order the triangles were solved at, which the plot's
+// averaging reads (kofem_fem::NodalAveraging::ByElementType, KOF-635).
 export interface PlaneResult {
   idealisation: PlaneIdealisation;
+  order: 1 | 2;
   outOfPlane: Float64Array;
+}
+
+/** The order a result's triangles were solved at: a 2D result names it;
+ *  the triangles of any other result are shell facets, which are linear. */
+export function triangleOrderOf(result: { plane?: PlaneResult | null }): 1 | 2 {
+  // eslint-disable-next-line kofem/no-silent-fallback -- not a default: a result without a 2D part has no plane triangles, and its shell facets are linear
+  return result.plane ? result.plane.order : 1;
 }
 
 /** The field a 2D result of `idealisation` offers. */
@@ -75,6 +85,7 @@ export function planeSolveResult(
     stress: uniformStress(result.stressTensors),
     plane: {
       idealisation: plane.idealisation,
+      order: plane.elementOrder,
       outOfPlane: outOfPlaneOf(result.cornerStress, plane.idealisation),
     },
   };

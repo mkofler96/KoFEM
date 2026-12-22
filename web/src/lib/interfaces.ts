@@ -55,6 +55,9 @@ export interface BodyInterface {
   // Set when the user removed the interface; absent, it joins the bodies.
   // Absent in every file saved before an interface could be removed.
   removed?: true;
+  // The user's name for it (KOF-627), trimmed and never blank; absent, it is
+  // named by its two bodies.
+  name?: string;
 }
 
 // The interfaces of a tessellated geometry, or null when the tessellation
@@ -120,11 +123,19 @@ export function detectInterfaces(
     }));
 }
 
-export function interfaceLabel(
+export function interfaceBodies(
   i: { bodyA: number; bodyB: number },
   properties: Property[],
 ): string {
   return `${solidName(properties, i.bodyA)} ↔ ${solidName(properties, i.bodyB)}`;
+}
+
+// What the app calls an interface: the user's name, or its two bodies.
+export function interfaceLabel(
+  i: { bodyA: number; bodyB: number; name?: string },
+  properties: Property[],
+): string {
+  return i.name ?? interfaceBodies(i, properties);
 }
 
 // An interface between two regions of one body (KOF-257): the cut of a body
@@ -135,6 +146,18 @@ export function isInternalInterface(
   properties: Property[],
 ): boolean {
   return sameBody(properties, i.bodyA, i.bodyB);
+}
+
+// The interfaces the user sets up and sees: not removed (KOF-541), and not
+// the cut between two regions of one body (KOF-257), which joins them by
+// construction.
+export function listedInterfaces(
+  interfaces: BodyInterface[] | null,
+  properties: Property[],
+): BodyInterface[] {
+  return (interfaces ?? []).filter(
+    (i) => !i.removed && !isInternalInterface(i, properties),
+  );
 }
 
 function suppressedIds(properties: Property[]): Set<number> {
@@ -183,14 +206,16 @@ export function interfaceMismatchMessage(
 }
 
 // The regions of the bodies that share no active, unremoved interface with any
-// other body: nothing bonds them to the rest, so they float unless a support or tie
-// holds them. A body's own regions are connected at their cuts, but that does
+// other body and that no tie joins to one (`tied`: the regions each tie joins,
+// tiedBodies in lib/tie.ts): nothing bonds them to the rest, so they float
+// unless a support holds them. A body's own regions are connected at their cuts, but that does
 // not hold the body to anything else. Empty for a single-body model (nothing to
 // bond to), and when the interfaces are unknown (null) — a flag there would be
 // a guess.
 export function unconnectedBodies(
   interfaces: BodyInterface[] | null,
   properties: Property[],
+  tied: readonly (readonly number[])[],
 ): number[] {
   if (interfaces === null) return [];
   const active = properties.filter((p) => isCadBody(p) && !p.suppressed);
@@ -205,6 +230,16 @@ export function unconnectedBodies(
     connected.add(bodyA);
     connected.add(bodyB);
   }
+  for (const regions of tied) {
+    const bodies = new Set(
+      regions.flatMap((id) => {
+        const body = bodyOfSolid.get(id);
+        return body === undefined ? [] : [body];
+      }),
+    );
+    if (bodies.size < 2) continue;
+    for (const body of bodies) connected.add(body);
+  }
   return active
     .filter((p) => !connected.has(bodyOf(p)))
     .map((p) => p.id)
@@ -213,7 +248,7 @@ export function unconnectedBodies(
 
 // Restore the interfaces of a saved analysis: the list is re-detected from the
 // saved tessellation and must match what was saved — the user's per-interface
-// type and whether they removed it are all the file adds. A mismatch means the file was edited
+// type, its name and whether they removed it are all the file adds. A mismatch means the file was edited
 // or its geometry changed underneath it, so it is refused rather than guessed.
 // `saved` is undefined for files written before interfaces existed: they were
 // all bonded, which is what detection yields.
@@ -260,10 +295,21 @@ export function restoreInterfaces(
       throw new Error(
         tr(fileRefusalMessages).interfaceRemoved(k + 1, String(entry.removed)),
       );
+    if (
+      entry.name !== undefined &&
+      (typeof entry.name !== "string" || entry.name.trim() === "")
+    )
+      throw new Error(
+        tr(fileRefusalMessages).interfaceName(
+          k + 1,
+          JSON.stringify(entry.name) ?? String(entry.name),
+        ),
+      );
     return {
       ...d,
       type: entry.type as InterfaceType,
       ...(entry.removed === true ? { removed: true as const } : {}),
+      ...(typeof entry.name === "string" ? { name: entry.name.trim() } : {}),
     };
   });
 }

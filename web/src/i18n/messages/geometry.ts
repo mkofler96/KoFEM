@@ -323,27 +323,29 @@ export const geometryMessages = defineMessages({
     es: "Lámina",
     pt: "Casca",
   },
-  shellSections: {
-    en: (count: number, thicknesses: string) =>
-      `Idealised as shells by the last mesh — ${count} thickness section(s): ${thicknesses}. Its walls carry this body's material.`,
-    de: (count: number, thicknesses: string) =>
-      `Vom letzten Netz als Schalen idealisiert – ${count} Dickenabschnitt(e): ${thicknesses}. Die Wände tragen den Werkstoff dieses Körpers.`,
-    fr: (count: number, thicknesses: string) =>
-      `Idéalisé en coques par le dernier maillage — ${count} section(s) d'épaisseur : ${thicknesses}. Ses parois portent le matériau de ce corps.`,
-    it: (count: number, thicknesses: string) =>
-      `Idealizzato a gusci dall'ultima mesh — ${count} sezione/i di spessore: ${thicknesses}. Le sue pareti hanno il materiale di questo corpo.`,
-    es: (count: number, thicknesses: string) =>
-      `Idealizado como láminas por la última malla — ${count} sección(es) de espesor: ${thicknesses}. Sus paredes llevan el material de este cuerpo.`,
-    pt: (count: number, thicknesses: string) =>
-      `Idealizado como cascas pela última malha — ${count} seção(ões) de espessura: ${thicknesses}. Suas paredes levam o material deste corpo.`,
+  shellThickness: {
+    en: (thicknesses: string) => `t = ${thicknesses}`,
+    de: (thicknesses: string) => `t = ${thicknesses}`,
+    fr: (thicknesses: string) => `t = ${thicknesses}`,
+    it: (thicknesses: string) => `t = ${thicknesses}`,
+    es: (thicknesses: string) => `t = ${thicknesses}`,
+    pt: (thicknesses: string) => `t = ${thicknesses}`,
+  },
+  shellThicknessHint: {
+    en: "Wall thickness of the shells the last mesh made of this body.",
+    de: "Wanddicke der Schalen, die das letzte Netz aus diesem Körper gemacht hat.",
+    fr: "Épaisseur des coques que le dernier maillage a faites de ce corps.",
+    it: "Spessore dei gusci che l'ultima mesh ha ricavato da questo corpo.",
+    es: "Espesor de las láminas que la última malla hizo de este cuerpo.",
+    pt: "Espessura das cascas que a última malha fez deste corpo.",
   },
   maxElementSize: {
-    en: "Max element size",
-    de: "Max. Elementgröße",
-    fr: "Taille max. d'élément",
-    it: "Dimensione max elemento",
-    es: "Tamaño máx. de elemento",
-    pt: "Tamanho máx. do elemento",
+    en: "Target element size",
+    de: "Ziel-Elementgröße",
+    fr: "Taille cible d'élément",
+    it: "Dimensione obiettivo elemento",
+    es: "Tamaño objetivo de elemento",
+    pt: "Tamanho-alvo do elemento",
   },
   optimization: {
     en: "Optimization",
@@ -385,21 +387,13 @@ export const geometryMessages = defineMessages({
     es: "Mantener vacío",
     pt: "Manter vazio",
   },
-  bodiesNote: {
-    en: "Touching bodies are bonded at their shared faces — a body that touches nothing floats, so constrain it or check the assembly.",
-    de: "Sich berührende Körper sind an ihren gemeinsamen Flächen fest verbunden – ein Körper, der nichts berührt, schwebt frei; lagern Sie ihn oder prüfen Sie die Baugruppe.",
-    fr: "Les corps en contact sont liés par leurs faces communes — un corps qui ne touche rien flotte : maintenez-le ou vérifiez l'assemblage.",
-    it: "I corpi a contatto sono incollati sulle facce comuni — un corpo che non tocca nulla è libero: vincolalo o controlla l'assieme.",
-    es: "Los cuerpos que se tocan quedan unidos en sus caras comunes; un cuerpo que no toca nada queda libre, así que restríngelo o revisa el ensamblaje.",
-    pt: "Corpos que se tocam ficam colados nas faces comuns — um corpo que não toca nada fica solto; restrinja-o ou verifique a montagem.",
-  },
   unbondedNote: {
-    en: "Not bonded to any other body — it floats unless a support or tie holds it.",
-    de: "Mit keinem anderen Körper verbunden – er schwebt frei, solange ihn keine Lagerung oder Verbindung hält.",
-    fr: "Lié à aucun autre corps — il flotte sauf si un appui ou une liaison le retient.",
-    it: "Non incollato ad alcun altro corpo — è libero a meno che un vincolo o un tie lo trattenga.",
-    es: "No está unido a ningún otro cuerpo: queda libre salvo que lo sujete un apoyo o una unión.",
-    pt: "Não está colado a nenhum outro corpo — fica solto, a menos que um apoio ou uma ligação o segure.",
+    en: "Not bonded to any other body — it floats unless a support, tie or contact holds it.",
+    de: "Mit keinem anderen Körper verbunden – er schwebt frei, solange ihn keine Lagerung, Verbindung oder kein Kontakt hält.",
+    fr: "Lié à aucun autre corps — il flotte sauf si un appui, une liaison ou un contact le retient.",
+    it: "Non incollato ad alcun altro corpo — è libero a meno che un vincolo, un tie o un contatto lo trattenga.",
+    es: "No está unido a ningún otro cuerpo: queda libre salvo que lo sujete un apoyo, una unión o un contacto.",
+    pt: "Não está colado a nenhum outro corpo — fica solto, a menos que um apoio, uma ligação ou um contato o segure.",
   },
   promoteToBody: {
     en: "Promote to body",
@@ -724,12 +718,12 @@ export const geometryMessages = defineMessages({
     pt: "Selecionar faces",
   },
   splitClearsMesh: {
-    en: "Splitting changes the geometry: the mesh and its supports, loads and results are cleared.",
-    de: "Teilen ändert die Geometrie: Netz, Lagerungen, Lasten und Ergebnisse werden gelöscht.",
-    fr: "La découpe modifie la géométrie : le maillage, ses appuis, charges et résultats sont effacés.",
-    it: "La divisione cambia la geometria: la mesh con i suoi vincoli, carichi e risultati viene cancellata.",
-    es: "Dividir cambia la geometría: se borran la malla y sus apoyos, cargas y resultados.",
-    pt: "Dividir muda a geometria: a malha e seus apoios, cargas e resultados são apagados.",
+    en: "Splitting changes the geometry: the mesh and results are cleared, and so are the supports and loads on the faces the cut changes.",
+    de: "Teilen ändert die Geometrie: Netz und Ergebnisse werden gelöscht, ebenso Lagerungen und Lasten auf den Flächen, die der Schnitt verändert.",
+    fr: "La découpe modifie la géométrie : le maillage et les résultats sont effacés, ainsi que les appuis et charges sur les faces que la coupe modifie.",
+    it: "La divisione cambia la geometria: mesh e risultati vengono cancellati, così come vincoli e carichi sulle facce modificate dal taglio.",
+    es: "Dividir cambia la geometría: se borran la malla y los resultados, y también los apoyos y cargas de las caras que el corte modifica.",
+    pt: "Dividir muda a geometria: a malha e os resultados são apagados, assim como os apoios e cargas nas faces que o corte altera.",
   },
   close: {
     en: "Close",
@@ -825,13 +819,13 @@ export const geometryMessages = defineMessages({
     es: "No se pueden dividir las puntas de cono: el archivo de geometría no está disponible (un análisis guardado no lo incluye). Vuelve a importar el archivo STEP para editar su geometría.",
     pt: "Não é possível dividir as pontas de cone: o arquivo de geometria não está disponível (uma análise salva não contém nenhum). Importe o arquivo STEP novamente para editar a geometria.",
   },
-  noFileToRemoveFaces: {
-    en: "Cannot remove the faces: the geometry file is not available (a saved analysis carries none). Re-import the STEP file to edit its geometry.",
-    de: "Flächen können nicht entfernt werden: Die Geometriedatei ist nicht verfügbar (eine gespeicherte Analyse enthält keine). Importieren Sie die STEP-Datei erneut, um ihre Geometrie zu bearbeiten.",
-    fr: "Impossible de retirer les faces : le fichier de géométrie n'est pas disponible (une analyse enregistrée n'en contient pas). Réimportez le fichier STEP pour modifier sa géométrie.",
-    it: "Impossibile rimuovere le facce: il file di geometria non è disponibile (un'analisi salvata non lo contiene). Importa di nuovo il file STEP per modificarne la geometria.",
-    es: "No se pueden quitar las caras: el archivo de geometría no está disponible (un análisis guardado no lo incluye). Vuelve a importar el archivo STEP para editar su geometría.",
-    pt: "Não é possível remover as faces: o arquivo de geometria não está disponível (uma análise salva não contém nenhum). Importe o arquivo STEP novamente para editar a geometria.",
+  noFileToRepairFaces: {
+    en: "Cannot repair the faces: the geometry file is not available (a saved analysis carries none). Re-import the STEP file to edit its geometry.",
+    de: "Flächen können nicht repariert werden: Die Geometriedatei ist nicht verfügbar (eine gespeicherte Analyse enthält keine). Importieren Sie die STEP-Datei erneut, um ihre Geometrie zu bearbeiten.",
+    fr: "Impossible de réparer les faces : le fichier de géométrie n'est pas disponible (une analyse enregistrée n'en contient pas). Réimportez le fichier STEP pour modifier sa géométrie.",
+    it: "Impossibile riparare le facce: il file di geometria non è disponibile (un'analisi salvata non lo contiene). Importa di nuovo il file STEP per modificarne la geometria.",
+    es: "No se pueden reparar las caras: el archivo de geometría no está disponible (un análisis guardado no lo incluye). Vuelve a importar el archivo STEP para editar su geometría.",
+    pt: "Não é possível reparar as faces: o arquivo de geometria não está disponível (uma análise salva não contém nenhum). Importe o arquivo STEP novamente para editar a geometria.",
   },
   sharedFaces: {
     en: "Shared faces",
@@ -953,13 +947,13 @@ export const geometryMessages = defineMessages({
     es: "Tutoriales",
     pt: "Tutoriais",
   },
-  interactiveTutorial: {
-    en: "Interactive Tutorial",
-    de: "Interaktives Tutorial",
-    fr: "Tutoriel interactif",
-    it: "Tutorial interattivo",
-    es: "Tutorial interactivo",
-    pt: "Tutorial interativo",
+  tutorial: {
+    en: "Tutorial",
+    de: "Tutorial",
+    fr: "Tutoriel",
+    it: "Tutorial",
+    es: "Tutorial",
+    pt: "Tutorial",
   },
   showcases: {
     en: "Showcases",
@@ -1019,6 +1013,23 @@ export const geometryMessages = defineMessages({
       `Non è stato possibile caricare gli esempi: ${reason}`,
     es: (reason: string) => `No se pudieron cargar los ejemplos: ${reason}`,
     pt: (reason: string) => `Não foi possível carregar os exemplos: ${reason}`,
+  },
+  // An example on its way in, by link or tile (KOF-622).
+  openingExample: {
+    en: (name: string) => `Opening ${name}…`,
+    de: (name: string) => `${name} wird geöffnet …`,
+    fr: (name: string) => `Ouverture de ${name}…`,
+    it: (name: string) => `Apertura di ${name}…`,
+    es: (name: string) => `Abriendo ${name}…`,
+    pt: (name: string) => `Abrindo ${name}…`,
+  },
+  openingAnExample: {
+    en: "Opening the example…",
+    de: "Das Beispiel wird geöffnet …",
+    fr: "Ouverture de l'exemple…",
+    it: "Apertura dell'esempio…",
+    es: "Abriendo el ejemplo…",
+    pt: "Abrindo o exemplo…",
   },
   opening: {
     en: "Opening…",

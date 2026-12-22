@@ -42,14 +42,14 @@ const groups = {
       id: 1,
       name: "Pin",
       dofs: [0, 1, 2],
-      value: 0,
+      values: [0, 0, 0],
       faces: [face(1, "Face 1", 1)],
     },
     {
       id: 2,
       name: "Mixed",
       dofs: [1],
-      value: 0,
+      values: [0],
       faces: [
         face(2, "Face 1", 2),
         face(3, "Edge 1", undefined, [5, 6], "edge"),
@@ -59,7 +59,7 @@ const groups = {
       id: 3,
       name: "Nodes only",
       dofs: [0],
-      value: 0,
+      values: [0],
       faces: [face(4, "Node 1", undefined, [7], "point")],
     },
   ],
@@ -215,6 +215,25 @@ describe("the remesh notice", () => {
     );
     expect(remeshNotice(nothing)).toBeNull();
   });
+
+  // KOF-633: with nothing to pick again there is nothing to decide.
+  test("a remesh that kept every group has no notice", () => {
+    const allKept = carryGroupsToMesh(
+      {
+        bcGroups: [groups.bcGroups[0]],
+        loadGroups: [],
+        tieGroups: [],
+        contactGroups: [],
+        couplingGroups: [],
+      },
+      surfaceTriangles,
+      surfaceFaceIds,
+      nodeIds,
+    );
+    expect(allKept.kept).toBeGreaterThan(0);
+    expect(allKept.dropped).toEqual([]);
+    expect(remeshNotice(allKept)).toBeNull();
+  });
 });
 
 describe("a new mesh without CAD face ids", () => {
@@ -236,7 +255,7 @@ const rimGroups = {
       id: 1,
       name: "Rim",
       dofs: [0],
-      value: 0,
+      values: [0],
       faces: [face(1, "Edge 1", 4, [0, 1], "edge")],
     },
   ],
@@ -288,14 +307,14 @@ const couplingGroups = {
       id: 1,
       name: "Hold",
       dofs: [3, 4, 5],
-      value: 0,
+      values: [0, 0, 0],
       faces: [face(1, "Point 1", undefined, [500], "point")],
     },
     {
       id: 2,
       name: "Orphan",
       dofs: [0],
-      value: 0,
+      values: [0],
       faces: [face(2, "Point 1", undefined, [501], "point")],
     },
   ],

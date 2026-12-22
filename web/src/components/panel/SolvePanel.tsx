@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useState, type ReactNode } from "react";
-import type { Study } from "../../store/modelStore";
+import { useModelStore } from "../../store/modelStore";
 import { useSolver } from "../../hooks/useSolver";
-import { useEngineGate } from "../../store/engineStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { ProgressCard } from "./ProgressCard";
 import { PreflightChecks } from "./PreflightChecks";
 import {
@@ -16,23 +16,20 @@ import {
   isLoadIncrementCount,
   MAX_LOAD_INCREMENTS,
 } from "../../lib/solve/largeDeformation";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { parseDecimal } from "../../i18n/numbers";
 import { solveMessages } from "../../i18n/messages/solve";
-import { studiesMessages } from "../../i18n/messages/studies";
-import { studyName } from "../../store/studySlice";
 import { FailureBanner } from "./FailureBanner";
-import { GeneralContactSummary } from "./GeneralContactSummary";
-import { isContactLimit } from "../../lib/contact";
+import { ContactStabilisationRow } from "./ContactStabilisationRow";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // One static study: the pre-flight check, the solver settings and the run.
 // `header` / `footer` carry the study's own controls.
 export function SolvePanel({
-  study,
   header,
   footer,
 }: {
-  study: Study;
   header: ReactNode;
   footer: ReactNode;
 }) {
@@ -40,7 +37,6 @@ export function SolvePanel({
     solve,
     error,
     setError,
-    isRunning,
     allOk,
     checks,
     elementOrder,
@@ -50,25 +46,22 @@ export function SolvePanel({
     setLargeDeformation,
     loadIncrements,
     setLoadIncrements,
-    generalContact,
-    setGeneralContact,
-    contactLimit,
-    setContactLimit,
     solverNote,
     logs,
   } = useSolver();
-  // The search distance as typed: empty for Auto, the store takes a valid one.
-  const [limitDraft, setLimitDraft] = useState<string | null>(null);
-  const limitText =
-    limitDraft ?? (contactLimit === null ? "" : String(contactLimit));
-  const limitValid = limitText === "" || isContactLimit(Number(limitText));
   // The increment count as typed: the store takes it once it is valid.
   const [incrementsDraft, setIncrementsDraft] = useState<string | null>(null);
   const incrementsText = incrementsDraft ?? String(loadIncrements);
-  const incrementsValid = isLoadIncrementCount(Number(incrementsText));
-  const engine = useEngineGate();
+  const intl = useIntlTag();
+  const incrementsValid = isLoadIncrementCount(
+    parseDecimal(incrementsText, intl),
+  );
+  const gate = useRunGate("solve");
+  // A study solves each level with the settings as they are then.
+  const settingsLocked = useModelStore(
+    (s) => s.activeRun?.kind === "solve" || s.activeRun?.kind === "study",
+  );
   const text = useT(solveMessages);
-  const studyText = useT(studiesMessages);
   const methodLabel = ({ method, unavailable, recommended }: SolverOption) => {
     const name = preconditionerName(method);
     if (unavailable !== null) return text.methodNotAvailableOption(name);
@@ -91,25 +84,22 @@ export function SolvePanel({
         <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
           {text.solverSettings}
         </div>
-        <div className={styles.statRow}>
-          <span className={styles.statKey}>{text.step}</span>
-          <span className={styles.statVal}>
-            {text.staticStep(studyName(studyText, study))}
-          </span>
-        </div>
         {solverChoice !== null && (
           <div className={styles.formRow}>
-            <span className={styles.formLabel}>{text.solver}</span>
+            <span className={styles.formLabel}>
+              {text.solver}
+              <HintIcon symbol="ⓘ" hint={text.solverHint} tone="hint" />
+            </span>
             <select
               className={styles.formSelect}
               data-testid="solver-method"
+              aria-label={text.solver}
               value={solverChoice.selected.method}
-              disabled={isRunning}
+              disabled={settingsLocked}
               onChange={(e) => {
                 if (isPreconditioner(e.target.value))
                   setSolverMethod(e.target.value);
               }}
-              title={text.solverHint}
             >
               {solverChoice.options.map((option) => (
                 <option key={option.method} value={option.method}>
@@ -130,7 +120,7 @@ export function SolvePanel({
             type="checkbox"
             data-testid="large-deformation"
             checked={largeDeformation}
-            disabled={isRunning}
+            disabled={settingsLocked}
             onChange={(e) => setLargeDeformation(e.target.checked)}
           />
         </label>
@@ -140,18 +130,16 @@ export function SolvePanel({
               <span className={styles.formLabel}>{text.loadIncrements}</span>
               <input
                 className={styles.formInput}
-                type="number"
+                type="text"
+                inputMode="numeric"
                 data-testid="load-increments"
-                min={1}
-                max={MAX_LOAD_INCREMENTS}
-                step={1}
                 value={incrementsText}
-                disabled={isRunning}
+                disabled={settingsLocked}
                 aria-invalid={!incrementsValid}
                 onChange={(e) => {
                   const typed = e.target.value;
                   setIncrementsDraft(typed);
-                  const count = Number(typed);
+                  const count = parseDecimal(typed, intl);
                   if (isLoadIncrementCount(count)) setLoadIncrements(count);
                 }}
                 onBlur={() => setIncrementsDraft(null)}
@@ -165,57 +153,9 @@ export function SolvePanel({
                 {text.loadIncrementsInvalid(MAX_LOAD_INCREMENTS)}
               </p>
             )}
+            <ContactStabilisationRow />
           </>
         )}
-        <label className={styles.formRow} title={text.generalContactHint}>
-          <span className={styles.formLabel}>{text.generalContact}</span>
-          <input
-            type="checkbox"
-            data-testid="general-contact"
-            checked={generalContact}
-            disabled={isRunning}
-            onChange={(e) => setGeneralContact(e.target.checked)}
-          />
-        </label>
-        {generalContact && (
-          <>
-            <div className={styles.formRow}>
-              <span className={styles.formLabel}>{text.contactLimit}</span>
-              <input
-                className={styles.formInput}
-                type="number"
-                data-testid="contact-limit"
-                min={0}
-                step="any"
-                placeholder={text.contactLimitAuto}
-                value={limitText}
-                disabled={isRunning}
-                aria-invalid={!limitValid}
-                onChange={(e) => {
-                  const typed = e.target.value;
-                  setLimitDraft(typed);
-                  if (typed === "") setContactLimit(null);
-                  else if (isContactLimit(Number(typed)))
-                    setContactLimit(Number(typed));
-                }}
-                onBlur={() => setLimitDraft(null)}
-              />
-            </div>
-            {!limitValid && (
-              <p
-                className={styles.formNote}
-                data-testid="contact-limit-invalid"
-              >
-                {text.contactLimitInvalid}
-              </p>
-            )}
-            <GeneralContactSummary />
-          </>
-        )}
-        <div className={styles.statRow}>
-          <span className={styles.statKey}>{text.output}</span>
-          <span className={styles.statVal}>U, S, RF</span>
-        </div>
         {/* The element order is set with the mesh controls (issue #286) —
             echoed here read-only so the pre-solve summary stays complete. */}
         <div className={styles.statRow}>
@@ -227,13 +167,11 @@ export function SolvePanel({
 
         <button
           className={styles.solveBtn}
-          disabled={
-            !allOk || solverNote !== null || isRunning || engine.blocked
-          }
-          title={engine.reason}
+          disabled={!allOk || solverNote !== null || gate.blocked}
+          title={gate.reason}
           onClick={solve}
         >
-          {isRunning ? text.solving : text.runStaticSolve}
+          {gate.running ? text.solving : text.runStaticSolve}
         </button>
 
         <ProgressCard channel="solve" logs={logs} />

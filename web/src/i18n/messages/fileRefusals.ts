@@ -137,6 +137,34 @@ export const fileRefusalMessages = defineMessages({
     pt: (id: string) =>
       `Arquivo de análise inválido: o apoio ${id} tem um nome vazio`,
   },
+  supportValueCount: {
+    en: (id: string, dofs: number, values: number) =>
+      `Invalid analysis file: support ${id} holds ${dofs} directions but has ${values} ${values === 1 ? "value" : "values"}`,
+    de: (id: string, dofs: number, values: number) =>
+      `Ungültige Analysedatei: Lagerung ${id} hält ${dofs} Richtungen, hat aber ${values} ${values === 1 ? "Wert" : "Werte"}`,
+    fr: (id: string, dofs: number, values: number) =>
+      `Fichier d'analyse invalide : l'appui ${id} bloque ${dofs} directions mais a ${values} ${values === 1 ? "valeur" : "valeurs"}`,
+    it: (id: string, dofs: number, values: number) =>
+      `File di analisi non valido: il vincolo ${id} blocca ${dofs} direzioni ma ha ${values} ${values === 1 ? "valore" : "valori"}`,
+    es: (id: string, dofs: number, values: number) =>
+      `Archivo de análisis no válido: el apoyo ${id} restringe ${dofs} direcciones pero tiene ${values} ${values === 1 ? "valor" : "valores"}`,
+    pt: (id: string, dofs: number, values: number) =>
+      `Arquivo de análise inválido: o apoio ${id} restringe ${dofs} direções mas tem ${values} ${values === 1 ? "valor" : "valores"}`,
+  },
+  supportValueNotFinite: {
+    en: (id: string) =>
+      `Invalid analysis file: support ${id} has a value that is not a finite number`,
+    de: (id: string) =>
+      `Ungültige Analysedatei: Lagerung ${id} hat einen Wert, der keine endliche Zahl ist`,
+    fr: (id: string) =>
+      `Fichier d'analyse invalide : l'appui ${id} a une valeur qui n'est pas un nombre fini`,
+    it: (id: string) =>
+      `File di analisi non valido: il vincolo ${id} ha un valore che non è un numero finito`,
+    es: (id: string) =>
+      `Archivo de análisis no válido: el apoyo ${id} tiene un valor que no es un número finito`,
+    pt: (id: string) =>
+      `Arquivo de análise inválido: o apoio ${id} tem um valor que não é um número finito`,
+  },
   loadNoName: {
     en: (id: string) => `Invalid analysis file: load ${id} has no name`,
     de: (id: string) => `Ungültige Analysedatei: Last ${id} hat keinen Namen`,
@@ -198,6 +226,30 @@ export const fileRefusalMessages = defineMessages({
     es: "Archivo de análisis no válido: «faceSizes» debe listar entradas de ids de caras y un tamaño",
     pt: 'Arquivo de análise inválido: "faceSizes" deve listar entradas de ids de faces e um tamanho',
   },
+  resultPlots: {
+    en: 'Invalid analysis file: "resultPlots" must list plots of the results the file holds, each with its field, settings and probes, and name the shown plot among them',
+    de: "Ungültige Analysedatei: „resultPlots“ muss Darstellungen der Ergebnisse der Datei auflisten, jede mit Feld, Einstellungen und Messpunkten, und die angezeigte unter ihnen nennen",
+    fr: "Fichier d'analyse invalide : « resultPlots » doit lister des tracés des résultats du fichier, chacun avec son champ, ses réglages et ses sondes, et nommer le tracé affiché parmi eux",
+    it: "File di analisi non valido: «resultPlots» deve elencare grafici dei risultati del file, ciascuno con campo, impostazioni e sonde, e indicare tra essi quello mostrato",
+    es: "Archivo de análisis no válido: «resultPlots» debe listar gráficos de los resultados del archivo, cada uno con su campo, ajustes y sondas, y nombrar entre ellos el mostrado",
+    pt: 'Arquivo de análise inválido: "resultPlots" deve listar gráficos dos resultados do arquivo, cada um com seu campo, ajustes e sondas, e indicar entre eles o exibido',
+  },
+  topOptRun: {
+    en: 'Invalid analysis file: "topOptRun" must hold the optimization\'s convergence, iterations and history',
+    de: "Ungültige Analysedatei: „topOptRun“ muss Konvergenz, Iterationen und Verlauf der Optimierung enthalten",
+    fr: "Fichier d'analyse invalide : « topOptRun » doit contenir la convergence, les itérations et l'historique de l'optimisation",
+    it: "File di analisi non valido: «topOptRun» deve contenere convergenza, iterazioni e cronologia dell'ottimizzazione",
+    es: "Archivo de análisis no válido: «topOptRun» debe contener la convergencia, las iteraciones y el historial de la optimización",
+    pt: 'Arquivo de análise inválido: "topOptRun" deve conter a convergência, as iterações e o histórico da otimização',
+  },
+  cadFaces: {
+    en: 'Invalid analysis file: "cadFaces" must list each CAD face with its kind, area and direction',
+    de: "Ungültige Analysedatei: „cadFaces“ muss jede CAD-Fläche mit Art, Fläche und Richtung auflisten",
+    fr: "Fichier d'analyse invalide : « cadFaces » doit lister chaque face CAO avec son type, son aire et sa direction",
+    it: "File di analisi non valido: «cadFaces» deve elencare ogni faccia CAD con tipo, area e direzione",
+    es: "Archivo de análisis no válido: «cadFaces» debe listar cada cara CAD con su tipo, área y dirección",
+    pt: 'Arquivo de análise inválido: "cadFaces" deve listar cada face CAD com seu tipo, área e direção',
+  },
   meshSizes: {
     en: 'Invalid analysis file: "meshSizes" must hold max, min, regions and faces sizes',
     de: "Ungültige Analysedatei: „meshSizes“ muss die Größen max, min, regions und faces enthalten",
@@ -228,13 +280,35 @@ export const fileRefusalMessages = defineMessages({
     es: "Archivo de análisis no válido: «general» del resultado de contacto debe contener el límite, el número de interfaces, pares y pasadas, los solapes y las holguras estrechas",
     pt: 'Arquivo de análise inválido: "general" do resultado de contato deve conter o limite, o número de interfaces, pares e passadas, as sobreposições e as folgas estreitas',
   },
+  contactStabilisation: {
+    en: "Invalid analysis file: the contact result's \"stabilisation\" must name a node of the mesh, and a share of its body's load within the limit",
+    de: "Ungültige Analysedatei: „stabilisation“ im Kontaktergebnis muss einen Knoten des Netzes nennen und einen Anteil an der Last seines Körpers innerhalb der Grenze",
+    fr: "Fichier d'analyse invalide : « stabilisation » du résultat de contact doit nommer un nœud du maillage et une part de la charge de son corps dans la limite",
+    it: "File di analisi non valido: «stabilisation» del risultato di contatto deve indicare un nodo della mesh e una quota del carico del suo corpo entro il limite",
+    es: "Archivo de análisis no válido: «stabilisation» del resultado de contacto debe nombrar un nodo de la malla y una parte de la carga de su cuerpo dentro del límite",
+    pt: 'Arquivo de análise inválido: "stabilisation" do resultado de contato deve indicar um nó da malha e uma parcela da carga do seu corpo dentro do limite',
+  },
   generalContact: {
-    en: 'Invalid analysis file: "generalContact" must give its search limit, a positive length or null',
-    de: "Ungültige Analysedatei: „generalContact“ muss seine Suchgrenze angeben, eine positive Länge oder null",
-    fr: "Fichier d'analyse invalide : « generalContact » doit indiquer sa limite de recherche, une longueur positive ou null",
-    it: "File di analisi non valido: «generalContact» deve indicare il suo limite di ricerca, una lunghezza positiva o null",
-    es: "Archivo de análisis no válido: «generalContact» debe indicar su límite de búsqueda, una longitud positiva o null",
-    pt: 'Arquivo de análise inválido: "generalContact" deve indicar seu limite de busca, um comprimento positivo ou null',
+    en: 'Invalid analysis file: "generalContact" must give its search limit, a positive length or null, and a "sliding" of "finite" or none for small sliding',
+    de: "Ungültige Analysedatei: „generalContact“ muss seine Suchgrenze angeben, eine positive Länge oder null, und als „sliding“ „finite“ oder für kleines Gleiten nichts",
+    fr: "Fichier d'analyse invalide : « generalContact » doit indiquer sa limite de recherche, une longueur positive ou null, et pour « sliding » « finite », ou rien pour le petit glissement",
+    it: "File di analisi non valido: «generalContact» deve indicare il suo limite di ricerca, una lunghezza positiva o null, e come «sliding» «finite», o niente per lo scorrimento piccolo",
+    es: "Archivo de análisis no válido: «generalContact» debe indicar su límite de búsqueda, una longitud positiva o null, y como «sliding» «finite», o nada para deslizamiento pequeño",
+    pt: 'Arquivo de análise inválido: "generalContact" deve indicar seu limite de busca, um comprimento positivo ou null, e como "sliding" "finite", ou nada para deslizamento pequeno',
+  },
+  contactSliding: {
+    en: (contact: number) =>
+      `Invalid analysis file: contact ${contact} must be an object whose "sliding" is "finite", or left out for small sliding`,
+    de: (contact: number) =>
+      `Ungültige Analysedatei: Kontakt ${contact} muss ein Objekt sein, dessen „sliding“ „finite“ ist oder für kleines Gleiten fehlt`,
+    fr: (contact: number) =>
+      `Fichier d'analyse invalide : le contact ${contact} doit être un objet dont « sliding » vaut « finite », ou est omis pour le petit glissement`,
+    it: (contact: number) =>
+      `File di analisi non valido: il contatto ${contact} deve essere un oggetto il cui «sliding» è «finite», oppure manca per lo scorrimento piccolo`,
+    es: (contact: number) =>
+      `Archivo de análisis no válido: el contacto ${contact} debe ser un objeto cuyo «sliding» sea «finite», u omitirse para deslizamiento pequeño`,
+    pt: (contact: number) =>
+      `Arquivo de análise inválido: o contato ${contact} deve ser um objeto cujo "sliding" seja "finite", ou omitido para deslizamento pequeno`,
   },
   planeMesh: {
     en: 'Invalid analysis file: "planeMesh" must be { bodyIds, bases, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',
@@ -356,19 +430,19 @@ export const fileRefusalMessages = defineMessages({
     pt: (field: string, type: string) =>
       `Arquivo de análise inválido: topOpt.${field} deve ser uma string, encontrado: ${type}`,
   },
-  topOptStressConstraint: {
-    en: (type: string) =>
-      `Invalid analysis file: topOpt.stressConstraint must be a boolean, got ${type}`,
-    de: (type: string) =>
-      `Ungültige Analysedatei: topOpt.stressConstraint muss ein Boolean sein, gefunden: ${type}`,
-    fr: (type: string) =>
-      `Fichier d'analyse invalide : topOpt.stressConstraint doit être un booléen, trouvé : ${type}`,
-    it: (type: string) =>
-      `File di analisi non valido: topOpt.stressConstraint deve essere un booleano, trovato: ${type}`,
-    es: (type: string) =>
-      `Archivo de análisis no válido: topOpt.stressConstraint debe ser un booleano, se encontró: ${type}`,
-    pt: (type: string) =>
-      `Arquivo de análise inválido: topOpt.stressConstraint deve ser um booleano, encontrado: ${type}`,
+  topOptBoolean: {
+    en: (field: string, type: string) =>
+      `Invalid analysis file: topOpt.${field} must be a boolean, got ${type}`,
+    de: (field: string, type: string) =>
+      `Ungültige Analysedatei: topOpt.${field} muss ein Boolean sein, gefunden: ${type}`,
+    fr: (field: string, type: string) =>
+      `Fichier d'analyse invalide : topOpt.${field} doit être un booléen, trouvé : ${type}`,
+    it: (field: string, type: string) =>
+      `File di analisi non valido: topOpt.${field} deve essere un booleano, trovato: ${type}`,
+    es: (field: string, type: string) =>
+      `Archivo de análisis no válido: topOpt.${field} debe ser un booleano, se encontró: ${type}`,
+    pt: (field: string, type: string) =>
+      `Arquivo de análise inválido: topOpt.${field} deve ser um booleano, encontrado: ${type}`,
   },
   topOptAggregation: {
     en: (aggregation: string) =>
@@ -684,6 +758,20 @@ export const fileRefusalMessages = defineMessages({
       `Archivo de análisis no válido: la interfaz ${n} tiene removed = ${value}; el valor es true o falta`,
     pt: (n: number, value: string) =>
       `Arquivo de análise inválido: a interface ${n} tem removed = ${value}; o valor é true ou ausente`,
+  },
+  interfaceName: {
+    en: (n: number, value: string) =>
+      `Invalid analysis file: interface ${n} has name = ${value}; it is non-blank text or absent`,
+    de: (n: number, value: string) =>
+      `Ungültige Analysedatei: Kontaktfläche ${n} hat name = ${value}; erlaubt ist nicht leerer Text oder kein Eintrag`,
+    fr: (n: number, value: string) =>
+      `Fichier d'analyse invalide : l'interface ${n} a name = ${value} ; la valeur est un texte non vide ou absente`,
+    it: (n: number, value: string) =>
+      `File di analisi non valido: l'interfaccia ${n} ha name = ${value}; il valore è un testo non vuoto o assente`,
+    es: (n: number, value: string) =>
+      `Archivo de análisis no válido: la interfaz ${n} tiene name = ${value}; el valor es un texto no vacío o falta`,
+    pt: (n: number, value: string) =>
+      `Arquivo de análise inválido: a interface ${n} tem name = ${value}; o valor é um texto não vazio ou ausente`,
   },
   interfaceType: {
     en: (n: number, type: string) =>

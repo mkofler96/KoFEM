@@ -19,3 +19,6 @@ declare module "*.module.css" {
 // Where the service worker is served (vite-service-worker.ts): "/sw.js" in a
 // build, null on the dev server, which has none.
 declare const __KOFEM_SERVICE_WORKER__: string | null;
+
+// vite-feature-flags.ts
+declare const __KOFEM_FEATURE_FLAGS__: boolean;

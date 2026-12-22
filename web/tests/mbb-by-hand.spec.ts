@@ -26,6 +26,9 @@ import { openTree, addBoundary, type MeshEntry } from "./fixtures/tree";
 const BLOCK = mbbRecipe.step();
 const FROM_BELOW: [number, number, number] = [0.3, -1, 0.6];
 const FROM_ABOVE: [number, number, number] = [0.3, 1, 0.6];
+// The example's mesh size, and a finer one to re-mesh at.
+const SIZE = mbbRecipe.mesh.maxElementSize;
+const FINER = 0.8 * SIZE;
 
 interface GroupSummary {
   name: string;
@@ -119,7 +122,7 @@ async function pickSupport(
     const box = page.getByLabel(dof, { exact: true });
     if ((await box.isChecked()) !== keep.includes(dof)) await box.click();
   }
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 }
 
 test("the MBB beam example can be built by hand, and survives a finer re-mesh @pipeline", async ({
@@ -144,7 +147,7 @@ test("the MBB beam example can be built by hand, and survives a finer re-mesh @p
   await page.getByRole("button", { name: "Close" }).click();
 
   // ── Mesh, supports, load ────────────────────────────────────────────────────
-  await mesh(page, "add-mesh", "5");
+  await mesh(page, "add-mesh", String(SIZE));
   await pickSupport(page, [2.5, 0, 5], ["Ux", "Uy", "Uz"]); // pin
   await pickSupport(page, [297.5, 0, 5], ["Uy"]); // roller
 
@@ -172,7 +175,7 @@ test("the MBB beam example can be built by hand, and survives a finer re-mesh @p
   expect(new Set(picked.map((f) => f.cadFaceId)).size).toBe(3);
 
   // ── A finer mesh keeps them ─────────────────────────────────────────────────
-  await mesh(page, "mesh", "4");
+  await mesh(page, "mesh", String(FINER));
   const finer = await readModel(page);
   expect(finer.nodes).toBeGreaterThan(built.nodes);
   expect(finer.bc.map((g) => g.dofs)).toEqual([[0, 1, 2], [1]]);
@@ -184,14 +187,12 @@ test("the MBB beam example can be built by hand, and survives a finer re-mesh @p
   );
   // Re-resolved, not kept: each entry holds the NEW mesh's nodes of its face.
   for (const face of finerPicked) expect(face.onMesh).toBe(true);
-  await expect(page.getByTestId("remesh-notice")).toContainText(
-    "Kept 3 support/load/tie groups on their CAD faces.",
-  );
+  await expect(page.getByTestId("remesh-notice")).toHaveCount(0);
 
   // ── …and it is the model the gallery ships ──────────────────────────────────
   // Same split, same file, same CAD face numbering: the example's supports and
-  // load sit on exactly the faces picked here. At the example's 5 mm mesh the
-  // pads carry the same nodes as the hand-built 5 mm mesh did.
+  // load sit on exactly the faces picked here. At the example's mesh size the
+  // pads carry the same nodes as the hand-built mesh of that size did.
   await page.goto("/app/?example=mbb-beam-topopt");
   await waitForStore(page);
   await expect

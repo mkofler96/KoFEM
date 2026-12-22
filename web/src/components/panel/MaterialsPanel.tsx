@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatExact, parseDecimal } from "../../i18n/numbers";
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { Material } from "../../store/modelStore";
@@ -11,11 +12,13 @@ import {
   pickMaterialColor,
   STRUCTURAL_STEEL,
 } from "../../store/materialSlice";
-import type { TreeTarget } from "../../store/viewSlice";
-import { useT } from "../../i18n/useLocale";
+import { materialLeftSelection, type TreeTarget } from "../../store/viewSlice";
+import { requestDelete } from "../../store/confirmDelete";
+import { useIntlTag, useT } from "../../i18n/useLocale";
 import { materialsMessages } from "../../i18n/messages/materials";
 import { namesMessages } from "../../i18n/messages/names";
 import { MATERIAL_LAWS, type MaterialLaw } from "../../lib/materialLaw";
+import { solidName } from "../../lib/regions";
 import styles from "./Panel.module.css";
 
 function MaterialForm({
@@ -30,33 +33,40 @@ function MaterialForm({
   onCancel(): void;
 }) {
   const names = useT(namesMessages);
+  const intl = useIntlTag();
+  // A material's numbers in the fields exactly, in the user's decimal
+  // separator, so saving the form unchanged keeps them.
+  const shown = (value: number) => formatExact(value, intl);
   // Form seeds for the "new material" dialog (`mat` undefined): structural
   // steel, shown in the editable fields and validated in handleSave before it
   // becomes a material. Nothing here reaches the solver unseen.
   /* eslint-disable kofem/no-silent-fallback -- prefilled form values the user sees and edits, not a substitute for missing solver data */
   const seed = mat ?? STRUCTURAL_STEEL;
   const [name, setName] = useState(mat?.name ?? names.material);
-  const [young, setYoung] = useState(String(seed.young));
-  const [poisson, setPoisson] = useState(String(seed.poisson));
-  const [density, setDensity] = useState(String(seed.density));
+  const [young, setYoung] = useState(() => shown(seed.young));
+  const [poisson, setPoisson] = useState(() => shown(seed.poisson));
+  const [density, setDensity] = useState(() => shown(seed.density));
   const [color, setColor] = useState(mat?.color ?? defaultColor ?? "#4e79a7");
   const [law, setLaw] = useState<MaterialLaw>(mat?.law ?? "linearElastic");
   /* eslint-enable kofem/no-silent-fallback */
   // α: blank for a material without one; a temperature change on it is then
   // refused at the solve.
   const [expansion, setExpansion] = useState(
-    seed.expansion === undefined ? "" : String(seed.expansion),
+    seed.expansion === undefined ? "" : shown(seed.expansion),
   );
   const [yieldStrength, setYieldStrength] = useState(
-    seed.yieldStrength === undefined ? "" : String(seed.yieldStrength),
+    seed.yieldStrength === undefined ? "" : shown(seed.yieldStrength),
   );
   const showsSteelDefaults = hasSteelDefaults({
-    young: Number(young),
-    poisson: Number(poisson),
-    density: Number(density),
-    expansion: expansion.trim() === "" ? undefined : Number(expansion),
+    young: parseDecimal(young, intl),
+    poisson: parseDecimal(poisson, intl),
+    density: parseDecimal(density, intl),
+    expansion:
+      expansion.trim() === "" ? undefined : parseDecimal(expansion, intl),
     yieldStrength:
-      yieldStrength.trim() === "" ? undefined : Number(yieldStrength),
+      yieldStrength.trim() === ""
+        ? undefined
+        : parseDecimal(yieldStrength, intl),
   });
   const [error, setError] = useState<string | null>(null);
   const text = useT(materialsMessages);
@@ -66,9 +76,9 @@ function MaterialForm({
   };
 
   function handleSave() {
-    const youngModulus = parseFloat(young);
-    const poissonRatio = parseFloat(poisson);
-    const densityValue = parseFloat(density);
+    const youngModulus = parseDecimal(young, intl);
+    const poissonRatio = parseDecimal(poisson, intl);
+    const densityValue = parseDecimal(density, intl);
 
     if (!isFinite(youngModulus) || youngModulus <= 0) {
       setError(text.youngInvalid);
@@ -85,13 +95,15 @@ function MaterialForm({
       return;
     }
     const expansionValue =
-      expansion.trim() === "" ? undefined : Number(expansion);
+      expansion.trim() === "" ? undefined : parseDecimal(expansion, intl);
     if (expansionValue !== undefined && !Number.isFinite(expansionValue)) {
       setError(text.expansionInvalid);
       return;
     }
     const yieldValue =
-      yieldStrength.trim() === "" ? undefined : Number(yieldStrength);
+      yieldStrength.trim() === ""
+        ? undefined
+        : parseDecimal(yieldStrength, intl);
     if (
       yieldValue !== undefined &&
       (!Number.isFinite(yieldValue) || yieldValue <= 0)
@@ -125,6 +137,7 @@ function MaterialForm({
         <input
           className={styles.formInput}
           value={name}
+          aria-label={text.name}
           onChange={(e) => setName(e.target.value)}
         />
       </div>
@@ -156,9 +169,11 @@ function MaterialForm({
         <span className={styles.formLabel}>E (MPa)</span>
         <input
           className={styles.formInput}
-          type="number"
+          type="text"
+          inputMode="decimal"
           value={young}
-          step="1000"
+          aria-label={text.youngLabel}
+          title={text.youngLabel}
           onChange={(e) => setYoung(e.target.value)}
         />
       </div>
@@ -166,9 +181,11 @@ function MaterialForm({
         <span className={styles.formLabel}>ν</span>
         <input
           className={styles.formInput}
-          type="number"
+          type="text"
+          inputMode="decimal"
           value={poisson}
-          step="0.01"
+          aria-label={text.poissonLabel}
+          title={text.poissonLabel}
           onChange={(e) => setPoisson(e.target.value)}
         />
       </div>
@@ -192,21 +209,21 @@ function MaterialForm({
         <span className={styles.formLabel}>ρ (t/mm³)</span>
         <input
           className={styles.formInput}
-          type="number"
+          type="text"
+          inputMode="decimal"
           value={density}
-          step="1e-9"
+          aria-label={text.densityLabel}
           onChange={(e) => setDensity(e.target.value)}
           title={text.densityTitle}
         />
       </div>
-      <p className={styles.formNote}>{text.densityNote}</p>
       <div className={styles.formRow}>
         <span className={styles.formLabel}>α (1/°C)</span>
         <input
           className={styles.formInput}
-          type="number"
+          type="text"
+          inputMode="decimal"
           value={expansion}
-          step="1e-6"
           placeholder={text.nonePlaceholder}
           data-testid="material-expansion"
           aria-label={text.expansionLabel}
@@ -218,9 +235,9 @@ function MaterialForm({
         <span className={styles.formLabel}>σy (MPa)</span>
         <input
           className={styles.formInput}
-          type="number"
+          type="text"
+          inputMode="decimal"
           value={yieldStrength}
-          step="10"
           placeholder={text.nonePlaceholder}
           data-testid="material-yield"
           aria-label={text.yieldLabel}
@@ -247,6 +264,8 @@ function MaterialDetail({ id }: { id: number }) {
   const properties = useModelStore((s) => s.properties);
   const updateMaterial = useModelStore((s) => s.updateMaterial);
   const deleteMaterial = useModelStore((s) => s.deleteMaterial);
+  const materials = useModelStore((s) => s.materials);
+  const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   // Remount the form on save so its fields show the stored values again.
   const [revision, setRevision] = useState(0);
   const text = useT(materialsMessages);
@@ -272,14 +291,21 @@ function MaterialDetail({ id }: { id: number }) {
       ) : (
         bodies.map((p) => (
           <div key={p.id} className={styles.statRow}>
-            <span className={styles.statKey}>Body {p.id}</span>
+            <span className={styles.statKey}>
+              {solidName(properties, p.id)}
+            </span>
           </div>
         ))
       )}
       {deletable && (
         <button
           className={styles.outlineBtn}
-          onClick={() => deleteMaterial(mat.id)}
+          onClick={() =>
+            requestDelete(mat.name, () => {
+              selectTreeNode(materialLeftSelection(materials, mat.id));
+              deleteMaterial(mat.id);
+            })
+          }
         >
           {text.removeMaterial}
         </button>

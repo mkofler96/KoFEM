@@ -19,7 +19,8 @@ import {
   sliderToFactor,
   type DeformFactorError,
 } from "../../lib/deformScale";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatExact } from "../../i18n/numbers";
 import { resultsMessages } from "../../i18n/messages/results";
 import styles from "./Panel.module.css";
 
@@ -29,7 +30,10 @@ export function DeformScaleControl() {
   const isAuto = scale.mode === "auto";
   const isTrue = scale.mode === "manual" && scale.factor === 1;
 
-  const [entry, setEntry] = useState(() => String(factor));
+  const intl = useIntlTag();
+  // The factor as the field shows it: exactly, in the user's decimal separator.
+  const shown = (value: number) => formatExact(value, intl);
+  const [entry, setEntry] = useState(() => shown(factor));
   const [error, setError] = useState<DeformFactorError | null>(null);
   const text = useT(resultsMessages);
   // The factor this control last applied from the user's own text. Its echo
@@ -39,9 +43,9 @@ export function DeformScaleControl() {
   useEffect(() => {
     if (applied.current === factor) return;
     applied.current = null;
-    setEntry(String(factor));
+    setEntry(formatExact(factor, intl));
     setError(null);
-  }, [factor]);
+  }, [factor, intl]);
 
   const setManual = (next: number) => {
     setError(null);
@@ -64,7 +68,7 @@ export function DeformScaleControl() {
     if (entry.trim() === "") {
       applied.current = null;
       setError(null);
-      setEntry(String(autoFactor));
+      setEntry(shown(autoFactor));
       setDeformScale(AUTO_DEFORM_SCALE);
       return;
     }
@@ -100,8 +104,8 @@ export function DeformScaleControl() {
         <input
           className={`${styles.formInput} ${styles.sliderRowInput}`}
           data-testid="deform-scale-input"
-          type="number"
-          min={0}
+          type="text"
+          inputMode="decimal"
           value={entry}
           onChange={(e) => edit(e.target.value)}
           onBlur={apply}

@@ -6,6 +6,7 @@
 
 import type { HighlightTreeItem } from "./treeHover";
 import type { AppMode, ModelState, SliceCreator } from "./modelStore";
+import { editView } from "./plotView";
 import { showPlot, studyOf, type Study, type StudyKind } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
 import type { Projection } from "../lib/projection";
@@ -61,6 +62,8 @@ export type TreeItemKind =
   | "load"
   | "tie"
   | "contact"
+  // Contact between all bodies (KOF-613), one per model.
+  | "generalContact"
   | "coupling"
   | "temperature"
   | "study"
@@ -104,9 +107,18 @@ export const MESH_ITEM_ID = 1;
 // The id of the one temperature change a model can have.
 export const TEMPERATURE_ITEM_ID = 1;
 
+// The id of the one contact between all bodies a model can have.
+export const GENERAL_CONTACT_ITEM_ID = 1;
+
 // The object kinds "+ Add" under Boundary conditions can create.
 export type BoundaryKind =
-  "bc" | "load" | "tie" | "contact" | "coupling" | "temperature";
+  | "bc"
+  | "load"
+  | "tie"
+  | "contact"
+  | "generalContact"
+  | "coupling"
+  | "temperature";
 
 // What a "+ Add" entry creates: a boundary object, or under Mesh a refinement.
 export type AddKind = BoundaryKind | "refinement";
@@ -146,6 +158,19 @@ export function itemSelection(
   id: number,
 ): TreeSelection {
   return { group, target: { type: "item", kind, id } };
+}
+
+// Where the panel goes once material `removedId` is removed: to the first
+// material left, not to an empty new-material form (KOF-628). A material is
+// removable only while another remains (materialSlice), so one always does.
+export function materialLeftSelection(
+  materials: readonly { id: number }[],
+  removedId: number,
+): TreeSelection {
+  const left = materials.find((m) => m.id !== removedId);
+  if (!left)
+    throw new Error(`Removing material ${removedId} would leave no material`);
+  return itemSelection("materials", "material", left.id);
 }
 
 export function addSelection(group: TreeGroup): TreeSelection {
@@ -385,7 +410,9 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   setDeformScale: (v) =>
     set((s) => {
       if (v.mode === "manual") checkDeformFactor(v.factor);
-      s.deformScale = v;
+      editView(s, (view) => {
+        view.deformScale = { ...v };
+      });
     }),
   triggerFitView: () =>
     set((s) => {

@@ -146,8 +146,8 @@ export function barFigure({ load }) {
     sym((x0 + x1) / 2, bot + 18, "L"),
     triad(30, 196),
   );
-  // Cross-section inset.
-  const sx = 560,
+  // Cross-section inset, far enough right to leave the load's label whole.
+  const sx = 610,
     s = 54;
   parts.push(
     `<rect class="body" x="${sx - s / 2}" y="${yc - s / 2}" width="${s}" height="${s}"/>`,
@@ -158,7 +158,7 @@ export function barFigure({ load }) {
     label(sx, yc - s / 2 - 12, `section ${math("A = W H")}`),
   );
   return svg(
-    640,
+    690,
     214,
     `Prismatic bar clamped at the left end and loaded axially at the right end`,
     parts.join("\n    "),
@@ -857,6 +857,134 @@ export function angleBracketFigure() {
     400,
     "Angle bracket: an L of two arms of length L and section a, clamped at the end of the bottom arm, with a force F at the top of the upright pointing back towards the clamp, and a fillet of radius r in the inner corner",
     parts.join("\n    "),
+  );
+}
+
+// ── Hook interlock (contact) ────────────────────────────────────────────────
+
+// The clip of the hook interlock (GitHub #654, KOF-660) cut through one tab
+// (y = 5 mm), in mm, x forward and z up: its plate, upright, the tab's arm
+// over the slot floor and the tip behind the wall. Fillets are left out.
+const INTERLOCK_CLIP = [
+  [1.2, 3],
+  [11.2, 3],
+  [11.2, 4],
+  [2.2, 4],
+  [2.2, 11.2],
+  [-1.2, 11.2],
+  [-1.2, 8.2],
+  [-0.2, 8.2],
+  [-0.2, 10.2],
+  [1.2, 10.2],
+];
+
+/** Arrows spread end to end over the plate's top, x from 2.2 to 11.2 mm. */
+const plateLoad = (X, Z, top) => {
+  const xs = [0, 1, 2, 3, 4, 5].map((k) => 2.2 + 0.25 + (8.5 * k) / 5);
+  return xs.map((x) => arrow(X(x), Z(top) - 44, X(x), Z(top) - 3)).join("");
+};
+
+/**
+ * The hook interlock cut through one tab: the L-bracket, its base clamped,
+ * its wall cut by the slot between z = 10 and 18; the clip hung in it, F
+ * spread over the top of its plate. The 0.2 mm gaps are drawn wider than to
+ * scale so they show.
+ */
+export function hookInterlockFigure() {
+  const s = 15; // px per mm
+  const g = 0.3; // each 0.2 mm gap drawn 0.5 mm wide
+  const X = (x) => 60 + x * s;
+  const Z = (z) => 350 - z * s;
+  const pts = (list) => list.map(([x, z]) => [X(x), Z(z)]);
+  const clip = pts(
+    INTERLOCK_CLIP.map(([x, z]) => [x < 0.5 ? x - g : x + g, z + g]),
+  );
+  const parts = [
+    poly(
+      pts([
+        [0, 0],
+        [16, 0],
+        [16, 1],
+        [1, 1],
+        [1, 10],
+        [0, 10],
+      ]),
+      "body",
+    ),
+    poly(
+      pts([
+        [0, 18],
+        [1, 18],
+        [1, 20],
+        [0, 20],
+      ]),
+      "body",
+    ),
+    // The slot's far side, behind the cut.
+    line(X(0), Z(10), X(0), Z(18), "ext"),
+    line(X(1), Z(10), X(1), Z(18), "ext"),
+    poly(clip, "body"),
+    `<rect class="clamp" x="${f(X(0) - 6)}" y="${f(Z(0))}" width="${f(16 * s + 12)}" height="14"/>`,
+    line(X(0) - 6, Z(0), X(16) + 6, Z(0), "wall"),
+    plateLoad((x) => X(x + g), Z, 4 + g),
+    sym(X(7.2 + g), Z(4 + g) - 50, "F"),
+    label(X(13), Z(1) - 8, "bracket", { anchor: "middle" }),
+    label(X(9), Z(3 + g) + 16, "clip", { anchor: "middle" }),
+    triad(24, 400, ["x", "z"]),
+  ];
+  return svg(
+    330,
+    420,
+    "Hook interlock cut through one tab: an L-bracket clamped at its base, its wall cut by a slot; the clip's tab hooked through the slot just above the slot floor, its upright in front of the wall and its tip behind it, and the load F spread over the top of the clip's plate",
+    parts.join("\n    "),
+  );
+}
+
+/**
+ * The clip as a free body, for the hand check: F spread over its plate, the
+ * slot floor pushing its arm up with N at the floor's front edge, the wall
+ * pushing the upright forward at its lowest flat point and the tab tip back
+ * at its highest, the pair H, with the lever arms a (from the floor's edge
+ * to the load's line) and h (between the H).
+ */
+export function hookInterlockFreeBodyFigure({ loadX }) {
+  const s = 32;
+  const X = (x) => 150 + x * s;
+  const Z = (z) => 400 - z * s;
+  const parts = [
+    poly(
+      INTERLOCK_CLIP.map(([x, z]) => [X(x), Z(z)]),
+      "body",
+    ),
+    plateLoad(X, Z, 4),
+    sym(X(loadX) + 5, Z(4) - 46, "F", "start"),
+    // N on the arm's underside at the floor's front edge, from below.
+    arrow(X(1), Z(8.6), X(1), Z(10.2) + 3, "dim"),
+    sym(X(1), Z(8.6) + 17, "N"),
+    // H on the tip's front at its top, pushing it back.
+    arrow(X(0.75), Z(9.95), X(-0.2) + 3, Z(9.95), "dim"),
+    sym(X(0.3), Z(9.95) + 20, "H"),
+    // H on the upright's back at z = 4, pushing it forward.
+    arrow(X(1.2) - 50, Z(4.4), X(1.2) - 3, Z(4.4), "dim"),
+    sym(X(1.2) - 56, Z(4.4) + 5, "H", "end"),
+    // a: from the floor's front edge to the load's line.
+    line(X(1), Z(8.6) + 26 + 6, X(1), Z(1.5), "ext"),
+    line(X(loadX), Z(4) - 56, X(loadX), Z(1.5), "ext"),
+    dim(X(1), Z(1.8), X(loadX), Z(1.8)),
+    sym((X(1) + X(loadX)) / 2, Z(1.8) - 6, "a"),
+    // h: between the two H.
+    line(X(-1.2) - 4, Z(9.95), X(-3.4), Z(9.95), "ext"),
+    line(X(1.2) - 80, Z(4.4), X(-3.4), Z(4.4), "ext"),
+    dim(X(-3.2), Z(9.95), X(-3.2), Z(4.4)),
+    sym(X(-3.2) - 8, Z(7.2) + 5, "h", "end"),
+    triad(24, 440, ["x", "z"]),
+  ];
+  return svg(
+    540,
+    460,
+    "The clip as a free body: F spread over its plate; the slot floor pushes the tab's arm up with N at the floor's front edge; the wall pushes the upright forward at its bottom and the tab tip back at its top with a pair H; a is the distance from the floor's edge to the load's line, h the height between the two H",
+    parts.join("\n    "),
+    { name: "free-body" },
   );
 }
 

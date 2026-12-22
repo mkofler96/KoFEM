@@ -145,8 +145,9 @@ export function readAnalysisSetup(vtu) {
 const COMPONENT = { Ux: 0, Uy: 1, Uz: 2 };
 
 /**
- * A displacement read-out of the app's Min and max rows ("Max Ux", "Min Uy",
- * "Max |U|"), printed as the app prints it: toExponential(3) and the unit.
+ * A displacement read-out of the app's Min and max rows ("Max ux", "Min uy",
+ * "Max |u|"; `field` names it as a case does: "Ux", "Uy", "Uz" or "|U|"),
+ * printed as the app prints it: toExponential(3) and the unit.
  */
 export function appReadout(result, field, stat) {
   const d = result.displacements;
@@ -176,13 +177,17 @@ export function appReadout(result, field, stat) {
 export function buildAnalysisSetup(build, title) {
   return {
     format: "kofem-analysis",
-    version: 1,
+    version: 2,
     modelName: title,
     mode: "solve",
     viewRepr: "surface",
     resultType: "Displacement (magnitude)",
     elementTypes: build.elements.map((e) => e.type),
-    materials: build.materials,
+    // A material's law only when it is not linear elastic, as the app writes
+    // it (lib/analysisFile.ts fileMaterial).
+    materials: build.materials.map(({ law, ...material }) =>
+      law === "linearElastic" ? material : { ...material, law },
+    ),
     properties: build.properties,
     bcGroups: build.bcGroups,
     loadGroups: build.loadGroups,
@@ -197,9 +202,17 @@ export function buildAnalysisSetup(build, title) {
     // (serializeAnalysis).
     ...(build.contactGroups.length > 0
       ? {
-          contactGroups: build.contactGroups,
+          contactGroups: build.contactGroups.map(
+            ({ finiteSliding, ...group }) =>
+              finiteSliding ? { ...group, sliding: "finite" } : group,
+          ),
           nextContactGroupId: build.contactGroups.length + 1,
         }
+      : {}),
+    // The Solve panel's large deformation, only when on, as the app writes
+    // it (serializeAnalysis).
+    ...(build.solvePayload?.largeDeformation
+      ? { largeDeformation: build.solvePayload.largeDeformation }
       : {}),
     nextFaceEntryId: build.nextFaceEntryId,
     nextMatId: build.materials.length + 1,
@@ -230,6 +243,27 @@ export function buildAnalysisSetup(build, title) {
       : build.handCheck
         ? { handCheck: build.handCheck }
         : {}),
+    // Last, as serializeAnalysis writes it.
+    meshSizes: buildMeshSizes(build.meshSettings),
+  };
+}
+
+// The sizes the mesh was made with, in the shape parseMeshSizes
+// (web/src/lib/volumeMesh.ts) returns.
+function buildMeshSizes({
+  maxElementSize,
+  minElementSize,
+  localSizes,
+  regionSizes,
+}) {
+  const faces = {};
+  for (const { faceIds, size } of localSizes)
+    for (const id of faceIds) faces[id] = size;
+  return {
+    max: maxElementSize,
+    min: minElementSize,
+    regions: { ...regionSizes },
+    faces,
   };
 }
 
@@ -249,6 +283,8 @@ function optimizeSetup(settings) {
       moveLimit: String(settings.moveLimit),
       maxIterations: String(settings.maxIterations),
       tolerance: String(settings.tolerance),
+      projection: settings.projection,
+      keepLoadsAndSupportsSolid: settings.keepLoadsAndSupportsSolid,
     },
   };
 }

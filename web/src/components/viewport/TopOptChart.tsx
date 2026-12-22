@@ -3,6 +3,7 @@
 
 import { useMemo, useState } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { selectRunning } from "../../store/runSlice";
 import { topOptChartVisible } from "../../store/topOptSlice";
 import { SMALL_SCREEN_QUERY } from "../../store/viewSlice";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -12,6 +13,7 @@ import {
   chartBound,
   chartFields,
   chartStatus,
+  chartTicks,
   topOptChartLayout,
   type TopOptChartField,
 } from "../../lib/topOptChart";
@@ -20,7 +22,8 @@ import {
   type ConvergencePoint,
 } from "../../lib/topOptProgress";
 import { resultUnit } from "../../lib/resultField";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatExponential, formatPrecision } from "../../i18n/numbers";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import css from "./StudyChart.module.css";
 
@@ -41,21 +44,22 @@ const NARROW = {
   box: { left: 56, right: 340, top: 44, bottom: 264 },
 };
 
-function format(value: number): string {
+function format(value: number, intl: string): string {
   return Math.abs(value) >= 1e4 || (value !== 0 && Math.abs(value) < 1e-2)
-    ? value.toExponential(2)
-    : value.toPrecision(3);
+    ? formatExponential(value, 2, intl)
+    : formatPrecision(value, 3, intl);
 }
 
 export function TopOptChart() {
   const visible = useModelStore(topOptChartVisible);
   const densityResult = useModelStore((s) => s.densityResult);
-  const isOptimizing = useModelStore((s) => s.isOptimizing);
+  const isOptimizing = useModelStore(selectRunning("optimize"));
   const settings = useModelStore((s) => s.topOpt);
   const logs = useWorkerLogLines("optimize");
   const [chosen, setChosen] = useState<TopOptChartField>("compliance");
   const small = useMediaQuery(SMALL_SCREEN_QUERY);
   const text = useT(optimizeMessages);
+  const intl = useIntlTag();
 
   // The finished run's history, or the run's log lines so far.
   const points: ConvergencePoint[] = useMemo(
@@ -91,18 +95,7 @@ export function TopOptChart() {
     densityResult,
   );
   const range = layout.range;
-  const ticks =
-    range === null
-      ? []
-      : [range.max, (range.max + range.min) / 2, range.min].map((v) => ({
-          value: v,
-          y:
-            range.max > range.min
-              ? box.top +
-                ((range.max - v) / (range.max - range.min)) *
-                  (box.bottom - box.top)
-              : (box.top + box.bottom) / 2,
-        }));
+  const ticks = chartTicks(range, box);
   const main = layout.series.find((s) => s.kind === "value");
   const peak = layout.series.find((s) => s.kind === "maxStress");
   const lastPoint = main?.points[main.points.length - 1];
@@ -160,7 +153,7 @@ export function TopOptChart() {
                     y={t.y + 4}
                     textAnchor="end"
                   >
-                    {format(t.value)}
+                    {format(t.value, intl)}
                   </text>
                 </g>
               ))}
@@ -192,7 +185,9 @@ export function TopOptChart() {
                   cy={p.y}
                   r={main.points.length > 40 ? 2 : 3.5}
                 >
-                  <title>{text.iterationValue(p.it, format(p.value))}</title>
+                  <title>
+                    {text.iterationValue(p.it, format(p.value, intl))}
+                  </title>
                 </circle>
               ))}
               {lastPoint && (
@@ -202,7 +197,7 @@ export function TopOptChart() {
                   y={lastPoint.y - 12}
                   textAnchor="end"
                 >
-                  {format(lastPoint.value)}
+                  {format(lastPoint.value, intl)}
                 </text>
               )}
               {(main.points.length > 1
@@ -245,7 +240,7 @@ export function TopOptChart() {
                 {bound !== null && (
                   <span>
                     <span className={css.legendLineBound} />
-                    {bound.name} {format(bound.value)}
+                    {bound.name} {format(bound.value, intl)}
                   </span>
                 )}
               </div>

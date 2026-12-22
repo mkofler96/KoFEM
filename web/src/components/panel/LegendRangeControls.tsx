@@ -11,7 +11,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { ResultRange } from "../../lib/resultField";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatSignificant, parseDecimal } from "../../i18n/numbers";
 import { resultsMessages } from "../../i18n/messages/results";
 import styles from "./Panel.module.css";
 
@@ -27,9 +28,9 @@ interface LegendRangeControlsProps {
 type LimitError = "limitsNotNumbers" | "limitsNotFinite" | "maxNotAboveMin";
 type Parsed = { range: ResultRange } | { error: LimitError };
 
-function parse(minText: string, maxText: string): Parsed {
-  const min = Number(minText);
-  const max = Number(maxText);
+function parse(minText: string, maxText: string, intl: string): Parsed {
+  const min = parseDecimal(minText, intl);
+  const max = parseDecimal(maxText, intl);
   if (
     minText.trim() === "" ||
     maxText.trim() === "" ||
@@ -46,8 +47,8 @@ function parse(minText: string, maxText: string): Parsed {
 }
 
 // Short enough to edit by hand, precise enough to not visibly move the limits.
-function format(v: number): string {
-  return String(Number(v.toPrecision(4)));
+function format(v: number, intl: string): string {
+  return formatSignificant(v, 4, intl);
 }
 
 export function LegendRangeControls({
@@ -59,8 +60,9 @@ export function LegendRangeControls({
   const setLegendRange = useModelStore((s) => s.setLegendRange);
   const active = legendRange ?? fieldRange;
 
-  const [minText, setMinText] = useState(() => format(active.min));
-  const [maxText, setMaxText] = useState(() => format(active.max));
+  const intl = useIntlTag();
+  const [minText, setMinText] = useState(() => format(active.min, intl));
+  const [maxText, setMaxText] = useState(() => format(active.max, intl));
   const [error, setError] = useState<LimitError | null>(null);
   const text = useT(resultsMessages);
 
@@ -76,10 +78,10 @@ export function LegendRangeControls({
       return;
     }
     applied.current = null;
-    setMinText(format(active.min));
-    setMaxText(format(active.max));
+    setMinText(format(active.min, intl));
+    setMaxText(format(active.max, intl));
     setError(null);
-  }, [active.min, active.max]);
+  }, [active.min, active.max, intl]);
 
   const commit = (range: ResultRange) => {
     applied.current = range;
@@ -88,7 +90,7 @@ export function LegendRangeControls({
 
   // Enter and blur: apply, or report the problem right away.
   const apply = () => {
-    const parsed = parse(minText, maxText);
+    const parsed = parse(minText, maxText, intl);
     if ("error" in parsed) {
       setError(parsed.error);
       return;
@@ -103,7 +105,7 @@ export function LegendRangeControls({
     setMinText(nextMin);
     setMaxText(nextMax);
     setError(null);
-    const parsed = parse(nextMin, nextMax);
+    const parsed = parse(nextMin, nextMax, intl);
     if ("range" in parsed) commit(parsed.range);
   };
 
@@ -119,8 +121,8 @@ export function LegendRangeControls({
   const auto = () => {
     applied.current = null;
     setLegendRange(null);
-    setMinText(format(fieldRange.min));
-    setMaxText(format(fieldRange.max));
+    setMinText(format(fieldRange.min, intl));
+    setMaxText(format(fieldRange.max, intl));
     setError(null);
   };
 
@@ -157,7 +159,8 @@ export function LegendRangeControls({
         <input
           className={styles.formInput}
           data-testid="legend-min"
-          type="number"
+          type="text"
+          inputMode="decimal"
           value={minText}
           onChange={(e) => edit(e.target.value, maxText)}
           onBlur={apply}
@@ -171,7 +174,8 @@ export function LegendRangeControls({
         <input
           className={styles.formInput}
           data-testid="legend-max"
-          type="number"
+          type="text"
+          inputMode="decimal"
           value={maxText}
           onChange={(e) => edit(minText, e.target.value)}
           onBlur={apply}

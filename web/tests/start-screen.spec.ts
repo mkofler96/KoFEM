@@ -57,7 +57,8 @@ test("the solver opens on the start screen, without the tree or the import panel
   await expect(stl).toContainText("Coming soon");
   await expect(
     section(page, "Tutorials").getByRole("button", {
-      name: "Interactive Tutorial",
+      name: "Tutorial",
+      exact: true,
     }),
   ).toBeVisible();
   await expect(
@@ -67,7 +68,10 @@ test("the solver opens on the start screen, without the tree or the import panel
   // The status bar keeps only the version and the disclaimer link.
   const bar = page.getByTestId("status-bar");
   await expect(bar.getByTestId("app-version")).toBeVisible();
-  await expect(bar.getByRole("link", { name: "No warranty" })).toBeVisible();
+  await expect(bar.getByRole("link", { name: "No warranty" })).toHaveAttribute(
+    "href",
+    "/terms/",
+  );
   await expect(bar.getByRole("toolbar")).toHaveCount(0);
   await expect(bar.getByTestId("engine-status")).toHaveCount(0);
   await expect(bar).not.toContainText("MPa");
@@ -157,15 +161,16 @@ test("an example tile opens that example", async ({ page }) => {
   await expect(startScreen(page)).toBeHidden();
 });
 
-test("the Interactive Tutorial tile starts the guided sample", async ({
-  page,
-}) => {
+test("the Tutorial tile starts the guided tutorial", async ({ page }) => {
   await gotoApp(page);
   await startScreen(page)
-    .getByRole("button", { name: "Interactive Tutorial" })
+    .getByRole("button", { name: "Tutorial", exact: true })
     .click();
   await expect(startScreen(page)).toBeHidden();
-  await expect(page.getByTestId("sample-guide")).toBeVisible();
+  const guide = page.getByRole("region", { name: "Tutorial", exact: true });
+  await expect(guide).toBeVisible();
+  await expect(guide).toHaveAttribute("data-testid", "sample-guide");
+  await expect(guide.getByText("Tutorial", { exact: true })).toBeVisible();
 });
 
 test.describe("on a phone", () => {

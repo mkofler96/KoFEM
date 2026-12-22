@@ -270,9 +270,12 @@ fn contact(model: &Ironing) -> FiniteContact {
         GmresSettings {
             relative_tolerance: 1e-10,
             restart: 30,
+            deflation: 10,
             max_iterations: 3_000,
         },
         PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+        // The share the app allows its springs.
+        1e-3,
     )
     .expect("a valid contact")
 }
@@ -311,7 +314,9 @@ fn step(
         match status {
             NewtonStatus::Converged => break,
             NewtonStatus::Iterated { .. } => gmres.push(run.solver().last_gmres_iterations()),
-            NewtonStatus::Solving { .. } | NewtonStatus::Checking { .. } => {}
+            NewtonStatus::Solving { .. }
+            | NewtonStatus::Checking { .. }
+            | NewtonStatus::Travelled { .. } => {}
         }
     }
     let (solution, _, solver) = run.into_parts().expect("converged");

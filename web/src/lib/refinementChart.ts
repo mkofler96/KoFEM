@@ -12,7 +12,8 @@ import {
   type ConvergenceAssessment,
   type StudyLevel,
 } from "./refinementStudy";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
+import { formatPrecision } from "../i18n/numbers";
 import { studiesMessages } from "../i18n/messages/studies";
 
 export type ChartField = "displacement" | "stress";
@@ -135,6 +136,9 @@ export function bandLabel(
   if (layout.reference === null) return null;
   const target = `±${percentLabel(tolerance)} %`;
   return layout.extrapolated
-    ? tr(studiesMessages).extrapolated(layout.reference.toPrecision(4), target)
+    ? tr(studiesMessages).extrapolated(
+        formatPrecision(layout.reference, 4, intlTag()),
+        target,
+      )
     : tr(studiesMessages).ofFinest(target);
 }

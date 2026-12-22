@@ -47,7 +47,7 @@
               "https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-quarter-strip-diagram.png",
               "https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-off-centre-pull-diagram.png"
             ],
-            "dateModified": "2026-12-06",
+            "dateModified": "2026-12-13",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -606,15 +606,6 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
-      }
       .dash {
         width: 16px;
         border-top: 2px dashed var(--muted);
@@ -798,6 +789,8 @@
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -896,6 +889,7 @@
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
             <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
             <li><a href="/examples/plate-with-hole-symmetry/" aria-current="page">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
       </nav>
@@ -986,12 +980,13 @@
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
             <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
             <li><a href="/examples/plate-with-hole-symmetry/" aria-current="page">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
         <button type="button" class="theme-toggle" hidden>Dark theme</button>
         </div>
       </details>
-      <p class="crumbs"><a href="/examples/#examples">Examples</a> / 3 of 3</p>
+      <p class="crumbs"><a href="/examples/#examples">Examples</a> / 3 of 4</p>
       <h1>Plate with a hole, full and quarter model</h1>
       <div class="lede">
         <p>A part that is symmetric, under symmetric loads and supports,
@@ -1069,7 +1064,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 2 mm maximum element size: 13,066 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>26,785 nodes, 80,355 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-8aa0e3c7a8a6); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-768d6482e650">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-2e3c4281d03e">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>Both models are meshed with the same settings, so the elements
@@ -1080,7 +1075,7 @@
             <tr><th scope="row"></th><td><strong>Whole strip</strong></td><td><strong>Quarter</strong></td></tr>
             <tr><th scope="row">Elements</th><td>51,462</td><td>13,066</td></tr>
             <tr><th scope="row">Degrees of freedom</th><td>312,501</td><td>80,355</td></tr>
-            <tr><th scope="row">Solve time (solve only)</th><td>15.0&nbsp;s</td><td>3.5&nbsp;s</td></tr>
+            <tr><th scope="row">Solve time (solve only)</th><td>14.5&nbsp;s</td><td>3.4&nbsp;s</td></tr>
           </table>
         </div>
 
@@ -1181,6 +1176,7 @@
 
       <nav class="pager" aria-label="Other examples">
         <a class="prev" href="/examples/angle-bracket/"><small>Previous</small>Angle bracket, meshing the fillet</a>
+        <a class="next" href="/examples/hook-interlock/"><small>Next</small>Hook interlock, held by contact</a>
       </nav>
       </main>
       <nav class="docs-toc" aria-label="On this page">
@@ -1204,6 +1200,8 @@
         <a href="/theory/">Theory</a>
         <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

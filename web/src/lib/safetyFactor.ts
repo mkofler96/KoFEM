@@ -4,6 +4,8 @@
 // The safety factor against yield (KOF-496), computed by the Rust module
 // (crates/kofem-fem/src/safety_factor.rs), which must be loaded first.
 
+import { intlTag } from "../i18n/useLocale";
+import { formatPrecision } from "../i18n/numbers";
 import { safetyFactors as rustSafetyFactors } from "../wasm/fem/kofem_wasm.js";
 import type {
   Element,
@@ -20,6 +22,7 @@ import {
   familyTensors,
 } from "./resultField";
 import { elementBodyName } from "./regions";
+import { triangleOrderOf } from "./planeResult";
 import type { ResultAveraging } from "./resultAveraging";
 
 export const SAFETY_PERCENTILE = 0.99;
@@ -104,6 +107,7 @@ export function safetyFactors(
     averaging.method,
     averaging.threshold,
     averaging.acrossBodies,
+    triangleOrderOf(result),
   );
   try {
     const bodyOfRow = rows.bodies;
@@ -167,7 +171,7 @@ export function safetyModel(
 
 /** A safety factor as Results and the report print it. */
 export const formatSafetyFactor = (factor: number): string =>
-  Number.isFinite(factor) ? factor.toPrecision(3) : "∞";
+  Number.isFinite(factor) ? formatPrecision(factor, 3, intlTag()) : "∞";
 
 /**
  * What a row is taken over: the material and its yield strength, after the

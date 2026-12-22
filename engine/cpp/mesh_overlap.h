@@ -31,7 +31,7 @@ class TopoDS_Shape;
 emscripten::val describe_mesh_overlaps(const std::vector<KofemSurfaceTriangle>& triangles,
                                        const TopoDS_Shape& shape);
 
-// Describe the faces Netgen could not mesh (kofem_unmeshed_faces) in the same
+// Describe the faces Netgen could not mesh (kofem_generate_surface_mesh) in the same
 // shape as overlaps: two failed faces touching along a hinge, with the failed
 // faces sharing an edge with them, as one "hinge"; every other face on its own,
 // as "cone" if it is a closed cone tip (split_cone_tips repairs it), otherwise

@@ -19,18 +19,23 @@ import {
 import { useModelStore } from "../../store/modelStore";
 import { resultTypesOf } from "../../lib/resultField";
 import type { ResultType } from "../../store/resultsSlice";
-import { useEngineGate } from "../../store/engineStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { useSolver } from "../../hooks/useSolver";
-import { useRefinementStudy } from "../../hooks/useRefinementStudy";
+import {
+  cancelRefinementStudy,
+  useRefinementStudy,
+} from "../../hooks/useRefinementStudy";
 import { LogSection } from "./LogSection";
 import { tr, useIntlTag, useT } from "../../i18n/useLocale";
+import { formatFixed, formatPrecision } from "../../i18n/numbers";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { resultFieldMessages } from "../../i18n/messages/results";
+import { useShownText } from "../../hooks/useShownText";
 import styles from "./Panel.module.css";
 import own from "./RefinementStudy.module.css";
 
 // The fields of a level: its solves find no contact.
-const STUDY_FIELDS = resultTypesOf(null);
+const STUDY_FIELDS = resultTypesOf(null, null);
 
 // Mesh refinement study (KOF-401): the study's panel under Studies, which runs
 // it, and its result under Results — the verdict, the convergence chart (drawn
@@ -47,9 +52,9 @@ function listSizes(sizes: number[]): string {
       );
 }
 
-function percent(fraction: number): string {
+function percent(fraction: number, intl: string): string {
   const pct = fraction * 100;
-  return `${pct > 0 ? "+" : pct < 0 ? "−" : "±"}${Math.abs(pct).toFixed(1)} %`;
+  return `${pct > 0 ? "+" : pct < 0 ? "−" : "±"}${formatFixed(Math.abs(pct), 1, intl)} %`;
 }
 
 // One typed setting with its inline validation message. The value is the raw
@@ -66,6 +71,7 @@ function SettingField({
 }) {
   const value = useModelStore((s) => s.refinementInput[field]);
   const setSetting = useModelStore((s) => s.setRefinementSetting);
+  const typed = useShownText(value, (text) => setSetting(field, text));
   const err = errors[field];
   return (
     <>
@@ -75,11 +81,12 @@ function SettingField({
           className={styles.formInput}
           type="text"
           inputMode="decimal"
-          value={value}
+          value={typed.value}
           aria-label={label}
           aria-invalid={err !== undefined}
           data-testid={`refinement-${field}`}
-          onChange={(e) => setSetting(field, e.target.value)}
+          onChange={(e) => typed.onChange(e.target.value)}
+          onBlur={typed.onBlur}
         />
       </div>
       {err && <div className={styles.fieldError}>{err}</div>}
@@ -100,20 +107,20 @@ export function RefinementStudyPanel({
   header: ReactNode;
   footer: ReactNode;
 }) {
-  const { isRunning, allOk, checks, elementOrder, logs } = useSolver();
+  const { allOk, checks, elementOrder, logs } = useSolver();
   const { run, refusal, settingsErrors, plannedSizes, start } =
     useRefinementStudy();
   const ratio = useModelStore((s) => s.refinementInput.ratio);
   const setSetting = useModelStore((s) => s.setRefinementSetting);
-  const engine = useEngineGate();
+  const gate = useRunGate("study");
   const text = useT(studiesMessages);
   const running = run?.status === "running";
-  const notReady = checks.find(([ok]) => !ok);
+  const notReady = checks.find(({ ok }) => !ok);
   const blocked =
     staticCase === null
       ? text.pickStaticToRefine
       : !allOk && notReady !== undefined
-        ? text.notReady(studyName(text, staticCase), notReady[1])
+        ? text.notReady(studyName(text, staticCase), notReady.label)
         : refusal;
   const settingsOk = Object.keys(settingsErrors).length === 0;
 
@@ -166,18 +173,13 @@ export function RefinementStudyPanel({
         <button
           className={styles.solveBtn}
           data-testid="refinement-study-run"
-          disabled={
-            !allOk ||
-            isRunning ||
-            engine.blocked ||
-            blocked !== null ||
-            !settingsOk
-          }
-          title={engine.reason}
+          disabled={!allOk || gate.blocked || blocked !== null || !settingsOk}
+          title={gate.reason}
           onClick={start}
         >
           {running ? text.runningStudy : text.runStudy}
         </button>
+        {running && <CancelStudy />}
         {blocked !== null ? (
           <div className={own.note} data-testid="refinement-study-refusal">
             {blocked}
@@ -191,10 +193,24 @@ export function RefinementStudyPanel({
           )
         )}
 
-        <LogSection logs={logs} busy={isRunning} />
+        <LogSection channel="solve" logs={logs} busy={gate.running} />
         {footer}
       </div>
     </div>
+  );
+}
+
+function CancelStudy() {
+  const text = useT(studiesMessages);
+  return (
+    <button
+      className={styles.cancelBtn}
+      style={{ width: "100%", marginTop: 8 }}
+      data-testid="refinement-study-cancel"
+      onClick={cancelRefinementStudy}
+    >
+      {text.cancel}
+    </button>
   );
 }
 
@@ -264,9 +280,9 @@ function LevelRow({
         </span>
       </span>
       <span className={own.rowValue}>
-        {level.maxDisplacement.toPrecision(4)} mm
+        {formatPrecision(level.maxDisplacement, 4, intl)} mm
         {change !== null && (
-          <span className={own.rowSub}>{percent(change)}</span>
+          <span className={own.rowSub}>{percent(change, intl)}</span>
         )}
       </span>
     </button>
@@ -318,7 +334,11 @@ export function RefinementResult({ run }: { run: RefinementStudyRun }) {
           {text.stressRising}
         </div>
       )}
-      {run.stopNote && <div className={own.note}>{run.stopNote}</div>}
+      {run.stopNote && (
+        <div className={own.note} data-testid="refinement-study-stop-note">
+          {run.stopNote}
+        </div>
+      )}
 
       <div className={own.list}>
         <button
@@ -341,6 +361,8 @@ export function RefinementResult({ run }: { run: RefinementStudyRun }) {
           />
         ))}
       </div>
+
+      {run.status === "running" && <CancelStudy />}
 
       {stale ? (
         <div className={own.note} data-testid="refinement-study-stale">

@@ -76,7 +76,14 @@ export async function openTree(
 // Boundary conditions → + Add → <kind>. The creation pick starts right away.
 export async function addBoundary(
   page: Page,
-  kind: "bc" | "load" | "tie" | "contact" | "coupling" | "temperature",
+  kind:
+    | "bc"
+    | "load"
+    | "tie"
+    | "contact"
+    | "generalContact"
+    | "coupling"
+    | "temperature",
 ): Promise<void> {
   await page.getByTestId("tree-add-boundary").click();
   await page.getByTestId(`add-boundary-${kind}`).click();

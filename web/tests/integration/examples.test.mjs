@@ -13,7 +13,7 @@
 
 import { expect, test } from "bun:test";
 import cases from "../../../examples/validation/cases/index.mjs";
-import galleryRecipes from "../../../examples/gallery/recipes/index.mjs";
+import { ORACLE_EXAMPLES } from "../../../examples/validation/oracle-models.mjs";
 import { runProgram } from "../support/program.mjs";
 
 const RUNNER = "../examples/validation/run.mjs";
@@ -25,7 +25,7 @@ const CHECKS = [
     RUNNER,
     ["--case", c.id],
   ]),
-  ...[...cases.map((c) => c.id), ...Object.keys(galleryRecipes)].map((id) => [
+  ...ORACLE_EXAMPLES.map(({ id }) => [
     `${id} matches its stored C++ result, or says why it has none`,
     ORACLE,
     ["--example", id],

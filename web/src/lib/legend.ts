@@ -6,6 +6,8 @@
 // (ColorBar) and the analysis report's figures (lib/report) both draw it from
 // here, so a report's figure reads exactly as the app's view did.
 
+import { intlTag } from "../i18n/useLocale";
+import { formatExponential } from "../i18n/numbers";
 import { withBeamRange, type BeamSurface } from "./beamSurface";
 import type {
   Element,
@@ -81,7 +83,10 @@ export function legendTicks(legend: Legend): LegendTick[] {
         : frac === 0 && legend.clampsBelow
           ? "≤ "
           : "";
-    return { frac, label: `${clamp}${value.toExponential(2)}` };
+    return {
+      frac,
+      label: `${clamp}${formatExponential(value, 2, intlTag())}`,
+    };
   });
 }
 

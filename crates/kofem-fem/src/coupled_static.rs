@@ -195,7 +195,9 @@ enum FramedSupport {
 impl CoupledReduction {
     /// Calls `visit(slot, coefficient)` for each term of a full DOF in reduced
     /// unknowns: itself, its coupling equation, or its normal constraint's
-    /// row; nothing for a rotation of a node that has none.
+    /// row; nothing for a rotation of a node that has none. A coupling
+    /// equation that follows a node under a normal constraint follows that
+    /// node's row, since its reduced unknowns are along its frame.
     fn for_each_term(&self, dof: usize, mut visit: impl FnMut(usize, f64)) {
         if let Some(row) = self.offset_rows.get(&dof) {
             for &(slot, coefficient) in &row.terms {
@@ -203,7 +205,14 @@ impl CoupledReduction {
             }
         } else if let Some(row) = self.constraints.row(dof) {
             for &(independent, coefficient) in row {
-                visit(self.slot_of[independent] as usize, coefficient);
+                match self.offset_rows.get(&independent) {
+                    Some(framed) => {
+                        for &(slot, along) in &framed.terms {
+                            visit(slot, coefficient * along);
+                        }
+                    }
+                    None => visit(self.slot_of[independent] as usize, coefficient),
+                }
             }
         } else if self.slot_of[dof] != NO_SLOT {
             visit(self.slot_of[dof] as usize, 1.0);
@@ -217,9 +226,16 @@ impl CoupledReduction {
     }
 
     /// The offset c of a full DOF in `u = T·u_r + c`: zero but on a node
-    /// under a normal constraint.
+    /// under a normal constraint, or coupled to one.
     fn offset(&self, dof: usize) -> f64 {
-        self.offset_rows.get(&dof).map_or(0.0, |row| row.offset)
+        let own = |dof: usize| self.offset_rows.get(&dof).map_or(0.0, |row| row.offset);
+        match self.constraints.row(dof) {
+            Some(row) => row
+                .iter()
+                .map(|&(independent, coefficient)| coefficient * own(independent))
+                .sum(),
+            None => own(dof),
+        }
     }
 
     /// All 6·node DOFs from a reduced solution: independent DOFs directly,
@@ -234,6 +250,32 @@ impl CoupledReduction {
             *value = sum;
         }
         full
+    }
+
+    /// The reduced unknowns of the displacements `full` (6 per node): each
+    /// independent DOF's own value, and on a node under normal constraints
+    /// its components along its frame. [`CoupledReduction::expand`] of them
+    /// is the motion with the same independent DOFs that satisfies every
+    /// coupling and normal constraint.
+    ///
+    /// # Errors
+    /// Displacements of the wrong length.
+    pub fn restrict(&self, full: &[f64]) -> Result<Vec<f64>, FemError> {
+        if full.len() != self.slot_of.len() {
+            return Err(FemError::DisplacementLength {
+                len: full.len(),
+                count: self.slot_of.len(),
+            });
+        }
+        let mut reduced: Vec<f64> = self.dof_of_slot.iter().map(|&dof| full[dof]).collect();
+        for (&node, frame) in &self.frames {
+            let first = DOFS_PER_NODE * node;
+            for (component, axis) in frame.axes.iter().enumerate() {
+                reduced[self.slot_of[first + component] as usize] =
+                    (0..3).map(|along| axis[along] * full[first + along]).sum();
+            }
+        }
+        Ok(reduced)
     }
 
     /// The generalised residual Tᵀr of a full residual `residual` (6 per
@@ -637,6 +679,13 @@ pub fn solve_mixed_static(
 /// area; no node may belong to a beam and a shell facet both. A support or
 /// load on a beam's free end acts on its end node.
 ///
+/// A coupling may also have a node inside a beam as its reference node, the
+/// point the model states it acts through — a bolt's axis tied to the bore
+/// it bears on (KOF-658). An RBE3 there makes the node's six DOFs follow
+/// the coupled nodes, the beams on both sides of it carried by them; an
+/// RBE2 keeps the node independent and moves the coupled nodes rigidly
+/// with it.
+///
 /// `fixed_dofs`/`fixed_values` and `forces` use the 6-per-node numbering: a
 /// fixed or prescribed rotation, or a moment, is valid on a node with
 /// rotations only — except a zero rotation on another node, which holds a
@@ -650,7 +699,7 @@ pub fn solve_mixed_static(
 /// A shell or beam mesh over another node pool, a beam node that a solid
 /// element uses too, a node of a beam and a shell facet both, a shell
 /// coupling (relaxed MPC or footprint) without shell facets, a beam joint at
-/// a node inside a beam or off the centroid of its face, malformed
+/// a beam end off the centroid of its face, malformed
 /// couplings (see [`CouplingConstraints::build`]) or a cycle of them,
 /// malformed forces or constraints, a constraint on a DOF a coupling
 /// eliminates, a rotation load or prescribed rotation on a node without
@@ -738,10 +787,11 @@ fn check_beam_part(mesh: &TetMesh, part: BeamPart<'_>) -> Result<(), FemError> {
     Ok(())
 }
 
-/// Check every joint of a beam to a solid: each distributing coupling (with
-/// its surface weights derived, see [`surface_couplings`]) whose reference
-/// node is a beam node must have a beam end there, at the weighted centroid
-/// of the coupled nodes within [`JOINT_TOLERANCE`].
+/// Check every joint of a beam end to a solid: each distributing coupling
+/// (with its surface weights derived, see [`surface_couplings`]) whose
+/// reference node is a beam end must have that end at the weighted centroid
+/// of the coupled nodes within [`JOINT_TOLERANCE`]. A distributing coupling
+/// at a node inside a beam is no such joint and is not checked here.
 fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemError> {
     let used = beam.used_vertices();
     let points = beam.vertices();
@@ -758,10 +808,7 @@ fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemE
             })
         };
         let Some(end) = beam.beam_ends().iter().find(|end| end.vertex == node) else {
-            return fail(format!(
-                "it joins beam node {node} to a solid face, but the node lies inside a beam — \
-                 a beam joins a solid at an end node only"
-            ));
+            continue;
         };
         // CouplingConstraints::build checks these too, but only after this
         // check reads the coupling.
@@ -1377,7 +1424,7 @@ impl CoupledReduction {
     /// A master may be under normal constraints itself (a second-order
     /// contact node follows the corners of its slave edge, [`crate::mortar`];
     /// a contact node on two surfaces follows the other surface's slave
-    /// nodes): its yₐ enter the equation. Constraints that follow each other
+    /// nodes), or be coupled to a node that is: its yₐ enter the equation. Constraints that follow each other
     /// round a cycle are solved together ([`crate::strong_components`]); a
     /// cycle that leaves them undetermined is refused.
     fn normal_rows(
@@ -1393,26 +1440,38 @@ impl CoupledReduction {
         let mut known: Vec<Affine> = Vec::with_capacity(normal_constraints.len());
         for (index, constraint) in normal_constraints.iter().enumerate() {
             let normal = unit(constraint.normal);
-            let mut row = vec![(index, 1.0)];
+            let mut row = BTreeMap::from([(index, 1.0)]);
             let mut terms: BTreeMap<usize, f64> = BTreeMap::new();
-            for (&master, &weight) in constraint.masters.iter().zip(&constraint.weights) {
-                let Some(frame) = self.frames.get(&master) else {
-                    for (axis, &component) in normal.iter().enumerate() {
-                        self.for_each_term(DOFS_PER_NODE * master + axis, |slot, value| {
-                            *terms.entry(slot).or_default() += weight * component * value;
-                        });
+            let mut follow = |dof: usize, factor: f64| {
+                let (node, axis) = (dof / DOFS_PER_NODE, dof % DOFS_PER_NODE);
+                let Some(frame) = self.frames.get(&node).filter(|_| axis < 3) else {
+                    if self.slot_of[dof] != NO_SLOT {
+                        *terms.entry(self.slot_of[dof] as usize).or_default() += factor;
                     }
-                    continue;
+                    return;
                 };
                 for tangent in frame.held..3 {
-                    let slot = self.slot_of[DOFS_PER_NODE * master + tangent] as usize;
-                    *terms.entry(slot).or_default() += weight * dot(normal, frame.axes[tangent]);
+                    let slot = self.slot_of[DOFS_PER_NODE * node + tangent] as usize;
+                    *terms.entry(slot).or_default() += factor * frame.axes[tangent][axis];
                 }
                 for (&followed, dual) in frame.constraints.iter().zip(&frame.duals) {
-                    row.push((followed, -weight * dot(normal, *dual)));
+                    *row.entry(followed).or_default() -= factor * dual[axis];
+                }
+            };
+            for (&master, &weight) in constraint.masters.iter().zip(&constraint.weights) {
+                for (axis, &component) in normal.iter().enumerate() {
+                    let dof = DOFS_PER_NODE * master + axis;
+                    match self.constraints.row(dof) {
+                        Some(coupled) => {
+                            for &(independent, coefficient) in coupled {
+                                follow(independent, weight * component * coefficient);
+                            }
+                        }
+                        None => follow(dof, weight * component),
+                    }
                 }
             }
-            equations.push(row);
+            equations.push(row.into_iter().collect());
             known.push(Affine {
                 terms,
                 offset: constraint.offset,

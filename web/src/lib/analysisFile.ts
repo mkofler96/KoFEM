@@ -1,11 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { finishedOutcome } from "./topOptConvergence";
+import {
+  NOTHING_WAITS,
+  nothingWaits,
+  type WaitingConnection,
+  type WaitingGroups,
+} from "./waitingGroups";
+import type { CadFaceProperties } from "./cadFaceProperties";
+import type { DensityResult } from "../store/topOptSlice";
+import { orderedDesignElements } from "./designElements";
+import { NotKofemFileError } from "./notKofemFile";
+import { AVERAGING_METHODS, type AveragingMethod } from "./resultAveraging";
+import type { ResultPlot } from "../store/studySlice";
 import { isMaterialLaw, type MaterialLaw } from "./materialLaw";
 import type { PlaneMesh } from "../store/geometrySlice";
 import type { BeamBody } from "./beamBodies";
 import type { PlaneResult } from "./planeResult";
 import type { PlaneIdealisation } from "./solve/planeRust";
+import type { TopOptSettings } from "./solve/contracts";
 import { isPlaneDiscretization } from "./planeModel";
 import type { MidSurfaceLinks } from "./cadShell";
 import type { ShellRoute } from "../wasm/pkg/kofem_wasm";
@@ -24,6 +38,7 @@ import {
 import {
   isContactLimit,
   type ContactResult,
+  type ContactStabilisation,
   type GeneralContactReport,
   type GeneralContactSetting,
 } from "./contact";
@@ -104,7 +119,7 @@ import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
 // files from other tools are rejected with a clear error.
 
 export const ANALYSIS_FILE_FORMAT = "kofem-analysis";
-export const ANALYSIS_FILE_VERSION = 1;
+export const ANALYSIS_FILE_VERSION = 2;
 
 // The subset of the model store an analysis file is built from / restored into.
 export interface AnalysisState {
@@ -120,6 +135,8 @@ export interface AnalysisState {
   tieGroups: TieGroup[];
   contactGroups: ContactGroup[];
   couplingGroups: CouplingGroup[];
+  // What waits for a suppressed body to be meshed again (KOF-628).
+  waitingGroups: WaitingGroups;
   // A temperature change over the model (KOF-449), or null for none.
   temperature: TemperatureLoad | null;
   nextBcGroupId: number;
@@ -153,31 +170,42 @@ export interface AnalysisState {
   } | null;
   resultType: ResultType;
   // Topology-optimization setup (KOF-232). Absent in files written before TO
-  // existed — such a file restores the default settings. The density field a
-  // run produces is a transient result and is not saved.
+  // existed — such a file restores the default settings.
   topOpt?: TopOptSettingsState;
+  // The finished optimization (KOF-632), or null for none: its density per
+  // design element (orderedDesignElements), level set per node, history,
+  // convergence and the settings it ran with.
+  densityResult: DensityResult | null;
+  // The result plots, each with its own settings and probes (KOF-631), and
+  // the one shown; null in a file written before plots were saved (KOF-632).
+  resultPlots: ResultPlot[] | null;
+  shownPlotId: number | null;
   // FE polynomial order of the solve (1 linear, 2 quadratic).
   elementOrder: number;
   // The Solve panel's large-deformation option and its load increments.
   largeDeformation: boolean;
   loadIncrements: number;
-  generalContact: boolean;
-  contactLimit: number | null;
+  // Contact between all bodies (KOF-502), or null for none.
+  generalContact: GeneralContactSetting | null;
   // The closed-form check a gallery example carries (lib/handCheck), or null.
   handCheck: HandCheck | null;
   // Element sizes on selected CAD faces (KOF-394); empty for none.
   faceSizes: FaceSize[];
   // The element sizes the mesh was made with, or null when unknown.
   meshSizes: MeshSizes | null;
+  // What each CAD face is and measures (KOF-632), so a group on whole CAD
+  // faces shows its area once the file is opened without its STEP file;
+  // null when unknown.
+  cadFaces: CadFaceProperties[] | null;
 }
 
 // Setup state embedded as JSON in the "KoFEM" FieldData string array.
 // `elementTypes` records the source element type of each cell so the
 // round-trip preserves it independently of the VTK cell-type number; the
 // mesh itself lives in the native VTU sections.
-interface KofemFieldDataV1 {
+interface KofemFieldData {
   format: typeof ANALYSIS_FILE_FORMAT;
-  version: 1;
+  version: typeof ANALYSIS_FILE_VERSION;
   modelName: string;
   mode: AppMode;
   // "volume": a view files written before KOF-429 may hold (savedViewRepr).
@@ -194,7 +222,7 @@ interface KofemFieldDataV1 {
   tieGroups?: (Omit<TieGroup, "method"> & { method?: TieMethod })[];
   // Contacts (KOF-485). Absent in files written before contact existed —
   // such a file simply has none.
-  contactGroups?: ContactGroup[];
+  contactGroups?: SavedContactGroup[];
   // What the solve found at the contacts (KOF-485), with a result that has
   // one: per slave node, as in ContactResult.
   contactResult?: SavedContactResult;
@@ -202,6 +230,9 @@ interface KofemFieldDataV1 {
   // existed — such a file simply has none. The reference points themselves need
   // no separate entry: they are nodes, and travel in the VTU point list.
   couplingGroups?: CouplingGroup[];
+  // What waits for a suppressed body (KOF-628). Absent when nothing waits,
+  // and in files written before anything could.
+  waitingGroups?: SavedWaitingGroups;
   // A temperature change (KOF-449). Absent in files written before it
   // existed — such a file has none.
   temperature?: TemperatureLoad | null;
@@ -213,8 +244,9 @@ interface KofemFieldDataV1 {
   nextFaceEntryId: number;
   nextMatId: number;
   stepSurface: StepTessellation | null;
-  // The body-to-body interfaces and their types. Written only when the
-  // geometry has some, so single-body files are unchanged; absent in files
+  // The body-to-body interfaces, their types and the names the user gave
+  // them (KOF-627; absent, an interface is named by its bodies). Written only
+  // when the geometry has some, so single-body files are unchanged; absent in files
   // written before interfaces existed (all bonded, as re-detection yields).
   // Validated against the interfaces re-detected from stepSurface on load.
   interfaces?: BodyInterface[];
@@ -237,6 +269,14 @@ interface KofemFieldDataV1 {
   planeResult?: { idealisation: PlaneIdealisation };
   // Topology-optimization setup. Absent in files written before TO existed.
   topOpt?: TopOptSettingsState;
+  // A finished optimization (KOF-632), its density (and level set) in the
+  // "Density" (and "LevelSet") field data. Written only with one, so files
+  // without it are unchanged.
+  topOptRun?: SavedTopOptRun;
+  // The result plots of the runs the file holds (KOF-632), and the one shown.
+  // Written only with a plot, so files without results are unchanged.
+  resultPlots?: ResultPlot[];
+  shownPlotId?: number;
   // Absent in files written before the order was saved; they were solved with
   // whatever order the session had, and reopen linear (the app's default).
   elementOrder?: number;
@@ -244,12 +284,15 @@ interface KofemFieldDataV1 {
   // a file reopens with the option off and the default increments.
   largeDeformation?: LargeDeformation;
   // Written only while on (KOF-502), so files without it are unchanged.
-  generalContact?: GeneralContactSetting;
+  generalContact?: SavedGeneralContact;
   // Only gallery examples carry one.
   handCheck?: HandCheck;
   // Written only when there are some (KOF-394), so files without face sizes
   // are unchanged.
   faceSizes?: FaceSize[];
+  // Written only with CAD geometry, so files without it are unchanged
+  // (KOF-632).
+  cadFaces?: CadFaceProperties[];
   // Written only when known: absent in files written before the sizes were
   // saved, and for a mesh whose sizes the session did not know.
   meshSizes?: MeshSizes;
@@ -306,10 +349,10 @@ function encodeVtkBinary(text: string): { b64: string; byteLength: number } {
 function decodeVtkBinary(b64: string): string {
   const bytes = base64ToBytes(b64);
   if (bytes.length < 4)
-    throw new Error(tr(fileRefusalMessages).payloadTooShort);
+    throw new NotKofemFileError(tr(fileRefusalMessages).payloadTooShort);
   const len = new DataView(bytes.buffer).getUint32(0, true);
   if (4 + len > bytes.length)
-    throw new Error(
+    throw new NotKofemFileError(
       tr(fileRefusalMessages).payloadHeader(len, bytes.length - 4),
     );
   return new TextDecoder().decode(bytes.subarray(4, 4 + len));
@@ -339,6 +382,48 @@ function dataArray(
   return `<DataArray type="${type}" Name="${name}"${comp} format="ascii">\n${body}\n</DataArray>`;
 }
 
+// The plots of the runs the file holds, and the one shown. A refinement
+// study is not saved (its meshes are gone once the model is re-meshed), so
+// neither are its plots.
+function savedPlots(
+  state: AnalysisState,
+): Pick<KofemFieldData, "resultPlots" | "shownPlotId"> {
+  const plots = (state.resultPlots ?? []).filter((plot) =>
+    plot.source === "static"
+      ? state.result !== null
+      : plot.source === "density" && state.densityResult !== null,
+  );
+  if (plots.length === 0) return {};
+  const shown = plots.some((plot) => plot.id === state.shownPlotId)
+    ? { shownPlotId: state.shownPlotId as number }
+    : {};
+  return { resultPlots: plots, ...shown };
+}
+
+// A finished optimization as the file's JSON holds it; the fields travel as
+// field data.
+interface SavedTopOptRun {
+  converged: boolean;
+  iterations: number;
+  // Written only for a cancelled design (KOF-629), so a file without one, or
+  // from before, reads as a run that ended by itself.
+  cancelled?: true;
+  history: DensityResult["history"];
+  run?: DensityResult["run"];
+  levelSet: boolean;
+}
+
+function savedTopOptRun(result: DensityResult): SavedTopOptRun {
+  return {
+    converged: result.outcome === "converged",
+    iterations: result.iterations,
+    ...(result.outcome === "cancelled" ? { cancelled: true } : {}),
+    history: result.history,
+    ...(result.run ? { run: result.run } : {}),
+    levelSet: result.levelSet !== undefined,
+  };
+}
+
 // A contact result as the file's JSON holds it: plain arrays.
 interface SavedContactResult {
   nodeIds: number[];
@@ -347,11 +432,16 @@ interface SavedContactResult {
   closed: number[];
   area: number[];
   contactIndex: number[];
+  // 3 per node.
+  normal: number[];
   force: number;
   iterations: number;
   // What contact between all bodies found (KOF-502); written only with it,
   // so a result without it saves as before.
   general?: GeneralContactReport;
+  // What the springs stabilising a body only contact holds carried of its
+  // load (KOF-597); written only where they carried any.
+  stabilisation?: ContactStabilisation;
 }
 
 function savedContactResult(contact: ContactResult): SavedContactResult {
@@ -362,10 +452,34 @@ function savedContactResult(contact: ContactResult): SavedContactResult {
     closed: Array.from(contact.closed),
     area: Array.from(contact.area),
     contactIndex: Array.from(contact.contactIndex),
+    normal: Array.from(contact.normal),
     force: contact.force,
     iterations: contact.iterations,
     ...(contact.general ? { general: contact.general } : {}),
+    ...(contact.stabilisation ? { stabilisation: contact.stabilisation } : {}),
   };
+}
+
+// A saved stabilisation, checked: a node of the mesh, and a share within a
+// limit that is a fraction of the load.
+function restoredStabilisation(
+  saved: unknown,
+  nodeIds: Set<number>,
+): ContactStabilisation {
+  const held = saved as Partial<ContactStabilisation> | null;
+  const fraction = (value: unknown) =>
+    typeof value === "number" && value >= 0 && value <= 1;
+  if (
+    typeof held !== "object" ||
+    held === null ||
+    typeof held.nodeId !== "number" ||
+    !nodeIds.has(held.nodeId) ||
+    !fraction(held.share) ||
+    !fraction(held.limit) ||
+    (held.share as number) > (held.limit as number)
+  )
+    throw new Error(tr(fileRefusalMessages).contactStabilisation);
+  return held as ContactStabilisation;
 }
 
 // A saved general contact report, checked: its counts are whole numbers, its
@@ -425,6 +539,7 @@ function restoredContactResult(
     "closed",
     "area",
     "contactIndex",
+    "normal",
   ] as const;
   for (const name of lists)
     if (
@@ -434,8 +549,12 @@ function restoredContactResult(
       throw new Error(refuse.contactNoList(name));
   const count = saved.nodeIds.length;
   for (const name of lists)
-    if (saved[name].length !== count)
+    if (name !== "normal" && saved[name].length !== count)
       throw new Error(refuse.contactLength(saved[name].length, name, count));
+  if (saved.normal.length !== 3 * count)
+    throw new Error(
+      refuse.contactLength(saved.normal.length, "normal components", count),
+    );
   const unknown = saved.nodeIds.find((id) => !nodeIds.has(id));
   if (unknown !== undefined)
     throw new Error(refuse.contactUnknownNode(unknown));
@@ -454,12 +573,17 @@ function restoredContactResult(
     closed: Uint8Array.from(saved.closed),
     area: Float64Array.from(saved.area),
     contactIndex: Uint32Array.from(saved.contactIndex),
+    normal: Float64Array.from(saved.normal),
     force: saved.force,
     iterations: saved.iterations,
     general:
       saved.general === undefined
         ? null
         : restoredGeneralReport(saved.general, nodeIds),
+    stabilisation:
+      saved.stabilisation === undefined
+        ? null
+        : restoredStabilisation(saved.stabilisation, nodeIds),
   };
 }
 
@@ -506,7 +630,7 @@ export function serializeAnalysis(state: AnalysisState): string {
     types.push(vtkCellType(el.type, el.nodeIds.length));
   }
 
-  const meta: KofemFieldDataV1 = {
+  const meta: KofemFieldData = {
     format: ANALYSIS_FILE_FORMAT,
     version: ANALYSIS_FILE_VERSION,
     modelName: state.modelName,
@@ -551,14 +675,25 @@ export function serializeAnalysis(state: AnalysisState): string {
       ? { largeDeformation: { increments: state.loadIncrements } }
       : {}),
     ...(state.generalContact
-      ? { generalContact: { limit: state.contactLimit } }
+      ? { generalContact: savedGeneralContact(state.generalContact) }
       : {}),
     ...(state.handCheck ? { handCheck: state.handCheck } : {}),
+    ...(nothingWaits(state.waitingGroups)
+      ? {}
+      : {
+          waitingGroups: {
+            ...state.waitingGroups,
+            contacts: state.waitingGroups.contacts.map(({ at, group }) => ({
+              at,
+              group: savedContactGroup(group),
+            })),
+          },
+        }),
     // A model that never had a contact saves as it did before contact
     // existed (KOF-485).
     ...(state.contactGroups.length > 0 || state.nextContactGroupId > 1
       ? {
-          contactGroups: state.contactGroups,
+          contactGroups: state.contactGroups.map(savedContactGroup),
           nextContactGroupId: state.nextContactGroupId,
         }
       : {}),
@@ -567,6 +702,11 @@ export function serializeAnalysis(state: AnalysisState): string {
       : {}),
     ...(state.faceSizes.length > 0 ? { faceSizes: state.faceSizes } : {}),
     ...(state.meshSizes ? { meshSizes: state.meshSizes } : {}),
+    ...(state.cadFaces ? { cadFaces: state.cadFaces } : {}),
+    ...(state.densityResult
+      ? { topOptRun: savedTopOptRun(state.densityResult) }
+      : {}),
+    ...savedPlots(state),
   };
 
   const pointData: string[] = [
@@ -614,6 +754,25 @@ export function serializeAnalysis(state: AnalysisState): string {
         ["StressBottom", bottom],
       ] as const)
         fieldData.push(dataArray("Float64", name, joinTuples(values, 6), 6));
+  }
+  // A finished optimization: one density per design element, in the order
+  // the optimizer takes them, and its level set per node.
+  if (state.densityResult) {
+    fieldData.push(
+      dataArray(
+        "Float64",
+        "Density",
+        joinTuples(state.densityResult.density, 1),
+      ),
+    );
+    if (state.densityResult.levelSet)
+      fieldData.push(
+        dataArray(
+          "Float64",
+          "LevelSet",
+          joinTuples(state.densityResult.levelSet, 1),
+        ),
+      );
   }
   // σzz or εzz per triangle corner of a 2D result.
   if (result?.plane)
@@ -699,7 +858,7 @@ const VIEW_REPRS = ["geometry", "surface", "volume", "wireframe"] as const;
 // The Volume view drew every element edge under an opaque surface, so it
 // looked the same as the Surface view; it was retired (KOF-429) and a file
 // saved in it opens in the Surface view.
-function savedViewRepr(saved: KofemFieldDataV1["viewRepr"]): ViewRepr {
+function savedViewRepr(saved: KofemFieldData["viewRepr"]): ViewRepr {
   return saved === "volume" ? "surface" : saved;
 }
 const ELEMENT_TYPES: ElementType[] = [
@@ -779,13 +938,107 @@ function checkLargeDeformation(value: unknown): void {
 }
 
 function checkGeneralContact(value: unknown): void {
-  const limit =
+  const setting =
     typeof value === "object" && value !== null && "limit" in value
-      ? (value as { limit: unknown }).limit
+      ? (value as { limit: unknown; sliding?: unknown })
       : undefined;
+  const limit = setting?.limit;
   const valid =
-    limit === null || (typeof limit === "number" && isContactLimit(limit));
+    (limit === null || (typeof limit === "number" && isContactLimit(limit))) &&
+    validSliding(setting);
   if (!valid) throw new Error(tr(fileRefusalMessages).generalContact);
+}
+
+// A sliding written is "finite": small sliding is written as none.
+function validSliding(holder: object | undefined): boolean {
+  return (
+    holder !== undefined &&
+    (!("sliding" in holder) ||
+      (holder as { sliding: unknown }).sliding === "finite")
+  );
+}
+
+function checkContactSliding(contacts: unknown[]): void {
+  contacts.forEach((contact, index) => {
+    if (
+      typeof contact !== "object" ||
+      contact === null ||
+      !validSliding(contact)
+    )
+      throw new Error(tr(fileRefusalMessages).contactSliding(index + 1));
+  });
+}
+
+// How far a contact may slide, as the file holds it: "finite", or absent for
+// small sliding, which every file written before the option holds (KOF-613).
+interface SavedSliding {
+  sliding?: "finite";
+}
+
+type SavedContactGroup = Omit<ContactGroup, "finiteSliding"> & SavedSliding;
+
+type SavedGeneralContact = Omit<GeneralContactSetting, "finiteSliding"> &
+  SavedSliding;
+
+function savedSliding(finite: boolean): SavedSliding {
+  return finite ? { sliding: "finite" } : {};
+}
+
+function savedContactGroup({
+  finiteSliding,
+  ...group
+}: ContactGroup): SavedContactGroup {
+  return { ...group, ...savedSliding(finiteSliding) };
+}
+
+function savedGeneralContact({
+  finiteSliding,
+  ...setting
+}: GeneralContactSetting): SavedGeneralContact {
+  return { ...setting, ...savedSliding(finiteSliding) };
+}
+
+type SavedWaitingGroups = Omit<WaitingGroups, "contacts" | "ties"> & {
+  ties: WaitingConnection<Omit<TieGroup, "method"> & { method?: TieMethod }>[];
+  contacts: WaitingConnection<SavedContactGroup>[];
+};
+
+function waitingGroupsOf(saved: SavedWaitingGroups | undefined): WaitingGroups {
+  if (saved === undefined) return NOTHING_WAITS;
+  const refuse = tr(fileRefusalMessages);
+  for (const key of [
+    "bcEntries",
+    "loadEntries",
+    "ties",
+    "contacts",
+    "couplings",
+  ] as const)
+    if (!Array.isArray(saved[key]))
+      throw new Error(
+        refuse.notArray(`waitingGroups.${key}`, typeof saved[key]),
+      );
+  return {
+    ...saved,
+    ties: saved.ties.map(({ at, group }) => ({
+      at,
+      group: { ...group, method: tieMethod(group) },
+    })),
+    contacts: saved.contacts.map(({ at, group }) => ({
+      at,
+      group: contactGroup(group),
+    })),
+  };
+}
+
+function contactGroup({ sliding, ...group }: SavedContactGroup): ContactGroup {
+  return { ...group, finiteSliding: sliding === "finite" };
+}
+
+function generalContact({
+  sliding,
+  ...setting
+}: SavedGeneralContact): GeneralContactSetting {
+  return { ...setting, finiteSliding: sliding === "finite" };
 }
 
 // A material's yield strength (KOF-496) is optional, but one given is a
@@ -856,6 +1109,152 @@ const isVec3 = (value: unknown): boolean =>
   value.length === 3 &&
   value.every((c) => typeof c === "number" && Number.isFinite(c));
 
+const isMeasure = (v: unknown): boolean =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+// One CAD face as cadFaceProperties decodes it: its kind and area, and the
+// direction and radius its kind has.
+function isCadFace(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const face = value as Record<string, unknown>;
+  if (!isMeasure(face.area)) return false;
+  if (face.kind === "plane") return isVec3(face.normal);
+  if (face.kind === "cylinder")
+    return isVec3(face.axis) && isPositive(face.radius);
+  if (face.kind === "cone") return isVec3(face.axis);
+  return face.kind === "other";
+}
+
+const isHistoryEntry = (value: unknown): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  ["it", "objective", "compliance", "volume", "max_change"].every(
+    (key) => typeof (value as Record<string, unknown>)[key] === "number",
+  );
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+function isProbe(value: unknown): boolean {
+  if (!isRecord(value) || !isPositiveId(value.id) || !isVec3(value.point))
+    return false;
+  if (value.cadFaceId !== undefined)
+    return value.triangle === undefined && isPositiveId(value.cadFaceId);
+  return (
+    Array.isArray(value.triangle) &&
+    value.triangle.length === 3 &&
+    value.triangle.every((node) => Number.isInteger(node) && node >= 0)
+  );
+}
+
+function isPlotView(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { legendRanges, averaging, deformScale, probes } = value;
+  return (
+    isRecord(legendRanges) &&
+    Object.entries(legendRanges).every(
+      ([field, range]) =>
+        RESULT_TYPES.includes(field as ResultType) &&
+        isRecord(range) &&
+        isFiniteNumber(range.min) &&
+        isFiniteNumber(range.max),
+    ) &&
+    isRecord(averaging) &&
+    AVERAGING_METHODS.includes(averaging.method as AveragingMethod) &&
+    isFiniteNumber(averaging.threshold) &&
+    averaging.threshold >= 0 &&
+    averaging.threshold <= 1 &&
+    typeof averaging.acrossBodies === "boolean" &&
+    isRecord(deformScale) &&
+    (deformScale.mode === "auto" ||
+      (deformScale.mode === "manual" &&
+        isFiniteNumber(deformScale.factor) &&
+        deformScale.factor >= 0)) &&
+    Array.isArray(probes) &&
+    probes.every(isProbe)
+  );
+}
+
+function isPlot(value: unknown): boolean {
+  if (!isRecord(value) || !isPositiveId(value.id)) return false;
+  const { source, field, section, name, view } = value;
+  const fieldFits =
+    source === "static"
+      ? RESULT_TYPES.includes(field as ResultType)
+      : source === "density" && field === null;
+  const sectionFits =
+    section === null ||
+    (isRecord(section) &&
+      [0, 1, 2].includes(section.axis as number) &&
+      isFiniteNumber(section.position) &&
+      typeof section.flipped === "boolean");
+  return (
+    fieldFits &&
+    sectionFits &&
+    (name === null || typeof name === "string") &&
+    isPlotView(view)
+  );
+}
+
+// The plots' shape, ids that name one plot and one probe each, and a shown
+// plot among them; whether each plot's run is in the file is checked once
+// the results are read (restoredPlots).
+function checkResultPlots(plots: unknown, shown: unknown): void {
+  const refuse = () => new Error(tr(fileRefusalMessages).resultPlots);
+  if (!Array.isArray(plots) || plots.length === 0 || !plots.every(isPlot))
+    throw refuse();
+  const valid = plots as ResultPlot[];
+  const ids = valid.map((plot) => plot.id);
+  const probeIds = valid.flatMap((plot) =>
+    plot.view.probes.map((probe) => probe.id),
+  );
+  if (new Set(ids).size !== ids.length) throw refuse();
+  if (new Set(probeIds).size !== probeIds.length) throw refuse();
+  if (shown !== undefined && !ids.includes(shown as number)) throw refuse();
+}
+
+function restoredPlots(
+  meta: KofemFieldData,
+  result: AnalysisState["result"],
+  densityResult: DensityResult | null,
+): ResultPlot[] | null {
+  if (meta.resultPlots === undefined) return null;
+  const ranMissing = meta.resultPlots.some((plot) =>
+    plot.source === "static" ? result === null : densityResult === null,
+  );
+  if (ranMissing) throw new Error(tr(fileRefusalMessages).resultPlots);
+  return meta.resultPlots;
+}
+
+function checkTopOptRun(value: unknown): void {
+  const run =
+    typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : null;
+  const valid =
+    run !== null &&
+    typeof run.converged === "boolean" &&
+    (run.cancelled === undefined ||
+      (run.cancelled === true && run.converged === false)) &&
+    Number.isInteger(run.iterations) &&
+    (run.iterations as number) > 0 &&
+    Array.isArray(run.history) &&
+    run.history.length > 0 &&
+    run.history.every(isHistoryEntry) &&
+    typeof run.levelSet === "boolean" &&
+    (run.run === undefined ||
+      (typeof run.run === "object" && run.run !== null));
+  if (!valid) throw new Error(tr(fileRefusalMessages).topOptRun);
+}
+
+function checkCadFaces(value: unknown): void {
+  if (!Array.isArray(value) || !value.every(isCadFace))
+    throw new Error(tr(fileRefusalMessages).cadFaces);
+}
+
 // A 2D mesh names a 2D body with a basis, its plane's frame and its section
 // edges (KOF-522); anything else would be solved as some other model.
 function checkPlaneMesh(value: unknown, properties: Property[]): void {
@@ -880,6 +1279,10 @@ function checkPlaneMesh(value: unknown, properties: Property[]): void {
         Number.isInteger(e.a) &&
         Number.isInteger(e.b) &&
         Number.isInteger(e.face),
+    ) ||
+    !Array.isArray(mesh.edgeMidpoints) ||
+    !mesh.edgeMidpoints.every(
+      (m) => Number.isInteger(m.a) && Number.isInteger(m.b) && isVec3(m.point),
     )
   )
     throw new Error(tr(fileRefusalMessages).planeMesh);
@@ -929,28 +1332,72 @@ function checkPlaneResult(value: unknown): void {
     );
 }
 
-function parseMetadata(xml: string): KofemFieldDataV1 {
+// Version 1 held every direction of a support at one `value`; version 2 holds
+// each at its own, in `values`. A version 1 support's value becomes the value
+// of each of its directions.
+function upgradeVersion1(meta: Record<string, unknown>): void {
+  if (!Array.isArray(meta.bcGroups)) return;
+  meta.bcGroups = (meta.bcGroups as Record<string, unknown>[]).map(
+    ({ value, faces, ...group }) => ({
+      ...group,
+      values: Array.isArray(group.dofs) ? group.dofs.map(() => value) : [],
+      faces,
+    }),
+  );
+}
+
+function checkSupportValues(groups: Record<string, unknown>[]): void {
+  const refuse = tr(fileRefusalMessages);
+  for (const [i, group] of groups.entries()) {
+    if (!Array.isArray(group.dofs))
+      throw new Error(
+        refuse.notArray(`bcGroups[${i}].dofs`, typeof group.dofs),
+      );
+    if (!Array.isArray(group.values))
+      throw new Error(
+        refuse.notArray(`bcGroups[${i}].values`, typeof group.values),
+      );
+    if (group.values.length !== group.dofs.length)
+      throw new Error(
+        refuse.supportValueCount(
+          String(group.id),
+          group.dofs.length,
+          group.values.length,
+        ),
+      );
+    if (!group.values.every((v) => typeof v === "number" && isFinite(v)))
+      throw new Error(refuse.supportValueNotFinite(String(group.id)));
+  }
+}
+
+function parseMetadata(xml: string): KofemFieldData {
   const match = xml.match(
     /<DataArray[^>]*Name="KoFEM"[^>]*>([\s\S]*?)<\/DataArray>/,
   );
-  if (!match) throw new Error(tr(fileRefusalMessages).noKofemEntry);
+  if (!match) throw new NotKofemFileError(tr(fileRefusalMessages).noKofemEntry);
   let raw: unknown;
   try {
     raw = JSON.parse(decodeVtkBinary(match[1].trim()));
   } catch (err) {
-    throw new Error(tr(fileRefusalMessages).notJson((err as Error).message));
+    throw new NotKofemFileError(
+      tr(fileRefusalMessages).notJson((err as Error).message),
+    );
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
-    throw new Error(tr(fileRefusalMessages).notObject);
+    throw new NotKofemFileError(tr(fileRefusalMessages).notObject);
   const meta = raw as Record<string, unknown>;
 
   if (meta.format !== ANALYSIS_FILE_FORMAT)
-    throw new Error(
+    throw new NotKofemFileError(
       tr(fileRefusalMessages).wrongFormat(
         ANALYSIS_FILE_FORMAT,
         String(meta.format),
       ),
     );
+  if (meta.version === 1) {
+    upgradeVersion1(meta);
+    meta.version = ANALYSIS_FILE_VERSION;
+  }
   if (meta.version !== ANALYSIS_FILE_VERSION)
     throw new Error(
       tr(fileRefusalMessages).unsupportedVersion(
@@ -985,10 +1432,15 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
         throw new Error(blankName(String(group.id)));
     }
 
+  checkSupportValues(meta.bcGroups as Record<string, unknown>[]);
   checkYieldStrengths(meta.materials as Record<string, unknown>[]);
   checkMaterialLaws(meta.materials as Record<string, unknown>[]);
   if (meta.faceSizes !== undefined) checkFaceSizes(meta.faceSizes);
   if (meta.meshSizes !== undefined) checkMeshSizes(meta.meshSizes);
+  if (meta.cadFaces !== undefined) checkCadFaces(meta.cadFaces);
+  if (meta.topOptRun !== undefined) checkTopOptRun(meta.topOptRun);
+  if (meta.resultPlots !== undefined || meta.shownPlotId !== undefined)
+    checkResultPlots(meta.resultPlots, meta.shownPlotId);
   if (meta.largeDeformation !== undefined)
     checkLargeDeformation(meta.largeDeformation);
   if (meta.generalContact !== undefined)
@@ -1002,6 +1454,7 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
     throw new Error(
       refuse.notArray("contactGroups", typeof meta.contactGroups),
     );
+  if (meta.contactGroups !== undefined) checkContactSliding(meta.contactGroups);
   if (meta.couplingGroups !== undefined && !Array.isArray(meta.couplingGroups))
     throw new Error(
       refuse.notArray("couplingGroups", typeof meta.couplingGroups),
@@ -1047,7 +1500,7 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
     } else {
       if (typeof to.stressConstraint !== "boolean")
         throw new Error(
-          refuse.topOptStressConstraint(typeof to.stressConstraint),
+          refuse.topOptBoolean("stressConstraint", typeof to.stressConstraint),
         );
       for (const field of ["maxStress", "stressP"] as const)
         if (typeof to[field] !== "string")
@@ -1057,6 +1510,21 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
       )
         throw new Error(refuse.topOptAggregation(String(to.stressAggregation)));
     }
+    // Legacy: a file written before KOF-644 ran without the layer at loads
+    // and supports, so its setup is the one with the option off.
+    if (to.keepLoadsAndSupportsSolid === undefined)
+      to.keepLoadsAndSupportsSolid = false;
+    if (typeof to.keepLoadsAndSupportsSolid !== "boolean")
+      throw new Error(
+        refuse.topOptBoolean(
+          "keepLoadsAndSupportsSolid",
+          typeof to.keepLoadsAndSupportsSolid,
+        ),
+      );
+    // Legacy: a file written before KOF-249 ran without the projection.
+    if (to.projection === undefined) to.projection = false;
+    if (typeof to.projection !== "boolean")
+      throw new Error(refuse.topOptBoolean("projection", typeof to.projection));
   }
 
   if (
@@ -1081,25 +1549,35 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
   for (const t of meta.elementTypes as unknown[])
     if (!ELEMENT_TYPES.includes(t as ElementType))
       throw new Error(refuse.unknownElementType(String(t)));
-  if (meta.planeMesh !== undefined)
+  if (meta.planeMesh !== undefined) {
+    // Before KOF-635 a quadratic 2D triangle was straight-sided, and a 2D
+    // mesh was saved without curve points: it opens as it was solved.
+    const saved = meta.planeMesh as Partial<PlaneMesh> | null;
+    if (
+      saved !== null &&
+      typeof saved === "object" &&
+      !("edgeMidpoints" in saved)
+    )
+      saved.edgeMidpoints = [];
     checkPlaneMesh(meta.planeMesh, meta.properties as Property[]);
+  }
   for (const property of meta.properties as Property[])
     if (property.beamBody !== undefined) checkBeamBody(property);
   if (meta.planeResult !== undefined) checkPlaneResult(meta.planeResult);
 
-  return meta as unknown as KofemFieldDataV1;
+  return meta as unknown as KofemFieldData;
 }
 
 export function parseAnalysisFile(text: string): AnalysisState {
   if (!/<VTKFile[^>]*type="UnstructuredGrid"/.test(text))
-    throw new Error(tr(fileRefusalMessages).notVtu);
+    throw new NotKofemFileError(tr(fileRefusalMessages).notVtu);
 
   const meta = parseMetadata(text);
 
   const piece = text.match(
     /<Piece[^>]*NumberOfPoints="(\d+)"[^>]*NumberOfCells="(\d+)"/,
   );
-  if (!piece) throw new Error(tr(fileRefusalMessages).noPiece);
+  if (!piece) throw new NotKofemFileError(tr(fileRefusalMessages).noPiece);
   const nPoints = Number(piece[1]);
   const nCells = Number(piece[2]);
 
@@ -1203,6 +1681,9 @@ export function parseAnalysisFile(text: string): AnalysisState {
       expectLength(values.length, corners, "OutOfPlane");
       result.plane = {
         idealisation: meta.planeResult.idealisation,
+        // The result was solved at the model's order: changing the order
+        // clears the result, so a file never holds one of another order.
+        order: meta.elementOrder === 2 ? 2 : 1,
         outOfPlane: new Float64Array(values),
       };
     }
@@ -1224,7 +1705,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
   const nextTieGroupId =
     meta.nextTieGroupId ??
     tieGroups.reduce((highest, tie) => Math.max(highest, tie.id), 0) + 1;
-  const contactGroups = meta.contactGroups ?? [];
+  const contactGroups = (meta.contactGroups ?? []).map(contactGroup);
   const nextContactGroupId =
     meta.nextContactGroupId ??
     contactGroups.reduce((highest, c) => Math.max(highest, c.id), 0) + 1;
@@ -1234,7 +1715,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
     couplingGroups.reduce((highest, c) => Math.max(highest, c.id), 0) + 1;
 
   const interfaces = restoreInterfaces(meta.stepSurface, meta.interfaces);
-  return {
+  const analysis: Omit<AnalysisState, "resultPlots" | "shownPlotId"> = {
     modelName: meta.modelName,
     mode: meta.mode,
     viewRepr: savedViewRepr(meta.viewRepr),
@@ -1247,6 +1728,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
     tieGroups,
     contactGroups,
     couplingGroups,
+    waitingGroups: waitingGroupsOf(meta.waitingGroups),
     // A file written before temperature changes existed (KOF-449) has none.
     temperature: meta.temperature ?? null,
     nextBcGroupId: meta.nextBcGroupId,
@@ -1278,14 +1760,64 @@ export function parseAnalysisFile(text: string): AnalysisState {
     loadIncrements:
       // eslint-disable-next-line kofem/no-silent-fallback -- a file without large deformation was solved with it off; the count matters only once the user turns it on, and starts at the app's default as in a new analysis
       meta.largeDeformation?.increments ?? DEFAULT_LOAD_INCREMENTS,
-    generalContact: meta.generalContact !== undefined,
-    // A file without the option reopens with the default limit, as a new
-    // analysis starts.
-    contactLimit:
-      meta.generalContact === undefined ? null : meta.generalContact.limit,
+    generalContact:
+      meta.generalContact === undefined
+        ? null
+        : generalContact(meta.generalContact),
     // Only gallery examples carry a hand check.
     handCheck: meta.handCheck ?? null,
     faceSizes: meta.faceSizes ?? [],
     meshSizes: meta.meshSizes ?? null,
+    cadFaces: meta.cadFaces ?? null,
+    densityResult:
+      meta.topOptRun === undefined
+        ? null
+        : restoredTopOptRun(text, meta.topOptRun, elements, nPoints),
+  };
+  return {
+    ...analysis,
+    resultPlots: restoredPlots(meta, result, analysis.densityResult),
+    // eslint-disable-next-line kofem/no-silent-fallback -- a file saves which plot was shown only when it saved plots; without one the app opens on the plot of its active result, as for a file written before plots were saved
+    shownPlotId: meta.shownPlotId ?? null,
+  };
+}
+
+function restoredTopOptRun(
+  text: string,
+  saved: SavedTopOptRun,
+  elements: Element[],
+  nPoints: number,
+): DensityResult {
+  const density = parseNumbers(dataArrayContent(text, "Density"), "Density");
+  expectLength(
+    density.length,
+    orderedDesignElements(elements).length,
+    "Density",
+  );
+  const levelSet = saved.levelSet
+    ? parseNumbers(dataArrayContent(text, "LevelSet"), "LevelSet")
+    : null;
+  if (levelSet !== null) expectLength(levelSet.length, nPoints, "LevelSet");
+  return {
+    density: Float64Array.from(density),
+    ...(levelSet !== null ? { levelSet: Float64Array.from(levelSet) } : {}),
+    history: saved.history,
+    outcome:
+      saved.cancelled === true ? "cancelled" : finishedOutcome(saved.converged),
+    iterations: saved.iterations,
+    ...(saved.run ? { run: legacyRunSettings(saved.run) } : {}),
+  };
+}
+
+// Legacy: a design saved before KOF-644 ran without the layer at loads and
+// supports, and one saved before KOF-249 without the projection; their
+// settings did not name the option.
+function legacyRunSettings(run: TopOptSettings): TopOptSettings {
+  const keep: unknown = run.keepLoadsAndSupportsSolid;
+  const projection: unknown = run.projection;
+  return {
+    ...run,
+    ...(keep === undefined ? { keepLoadsAndSupportsSolid: false } : {}),
+    ...(projection === undefined ? { projection: false } : {}),
   };
 }

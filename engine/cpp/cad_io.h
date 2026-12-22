@@ -5,15 +5,30 @@
 // surface-only geometry into a watertight solid the volume mesher can fill.
 #pragma once
 
+#include <TopTools_DataMapOfShapeInteger.hxx>
 #include <TopoDS_Shape.hxx>
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
+// A CAD file as OCCT read it: the shape and, for a STEP file, the label n of
+// the STEP face entity #n each of its faces was built from, keyed by the
+// face's TShape (location-free, see step_entities_of_faces). Empty for IGES.
+struct CadRead {
+    TopoDS_Shape shape;
+    TopTools_DataMapOfShapeInteger face_entities;
+};
+
 // Read a CAD file (STEP or IGES) from raw bytes into an OCCT shape.
 // `format` is "step" (default) or "iges".
-TopoDS_Shape read_cad_shape(const std::vector<uint8_t>& bytes, const std::string& format);
+CadRead read_cad_shape(const std::vector<uint8_t>& bytes, const std::string& format);
+
+// The STEP face entity of every face of `shape`, in TopExp::MapShapes order,
+// from the faces `read` recorded: 0 for a face sewing, healing or imprinting
+// rebuilt after the read, and for every face of an IGES file. netgen-rs, which
+// reads the STEP file itself, matches its faces to OCCT's by it.
+std::vector<int32_t> step_entities_of_faces(const TopoDS_Shape& shape, const CadRead& read);
 
 // Sew loose surface faces into shells and promote every watertight shell to a
 // solid, so the volume mesher has a region to fill (issue #276). Returns the

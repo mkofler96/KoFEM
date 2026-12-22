@@ -44,12 +44,14 @@ const onFace = (id: number, face: number, nodeIds: number[]): BcFaceEntry => ({
   cadFaceId: face,
 });
 
+// Every direction at `value`, or each at its own when `value` is a list.
 function support(
   faces: BcFaceEntry[],
   dofs: number[],
-  value = 0,
+  value: number | number[] = 0,
 ): NamedBcGroup {
-  return { id: 1, name: "Fixed", dofs, value, faces };
+  const values = typeof value === "number" ? dofs.map(() => value) : value;
+  return { id: 1, name: "Fixed", dofs, values, faces };
 }
 
 function force(
@@ -154,6 +156,14 @@ describe("planeLoadCase", () => {
     const moved = support([onFace(1, 2, [1, 2])], [1], 0.5);
     expect(planeLoadCase([moved], [], reversed).supports).toEqual([
       { group: 0, uy: -0.5 },
+    ]);
+  });
+
+  test("each in-plane axis is held at its own value", () => {
+    const moved = support([onFace(1, 4, [0, 3])], [0, 1, 2], [0.5, 0.1, 0]);
+    expect(planeSupportProblem(moved, SECTION)).toBeNull();
+    expect(planeLoadCase([moved], [], SECTION).supports).toEqual([
+      { group: 0, ux: 0.5, uy: 0.1 },
     ]);
   });
 

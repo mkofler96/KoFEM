@@ -14,6 +14,7 @@ import {
   couplingMpcCodes,
   dropCouplingsOnFixedNodes,
   extractThinWallShells,
+  shellThinWallRule,
 } from "../../src/lib/shellize.ts";
 import { shellJunction, tetVolume } from "../fixtures/shell-junction.mjs";
 import { loadEngine, loadFem } from "../support/wasm.mjs";
@@ -138,6 +139,7 @@ describe("automatic solid sections", () => {
     (wallStep) => {
       const original = shellJunction(1, wallStep);
       const shells = extractThinWallShells(original, {
+        maxWall: shellThinWallRule().max_wall,
         shellBodyIds: new Set([1]),
       });
       expect(shells.shellBody).toBe(1);
@@ -202,6 +204,7 @@ describe("automatic solid sections", () => {
   test("perpendicular solid supports remain conforming after transition cuts", () => {
     const original = shellJunction(1, 4, true);
     const shells = extractThinWallShells(original, {
+      maxWall: shellThinWallRule().max_wall,
       shellBodyIds: new Set([1]),
     });
     const { mesh: clipped } = buildShellTransitionModel(original, shells);
@@ -369,6 +372,7 @@ describe("footprint survives reload and passes the engine stress regression", ()
     (wallStep, axis) => {
       const original = shellJunction(2, wallStep);
       const shells = extractThinWallShells(original, {
+        maxWall: shellThinWallRule().max_wall,
         shellBodyIds: new Set([1]),
       });
       const { model: generated } = buildShellTransitionModel(original, shells);

@@ -18,9 +18,9 @@ import {
   ANALYSIS_FILE_ACCEPT,
   loadAnalysisFile,
 } from "../../lib/loadAnalysisFile";
-import { tr, useT } from "../../i18n/useLocale";
+import { useT } from "../../i18n/useLocale";
 import { geometryMessages } from "../../i18n/messages/geometry";
-import { topbarMessages } from "../../i18n/messages/topbar";
+import { loadFailureOf } from "../../store/loadFailure";
 import panelStyles from "./Panel.module.css";
 import styles from "./StartPanel.module.css";
 
@@ -75,7 +75,8 @@ type Card = {
 
 // Shown before a start is picked: App's left column, or the drawer on phones.
 export function StartPanel() {
-  const busy = useModelStore((s) => s.isRunning);
+  // Opening a model is a geometry run, which waits for any other.
+  const busy = useModelStore((s) => s.activeRun !== null);
   const opening = useModelStore((s) => s.startOpening);
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const loadingExample = useExampleLoad((s) => s.loading);
@@ -113,7 +114,7 @@ export function StartPanel() {
     try {
       await loadAnalysisFile(file);
     } catch (err) {
-      setLoadError(tr(topbarMessages).loadFailed((err as Error).message));
+      setLoadError(loadFailureOf(err).title);
     }
   }
 

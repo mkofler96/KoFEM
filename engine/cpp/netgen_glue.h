@@ -86,11 +86,20 @@ struct KofemSurfaceTriangle {
 // The surface elements of an Ng_Mesh that intersect another surface element.
 std::vector<KofemSurfaceTriangle> kofem_overlapping_surface_elements(void* mesh);
 
-// The 1-based OCC faces Netgen's surface mesher gave up on, from the
-// netgen::OCCGeometry the surface mesh was generated from. Netgen reports a
-// failed face only on stdout and still returns NG_OK, keeping whatever it made
-// of the face, so the caller has to ask.
-std::vector<int> kofem_unmeshed_faces(void* geom);
+// Netgen's surface mesh of every face of a netgen::OCCGeometry, into the
+// Ng_Mesh that holds its edge mesh, with the parameters last transferred to
+// Netgen (Ng_Meshing_Parameters::Transfer_Parameters). Returns the 1-based OCC
+// faces Netgen gave up on: it reports them only on stdout and keeps whatever it
+// made of them, so the caller has to look. When every face meshed, Netgen has
+// already optimised the mesh once. The first half of nglib's
+// Ng_OCC_GenerateSurfaceMesh; the caller runs kofem_optimize_surface_mesh only
+// when it will use the mesh (KOF-600).
+std::vector<int> kofem_generate_surface_mesh(void* geom, void* mesh);
+
+// The second half of nglib's Ng_OCC_GenerateSurfaceMesh: optimise the surface
+// mesh and compact it. Compacting drops the deleted elements a failed face
+// leaves behind, which the volume fill must not see.
+void kofem_optimize_surface_mesh(void* geom, void* mesh);
 
 // Destroy an Ng_Mesh. Use this instead of nglib::Ng_DeleteMesh, which calls
 // Mesh::DeleteMesh() AND then ~Mesh(): both loops `delete` every bcnames /

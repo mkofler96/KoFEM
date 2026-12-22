@@ -4,15 +4,21 @@
 // Coupling slice: surface-to-point couplings (see lib/coupling.ts) and the
 // lifecycle of the reference-point node each one owns.
 
+import { nextReferenceNodeId } from "../lib/waitingGroups";
 import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { SliceCreator } from "./modelStore";
+import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
 import { namesMessages } from "../i18n/messages/names";
 import type { Element, Node } from "./geometrySlice";
 import type { CouplingDefinition, CouplingKind } from "../lib/coupling";
 import { ALL_DOFS } from "../lib/coupling";
+import { placeReferenceOnBeam, releaseBeamNode } from "../lib/beamReference";
+import type { Property } from "../workers/solverTypes";
+import type { WaitingGroups } from "../lib/waitingGroups";
 import {
   faceEntry,
+  validGroupName,
   type BcFaceEntry,
   type NamedBcGroup,
   type NamedLoadGroup,
@@ -66,6 +72,7 @@ export interface CouplingSlice {
   ): void;
   removeFaceFromCouplingGroup(groupId: number, faceId: number): void;
   deleteCouplingGroup(id: number): void;
+  renameCouplingGroup(id: number, name: string): void;
   clearCouplings(): void;
 }
 
@@ -82,10 +89,12 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
     dofs: number[],
   ) =>
     set((s) => {
-      const refNodeId =
-        s.nodes.reduce((highest, node) => Math.max(highest, node.id), -1) + 1;
+      const refNodeId = nextReferenceNodeId(
+        s.nodes.map((node) => node.id),
+        s.waitingGroups.couplings.map((w) => w.group),
+      );
       s.nodes.push({ id: refNodeId, x: point[0], y: point[1], z: point[2] });
-      s.couplingGroups.push({
+      const group: CouplingGroup = {
         id: s.nextCouplingGroupId,
         name: tr(namesMessages).coupling(s.nextCouplingGroupId),
         kind,
@@ -93,9 +102,11 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
         refNodeId,
         point,
         faces: faces.map((face) => faceEntry(face, () => s.nextFaceEntryId++)),
-      });
+      };
+      s.couplingGroups.push(group);
+      placeOnBeam(s, group);
       s.nextCouplingGroupId++;
-      s.result = null;
+      invalidateResults(s);
     }),
 
   addFaceToCouplingGroup: (groupId: number, face: Omit<BcFaceEntry, "id">) =>
@@ -103,7 +114,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       const group = s.couplingGroups.find((c) => c.id === groupId);
       if (!group) return;
       group.faces.push(faceEntry(face, () => s.nextFaceEntryId++));
-      s.result = null;
+      invalidateResults(s);
     }),
 
   updateCouplingGroup: (
@@ -121,15 +132,17 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       // partial one would describe a constraint the solver does not apply.
       group.dofs = kind === "kinematic" ? dofs : ALL_DOFS;
       group.point = point;
+      leaveBeam(s, group.refNodeId);
       const refNode = s.nodes.find((node) => node.id === group.refNodeId);
       if (refNode) {
         refNode.x = point[0];
         refNode.y = point[1];
         refNode.z = point[2];
       }
+      placeOnBeam(s, group);
       // Moving the point changes the lever arms of a moment applied to it.
-      s.loads = rebuildLoads(s.loadGroups, s.nodes, s.couplingGroups);
-      s.result = null;
+      s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
+      invalidateResults(s);
     }),
 
   // A coupling with no surface grips nothing, so losing its last face removes
@@ -140,21 +153,48 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       if (!group) return;
       group.faces = group.faces.filter((face) => face.id !== faceId);
       if (group.faces.length === 0) removeCoupling(s, groupId);
-      s.result = null;
+      invalidateResults(s);
     }),
+
+  // A name is not physics: the connection and the result stand.
+  renameCouplingGroup: (id: number, name: string) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      const group = s.couplingGroups.find((g) => g.id === id);
+      if (!group) return;
+      group.name = valid;
+    });
+  },
 
   deleteCouplingGroup: (id: number) =>
     set((s) => {
       removeCoupling(s, id);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   clearCouplings: () =>
     set((s) => {
       for (const group of [...s.couplingGroups]) removeCoupling(s, group.id);
-      s.result = null;
+      invalidateResults(s);
     }),
 });
+
+// The supports and loads that act on coupling `id`'s reference point, which
+// deleting the coupling deletes with it (removeCoupling), by name.
+export function couplingDependents(
+  s: {
+    couplingGroups: CouplingGroup[];
+    bcGroups: NamedBcGroup[];
+    loadGroups: NamedLoadGroup[];
+  },
+  id: number,
+): string[] {
+  const group = s.couplingGroups.find((c) => c.id === id);
+  if (!group) return [];
+  const onPoint = (g: { faces: BcFaceEntry[] }) =>
+    g.faces.some((face) => face.nodeIds.includes(group.refNodeId));
+  return [...s.bcGroups, ...s.loadGroups].filter(onPoint).map((g) => g.name);
+}
 
 // Drop a coupling and the reference point node it owns, together with the BCs
 // and loads that were applied to that point. Leaving them behind would leave
@@ -162,7 +202,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
 // belongs to no element, a free node in the mesh that the all-solid solve would
 // assemble into a singular system.
 function removeCoupling(
-  s: {
+  s: BeamState & {
     couplingGroups: CouplingGroup[];
     bcGroups: NamedBcGroup[];
     loadGroups: NamedLoadGroup[];
@@ -178,25 +218,68 @@ function removeCoupling(
   const group = s.couplingGroups.find((c) => c.id === id);
   if (!group) return;
   s.couplingGroups = s.couplingGroups.filter((c) => c.id !== id);
+  leaveBeam(s, group.refNodeId);
   s.nodes = s.nodes.filter((node) => node.id !== group.refNodeId);
 
+  // A group left with nothing by the point goes with it. One that had no
+  // selection applied before (all of it waits for a suppressed body,
+  // lib/waitingGroups) is no business of this coupling and stays.
   const withoutPoint = <T extends { faces: BcFaceEntry[] }>(groups: T[]): T[] =>
-    groups
-      .map((g) => ({
-        ...g,
-        faces: g.faces.filter(
-          (face) => !face.nodeIds.includes(group.refNodeId),
-        ),
-      }))
-      .filter((g) => g.faces.length > 0);
+    groups.flatMap((g) => {
+      const faces = g.faces.filter(
+        (face) => !face.nodeIds.includes(group.refNodeId),
+      );
+      return faces.length === 0 && g.faces.length > 0 ? [] : [{ ...g, faces }];
+    });
   s.bcGroups = withoutPoint(s.bcGroups);
   s.loadGroups = withoutPoint(s.loadGroups);
   s.constraints = rebuildConstraints(s.bcGroups);
-  s.loads = rebuildLoads(s.loadGroups, s.nodes, s.couplingGroups);
+  s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
   s.surfaceLoads = rebuildSurfaceLoads(
     s.loadGroups,
     s.elements,
     s.couplingGroups,
     s.midSurfaceLinks,
   );
+}
+
+interface BeamState {
+  nodes: Node[];
+  elements: Element[];
+  properties: Property[];
+  couplingGroups: CouplingGroup[];
+  waitingGroups: WaitingGroups;
+}
+
+function firstFreeNodeId(s: BeamState): number {
+  return nextReferenceNodeId(
+    s.nodes.map((node) => node.id),
+    s.waitingGroups.couplings.map((w) => w.group),
+  );
+}
+
+// A reference point on a beam's axis is a node of that beam (KOF-658,
+// lib/beamReference): the beam's elements are split to pass through it.
+function placeOnBeam(s: BeamState, group: CouplingGroup): void {
+  const placed = placeReferenceOnBeam(
+    { nodes: s.nodes, elements: s.elements },
+    group,
+    s.couplingGroups,
+    s.properties,
+    firstFreeNodeId(s),
+  );
+  s.nodes = placed.nodes;
+  s.elements = placed.elements;
+}
+
+// A reference point that moves or goes hands its place in a beam to a plain
+// node.
+function leaveBeam(s: BeamState, refNodeId: number): void {
+  const released = releaseBeamNode(
+    { nodes: s.nodes, elements: s.elements },
+    refNodeId,
+    firstFreeNodeId(s),
+  );
+  s.nodes = released.nodes;
+  s.elements = released.elements;
 }

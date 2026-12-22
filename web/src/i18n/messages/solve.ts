@@ -23,6 +23,28 @@ export const solveMessages = defineMessages({
     es: "correcto",
     pt: "aprovado",
   },
+  checkPending: {
+    en: "being checked",
+    de: "wird geprüft",
+    fr: "en cours de vérification",
+    it: "in verifica",
+    es: "en comprobación",
+    pt: "em verificação",
+  },
+  supportsCheckFailed: {
+    en: (reason: string) =>
+      `Whether the supports hold every body could not be checked: ${reason}`,
+    de: (reason: string) =>
+      `Ob die Lager jeden Körper halten, konnte nicht geprüft werden: ${reason}`,
+    fr: (reason: string) =>
+      `Impossible de vérifier que les appuis tiennent chaque corps : ${reason}`,
+    it: (reason: string) =>
+      `Non è stato possibile verificare che i vincoli trattengano ogni corpo: ${reason}`,
+    es: (reason: string) =>
+      `No se pudo comprobar que los apoyos sujetan cada cuerpo: ${reason}`,
+    pt: (reason: string) =>
+      `Não foi possível verificar se os apoios seguram cada corpo: ${reason}`,
+  },
   checkFailed: {
     en: "failed",
     de: "nicht bestanden",
@@ -39,22 +61,6 @@ export const solveMessages = defineMessages({
     es: "Ajustes del solucionador",
     pt: "Configurações do solucionador",
   },
-  step: {
-    en: "Step",
-    de: "Schritt",
-    fr: "Étape",
-    it: "Passo",
-    es: "Paso",
-    pt: "Etapa",
-  },
-  staticStep: {
-    en: (study: string) => `Static · ${study}`,
-    de: (study: string) => `Statisch · ${study}`,
-    fr: (study: string) => `Statique · ${study}`,
-    it: (study: string) => `Statico · ${study}`,
-    es: (study: string) => `Estático · ${study}`,
-    pt: (study: string) => `Estático · ${study}`,
-  },
   solver: {
     en: "Solver",
     de: "Löser",
@@ -64,12 +70,12 @@ export const solveMessages = defineMessages({
     pt: "Solucionador",
   },
   solverHint: {
-    en: "Every solver solves the same equations to the same accuracy. AMG multigrid needs far fewer iterations on large and thin-walled models.",
-    de: "Alle Löser lösen dieselben Gleichungen mit derselben Genauigkeit. AMG-Mehrgitter braucht bei großen und dünnwandigen Modellen weit weniger Iterationen.",
-    fr: "Tous les solveurs résolvent les mêmes équations avec la même précision. Le multigrille AMG demande beaucoup moins d'itérations sur les modèles grands et à parois minces.",
-    it: "Tutti i solutori risolvono le stesse equazioni con la stessa precisione. Il multigrid AMG richiede molte meno iterazioni su modelli grandi e a parete sottile.",
-    es: "Todos los solucionadores resuelven las mismas ecuaciones con la misma precisión. El multimalla AMG necesita muchas menos iteraciones en modelos grandes y de pared delgada.",
-    pt: "Todos os solucionadores resolvem as mesmas equações com a mesma precisão. O multigrid AMG precisa de muito menos iterações em modelos grandes e de parede fina.",
+    en: "Every solver solves the same equations to the same accuracy, by conjugate gradients with a preconditioner: algebraic multigrid (AMG), Gauss–Seidel or incomplete Cholesky. AMG multigrid needs far fewer iterations on large and thin-walled models.",
+    de: "Alle Löser lösen dieselben Gleichungen mit derselben Genauigkeit, mit konjugierten Gradienten und einem Vorkonditionierer: algebraisches Mehrgitter (AMG), Gauß-Seidel oder unvollständiger Cholesky. AMG-Mehrgitter braucht bei großen und dünnwandigen Modellen weit weniger Iterationen.",
+    fr: "Tous les solveurs résolvent les mêmes équations avec la même précision, par gradient conjugué avec un préconditionneur : multigrille algébrique (AMG), Gauss–Seidel ou Cholesky incomplet. Le multigrille AMG demande beaucoup moins d'itérations sur les modèles grands et à parois minces.",
+    it: "Tutti i solutori risolvono le stesse equazioni con la stessa precisione, con il gradiente coniugato e un precondizionatore: multigrid algebrico (AMG), Gauss–Seidel o Cholesky incompleto. Il multigrid AMG richiede molte meno iterazioni su modelli grandi e a parete sottile.",
+    es: "Todos los solucionadores resuelven las mismas ecuaciones con la misma precisión, con gradiente conjugado y un precondicionador: multimalla algebraico (AMG), Gauss–Seidel o Cholesky incompleto. El multimalla AMG necesita muchas menos iteraciones en modelos grandes y de pared delgada.",
+    pt: "Todos os solucionadores resolvem as mesmas equações com a mesma precisão, com gradiente conjugado e um precondicionador: multigrid algébrico (AMG), Gauss–Seidel ou Cholesky incompleto. O multigrid AMG precisa de muito menos iterações em modelos grandes e de parede fina.",
   },
   methodAmg: {
     en: "AMG multigrid",
@@ -157,46 +163,6 @@ export const solveMessages = defineMessages({
     es: (max: number) => `Introduce un número entero de 1 a ${max}.`,
     pt: (max: number) => `Digite um número inteiro de 1 a ${max}.`,
   },
-  generalContact: {
-    en: "Contact between all bodies",
-    de: "Kontakt zwischen allen Körpern",
-    fr: "Contact entre tous les corps",
-    it: "Contatto tra tutti i corpi",
-    es: "Contacto entre todos los cuerpos",
-    pt: "Contato entre todos os corpos",
-  },
-  generalContactHint: {
-    en: "Solid bodies touch wherever they meet, no faces picked.",
-    de: "Volumenkörper berühren sich, wo sie aufeinandertreffen, ohne gewählte Flächen.",
-    fr: "Les corps volumiques se touchent là où ils se rencontrent, sans faces choisies.",
-    it: "I corpi solidi si toccano dove si incontrano, senza facce scelte.",
-    es: "Los cuerpos sólidos se tocan donde se encuentran, sin caras elegidas.",
-    pt: "Os corpos sólidos se tocam onde se encontram, sem faces escolhidas.",
-  },
-  contactLimit: {
-    en: "Search distance (mm)",
-    de: "Suchabstand (mm)",
-    fr: "Distance de recherche (mm)",
-    it: "Distanza di ricerca (mm)",
-    es: "Distancia de búsqueda (mm)",
-    pt: "Distância de busca (mm)",
-  },
-  contactLimitAuto: {
-    en: "Auto",
-    de: "Auto",
-    fr: "Auto",
-    it: "Auto",
-    es: "Auto",
-    pt: "Auto",
-  },
-  contactLimitInvalid: {
-    en: "Enter a positive distance, or leave it empty for Auto.",
-    de: "Geben Sie einen positiven Abstand ein, oder lassen Sie das Feld für Auto leer.",
-    fr: "Saisissez une distance positive, ou laissez vide pour Auto.",
-    it: "Inserisci una distanza positiva, oppure lascia vuoto per Auto.",
-    es: "Introduce una distancia positiva, o déjalo vacío para Auto.",
-    pt: "Digite uma distância positiva, ou deixe vazio para Auto.",
-  },
   contactTouching: {
     en: "Touching interfaces",
     de: "Berührende Kontaktflächen",
@@ -218,6 +184,40 @@ export const solveMessages = defineMessages({
       `${touching} de ${interfaces}`,
     pt: (touching: number, interfaces: number) =>
       `${touching} de ${interfaces}`,
+  },
+  contactStabilisation: {
+    en: "Stabilisation",
+    de: "Stabilisierung",
+    fr: "Stabilisation",
+    it: "Stabilizzazione",
+    es: "Estabilización",
+    pt: "Estabilização",
+  },
+  contactStabilisationValue: {
+    en: (share: string, body: number) => `${share} % of body ${body}'s load`,
+    de: (share: string, body: number) =>
+      `${share} % der Last von Körper ${body}`,
+    fr: (share: string, body: number) =>
+      `${share} % de la charge du corps ${body}`,
+    it: (share: string, body: number) =>
+      `${share} % del carico del corpo ${body}`,
+    es: (share: string, body: number) =>
+      `${share} % de la carga del cuerpo ${body}`,
+    pt: (share: string, body: number) => `${share} % da carga do corpo ${body}`,
+  },
+  contactStabilisationHint: {
+    en: (limit: string) =>
+      `Load carried by the solver's weak springs (at most ${limit} %)`,
+    de: (limit: string) =>
+      `Von den schwachen Federn des Lösers getragene Last (höchstens ${limit} %)`,
+    fr: (limit: string) =>
+      `Charge portée par les ressorts faibles du solveur (au plus ${limit} %)`,
+    it: (limit: string) =>
+      `Carico portato dalle molle deboli del solutore (al massimo ${limit} %)`,
+    es: (limit: string) =>
+      `Carga soportada por los resortes débiles del solver (como máximo ${limit} %)`,
+    pt: (limit: string) =>
+      `Carga suportada pelas molas fracas do solver (no máximo ${limit} %)`,
   },
   contactForce: {
     en: "Contact force",
@@ -257,14 +257,6 @@ export const solveMessages = defineMessages({
     es: "Pares de caras omitidos",
     pt: "Pares de faces omitidos",
   },
-  output: {
-    en: "Output",
-    de: "Ausgabe",
-    fr: "Sorties",
-    it: "Output",
-    es: "Salida",
-    pt: "Saída",
-  },
   elementOrder: {
     en: "Element order",
     de: "Elementordnung",
@@ -272,6 +264,15 @@ export const solveMessages = defineMessages({
     it: "Ordine degli elementi",
     es: "Orden de los elementos",
     pt: "Ordem dos elementos",
+  },
+  // A pre-flight row's action: switch the model to quadratic elements (KOF-633).
+  useQuadratic: {
+    en: "Use quadratic elements",
+    de: "Quadratische Elemente verwenden",
+    fr: "Utiliser des éléments quadratiques",
+    it: "Usa elementi quadratici",
+    es: "Usar elementos cuadráticos",
+    pt: "Usar elementos quadráticos",
   },
   quadratic: {
     en: "Quadratic (2nd order)",
@@ -349,25 +350,21 @@ export const solveMessages = defineMessages({
     pt: (name: string, young: string) =>
       `Material atribuído · ${name} · E=${young} MPa`,
   },
-  noBoundaryConditions: {
-    en: "No boundary conditions",
-    de: "Keine Randbedingungen",
-    fr: "Aucune condition aux limites",
-    it: "Nessuna condizione al contorno",
-    es: "Sin condiciones de contorno",
-    pt: "Nenhuma condição de contorno",
+  noSupport: {
+    en: "No support",
+    de: "Keine Lagerung",
+    fr: "Aucun appui",
+    it: "Nessun vincolo",
+    es: "Sin apoyo",
+    pt: "Nenhum apoio",
   },
-  bcsApplied: {
-    en: (nodes: number) => `BCs applied · ${nodes} nodes fixed`,
-    de: (nodes: number) => `Randbedingungen gesetzt · ${nodes} Knoten gelagert`,
-    fr: (nodes: number) =>
-      `Conditions aux limites appliquées · ${nodes} nœuds bloqués`,
-    it: (nodes: number) =>
-      `Condizioni al contorno applicate · ${nodes} nodi vincolati`,
-    es: (nodes: number) =>
-      `Condiciones de contorno aplicadas · ${nodes} nodos fijados`,
-    pt: (nodes: number) =>
-      `Condições de contorno aplicadas · ${nodes} nós fixados`,
+  supportsApplied: {
+    en: (nodes: number) => `Supports applied · ${nodes} nodes fixed`,
+    de: (nodes: number) => `Lagerungen gesetzt · ${nodes} Knoten gelagert`,
+    fr: (nodes: number) => `Appuis appliqués · ${nodes} nœuds bloqués`,
+    it: (nodes: number) => `Vincoli applicati · ${nodes} nodi vincolati`,
+    es: (nodes: number) => `Apoyos aplicados · ${nodes} nodos fijados`,
+    pt: (nodes: number) => `Apoios aplicados · ${nodes} nós fixados`,
   },
   prescribedDrives: {
     en: "Prescribed displacement drives the model",

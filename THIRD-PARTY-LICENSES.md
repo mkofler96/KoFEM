@@ -43,8 +43,8 @@ lockfile; their license texts are installed under `web/node_modules/<pkg>/`.
 
 ## Rust crates
 
-The Rust crates (`kofem-fem`, `kofem-shellize` and `kofem-wasm`) are part of
-KoFEM. KoFEM's additions are licensed under AGPL-3.0-or-later. Their Cargo
+The Rust crates (`kofem-fem`, `kofem-shellize`, `kofem-wasm`, `kofem-netgen`
+and `kofem-netgen-wasm`) are part of KoFEM. KoFEM's additions are licensed under AGPL-3.0-or-later. Their Cargo
 dependencies, including `thiserror` and `wasm-bindgen`, retain their own
 MIT/Apache-2.0 licenses.
 
@@ -68,3 +68,18 @@ the generated WASM module, so they accompany the downloadable build artifact.
 The public web distribution also ships the license at
 [`/licenses/mfem.txt`](web/public/licenses/mfem.txt). MFEM attribution does
 not imply endorsement by its copyright holder or contributors.
+
+### netgen-rs and solidcore in the netgen-rs module
+
+`kofem-netgen` meshes with [netgen-rs](https://github.com/mkofler96/netgen-rs),
+a Rust port of Netgen under the LGPL-2.1, which reads STEP files with
+[solidcore](https://github.com/tangency-labs/solidcore) under the Apache-2.0.
+Both are compiled into the separate browser module `kofem_netgen_wasm_bg.wasm`.
+The
+[module notice](crates/kofem-netgen/NOTICE.md) describes them; their license
+texts are in [LICENSE-NETGEN-RS](crates/kofem-netgen/LICENSE-NETGEN-RS),
+[LICENSE-SOLIDCORE](crates/kofem-netgen/LICENSE-SOLIDCORE) and
+[NOTICE-SOLIDCORE](crates/kofem-netgen/NOTICE-SOLIDCORE).
+`scripts/build-fem-wasm.sh` copies them beside the module, and the public web
+distribution serves them at [`/licenses/netgen-rs.txt`](web/public/licenses/netgen-rs.txt)
+and [`/licenses/solidcore.txt`](web/public/licenses/solidcore.txt).

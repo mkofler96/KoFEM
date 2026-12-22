@@ -19,6 +19,8 @@ import {
   startTimer,
   track,
 } from "../lib/analytics";
+import { WorkerResetError } from "../lib/workerError";
+import { runningText } from "./useRunGate";
 import { tr } from "../i18n/useLocale";
 import { geometryMessages } from "../i18n/messages/geometry";
 
@@ -29,8 +31,6 @@ export function useGeometry() {
   const setStepSurface = useModelStore((s) => s.setStepSurface);
   const stepImportError = useModelStore((s) => s.stepImportError);
   const setStepImportError = useModelStore((s) => s.setStepImportError);
-  const isRunning = useModelStore((s) => s.isRunning);
-  const setRunning = useModelStore((s) => s.setRunning);
   const setStepBytes = useModelStore((s) => s.setStepBytes);
   const setGeometryFormat = useModelStore((s) => s.setGeometryFormat);
   const setBodies = useModelStore((s) => s.setBodies);
@@ -49,12 +49,18 @@ export function useGeometry() {
     // and IGES file inputs (and a file picked through the "wrong" one). A file
     // without a known extension is recognised by its header once read.
     let format = cadFormatFromName(file.name);
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const run = beginRun("geometry");
+    if (run === null) {
+      setStepImportError(runningText());
+      return false;
+    }
     setStepImportError(null);
     setIsImporting(true);
-    setRunning(true);
     const elapsed = startTimer();
     const failed = (errorCategory: ErrorCategory, message: string) => {
-      setStepImportError(message);
+      // New analysis ended the import: there is no model left to tell.
+      if (runIsActive(run)) setStepImportError(message);
       if (exampleId)
         track("example_load_failed", {
           example_id: exampleId,
@@ -87,7 +93,8 @@ export function useGeometry() {
           faceIds: number[];
           bodyCount: number;
           cadFaces: CadFaceProperties[];
-        }>("parse_step", { bytes, format });
+        }>("parse_step", { bytes, format }, "geometry");
+      if (!runIsActive(run)) throw new WorkerResetError();
       if (points.length === 0) {
         failed("empty_geometry", tr(geometryMessages).noGeometryFound);
         return false;
@@ -129,9 +136,9 @@ export function useGeometry() {
       return false;
     } finally {
       setIsImporting(false);
-      setRunning(false);
+      endRun(run);
     }
   }
 
-  return { isImporting, isRunning, stepImportError, importCadFile };
+  return { isImporting, stepImportError, importCadFile };
 }

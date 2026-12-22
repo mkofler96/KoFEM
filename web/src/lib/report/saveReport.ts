@@ -8,11 +8,29 @@
 // saved, never what it says.
 
 import { beamSurfaces } from "../beamSurface";
-import { useModelStore } from "../../store/modelStore";
-import { reportStats } from "../../wasm/fem/kofem_wasm.js";
+import { beamSections } from "../beamBodies";
+import { useModelStore, type ModelState } from "../../store/modelStore";
+import {
+  reportStats,
+  reportStatsElementNodes,
+} from "../../wasm/fem/kofem_wasm.js";
 import { loadFemModule } from "../femModule";
-import { nodeExtremes, plottedField } from "../resultField";
-import { packElements, type PackedElements } from "../resultStatistics";
+import {
+  nodeExtremes,
+  plottedField,
+  resultUnit,
+  type PlottedField,
+} from "../resultField";
+import {
+  fieldPeakLocation,
+  fieldPercentiles,
+  packElements,
+  peakOnBoundaryNote,
+  toFamilyOrder,
+  type PackedElements,
+} from "../resultStatistics";
+import { probeLabel, readProbes } from "../resultProbe";
+import { appliedDeformFactor, modelExtent } from "../deformScale";
 import { fieldLegend, reactionLegend } from "../legend";
 import { APP_VERSION } from "../version";
 import { track, workflowParams } from "../analytics";
@@ -21,33 +39,53 @@ import { loadReportAssets } from "./assets";
 import {
   buildReport,
   type ReportContactFigure,
+  type ReportProbe,
   type ReportStats,
 } from "./buildReport";
 import { showPlot, type ResultPlot } from "../../store/studySlice";
 import { CONTACT_PRESSURE } from "../contact";
 import { safetyFactors, safetyModel } from "../safetyFactor";
+import { meshNodeCount } from "../meshStatistics";
 import { renderReport } from "./renderReport";
 import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { resultFieldMessages } from "../../i18n/messages/results";
 import { downloadName } from "../downloadName";
 
-// The report's numbers from the nodal fields the app draws.
+// The report's numbers from the fields the app draws. The von Mises stress
+// is taken as the Results panel takes it for its percentiles
+// (fieldPercentiles): per node when the plot averages at the nodes, at each
+// element's nodes otherwise, so the report states the panel's P99 (KOF-632).
 function stats(
   displacements: Float64Array,
-  vonMises: Float64Array,
+  vonMises: PlottedField,
   mesh: PackedElements,
 ): ReportStats {
-  const [maxDisplacement, , maxVonMises, p99VonMises] = reportStats(
-    displacements,
-    vonMises,
-    mesh.points,
-    mesh.tets,
-    mesh.tetNodes,
-    mesh.hexes,
-    mesh.shells,
-    mesh.thicknesses,
-  );
+  const [maxDisplacement, , maxVonMises, p99VonMises] = vonMises.nodeValues
+    ? reportStats(
+        displacements,
+        vonMises.nodeValues,
+        mesh.points,
+        mesh.tets,
+        mesh.tetNodes,
+        mesh.hexes,
+        mesh.shells,
+        mesh.thicknesses,
+      )
+    : reportStatsElementNodes(
+        displacements,
+        mesh.points,
+        mesh.tets,
+        mesh.tetNodes,
+        mesh.hexes,
+        mesh.shells,
+        mesh.thicknesses,
+        toFamilyOrder(
+          vonMises.elementValues,
+          vonMises.offsets,
+          mesh.familyOrder,
+        ),
+      );
   return { maxDisplacement, maxVonMises, p99VonMises };
 }
 
@@ -120,6 +158,59 @@ async function captureFigures(
   }
 }
 
+// The note Results shows beside a von Mises peak on an idealised support or
+// load (ResultsPanel PeakLocationRow, which shows it on the von Mises plot
+// only), by the function the panel words it with.
+function peakNotes(vonMises: PlottedField, state: ModelState): string[] {
+  const { nodes, elements } = state;
+  const peak = fieldPeakLocation(
+    nodeExtremes(vonMises, nodes, elements, "max"),
+    nodes,
+    elements,
+    state.bcGroups,
+    state.loadGroups,
+    state.couplingGroups,
+  );
+  if (peak.on.length === 0) return [];
+  const [p99] = fieldPercentiles(
+    vonMises,
+    nodes,
+    elements,
+    state.properties,
+    [0.99],
+  );
+  return [peakOnBoundaryNote(peak.on, p99, resultUnit("Von Mises stress"))];
+}
+
+// The placed probes with what each reads of the plotted field, as Results
+// lists them (useProbeReadings).
+function probeRows(state: ModelState): ReportProbe[] {
+  const { result } = state;
+  if (result === null) return [];
+  const readings = readProbes(
+    state.probes,
+    {
+      nodes: state.nodes,
+      elements: state.elements,
+      properties: state.properties,
+      surfaceTriangles: state.surfaceTriangles,
+      surfaceFaceIds: state.surfaceFaceIds,
+      result,
+    },
+    state.resultType,
+    state.shellSurface,
+    state.resultAveraging,
+  );
+  return state.probes.map((probe, i) => {
+    const reading = readings[i];
+    if (reading.kind !== "value")
+      throw new Error(
+        tr(reportMessages).probeUnreadable(probeLabel(probe), reading.reason),
+      );
+    return { name: probeLabel(probe), at: reading.at, value: reading.value };
+  });
+}
+
 export async function saveReport(): Promise<void> {
   const text = tr(reportMessages);
   const state = useModelStore.getState();
@@ -162,6 +253,8 @@ export async function saveReport(): Promise<void> {
     densityResult !== null,
     contactPlot,
   );
+  // Over the bodies the panel reads its percentiles on.
+  const packed = packElements(nodes, elements, state.properties);
   const doc = buildReport({
     modelName: state.modelName,
     createdAt: new Date().toLocaleString(intlTag(), {
@@ -170,23 +263,27 @@ export async function saveReport(): Promise<void> {
     }),
     version: APP_VERSION,
     nodes,
+    // The solve's own order; a result read from a file has no run, and the
+    // model's order is its.
+    nodeCount: meshNodeCount(
+      nodes,
+      elements,
+      result.run?.elementOrder ?? state.elementOrder,
+    ),
     elements,
     properties: state.properties,
     materials: state.materials,
+    beamSections: beamSections(solved.properties, solved.materials),
     bcGroups: state.bcGroups,
     loadGroups: state.loadGroups,
+    interfaces: state.interfaces,
     tieGroups: state.tieGroups,
     contactGroups: state.contactGroups,
+    generalContact: state.generalContact,
     temperature: state.temperature,
     meshSizes: state.meshSizes,
     result,
-    // The largest value the plot shows at each node; NaN at a node no
-    // element uses, which the report's numbers leave out.
-    stats: stats(
-      result.displacements,
-      nodeExtremes(vonMises, nodes, elements, "max"),
-      packElements(nodes, elements, solved.properties),
-    ),
+    stats: stats(result.displacements, vonMises, packed),
     safety: safetyFactors(
       result,
       nodes,
@@ -211,6 +308,19 @@ export async function saveReport(): Promise<void> {
     figureField: state.reactionsShown
       ? text.reactionArrows
       : tr(resultFieldMessages)[state.resultType],
+    averaging: state.resultAveraging,
+    shellSurface: elements.some((e) => e.type === "CTRIA3")
+      ? state.shellSurface
+      : null,
+    deformFactor: appliedDeformFactor(
+      state.deformScale,
+      result.displacements,
+      modelExtent(nodes),
+    ),
+    resultNotes: peakNotes(vonMises, state),
+    probes: probeRows(state),
+    probeField: tr(resultFieldMessages)[state.resultType],
+    probeUnit: resultUnit(state.resultType),
   });
   const url = URL.createObjectURL(
     new Blob([renderReport(doc)], { type: "text/html" }),

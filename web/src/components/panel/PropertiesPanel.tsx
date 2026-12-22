@@ -31,6 +31,7 @@ function kindLabel(text: ShellText, kind: TreeItemKind): string {
     load: text.kindLoad,
     tie: text.kindTie,
     contact: text.kindContact,
+    generalContact: text.kindGeneralContact,
     coupling: text.kindCoupling,
     temperature: text.kindTemperature,
     study: text.kindStudy,
@@ -59,6 +60,7 @@ function addTitle(text: ShellText, { group, target }: TreeSelection): string {
       load: text.newLoad,
       tie: text.newTie,
       contact: text.newContact,
+      generalContact: text.newGeneralContact,
       coupling: text.newCoupling,
       temperature: text.newTemperature,
     }[target.kind];

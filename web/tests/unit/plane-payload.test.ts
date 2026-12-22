@@ -61,7 +61,7 @@ const source: SolveSource = {
       id: 1,
       name: "Fixed",
       dofs: [0, 1, 2],
-      value: 0,
+      values: [0, 0, 0],
       faces: [{ id: 1, label: "Face 1", nodeIds: [0, 3], cadFaceId: 4 }],
     },
   ],
@@ -86,6 +86,7 @@ const source: SolveSource = {
       { a: 2, b: 3, face: 3 },
       { a: 3, b: 0, face: 4 },
     ],
+    edgeMidpoints: [{ a: 0, b: 1, point: [1, -0.1, 5] }],
   },
 };
 
@@ -99,6 +100,7 @@ describe("planeSolveInput", () => {
       mesh: {
         vertices: [0, 0, 5, 2, 0, 5, 2, 1, 5, 0, 1, 5],
         triangles: [0, 1, 2, 0, 2, 3],
+        edgeMidpoints: [{ a: 0, b: 1, point: [1, -0.1, 5] }],
         materialOfTriangle: [0, 0],
       },
       materials: [{ young_modulus: 210000, poisson_ratio: 0.3 }],
@@ -218,17 +220,75 @@ describe("solvePayload of a 2D model", () => {
 });
 
 describe("topology optimization of a 2D model", () => {
-  test("is refused by name, not optimized as a solid", () => {
+  // The optimizer request of the 2D model: its store mesh, and the plane
+  // solve's input, which the 2D design domain is optimized on (KOF-611).
+  const request = (
+    settings: Partial<TopOptPayload["settings"]>,
+    extra: Partial<TopOptPayload> = {},
+  ): TopOptPayload => ({
+    nodes: source.nodes,
+    elements: source.elements,
+    materials: source.materials,
+    properties: source.properties,
+    constraints: source.constraints,
+    loads: [],
+    plane: planeSolveInput(source),
+    settings: {
+      objective: "min_compliance",
+      constraints: { volumeFraction: 0.5 },
+      filterRadius: "auto",
+      maxIterations: 50,
+      tolerance: 0.01,
+      keepLoadsAndSupportsSolid: false,
+      projection: false,
+      ...settings,
+    },
+    ...extra,
+  });
+
+  test("takes the 2D design domain", () => {
+    expect(routeTopOpt(request({}))).toBe("plane");
+  });
+
+  test("needs the plane solve's input", () => {
+    expect(() => routeTopOpt({ ...request({}), plane: undefined })).toThrow(
+      "the 2D model's plane input is missing",
+    );
+  });
+
+  test("refuses the level-set method by name", () => {
+    expect(() => routeTopOpt(request({ method: "level_set" }))).toThrow(
+      "The level-set method optimizes solid models only.",
+    );
+  });
+
+  test("refuses a stress limit by name", () => {
     expect(() =>
-      routeTopOpt({
-        nodes: source.nodes,
-        elements: source.elements,
-        materials: source.materials,
-        properties: source.properties,
-        constraints: source.constraints,
-        loads: [],
-        settings: {} as TopOptPayload["settings"],
-      }),
-    ).toThrow("Topology optimization does not take 2D models yet.");
+      routeTopOpt(
+        request({ constraints: { volumeFraction: 0.5, maxStress: 100 } }),
+      ),
+    ).toThrow("A stress limit applies to solid models only.");
+  });
+
+  test("refuses a coupling as the 2D solve does", () => {
+    expect(() =>
+      routeTopOpt(
+        request(
+          {},
+          {
+            couplings: [
+              {
+                id: 1,
+                name: "C",
+                kind: "kinematic",
+                faces: [],
+                refPoint: [0, 0, 0],
+                dofs: [0, 1, 2],
+              } as unknown as NonNullable<TopOptPayload["couplings"]>[number],
+            ],
+          },
+        ),
+      ),
+    ).toThrow("A 2D model is solved in its plane alone");
   });
 });

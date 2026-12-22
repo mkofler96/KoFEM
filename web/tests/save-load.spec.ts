@@ -37,7 +37,7 @@ test("save → load → re-save round-trips the analysis losslessly", async ({
     .filter({ hasText: "Run static solve" });
   await expect(solveBtn).toBeEnabled();
   await solveBtn.click();
-  await expect(page.getByText(/Max \|U\|/)).toBeVisible();
+  await expect(page.getByText(/Max \|u\|/)).toBeVisible();
 
   // ── 2. Save the analysis ──────────────────────────────────────────────────
   const file1 = path.join(tmpDir, "first.vtu");
@@ -57,7 +57,7 @@ test("save → load → re-save round-trips the analysis losslessly", async ({
   await page.getByTestId("load-analysis-input").setInputFiles(file1);
 
   // Saved in results mode → restored session shows the result stats again
-  await expect(page.getByText(/Max \|U\|/)).toBeVisible();
+  await expect(page.getByText(/Max \|u\|/)).toBeVisible();
   await expect(
     page.getByRole("banner").getByText("Cantilever Beam"),
   ).toBeVisible();
@@ -101,7 +101,7 @@ test("save → load → re-save round-trips the analysis losslessly", async ({
     .filter({ hasText: "Run static solve" });
   await expect(reSolveBtn).toBeEnabled();
   await reSolveBtn.click();
-  await expect(page.getByText(/Max \|U\|/)).toBeVisible();
+  await expect(page.getByText(/Max \|u\|/)).toBeVisible();
 
   const reSolved = await readResult();
   expect(reSolved.displacements.length).toBe(loaded.displacements.length);
@@ -112,22 +112,43 @@ test("save → load → re-save round-trips the analysis losslessly", async ({
     expect(reSolved.vonMises![i]).toBeCloseTo(loaded.vonMises![i], 3);
 });
 
-test("loading a non-KoFEM file shows a clear error", async ({ page }) => {
+// KOF-632: a broken or foreign file is refused in the app's own dialog, in
+// words the user can act on, and the open model stays as it was.
+test("loading a non-KoFEM file says so in the app's dialog and keeps the model", async ({
+  page,
+}) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kofem-save-load-"));
   const bogus = path.join(tmpDir, "bogus.vtu");
   fs.writeFileSync(bogus, "<NotVtk></NotVtk>");
-
-  // The top-bar load surfaces parse errors via a native alert dialog.
-  let dialogMessage = "";
+  const native: string[] = [];
   page.on("dialog", (d) => {
-    dialogMessage = d.message();
+    native.push(d.message());
     void d.dismiss();
   });
 
-  await gotoApp(page);
+  await bootstrapCantilever(page);
+  const nodeCount = () =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __kofemStore: { getState(): { nodes: unknown[] } };
+          }
+        ).__kofemStore.getState().nodes.length,
+    );
+  const before = await nodeCount();
+  expect(before).toBeGreaterThan(0);
   await page.getByTestId("load-analysis-input").setInputFiles(bogus);
 
-  await expect.poll(() => dialogMessage).toContain("Not a KoFEM analysis file");
+  const dialog = page.getByTestId("load-failed-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading")).toHaveText(
+    "Not a KoFEM file (.vtu or .zip)",
+  );
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(native).toEqual([]);
+  expect(await nodeCount()).toBe(before);
 });
 
 // KOF-236: the max-stress settings travel in the saved TO settings block, and a
@@ -157,7 +178,7 @@ test("max-stress TO settings round-trip; older files load with it off", async ({
 
   await bootstrapCantilever(page);
   await openTree(page, "topopt");
-  await page.getByLabel("Volume frac.").fill("0.35");
+  await page.getByLabel("Volume fraction", { exact: true }).fill("0.35");
   await page.getByTestId("topopt-stress-constraint").check();
   await page.getByLabel("σ_vm ≤").fill("250");
   await page.getByRole("button", { name: "Advanced" }).click();

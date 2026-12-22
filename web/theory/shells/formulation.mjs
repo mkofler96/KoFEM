@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
-import { evidence, number, percentError, source, table } from "./evidence.mjs";
-import { codeSource } from "../numerical-methods/sources.mjs";
-import { recoverySource } from "../results/sources.mjs";
+import { evidence, number, percentError, table } from "./evidence.mjs";
 import { figure } from "../figures/index.mjs";
 import { resultViewer } from "../viewers/index.mjs";
 
@@ -251,19 +250,19 @@ export default {
       <li>Felippa (2003), <cite>A study of optimal membrane triangles with drilling freedoms</cite>, Computer Methods in Applied Mechanics and Engineering 192, 2125–2168: the OPT membrane and its strain recovery, eq. (49). The Rust tests reproduce its Cook’s membrane and end-moment cantilever tables. An <a href="https://www.scipedia.com/public/Felippa_2003b">open copy</a> is on Scipedia.</li>
       <li>Felippa and Haugen (2005), <cite>A unified formulation of small-strain corotational finite elements: I. Theory</cite>, Computer Methods in Applied Mechanics and Engineering 194, 2285–2335: the rigid-body projector.</li>
       <li>Timoshenko and Woinowsky-Krieger, <cite>Theory of Plates and Shells</cite>, 2nd ed. (1959), uniformly loaded square plates.</li>
-      <li>${codeSource("crates/kofem-fem/src/shell/membrane.rs", 43, "OPT membrane")},
-        ${codeSource("crates/kofem-fem/src/shell/element.rs", 145, "DKT interpolation and stiffness")},
-        ${codeSource("crates/kofem-fem/src/shell/element.rs", 24, "local basis")},
-        ${codeSource("crates/kofem-fem/src/shell/normals.rs", 33, "drilling axes")},
-        ${codeSource("crates/kofem-fem/src/shell/element.rs", 292, "rigid-body projector")},
-        ${codeSource("crates/kofem-fem/src/shell/stress.rs", 23, "surface stress recovery")} and
-        ${codeSource("web/src/lib/solve/shellRust.ts", 50, "the app’s shell solve")}.</li>
-      <li>${source("web/src/lib/solve/autoShell.ts", 72, "one-Shell-body guard")},
-        ${source("web/src/lib/solve/shell.ts", 25, "shell material and thickness resolution")},
-        ${source("crates/kofem-shellize/src/walls.rs", 98, "wall pairing")},
-        ${source("crates/kofem-shellize/src/mid_surface.rs", 58, "mid-surface construction")},
-        ${source("web/src/lib/solveLoads.ts", 20, "load distribution")},
-        ${recoverySource("crates/kofem-fem/src/shell/edge_load.rs", 45, "edge-load drilling moments")} and
-        ${codeSource("crates/kofem-fem/tests/shell.rs", 180, "the plate cases")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/shell/membrane.rs", "//! Membrane triangle with corner drilling rotations", "OPT membrane")},
+        ${sourceLink("crates/kofem-fem/src/shell/element.rs", "pub(crate) fn dkt_curvature_b(", "DKT interpolation and stiffness")},
+        ${sourceLink("crates/kofem-fem/src/shell/element.rs", "pub(crate) struct FacetFrame {", "local basis")},
+        ${sourceLink("crates/kofem-fem/src/shell/normals.rs", "pub(crate) fn drilling_axes(", "drilling axes")},
+        ${sourceLink("crates/kofem-fem/src/shell/element.rs", "/// The element-independent rigid-body projector", "rigid-body projector")},
+        ${sourceLink("crates/kofem-fem/src/shell/stress.rs", "pub fn shell_von_mises(", "surface stress recovery")} and
+        ${sourceLink("web/src/lib/solve/shellRust.ts", "export async function", "the app’s shell solve")}.</li>
+      <li>${sourceLink("web/src/lib/solve/autoShell.ts", "export function requireOneShellBody(shellBodyIds:", "one-Shell-body guard")},
+        ${sourceLink("web/src/lib/solve/shell.ts", "export function resolveShellSection(", "shell material and thickness resolution")},
+        ${sourceLink("crates/kofem-shellize/src/walls.rs", "pub fn detect_wall_pairs(", "wall pairing")},
+        ${sourceLink("crates/kofem-shellize/src/mid_surface.rs", "pub fn extract_thin_wall_shells(", "mid-surface construction")},
+        ${sourceLink("web/src/lib/solveLoads.ts", "export function distributeSurfaceLoad(", "load distribution")},
+        ${sourceLink("crates/kofem-fem/src/shell/edge_load.rs", "pub fn shell_edge_drilling_moments(", "edge-load drilling moments")} and
+        ${sourceLink("crates/kofem-fem/tests/shell.rs", "fn plate_centre(", "the plate cases")}.</li>
     </ol>`,
 };

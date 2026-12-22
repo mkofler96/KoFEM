@@ -142,7 +142,7 @@ export type LoadFigures = { area: GroupArea } & (
 );
 
 // How many times the solve applies a moment group's vector: in full on each
-// face selection (momentToNodalForces), and shared by its nodal selections
+// face selection (rebuildSurfaceLoads), and shared by its nodal selections
 // (rebuildLoads), told apart by the solve's own test.
 function momentApplications(
   group: NamedLoadGroup,
@@ -222,12 +222,15 @@ export function loadFigures(
   };
 }
 
-/** The card's summary line; a hint saying why an area is not measured; and a
- *  warning when a face is selected twice. */
+/** The card's summary line; a hint saying why an area is not measured; a
+ *  warning when a face is selected twice; and whether the group still lacks
+ *  its faces or its value. The card shows the figures on hover (KOF-633), but
+ *  what is missing is the user's to fix, so it stays in view. */
 export interface SummaryText {
   summary: string;
   hint: string | undefined;
   warning: string | null;
+  missing: boolean;
 }
 
 const UNIT = {
@@ -292,7 +295,12 @@ export function loadSummaryText(
 ): SummaryText {
   const { area } = figures;
   if (area.state === "empty")
-    return { summary: text.summaryNoFaces, hint: undefined, warning: null };
+    return {
+      summary: text.summaryNoFaces,
+      hint: undefined,
+      warning: null,
+      missing: true,
+    };
   const hint = areaHint(area, text);
   // A moment is applied in full to each selection, a repeated face included.
   const warning = repeatedWarning(
@@ -305,7 +313,12 @@ export function loadSummaryText(
   );
   const areaPart = areaText(area, intl);
   if (figures.value === null)
-    return { summary: `${text.summaryNoValue} · ${areaPart}`, hint, warning };
+    return {
+      summary: `${text.summaryNoValue} · ${areaPart}`,
+      hint,
+      warning,
+      missing: true,
+    };
   const parts: string[] = [];
   if (figures.kind === "pressure") {
     const { total } = figures.value;
@@ -333,7 +346,7 @@ export function loadSummaryText(
         : `${areaPart} → ${quantity(meanTraction, UNIT.stress, intl)}`,
     );
   }
-  return { summary: parts.join(" · "), hint, warning };
+  return { summary: parts.join(" · "), hint, warning, missing: false };
 }
 
 export function supportSummaryText(
@@ -347,5 +360,6 @@ export function supportSummaryText(
       area.state === "empty" ? text.summaryNoFaces : areaText(area, intl),
     hint: areaHint(area, text),
     warning: repeatedWarning(area, faces, intl, text.summarySameFace),
+    missing: area.state === "empty",
   };
 }

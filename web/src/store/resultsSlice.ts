@@ -4,11 +4,8 @@
 // Results slice: solver output, solve settings, and the app's stage
 // transitions (mode navigation).
 
-import {
-  CONTACT_FIELDS,
-  isContactLimit,
-  type ContactResult,
-} from "../lib/contact";
+import type { ThinWallCheck } from "../lib/solve/thinWall";
+import { CONTACT_FIELDS, type ContactResult } from "../lib/contact";
 import { PLANE_FIELDS, type PlaneResult } from "../lib/planeResult";
 import type { SliceCreator } from "./modelStore";
 import type { HandCheck } from "../lib/handCheck";
@@ -32,6 +29,8 @@ import {
 } from "../lib/solve/largeDeformation";
 import type { Material } from "./materialSlice";
 import type { Property } from "./geometrySlice";
+import { invalidateStaticResult } from "./invalidateResults";
+import { editEveryView, editView, redrawField } from "./plotView";
 import {
   SHELL_SURFACES,
   STRESS_FIELDS,
@@ -66,12 +65,16 @@ export interface SolverResult {
   // How the solve ran, for the analysis report (KOF-391); absent on a result
   // that did not come from a static solve here (a saved file).
   run?: SolveRun;
+  // The thin-wall check of this result (KOF-665): it reads the solved
+  // bending, so it goes with the result. Absent where it did not run.
+  thinWalls?: ThinWallCheck;
 }
 
 // What a static solve was run with: its path, its preconditioner, the element
 // order, the warnings the Solve panel showed when it started, and the
-// materials and body properties it solved. A material can be edited after the
-// solve without clearing the result, so the report reads them from here.
+// materials and body properties it solved. A change of what the solve read
+// clears the result, but a material's name or density can be edited under it,
+// so the report reads the materials from here.
 export interface SolveRun {
   path: SolveRoute["path"];
   preconditioner: Preconditioner;
@@ -124,7 +127,6 @@ export interface ResultsSlice {
   result: SolverResult | null;
   resultType: ResultType;
   activeResult: ActiveResult;
-  isRunning: boolean;
   // FE polynomial order for the solve: 1 = linear, 2 = quadratic (second-order).
   // Quadratic elements resolve bending and stress gradients far better at the
   // cost of more DOFs and a slower solve (issue #215).
@@ -136,14 +138,11 @@ export interface ResultsSlice {
   // kept while the option is off.
   largeDeformation: boolean;
   loadIncrements: number;
-  // Contact between all bodies (lib/contact GeneralContactSetting); the
-  // limit is kept while it is off.
-  generalContact: boolean;
-  contactLimit: number | null;
   // Colorbar limits for the displayed field, or null for the field's own
   // min/max. A single stress concentration otherwise takes the whole colour
   // map and flattens everything else to blue, hiding the second-highest
-  // stressed region (#390); clamping to a manual range brings it back.
+  // stressed region (#390); clamping to a manual range brings it back. The
+  // shown plot's, as are resultAveraging, probes and deformScale (plotView).
   legendRange: LegendRange | null;
   // The shell surface the stress components are read on. Von Mises is always
   // the worse of the two surfaces; a solid element ignores the choice.
@@ -177,12 +176,9 @@ export interface ResultsSlice {
 
   setResult(result: SolverResult): void;
   setResultType(t: ResultType): void;
-  setRunning(v: boolean): void;
   setElementOrder(order: number): void;
   setSolverMethod(method: Preconditioner): void;
   setLargeDeformation(on: boolean): void;
-  setGeneralContact(on: boolean): void;
-  setContactLimit(limit: number | null): void;
   // Throws unless `count` is a whole number from 1 to MAX_LOAD_INCREMENTS.
   setLoadIncrements(count: number): void;
   setLegendRange(range: LegendRange | null): void;
@@ -211,15 +207,12 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   result: null,
   resultType: "Displacement (magnitude)",
   activeResult: "static",
-  isRunning: false,
   // Default to linear: it's fast and reliable for every mesh size. Quadratic is
   // an opt-in upgrade (Solver settings) — far more accurate but ~8× the DOFs.
   elementOrder: 1,
   solverMethod: null,
   largeDeformation: false,
   loadIncrements: DEFAULT_LOAD_INCREMENTS,
-  generalContact: false,
-  contactLimit: null,
   legendRange: null,
   shellSurface: "top",
   resultAveraging: DEFAULT_AVERAGING,
@@ -239,25 +232,28 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
     set((s) => {
       s.result = result;
       s.resultType = "Displacement (magnitude)";
-      s.legendRange = null;
+      // Limits set on the last result's values do not fit the new ones.
+      editEveryView(s, (view) => {
+        view.legendRanges = {};
+      });
       // A static solve just finished — it, not any earlier density field, is
       // what Results should show.
       s.activeResult = "static";
       ensurePlot(s, "static");
     }),
-  // Switching the field changes both the quantity and its unit, so limits
-  // picked for the previous one no longer mean anything — back to auto.
+  // Switching the field changes both the quantity and its unit, so the
+  // limits drawn are the ones set for the new field, if any.
   setResultType: (t) =>
     set((s) => {
       s.resultType = t;
-      s.legendRange = null;
+      redrawField(s);
     }),
-  setRunning: (v) =>
-    set((s) => {
-      s.isRunning = v;
-    }),
+  // The element order and the large deformation change the static solve's
+  // answer, so they clear its result; the optimization reads neither, so its
+  // design stands. The preconditioner changes only how the answer is found.
   setElementOrder: (order) =>
     set((s) => {
+      if (order !== s.elementOrder) invalidateStaticResult(s);
       s.elementOrder = order;
     }),
   setSolverMethod: (method) =>
@@ -266,26 +262,18 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
     }),
   setLargeDeformation: (on) =>
     set((s) => {
+      if (on !== s.largeDeformation) invalidateStaticResult(s);
       s.largeDeformation = on;
     }),
-  setGeneralContact: (on) =>
-    set((s) => {
-      s.generalContact = on;
-    }),
-  setContactLimit: (limit) =>
-    set((s) => {
-      if (limit !== null && !isContactLimit(limit))
-        throw new Error(
-          `the contact search limit must be a positive length, got ${limit}`,
-        );
-      s.contactLimit = limit;
-    }),
+  // The linear solve does not read the increments (largeDeformationSetting).
   setLoadIncrements: (count) =>
     set((s) => {
       if (!isLoadIncrementCount(count))
         throw new Error(
           `load increments must be a whole number from 1 to ${MAX_LOAD_INCREMENTS}, got ${count}`,
         );
+      if (s.largeDeformation && count !== s.loadIncrements)
+        invalidateStaticResult(s);
       s.loadIncrements = count;
     }),
   setShellSurface: (surface) =>
@@ -293,7 +281,9 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
       if (!SHELL_SURFACES.includes(surface))
         throw new Error(`unknown shell surface ${JSON.stringify(surface)}`);
       s.shellSurface = surface;
-      s.legendRange = null;
+      editView(s, (view) => {
+        delete view.legendRanges[s.resultType];
+      });
     }),
   // The field's values change with the averaging, so manual limits picked
   // for the old ones go back to auto, as for a new surface.
@@ -307,8 +297,10 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
         throw new Error(
           `an averaging threshold is a share from 0 to 1, got ${averaging.threshold}`,
         );
-      s.resultAveraging = { ...averaging };
-      s.legendRange = null;
+      editView(s, (view) => {
+        view.averaging = { ...averaging };
+        view.legendRanges = {};
+      });
     }),
   setLegendRange: (range) =>
     set((s) => {
@@ -323,7 +315,10 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
         throw new Error(
           `legend range needs finite limits with min < max, got min=${range?.min}, max=${range?.max}`,
         );
-      s.legendRange = range;
+      editView(s, (view) => {
+        if (range === null) delete view.legendRanges[s.resultType];
+        else view.legendRanges[s.resultType] = { ...range };
+      });
     }),
 
   setProbing: (on) =>
@@ -351,27 +346,35 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
       if (!point.every(Number.isFinite))
         throw new Error(`probe point must be finite, got ${point.join(", ")}`);
       const id = s.nextProbeId++;
-      s.probes.push(
-        "cadFaceId" in anchor
-          ? { id, point, cadFaceId: anchor.cadFaceId }
-          : { id, point, triangle: anchor.triangle },
-      );
+      editView(s, (view) => {
+        view.probes.push(
+          "cadFaceId" in anchor
+            ? { id, point, cadFaceId: anchor.cadFaceId }
+            : { id, point, triangle: anchor.triangle },
+        );
+      });
     }),
   addProbeAt: (point) =>
     set((s) => {
       const anchor = anchorAtPoint(point, {
         nodes: s.nodes,
+        elements: s.elements,
+        properties: s.properties,
         surfaceTriangles: s.surfaceTriangles,
         surfaceFaceIds: s.surfaceFaceIds,
       });
       const id = s.nextProbeId++;
-      s.probes.push({ id, ...anchor });
+      editView(s, (view) => {
+        view.probes.push({ id, ...anchor });
+      });
     }),
   removeProbe: (id) =>
     set((s) => {
-      const at = s.probes.findIndex((p) => p.id === id);
-      if (at < 0) throw new Error(`no probe P${id} to remove`);
-      s.probes.splice(at, 1);
+      if (!s.probes.some((p) => p.id === id))
+        throw new Error(`no probe P${id} to remove`);
+      editView(s, (view) => {
+        view.probes = view.probes.filter((p) => p.id !== id);
+      });
     }),
 
   setMode: (mode) =>

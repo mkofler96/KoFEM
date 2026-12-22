@@ -3,8 +3,9 @@
 
 // Topology optimization through the Rust module (crates/kofem-fem/src/topology,
 // ADR-0002; the method and its settings are in the Theory Guide,
-// /theory/optimization/simp/). SIMP runs on all three design domains: all-solid
-// models (multigrid CG), pure shells and coupled shell/solid models (IC(0) CG).
+// /theory/optimization/simp/). SIMP runs on every design domain: all-solid
+// models (multigrid CG), pure shells, coupled shell/solid models and 2D plane
+// stress and plane strain models (IC(0) CG).
 // The reaction–diffusion level-set method runs on all-solid models (method
 // "level_set", KOF-358). The optimizer runs one iteration per
 // TopologyRun.step(), so the "[topopt] it N: …" progress lines and the live
@@ -13,7 +14,8 @@
 // (web/tests/integration/topopt-rust.test.mjs).
 //
 // The model reaches Rust through the same helpers as the Rust static solves
-// (createRustSolidModel, createShellModel, createMixedModel), and the settings
+// (createRustSolidModel, createShellModel, createMixedModel, createPlaneModel),
+// and the settings
 // keep the TopOptSettings wire contract and its defaults.
 
 import type { TopOptHistoryEntry, TopOptSettings } from "./contracts.js";
@@ -37,6 +39,11 @@ import {
   type MixedFemModule,
 } from "./coupledRust.js";
 import { createShellModel, type ShellFemModule } from "./shellRust.js";
+import {
+  createPlaneModel,
+  type PlaneFemModule,
+  type PlaneSolveInput,
+} from "./planeRust.js";
 import { release } from "./rustFailure.js";
 
 // The classes of the Rust module the optimizer needs, passed in so the worker
@@ -56,11 +63,19 @@ export interface CoupledTopologyFemModule extends MixedFemModule {
   TopologySettings: typeof TopologySettings;
   TopologyRun: typeof TopologyRun;
 }
+export interface PlaneTopologyFemModule extends PlaneFemModule {
+  TopologySettings: typeof TopologySettings;
+  TopologyRun: typeof TopologyRun;
+}
 
 // The shell SIMP solves stop at ‖f − K·u‖/‖f‖ ≤ 1e-5: as void regions form, a
 // thin-wall system's conditioning worsens until a tighter target runs the CG
 // budget out mid-run (KOF-245); the sensitivities stay accurate to about this.
 const SHELL_CG_TOLERANCE = 1e-5;
+// The 2D solves stop at 1e-8: a 2D system is far better conditioned than a
+// thin wall's, and the sensitivities, quadratic in u, are then exact to well
+// below the optimizer's tolerance.
+const PLANE_CG_TOLERANCE = 1e-8;
 
 // The defaults for the optional settings, ADR-0002's choices: the SIMP penalty
 // p = 3 and move limit 0.2 of Sigmund's 99-line code (Struct. Multidisc. Optim.
@@ -128,14 +143,51 @@ function objectiveBound(settings: TopOptSettings): number | undefined {
 // contours at φ = 0. `converged` is false when the run stopped at its
 // iteration limit (KOF-412): its design is not an optimum. `iterations` is
 // how many it ran; a capped run that fell back to an earlier feasible design
-// ran more than its history keeps.
+// ran more than its history keeps. `lengthScale` is the filter radius (SIMP)
+// or ℓ (level set) the run used, in model length units: the one the mesh set
+// when the settings left it "auto" (KOF-629). `fullCompliance` is the
+// compliance of the full part, the reference for a minimum-volume limit.
+// `loadPathBroken` says the returned design no longer joins the load to the
+// supports: on a level-set run, and on a converged SIMP run with the
+// projection (KOF-249), whose crisp design the check can read.
 export interface TopOptRunResult {
   density: Float64Array;
   levelSet?: Float64Array;
   history: TopOptHistoryEntry[];
   converged: boolean;
   iterations: number;
+  lengthScale: number;
+  fullCompliance: number;
+  loadPathBroken?: boolean;
 }
+
+// What a streamed design carries besides its densities: what Results, the
+// report and the analysis file show for it, so a cancelled run can keep its
+// last design (KOF-629). The history up to the streamed iteration arrives in
+// pieces, each design sending only what the receiver lacks: it keeps the
+// first `historyFrom` entries it holds and appends `history`, so a long run
+// streams each entry once. `levelSet` is φ per vertex and `loadPathBroken`
+// whether the design still joins load and supports, where the run has
+// checked it: on level-set runs, and on a converged crisp SIMP run (KOF-249).
+export interface StreamedDesign {
+  historyFrom: number;
+  history: TopOptHistoryEntry[];
+  levelSet?: Float64Array;
+  loadPathBroken?: boolean;
+  lengthScale: number;
+}
+
+// One streamed iteration as the worker posts it.
+export interface StreamedIteration extends StreamedDesign {
+  it: number;
+  density: Float64Array;
+}
+
+export type OnDensity = (
+  iteration: number,
+  density: Float64Array,
+  design: StreamedDesign,
+) => void;
 
 // The level-set run's arguments from the wire settings: the method takes
 // minimum compliance only, without a stress limit.
@@ -145,7 +197,13 @@ function levelSetArguments(settings: TopOptSettings): {
   streamEvery: number;
   passiveSolid: Uint32Array;
   passiveVoid: Uint32Array;
+  keepLoadsAndSupportsSolid: boolean;
 } {
+  const keepLoadsAndSupportsSolid = keepsLoadsAndSupportsSolid(settings);
+  if (projects(settings))
+    throw new Error(
+      "the level-set method has no density projection: its boundary is sharp already — turn the projection off, or use SIMP",
+    );
   const bound = objectiveBound(settings);
   if (present(settings.constraints.maxStress) || present(settings.stress))
     throw new Error(
@@ -165,6 +223,7 @@ function levelSetArguments(settings: TopOptSettings): {
     streamEvery: streamEveryOf(settings),
     passiveSolid: Uint32Array.from(passive?.solid ?? []),
     passiveVoid: Uint32Array.from(passive?.void ?? []),
+    keepLoadsAndSupportsSolid,
   };
 }
 
@@ -196,11 +255,55 @@ function lengthScale(settings: TopOptSettings): number | undefined {
   return settings.filterRadius === "auto" ? undefined : settings.filterRadius;
 }
 
+// Where a run keeps its elements solid when the settings ask it to
+// (KOF-644): at every node the assembled supports and forces act on, on a
+// solid or 2D model, whose loads all act on its boundary; or at the given
+// nodes in the model's own numbering, on a shell or coupled model, where a
+// pressure on the facets acts on the design itself (lib/solve/keepSolid.ts).
+const LOADS_AND_SUPPORTS = "loads_and_supports";
+type KeepSolidAt = typeof LOADS_AND_SUPPORTS | Uint32Array;
+
+// Whether the run keeps the elements at its loads and supports solid; a
+// caller without the type checker can leave the field out, and that is
+// refused rather than read as off.
+function keepsLoadsAndSupportsSolid(settings: TopOptSettings): boolean {
+  const keep: unknown = settings.keepLoadsAndSupportsSolid;
+  if (typeof keep !== "boolean")
+    throw new Error("keepLoadsAndSupportsSolid must be true or false");
+  return keep;
+}
+
+// The run header's mention of the elements kept solid.
+function keepSolidNote(keep: boolean): string {
+  return keep ? ", solid at loads and supports" : "";
+}
+
+// Whether a SIMP run projects its densities (KOF-249); refused when left out,
+// as keepsLoadsAndSupportsSolid.
+function projects(settings: TopOptSettings): boolean {
+  const projection: unknown = settings.projection;
+  if (typeof projection !== "boolean")
+    throw new Error("projection must be true or false");
+  return projection;
+}
+
+// The run header's mention of the Heaviside projection (KOF-249), with the
+// β range the Rust settings hold.
+function projectionNote(rust: TopologySettings, projection: boolean): string {
+  if (!projection) return "";
+  const start = rust.projectionBetaStart;
+  const max = rust.projectionBetaMax;
+  if (start === undefined || max === undefined)
+    throw new Error("the projected run's settings hold no β range");
+  return `, projection beta ${start} to ${max}`;
+}
+
 // Translate the wire settings into the Rust settings, refusing missing or
 // contradictory fields. Returns the settings and the run header to log.
 function buildSettings(
   fem: { TopologySettings: typeof TopologySettings },
   settings: TopOptSettings,
+  keepSolidAt: KeepSolidAt,
 ): {
   rust: TopologySettings;
   header: string;
@@ -208,10 +311,12 @@ function buildSettings(
   moveLimit: number;
 } {
   const { objective, constraints } = settings;
+  const keep = keepsLoadsAndSupportsSolid(settings);
+  const projection = projects(settings);
   const bound = objectiveBound(settings);
   if (methodOf(settings) !== "simp")
     throw new Error(
-      "The level-set method runs on solid models only (optimizeSolidInRust).",
+      "The level-set method runs on solid models only: use SIMP for shell, coupled and 2D models.",
     );
   const minVolume = objective === "min_volume";
   const { maxStress } = constraints;
@@ -260,6 +365,12 @@ function buildSettings(
         Uint32Array.from(settings.passive.solid ?? []),
         Uint32Array.from(settings.passive.void ?? []),
       );
+    if (keep) {
+      if (keepSolidAt === LOADS_AND_SUPPORTS)
+        rust.setKeepSolidAtLoadsAndSupports();
+      else rust.setKeepSolidAtNodes(keepSolidAt);
+    }
+    if (projection) rust.setHeavisideProjection();
     // Without a bound only a stress-limited min_volume run gets this far.
     const formulation = !present(bound)
       ? "min_volume"
@@ -268,7 +379,7 @@ function buildSettings(
         : `min_compliance volfrac=${bound.toFixed(3)}`;
     return {
       rust,
-      header: `${formulation}${stressNote}`,
+      header: `${formulation}${stressNote}${keepSolidNote(keep)}${projectionNote(rust, projection)}`,
       penalty,
       moveLimit,
     };
@@ -281,24 +392,56 @@ function buildSettings(
 // The progress line of one iteration (parseTopOptLogLine reads it).
 function iterationLine(entry: TopOptHistoryEntry): string {
   const line = `[topopt] it ${entry.it}: c=${general(entry.compliance, 6)} vol=${entry.volume.toFixed(4)} change=${general(entry.max_change, 4)}`;
-  return entry.stress === undefined || entry.max_stress === undefined
-    ? line
-    : `${line} sigma=${general(entry.stress, 6)} sigma_max=${general(entry.max_stress, 6)}`;
+  const stressed =
+    entry.stress === undefined || entry.max_stress === undefined
+      ? line
+      : `${line} sigma=${general(entry.stress, 6)} sigma_max=${general(entry.max_stress, 6)}`;
+  return entry.beta === undefined
+    ? stressed
+    : `${stressed} beta=${general(entry.beta, 3)}`;
+}
+
+// What is done with a run once it is built, before it is freed: step it to
+// its end (finishOptimization), or measure the full part.
+export type FinishRun<R> = (run: TopologyRun) => R;
+
+// Step the run to its end: the optimization. `onDensity` receives the design
+// every `streamEvery` iterations and always on the last, whose field is the
+// returned density.
+export function finishOptimization(
+  settings: TopOptSettings,
+  log: (line: string) => void,
+  onDensity: OnDensity,
+): FinishRun<TopOptRunResult> {
+  return (run) => runToCompletion(run, settings, log, onDensity);
 }
 
 // Optimize an all-solid model of linear tetrahedra and hexahedra (one design
 // density per element, tets first, then hexes) in Rust, with SIMP or, for
 // method "level_set", the level-set method, which also returns φ per store
 // node. Ties are not applied to the design domain (routeTopOpt refuses them).
-// `onDensity` receives the design every `streamEvery` iterations and always on
-// the last, whose field is the returned density. Throws on an ill-posed
-// problem.
+// Throws on an ill-posed problem.
 export function optimizeSolidInRust(
   fem: TopologyFemModule,
   payload: TopOptPayload,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): TopOptRunResult {
+  return solidTopologyRun(
+    fem,
+    payload,
+    log,
+    finishOptimization(payload.settings, log, onDensity),
+  );
+}
+
+// Build the run of an all-solid model, log its header and `finish` it.
+export function solidTopologyRun<R>(
+  fem: TopologyFemModule,
+  payload: TopOptPayload,
+  log: (line: string) => void,
+  finish: FinishRun<R>,
+): R {
   const { settings } = payload;
   const levelSet = methodOf(settings) === "level_set";
   // Refuse the settings before the model is built: a bad setting costs no
@@ -336,16 +479,17 @@ export function optimizeSolidInRust(
         levelSetArgs.streamEvery,
         levelSetArgs.passiveSolid,
         levelSetArgs.passiveVoid,
+        levelSetArgs.keepLoadsAndSupportsSolid,
       );
       try {
         log(
-          `[topopt] level_set min_compliance volfrac=${levelSetArgs.volumeFraction.toFixed(3)}: ` +
+          `[topopt] level_set min_compliance volfrac=${levelSetArgs.volumeFraction.toFixed(3)}${keepSolidNote(levelSetArgs.keepLoadsAndSupportsSolid)}: ` +
             `${describeSolidElements(tetCount, hexCount)}, ${run.dofCount} dofs, ` +
             `l=${general(run.filterRadius, 4)}, maxit=${levelSetArgs.maxIterations}, ` +
             `tol=${general(settings.tolerance, 4)} — solving with Rust multigrid CG`,
         );
         log(describeLevelSetUpdate(run));
-        return runToCompletion(run, settings.objective, log, onDensity);
+        return finish(run);
       } finally {
         release(run);
       }
@@ -353,24 +497,26 @@ export function optimizeSolidInRust(
     return runRust(
       fem,
       settings,
+      LOADS_AND_SUPPORTS,
       (rust) =>
         new fem.TopologyRun(elastic, fixedDofs, fixedValues, forces, rust),
       (run, header, penalty, moveLimit) =>
         `[topopt] ${header}: ${describeSolidElements(tetCount, hexCount)}, ${run.dofCount} dofs, ` +
         `${describeLoop(run, settings, penalty, moveLimit)} — solving with Rust multigrid CG`,
       log,
-      onDensity,
+      finish,
     );
   } finally {
     release(elastic);
   }
 }
 
-// Build the run with `start`, log its header and step it to completion,
-// freeing the Rust settings and run on every path.
-function runRust(
+// Build the run with `start`, log its header and `finish` it, freeing the
+// Rust settings and run on every path.
+function runRust<R>(
   fem: { TopologySettings: typeof TopologySettings },
   settings: TopOptSettings,
+  keepSolidAt: KeepSolidAt,
   start: (rust: TopologySettings) => TopologyRun,
   describe: (
     run: TopologyRun,
@@ -379,9 +525,13 @@ function runRust(
     moveLimit: number,
   ) => string,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
-): TopOptRunResult {
-  const { rust, header, penalty, moveLimit } = buildSettings(fem, settings);
+  finish: FinishRun<R>,
+): R {
+  const { rust, header, penalty, moveLimit } = buildSettings(
+    fem,
+    settings,
+    keepSolidAt,
+  );
   let run: TopologyRun;
   try {
     run = start(rust);
@@ -390,7 +540,7 @@ function runRust(
   }
   try {
     log(describe(run, header, penalty, moveLimit));
-    return runToCompletion(run, settings.objective, log, onDensity);
+    return finish(run);
   } finally {
     release(run);
   }
@@ -412,15 +562,42 @@ function describeLoop(
 
 // Optimize the facets of a pure-shell model (one design density per facet) with
 // SIMP in Rust. Takes the shell solve's payload (buildShellEngineInputs).
-// Several shell materials keep their stiffness ratios. Throws on an ill-posed
-// problem.
+// Several shell materials keep their stiffness ratios. `keepSolidAt` are the
+// vertices whose facets the run keeps solid when the settings ask it to
+// (keepSolidAtVertices). Throws on an ill-posed problem.
 export function optimizeShellInRust(
   fem: ShellTopologyFemModule,
-  inputs: { mesh: ShellMesh; matJson: string; bcsJson: string },
+  inputs: ShellTopologyInputs,
   settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
+  keepSolidAt: Uint32Array,
 ): TopOptRunResult {
+  return shellTopologyRun(
+    fem,
+    inputs,
+    settings,
+    log,
+    keepSolidAt,
+    finishOptimization(settings, log, onDensity),
+  );
+}
+
+type ShellTopologyInputs = {
+  mesh: ShellMesh;
+  matJson: string;
+  bcsJson: string;
+};
+
+// Build the run of a pure-shell model, log its header and `finish` it.
+export function shellTopologyRun<R>(
+  fem: ShellTopologyFemModule,
+  inputs: ShellTopologyInputs,
+  settings: TopOptSettings,
+  log: (line: string) => void,
+  keepSolidAt: Uint32Array,
+  finish: FinishRun<R>,
+): R {
   const { model, bcs, forces, nodeCount, triangleCount } = createShellModel(
     fem,
     inputs,
@@ -429,6 +606,7 @@ export function optimizeShellInRust(
     return runRust(
       fem,
       settings,
+      keepSolidAt,
       (rust) =>
         fem.TopologyRun.shell(
           model,
@@ -443,7 +621,7 @@ export function optimizeShellInRust(
         `${run.dofCount} dofs, ${describeLoop(run, settings, penalty, moveLimit)} — ` +
         "solving with Rust IC(0) CG",
       log,
-      onDensity,
+      finish,
     );
   } finally {
     release(model);
@@ -453,14 +631,36 @@ export function optimizeShellInRust(
 // Optimize a coupled model — tets and shell facets over one node pool, joined
 // by couplings that are not design variables — with SIMP in Rust (one density
 // per element, tets first, then facets). Takes the coupled solve's arguments
-// (buildCoupledEngineInputs). Throws on an ill-posed problem.
+// (buildCoupledEngineInputs). `keepSolidAt` are the pool nodes whose elements
+// the run keeps solid when the settings ask it to (keepSolidAtPool). Throws on
+// an ill-posed problem.
 export function optimizeCoupledInRust(
   fem: CoupledTopologyFemModule,
   args: CoupledEngineArgs,
   settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
+  keepSolidAt: Uint32Array,
 ): TopOptRunResult {
+  return coupledTopologyRun(
+    fem,
+    args,
+    settings,
+    log,
+    keepSolidAt,
+    finishOptimization(settings, log, onDensity),
+  );
+}
+
+// Build the run of a coupled model, log its header and `finish` it.
+export function coupledTopologyRun<R>(
+  fem: CoupledTopologyFemModule,
+  args: CoupledEngineArgs,
+  settings: TopOptSettings,
+  log: (line: string) => void,
+  keepSolidAt: Uint32Array,
+  finish: FinishRun<R>,
+): R {
   const { model, couplings, fixedDofs, fixedValues, forces } = createMixedModel(
     fem,
     args,
@@ -469,6 +669,7 @@ export function optimizeCoupledInRust(
     return runRust(
       fem,
       settings,
+      keepSolidAt,
       (rust) =>
         fem.TopologyRun.coupled(
           model,
@@ -486,10 +687,58 @@ export function optimizeCoupledInRust(
         `${args.coupling.ref.length} couplings, ${run.dofCount} dofs, ` +
         `${describeLoop(run, settings, penalty, moveLimit)} — solving with Rust IC(0) CG`,
       log,
-      onDensity,
+      finish,
     );
   } finally {
     release(couplings);
+    release(model);
+  }
+}
+
+// Optimize the triangles of a 2D model (one design density per triangle, in
+// the order of the input's triangles) with SIMP in Rust. Takes the plane
+// solve's input (planeSolveInput), so the design sees exactly the supports
+// and loads the solve applies. Throws on an ill-posed problem.
+export function optimizePlaneInRust(
+  fem: PlaneTopologyFemModule,
+  input: PlaneSolveInput,
+  settings: TopOptSettings,
+  log: (line: string) => void,
+  onDensity: OnDensity,
+): TopOptRunResult {
+  return planeTopologyRun(
+    fem,
+    input,
+    settings,
+    log,
+    finishOptimization(settings, log, onDensity),
+  );
+}
+
+// Build the run of a 2D model, log its header and `finish` it.
+export function planeTopologyRun<R>(
+  fem: PlaneTopologyFemModule,
+  input: PlaneSolveInput,
+  settings: TopOptSettings,
+  log: (line: string) => void,
+  finish: FinishRun<R>,
+): R {
+  const model = createPlaneModel(fem, input);
+  try {
+    return runRust(
+      fem,
+      settings,
+      LOADS_AND_SUPPORTS,
+      (rust) => fem.TopologyRun.plane(model, rust, PLANE_CG_TOLERANCE),
+      (run, header, penalty, moveLimit) =>
+        `[topopt] 2d ${input.idealisation.replace("_", " ")} ${header}: ` +
+        `${model.triangleCount} triangles of order ${input.elementOrder}, ` +
+        `t = ${input.thickness} mm, ${run.dofCount} dofs, ` +
+        `${describeLoop(run, settings, penalty, moveLimit)} — solving with Rust IC(0) CG`,
+      log,
+      finish,
+    );
+  } finally {
     release(model);
   }
 }
@@ -498,11 +747,13 @@ export function optimizeCoupledInRust(
 // design when the run asks to.
 function runToCompletion(
   run: TopologyRun,
-  objective: TopOptSettings["objective"],
+  settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): TopOptRunResult {
   const history: TopOptHistoryEntry[] = [];
+  // How much of the history the last streamed design brought the receiver.
+  let historyStreamed = 0;
   let converged = false;
   let iterations = 0;
   for (;;) {
@@ -510,20 +761,37 @@ function runToCompletion(
     try {
       const stress = step.stress;
       const maxStress = step.maxStress;
+      const beta = step.beta;
       const entry: TopOptHistoryEntry = {
         it: step.iteration,
-        objective: objective === "min_volume" ? step.volume : step.compliance,
+        objective:
+          settings.objective === "min_volume" ? step.volume : step.compliance,
         compliance: step.compliance,
         volume: step.volume,
         max_change: step.maxChange,
         ...(stress === undefined ? {} : { stress }),
         ...(maxStress === undefined ? {} : { max_stress: maxStress }),
+        ...(beta === undefined ? {} : { beta }),
       };
       history.push(entry);
       log(iterationLine(entry));
       const note = step.note;
       if (note !== undefined) log(`[topopt] ${note}`);
-      if (step.stream) onDensity(step.densityIteration, run.density);
+      if (step.stream) {
+        // A capped run that falls back streams an earlier design than the
+        // last one, whose history ends before what was already sent.
+        const historyFrom = Math.min(historyStreamed, step.densityIteration);
+        const levelSet = run.levelSet;
+        const loadPathBroken = run.loadPathBroken;
+        onDensity(step.densityIteration, run.density, {
+          historyFrom,
+          history: history.slice(historyFrom, step.densityIteration),
+          ...(levelSet === undefined ? {} : { levelSet }),
+          ...(loadPathBroken === undefined ? {} : { loadPathBroken }),
+          lengthScale: run.filterRadius,
+        });
+        historyStreamed = step.densityIteration;
+      }
       if (step.finished) {
         converged = step.converged;
         iterations = step.iteration;
@@ -545,7 +813,38 @@ function runToCompletion(
   log(
     `[topopt] complete: ${history.length} iteration(s), ${converged ? "converged" : "hit max_iterations"}; returning ${returning}`,
   );
-  return levelSet === undefined
-    ? { density, history, converged, iterations }
-    : { density, levelSet, history, converged, iterations };
+  const lengthScale = run.filterRadius;
+  // One more solve on a minimum-compliance SIMP run; the others started from
+  // the full part.
+  const fullCompliance = run.fullCompliance();
+  const loadPathBroken = run.loadPathBroken;
+  const checked = levelSet !== undefined || (settings.projection && converged);
+  if (checked && loadPathBroken === undefined)
+    throw new Error("The run did not say whether its design carries the load.");
+  if (loadPathBroken === true)
+    log(
+      levelSet === undefined
+        ? "[topopt] the design no longer joins the load to the supports: a load has no material joined to a support through whole element faces"
+        : "[topopt] the design no longer joins the load to the supports: the void carries most of the load",
+    );
+  if (levelSet === undefined)
+    return {
+      density,
+      history,
+      converged,
+      iterations,
+      lengthScale,
+      fullCompliance,
+      ...(checked ? { loadPathBroken } : {}),
+    };
+  return {
+    density,
+    levelSet,
+    history,
+    converged,
+    iterations,
+    lengthScale,
+    fullCompliance,
+    loadPathBroken,
+  };
 }

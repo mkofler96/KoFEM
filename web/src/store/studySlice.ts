@@ -17,6 +17,7 @@ import {
   type StudyLevel,
 } from "../lib/refinementStudy";
 import { endPickSessionOutside } from "./pickSlice";
+import { meshSizesChanged } from "./geometrySlice";
 import type { ReactionDisplay } from "../lib/reactionArrows";
 import {
   addSelection,
@@ -28,6 +29,8 @@ import { tr } from "../i18n/useLocale";
 import type { Locale } from "../i18n/locale";
 import { studiesMessages } from "../i18n/messages/studies";
 import { resultFieldMessages } from "../i18n/messages/results";
+import { newPlotView, type PlotView } from "../lib/plotView";
+import { drawView, editEveryView } from "./plotView";
 
 export type StudyKind = "static" | "topopt" | "refinement";
 
@@ -55,12 +58,33 @@ export function isDerivedKind(kind: StudyKind): kind is DerivedStudyKind {
 export type PlotSource = ActiveResult | "refinement";
 
 // One result view: which run it shows and, for a static run, which field and
-// its section cut (KOF-390), a result output the user adds under the plot.
+// its section cut (KOF-390), a result output the user adds under the plot;
+// the name the user gave it, or null for its field's; and its own settings.
+// Plain data, as the analysis file can hold it.
 export interface ResultPlot {
   id: number;
   source: PlotSource;
   field: ResultType | null;
   section: ResultSection | null;
+  name: string | null;
+  view: PlotView;
+}
+
+/** A new plot of `source`, on `field` for a static one, with the settings of
+ *  a new plot. */
+export function newPlot(
+  id: number,
+  source: PlotSource,
+  field: ResultType | null,
+): ResultPlot {
+  return {
+    id,
+    source,
+    field: source === "static" ? field : null,
+    section: null,
+    name: null,
+    view: newPlotView(),
+  };
 }
 
 // Where a new cut starts: across x, through the middle, keeping the part below.
@@ -107,6 +131,7 @@ export function studyName(
 }
 
 export function plotLabel(plot: ResultPlot): string {
+  if (plot.name !== null) return plot.name;
   if (plot.source === "density") return tr(studiesMessages).density;
   if (plot.source === "refinement") return tr(studiesMessages).refinementKind;
   if (plot.field === null)
@@ -124,25 +149,19 @@ export function studyOf(studies: Study[], kind: StudyKind): Study | undefined {
 export function ensurePlot(s: ModelState, source: PlotSource): ResultPlot {
   const existing = s.resultPlots.find((p) => p.source === source);
   if (existing) return existing;
-  const plot: ResultPlot = {
-    id: s.nextPlotId++,
-    source,
-    field: source === "static" ? "Displacement (magnitude)" : null,
-    section: null,
-  };
+  const plot = newPlot(s.nextPlotId++, source, "Displacement (magnitude)");
   s.resultPlots.push(plot);
   return plot;
 }
 
-// What the viewport shows for a plot: its run, its field and its cut.
+// What the viewport shows for a plot: its run, its field, its cut and its
+// settings.
 export function showPlot(s: ModelState, plot: ResultPlot): void {
   s.shownPlotId = plot.id;
   drawSection(s, plot.section);
   s.activeResult = plot.source === "refinement" ? "static" : plot.source;
-  if (plot.field !== null && s.resultType !== plot.field) {
-    s.resultType = plot.field;
-    s.legendRange = null;
-  }
+  if (plot.field !== null) s.resultType = plot.field;
+  drawView(s, plot.view);
 }
 
 // A mesh refinement study (KOF-401): the levels solved so far and how the run
@@ -251,6 +270,8 @@ export interface StudySlice {
   setReactionsDisplay(display: ReactionDisplay): void;
   setPlotSection(plotId: number, section: ResultSection | null): void;
   setPlotField(id: number, field: ResultType): void;
+  // A blank name gives the plot back its field's name.
+  renamePlot(id: number, name: string): void;
   deleteResultPlot(id: number): void;
   setRefinementStudy(run: RefinementStudyRun | null): void;
   setRefinementSetting(
@@ -263,6 +284,44 @@ export interface StudySlice {
   // Show a level — make its mesh and solve the model's again — or, with null,
   // the convergence chart.
   showRefinementLevel(level: number | null): void;
+  // Put the model back on the last level the study solved, with its result:
+  // the study ended before it solved the level after (Cancel, or a mesh over
+  // the study's size limit), whose mesh may already be on the model. Nothing
+  // changes when the model is on that level, when no level was solved, or
+  // when the model was edited since the study began.
+  returnToLastRefinementLevel(): void;
+}
+
+/**
+ * Whether the model's mesh is a level of the refinement study, made from the
+ * mesh sizes typed now (KOF-630). Its sizes differ from the typed ones by the
+ * study's ratio; that does not make it out of date.
+ */
+export function meshIsStudyLevel(
+  s: Pick<
+    ModelState,
+    | "refinementStudy"
+    | "nodes"
+    | "maxElementSize"
+    | "minElementSize"
+    | "properties"
+    | "faceSizes"
+  >,
+): boolean {
+  const study = s.refinementStudy;
+  if (study === null) return false;
+  const first = study.snapshots[0];
+  return (
+    first !== undefined &&
+    study.snapshots.some((level) => level.nodes === s.nodes) &&
+    !meshSizesChanged(
+      first.meshSizes,
+      s.maxElementSize,
+      s.minElementSize,
+      s.properties,
+      s.faceSizes,
+    )
+  );
 }
 
 export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
@@ -317,12 +376,7 @@ export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
   addResultPlot: (source, field) => {
     const id = get().nextPlotId;
     set((s) => {
-      s.resultPlots.push({
-        id,
-        source,
-        field: source === "static" ? field : null,
-        section: null,
-      });
+      s.resultPlots.push(newPlot(id, source, field));
       s.nextPlotId = id + 1;
     });
     return id;
@@ -334,6 +388,12 @@ export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
         throw new Error(`Result plot ${id} has no field to set`);
       plot.field = field;
       showPlot(s, plot);
+    }),
+  renamePlot: (id, name) =>
+    set((s) => {
+      const plot = s.resultPlots.find((p) => p.id === id);
+      if (!plot) throw new Error(`There is no result plot ${id} to rename`);
+      plot.name = name.trim() === "" ? null : name.trim();
     }),
   deleteResultPlot: (id) =>
     set((s) => {
@@ -417,16 +477,32 @@ export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
     set((s) => {
       Object.assign(s, snapshot);
       s.refinementLevelShown = level;
-      // Probes on CAD faces read the level's mesh; others belonged to the old.
-      s.probes = s.probes.filter((p) => p.cadFaceId !== undefined);
+      // Probes on CAD faces read the level's mesh; others belonged to the
+      // old. Limits set on another level's values do not fit this one's.
+      editEveryView(s, (view) => {
+        view.probes = view.probes.filter((p) => p.cadFaceId !== undefined);
+        view.legendRanges = {};
+      });
       s.probing = false;
       s.remeshNotice = null;
       s.densityResult = null;
+      s.parkedDesign = null;
       s.selectedFace = null;
       s.pendingFaces = [];
       s.pickMode = null;
       s.activeResult = "static";
-      s.legendRange = null;
+    });
+  },
+  returnToLastRefinementLevel: () => {
+    const run = get().refinementStudy;
+    if (run === null) throw new Error("There is no refinement study to end");
+    const snapshot = run.snapshots[run.snapshots.length - 1];
+    if (snapshot === undefined || get().nodes === snapshot.nodes) return;
+    // An edit since the study began makes its levels another model's: the
+    // level's groups and result would undo the edit.
+    if (studyFingerprint(get()) !== run.fingerprint) return;
+    set((s) => {
+      Object.assign(s, snapshot);
     });
   },
   showRefinementResult: () =>

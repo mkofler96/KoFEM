@@ -47,7 +47,7 @@
               "https://kofem.org/examples/shaft-torsion/shaft-torsion-mesh-convergence.png",
               "https://kofem.org/examples/shaft-torsion/shaft-torsion-convergence-rate.png"
             ],
-            "dateModified": "2026-12-07",
+            "dateModified": "2026-12-21",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -606,15 +606,6 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
-      }
       .dash {
         width: 16px;
         border-top: 2px dashed var(--muted);
@@ -798,6 +789,8 @@
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -896,6 +889,7 @@
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
             <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
             <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
       </nav>
@@ -986,6 +980,7 @@
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
             <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
             <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
         <button type="button" class="theme-toggle" hidden>Dark theme</button>
@@ -1007,8 +1002,8 @@
           <img src="/examples/shaft-torsion.png" width="1200" height="900" alt="Hollow shaft under torsion: displacement magnitude |u| on the deformed shape, displacements drawn 500 times enlarged" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span data-legend="max">0.0750&nbsp;mm</span></div>
-        <figcaption><span data-legend="name">Displacement magnitude |U|</span>, deformed shape, displacements drawn 500 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
+        <div class="colorbar"><span data-legend="min">0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span data-legend="max">0.0730&nbsp;mm</span></div>
+        <figcaption><span data-legend="name">Displacement magnitude |u|</span>, deformed shape, displacements drawn 500 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
       <div class="table-wrap">
@@ -1024,8 +1019,8 @@
           <tbody>
             <tr>
               <td class="num">1.4489&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-              <td class="num"><strong data-testid="fe-value">1.4774&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</strong></td>
-              <td class="num">+1.97&nbsp;%<br /><span class="band pass">within ±5&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">1.4605&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</strong></td>
+              <td class="num">+0.80&nbsp;%<br /><span class="band pass">within ±5&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1082,7 +1077,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 10 mm maximum element size: 9,570 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>18,898 nodes, 56,694 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-0f2a856ff85e); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-3804bda828b3">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The tube is the STEP file a user imports, meshed by Netgen with
@@ -1102,24 +1097,24 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>angle of twist θ</td></tr>
           <tr><th scope="row">Reference</th><td>θ = T·L / (G·J) = 1.4489&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad <span class="meta">(Gere &amp; Goodno, Mechanics of Materials)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>1.4774&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td></tr>
-          <tr><th scope="row">Difference</th><td>+1.97&nbsp;% <span class="band pass">within ±5&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>1.4605&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td></tr>
+          <tr><th scope="row">Difference</th><td>+0.80&nbsp;% <span class="band pass">within ±5&nbsp;%</span></td></tr>
         </table>
       </div>
       <p>Quadratic elements: linear tetrahedra are too stiff in torsion with two elements through the wall.</p>
       <section class="study" id="convergence" data-study="shaft-torsion">
         <h3>Mesh convergence: Hollow shaft, P1 vs. P2</h3>
         <figure class="chart">
-          <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span><span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
+          <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/shaft-torsion/shaft-torsion-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/shaft-torsion/shaft-torsion-mesh-convergence.png" width="440" height="250" alt="Hollow shaft, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/shaft-torsion/shaft-torsion-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/shaft-torsion/shaft-torsion-mesh-convergence.png" width="440" height="250" alt="Hollow shaft, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
         <p>Quadratic elements approach the reference from above as the polygons of the circles close in on them. Linear elements are too stiff in torsion and approach from below, so their errors partly cancel.</p>
         <h4>Convergence rate</h4>
         <figure class="chart">
           <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span><span class="key"><span class="dash"></span>expected slope</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/shaft-torsion/shaft-torsion-convergence-rate.svg" type="image/svg+xml" /><img src="/examples/shaft-torsion/shaft-torsion-convergence-rate.png" width="440" height="250" alt="Hollow shaft, P1 vs. P2: discretisation error against element size, logarithmic axes, with the expected slopes dashed" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/shaft-torsion/shaft-torsion-convergence-rate-dark.svg" type="image/svg+xml" /><img src="/examples/shaft-torsion/shaft-torsion-convergence-rate.png" width="440" height="250" alt="Hollow shaft, P1 vs. P2: discretisation error against element size, logarithmic axes, with the expected slopes dashed" loading="lazy" decoding="async" /></picture>
-          <figcaption>Error against the finest P2 mesh (5 mm, 1.4593&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad), fitted over the 3 finest meshes of each order coarser than that. Element size from the element count, h ∝ N<sup>−1/3</sup>.</figcaption>
+          <figcaption>Error against the finest P2 mesh (5 mm, 1.4516&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad), fitted over the 3 finest meshes of each order coarser than that. Element size from the element count, h ∝ N<sup>−1/3</sup>.</figcaption>
         </figure>
         <div class="table-wrap">
           <table>
@@ -1133,18 +1128,18 @@
             <tbody>
                 <tr>
                   <td>P1 (linear)</td>
-                  <td class="num">1.29</td>
-                  <td class="num">1.00</td>
+                  <td class="num">1.43</td>
+                  <td class="num">1.42</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
-                  <td class="num">1.82</td>
-                  <td class="num">1.00</td>
+                  <td class="num">2.54</td>
+                  <td class="num">1.42</td>
                 </tr>
             </tbody>
           </table>
         </div>
-        <p>Expected: an energy-type result converges at 2p on a smooth solution (P1: 2, P2: 4), but the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r<sup>λ</sup> with λ = 0.71, which caps it at 2λ = 1.42; and the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h, which caps it at 1. The error shrinks as h<sup>rate</sup>. <a href="https://github.com/mkofler96/KoFEM/blob/main/examples/validation/lib/rates.mjs">Method</a>.</p>
+        <p>Expected: an energy-type result converges at 2p on a smooth solution (P1: 2, P2: 4), but the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r<sup>λ</sup> with λ = 0.71, which caps it at 2λ = 1.42. The error shrinks as h<sup>rate</sup>. <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/examples/validation/lib/rates.mjs">Method</a>.</p>
         <details>
           <summary>Data</summary>
           <div class="table-wrap">
@@ -1163,57 +1158,57 @@
                   <td>P1 (linear)</td>
                   <td>20 mm</td>
                   <td class="num">2,907</td>
-                  <td class="num">1.3568&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">−6.35&nbsp;%</td>
+                  <td class="num">1.3589&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">−6.21&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>10 mm</td>
                   <td class="num">9,432</td>
                   <td class="num">1.3632&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">−5.91&nbsp;%</td>
+                  <td class="num">−5.92&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>7.5 mm</td>
                   <td class="num">23,373</td>
-                  <td class="num">1.4226&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">−1.82&nbsp;%</td>
+                  <td class="num">1.4217&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">−1.88&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>20 mm</td>
                   <td class="num">17,274</td>
-                  <td class="num">1.5289&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">+5.53&nbsp;%</td>
+                  <td class="num">1.5051&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">+3.88&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>15 mm</td>
                   <td class="num">23,487</td>
-                  <td class="num">1.4919&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">+2.97&nbsp;%</td>
+                  <td class="num">1.4722&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">+1.61&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>10 mm (this example)</td>
                   <td class="num">56,694</td>
-                  <td class="num">1.4774&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">+1.97&nbsp;%</td>
+                  <td class="num">1.4605&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">+0.80&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>7.5 mm</td>
                   <td class="num">153,312</td>
-                  <td class="num">1.4687&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">+1.37&nbsp;%</td>
+                  <td class="num">1.4552&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">+0.44&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>5 mm</td>
                   <td class="num">345,183</td>
-                  <td class="num">1.4593&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">+0.72&nbsp;%</td>
+                  <td class="num">1.4516&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">+0.19&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1222,7 +1217,7 @@
       </section>
 
       <h2 id="discussion">Discussion</h2>
-        <p>KoFEM's twist differs from the reference by +1.97&nbsp;%.
+        <p>KoFEM's twist differs from the reference by +0.80&nbsp;%.
         Most of that is geometry. The polar moment of a regular
         <math><mi>n</mi></math>-gon inscribed in a circle of radius <math><mi>r</mi></math> is</p>
         <math display="block"><msub><mi>J</mi><mrow><mi>n</mi></mrow></msub><mo>=</mo><mfrac><mrow><mi>n</mi><msup><mi>r</mi><mn>4</mn></msup></mrow><mrow><mn>12</mn></mrow></mfrac><mspace width="0.1667em"/><mi>sin</mi><mspace width="0.1667em"/><mfrac><mrow><mn>2</mn><mi>π</mi></mrow><mrow><mi>n</mi></mrow></mfrac><mrow><mo stretchy="true" lspace="0" rspace="0">(</mo><mn>2</mn><mo>+</mo><mi>cos</mi><mspace width="0.1667em"/><mfrac><mrow><mn>2</mn><mi>π</mi></mrow><mrow><mi>n</mi></mrow></mfrac><mo stretchy="true" lspace="0" rspace="0">)</mo></mrow><mo>≈</mo><mfrac><mrow><mi>π</mi><msup><mi>r</mi><mn>4</mn></msup></mrow><mrow><mn>2</mn></mrow></mfrac><mrow><mo stretchy="true" lspace="0" rspace="0">(</mo><mn>1</mn><mo>−</mo><mfrac><mrow><msup><mi>h</mi><mn>2</mn></msup></mrow><mrow><mn>3</mn><msup><mi>r</mi><mn>2</mn></msup></mrow></mfrac><mo stretchy="true" lspace="0" rspace="0">)</mo></mrow><mo>,</mo></math>
@@ -1243,27 +1238,27 @@
               <tr>
                 <td class="num">20 mm</td>
                 <td class="num">+3.92&nbsp;%</td>
-                <td class="num">+5.53&nbsp;%</td>
+                <td class="num">+3.88&nbsp;%</td>
               </tr>
               <tr>
                 <td class="num">15 mm</td>
                 <td class="num">+2.21&nbsp;%</td>
-                <td class="num">+2.97&nbsp;%</td>
+                <td class="num">+1.61&nbsp;%</td>
               </tr>
               <tr class="ci">
                 <td class="num">10 mm</td>
                 <td class="num">+0.98&nbsp;%</td>
-                <td class="num">+1.97&nbsp;%</td>
+                <td class="num">+0.80&nbsp;%</td>
               </tr>
               <tr>
                 <td class="num">7.5 mm</td>
                 <td class="num">+0.55&nbsp;%</td>
-                <td class="num">+1.37&nbsp;%</td>
+                <td class="num">+0.44&nbsp;%</td>
               </tr>
               <tr>
                 <td class="num">5 mm</td>
                 <td class="num">+0.25&nbsp;%</td>
-                <td class="num">+0.72&nbsp;%</td>
+                <td class="num">+0.19&nbsp;%</td>
               </tr>
             </tbody>
           </table>
@@ -1276,7 +1271,7 @@
         but more slowly than the polygon error.</p>
         <p>Linear tetrahedra behave differently. With two elements through
         the wall they are far too stiff in torsion, and come out
-        −5.91&nbsp;% on the same mesh. They approach the reference
+        −5.92&nbsp;% on the same mesh. They approach the reference
         from below while the polygon pushes the other way, so a linear mesh
         that lands near the reference does so by cancellation, not
         convergence. Quadratic elements converge steadily, which is why this
@@ -1287,7 +1282,7 @@
         In the app: <a href="/app/?example=shaft-torsion" data-testid="reproduce-open">open the model</a>,
         then Studies → Static 1 → Run static solve, select the result plot and set Field to
         Displacement (magnitude). Under Min and max, the panel shows
-        <span class="readout" data-testid="app-readout" data-field="Displacement (magnitude)" data-stat="Max |U|" data-value="7.500e-2 mm">Max |U| 7.500e-2 mm</span>.
+        <span class="readout" data-testid="app-readout" data-field="Displacement (magnitude)" data-stat="Max |u|" data-value="7.302e-2 mm">Max |u| 7.302e-2 mm</span>.
       </p>
       <p>Or build it yourself, as this page's number was built:</p>
       <ol class="steps">
@@ -1336,6 +1331,8 @@
         <a href="/theory/">Theory</a>
         <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

@@ -117,13 +117,15 @@ export function analyticsSnippet(gaId: string | undefined): string {
       hidden
     >
       <p>
-        We use Google Analytics cookies to understand how KoFEM is used. They
-        are only set if you accept. See our
-        <a href="/privacy/">Privacy &amp; Cookies</a> notice.
+        <span data-consent-text="intro">We use Google Analytics cookies to
+        understand how KoFEM is used. They are only set if you accept. See
+        our</span>
+        <a href="/privacy/" data-consent-text="link">Privacy &amp; Cookies</a
+        ><span data-consent-text="outro"> notice.</span>
       </p>
       <div class="kofem-consent-actions">
-        <button type="button" data-consent="denied">Decline</button>
-        <button type="button" data-consent="granted">Accept</button>
+        <button type="button" data-consent="denied" data-consent-text="decline">Decline</button>
+        <button type="button" data-consent="granted" data-consent-text="accept">Accept</button>
       </div>
     </div>
     <script>

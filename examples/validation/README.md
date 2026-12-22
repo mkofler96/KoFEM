@@ -39,6 +39,12 @@ computed for it before its solvers were removed (KOF-309), stored in
 C++ result and is listed as such, and a stored result no example produces any
 more (an example renamed or removed) is an error. Rename or remove the stored
 entry together with its example; never write new values into it.
+When an example moves on to another model (a finer mesh, other settings), its
+stored result stays with the model it was computed on: that model goes in
+`oracle-models.mjs`, which the oracle checks and nothing publishes (no page,
+no start-panel tile, no files), and the stored entry is renamed to it. The MBB
+beam's C++ results live there as `mbb-beam-topopt-oracle`, the 5 mm model;
+the page's example optimizes at 2.5 mm and has none (KOF-315).
 
 The MBB showcase's record is written by its own generator, so to regenerate
 everything run it before the report:
@@ -251,13 +257,18 @@ KOF-590): a hook held on a plate by nothing but frictionless contact.
 `contact-hooks.mjs` holds the recipes, built from the example dataset's
 `cad/hanger-hook/` and `cad/hook-interlock/` as a user builds them in the
 app: linear tetrahedra, the plate clamped, the hook unsupported, each pair of
-facing surfaces picked as a contact.
+facing surfaces picked as a contact. The hanging cases solve with large
+deformation in two increments (KOF-603), the hooks turned onto their contacts as far as they go and the
+contacts paired anew on the displaced surfaces (KOF-597). The hooks are
+held by contact alone, so weak springs stabilise their solve; the solve
+states the share of a hook's load they carry, refuses one where they carry
+more than 0.1 %, and the balance checks below allow that share on top.
 
-| Case | Model                                                         | Checked                                                                                                                                                                                                                             |
-| ---- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Hanger hook, 1000 N hanging from the pin hole, three contacts | The clamp's reaction, the force the contacts carry to the plate, equals the load within 1e-4; no node lies behind the surface it faces by more than 1 % of the 0.3 mm gap, except the slot edge (KOF-597), whose depth is recorded  |
-| 2    | The same hook pulled off the plate along +X, one contact      | Refused by the contact solve as a rotation about Y, not in the preconditioner                                                                                                                                                       |
-| 3    | Hook interlock, 100 N hanging from the clip, three contacts   | As case 1 on the 0.4 mm mesh: the slot floors carry the load, the wall's front and back its couple; no node behind the surface it faces by more than 1 % of the 0.2 mm gap, except the slot edge (KOF-597), whose depth is recorded |
+| Case | Model                                                         | Checked                                                                                                                                                                                                                                                                                                            |
+| ---- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | Hanger hook, 1000 N hanging from the pin hole, three contacts | The clamp's reaction, the force the contacts carry to the plate, equals the load within 1e-4; no node lies behind the surface it faces by more than 1 % of the 0.3 mm gap                                                                                                                                          |
+| 2    | The same hook pulled off the plate along +X, one contact      | Refused by the contact solve as a rotation about Y, not in the preconditioner                                                                                                                                                                                                                                      |
+| 3    | Hook interlock, 100 N hanging from the clip, five contacts    | As case 1 on the 0.4 mm mesh: the slot floors carry the load, the wall's front and back its couple, the slots' sides next to none; no node behind the surface it faces by more than 1 % of the 0.2 mm gap. Frictionless, the clip is held along Y by the slots' sides alone, so they are contacts too (limitation) |
 
 ```bash
 just test-web contact-hooks

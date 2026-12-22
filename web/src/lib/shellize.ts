@@ -28,7 +28,6 @@ import {
   ShellizeInput,
 } from "../wasm/fem/kofem_wasm.js";
 import type { ThinWallRule } from "../wasm/pkg/kofem_wasm.js";
-import { SpatialGrid } from "./spatialGrid.js";
 import { release, type Freeable } from "./solve/rustFailure.js";
 
 export type Vec3 = [number, number, number];
@@ -368,14 +367,11 @@ export function shellThinWallRule(): ThinWallRule {
 // per-body Shell/Solid choice; omitted, the largest thin-walled body is used).
 // Only ONE body is shelled per solve — this extraction carries one shell body
 // and its material — so among the requested bodies the one with the largest
-// thin wall is used.
+// thin wall is used. `maxWall` is the thickest wall in mm; the app passes
+// shellThinWallRule().max_wall.
 export function extractThinWallShells(
   m: ShellizeMesh,
-  {
-    // eslint-disable-next-line kofem/no-silent-fallback -- the thin-wall limit in mm, a documented option of the extraction; the app never passes model data through it
-    maxWall = 15,
-    shellBodyIds,
-  }: { maxWall?: number; shellBodyIds?: Set<number> } = {},
+  { maxWall, shellBodyIds }: { maxWall: number; shellBodyIds?: Set<number> },
 ): ShellExtraction {
   return using(meshInput(m), (mesh) =>
     using(
@@ -391,24 +387,30 @@ export function extractThinWallShells(
 
 export interface PlanarWall {
   keep: number; // CAD face kept as the mid-surface source
+  partner: number; // the face opposite it
+  normal: [number, number, number]; // unit normal of `keep`
   thk: number; // mm
   body: number;
 }
 
 // Planar thin walls (opposite planar CAD-face pairs) of every body, as the
 // linear thin-wall check measures them. Detection only: unlike
-// extractThinWallShells it collapses nothing and refuses nothing.
+// extractThinWallShells it collapses nothing and refuses nothing. `maxWall`
+// as for extractThinWallShells.
 export function detectPlanarWalls(
   m: ShellizeMesh,
-  // eslint-disable-next-line kofem/no-silent-fallback -- the thin-wall limit in mm, a documented option of the measurement, as for extractThinWallShells
-  { maxWall = 15 }: { maxWall?: number } = {},
+  { maxWall }: { maxWall: number },
 ): PlanarWall[] {
   return using(meshInput(m), (mesh) =>
     using(rustPlanarWalls(mesh, maxWall), (set) => {
       const thickness = set.thickness;
       const body = set.body;
+      const partner = set.partner;
+      const normal = set.normal;
       return Array.from(set.keep, (keep, i) => ({
         keep,
+        partner: partner[i],
+        normal: [normal[3 * i], normal[3 * i + 1], normal[3 * i + 2]],
         thk: thickness[i],
         body: body[i],
       }));
@@ -425,11 +427,10 @@ export interface CurvedWall {
 
 // Curved thin walls (a tube, a sheet-metal bend) of every body, as the linear
 // thin-wall check measures them. extractThinWallShells collapses the Shell
-// body's curved walls itself.
+// body's curved walls itself. `maxWall` as for extractThinWallShells.
 export function detectCurvedWalls(
   m: ShellizeMesh,
-  // eslint-disable-next-line kofem/no-silent-fallback -- the thin-wall limit in mm, a documented option of the measurement, as for extractThinWallShells
-  { maxWall = 15 }: { maxWall?: number } = {},
+  { maxWall }: { maxWall: number },
 ): CurvedWall[] {
   return using(meshInput(m), (mesh) =>
     using(rustCurvedWalls(mesh, maxWall), (set) => {
@@ -591,44 +592,6 @@ export function isShellPoolIndex(
     poolIndex >= model.solidPool.size &&
     poolIndex < model.solidPool.size + model.shellPool.length
   );
-}
-
-// Nearest shell-mid-surface pool node to a point — used to map the shelled
-// body's boundary conditions and its displacement result (the mid-surface is
-// offset ~t/2 from the original solid surface). Expanding ring search, so it
-// works regardless of the offset magnitude; throws when no shell node lies
-// within the searched radius rather than mapping onto an arbitrary one (#378).
-export function shellNodeLocator(model: CoupledModel): (p: Vec3) => number {
-  const cell = 15;
-  const point = (index: number): Vec3 => [
-    model.pool[3 * index],
-    model.pool[3 * index + 1],
-    model.pool[3 * index + 2],
-  ];
-  const grid = new SpatialGrid(model.shellPool, point, cell);
-  const maxRings = 6;
-  return (p) => {
-    let best = -1,
-      bestDistance = Infinity;
-    for (let ring = 0; ring <= maxRings && bestDistance === Infinity; ring++)
-      for (const index of grid.candidates(p, ring, ring)) {
-        const node = point(index);
-        const distance =
-          (p[0] - node[0]) ** 2 + (p[1] - node[1]) ** 2 + (p[2] - node[2]) ** 2;
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = index;
-        }
-      }
-    if (best < 0)
-      throw new Error(
-        `shellNodeLocator: no shell mid-surface node found within ${maxRings * cell} units of ` +
-          `query point (${p[0]}, ${p[1]}, ${p[2]}) — a boundary condition or load on the shelled ` +
-          "body could not be mapped onto the shell mesh. The node may lie farther from any thin " +
-          "wall than the search radius, or the model may be mis-scaled.",
-      );
-    return best;
-  };
 }
 
 // The sentence for a connection that coupled nothing, or undefined when it did

@@ -12,6 +12,7 @@ import {
   chartBound,
   chartFields,
   chartStatus,
+  chartTicks,
   topOptChartLayout,
   type TopOptChartBox,
 } from "../../src/lib/topOptChart";
@@ -137,10 +138,10 @@ describe("chartStatus", () => {
 
   test("a finished run gives its verdict", () => {
     expect(
-      chartStatus(false, 9, "50", { converged: true, iterations: 9 }),
+      chartStatus(false, 9, "50", { outcome: "converged", iterations: 9 }),
     ).toBe("Converged after 9 iterations");
     expect(
-      chartStatus(false, 50, "50", { converged: false, iterations: 50 }),
+      chartStatus(false, 50, "50", { outcome: "limit", iterations: 50 }),
     ).toBe("Not converged: stopped at the 50-iteration limit");
   });
 
@@ -151,8 +152,39 @@ describe("chartStatus", () => {
 
 describe("chartAxis", () => {
   test("names each field's axis, the stress with its unit", () => {
-    expect(chartAxis("compliance", "MPa")).toBe("Compliance");
+    expect(chartAxis("compliance", "MPa")).toBe("Compliance (N·mm)");
     expect(chartAxis("volume", "MPa")).toBe("Volume fraction");
     expect(chartAxis("stress", "MPa")).toBe("Von Mises stress (MPa)");
+  });
+});
+
+// KOF-629: the ticks are keyed by their height, so a flat range (one
+// iteration, or a field that never moved) must not draw three at one height.
+describe("chartTicks", () => {
+  test("a range gives its top, middle and bottom, top first", () => {
+    expect(chartTicks({ min: 10, max: 30 }, BOX)).toEqual([
+      { value: 30, y: 50 },
+      { value: 20, y: 150 },
+      { value: 10, y: 250 },
+    ]);
+  });
+
+  test("a flat range gives one tick in the middle", () => {
+    expect(chartTicks({ min: 7, max: 7 }, BOX)).toEqual([{ value: 7, y: 150 }]);
+  });
+
+  test("no range, no ticks", () => {
+    expect(chartTicks(null, BOX)).toEqual([]);
+  });
+
+  test("every tick has its own height", () => {
+    for (const range of [
+      { min: 1, max: 1 },
+      { min: 0, max: 1e-300 },
+      { min: 5, max: 6 },
+    ]) {
+      const ys = chartTicks(range, BOX).map((tick) => tick.y);
+      expect(new Set(ys).size).toBe(ys.length);
+    }
   });
 });

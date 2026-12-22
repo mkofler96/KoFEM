@@ -67,7 +67,7 @@ describe("inStage and splitStage (worker side)", () => {
   });
 
   test("an error outside any step has no step", () => {
-    const err = new Error("The solver worker is busy with another operation");
+    const err = new Error("The engine is not loaded yet");
     expect(splitStage(err)).toEqual({ stage: null, error: err });
   });
 });
@@ -107,7 +107,7 @@ describe("sendToWorker (page side)", () => {
 
   async function failedTask(answer: Record<string, unknown>) {
     const { sendToWorker } = await import("../../src/workers/sharedWorker.ts");
-    const task = sendToWorker("volume_mesh", {});
+    const task = sendToWorker("volume_mesh", {}, "mesh");
     const worker = FakeWorker.last;
     if (!worker) throw new Error("sharedWorker created no worker");
     const request = worker.posted.findLast((m) => m.type === "volume_mesh");

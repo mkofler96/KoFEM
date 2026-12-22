@@ -11,6 +11,10 @@ import { useIntlTag, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { contactSummaryOf } from "../../lib/contact";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
+import { FiniteSlidingRow } from "./FiniteSlidingRow";
+import { connectionFaceName } from "../../lib/regions";
+import { GroupNameField, removeFaceAsking } from "./GroupCard";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 import {
   showsItem,
@@ -20,8 +24,8 @@ import {
 } from "./sectionFocus";
 
 // Contact section (KOF-485): pick the two surfaces a contact is between, and
-// show each contact with its surfaces and, after a solve, where it touched and
-// what it carried. A contact has nothing to set: the solve finds where the
+// show each contact with its surfaces, how far they may slide and, after a
+// solve, where it touched and what it carried. The solve finds where the
 // surfaces touch.
 export function ContactSection({
   onError,
@@ -31,16 +35,20 @@ export function ContactSection({
   focus: SectionFocus;
 }) {
   const contactGroups = useModelStore((s) => s.contactGroups);
+  const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const pickMode = useModelStore((s) => s.pickMode);
   const pickTieSide = useModelStore((s) => s.pickTieSide);
   const setPickTieSide = useModelStore((s) => s.setPickTieSide);
   const tieDraft = useModelStore((s) => s.tieDraft);
   const createContactGroup = useModelStore((s) => s.createContactGroup);
   const addFaceToContactGroup = useModelStore((s) => s.addFaceToContactGroup);
+  const renameContactGroup = useModelStore((s) => s.renameContactGroup);
   const removeFaceFromContactGroup = useModelStore(
     (s) => s.removeFaceFromContactGroup,
   );
   const deleteContactGroup = useModelStore((s) => s.deleteContactGroup);
+  const setContactSliding = useModelStore((s) => s.setContactSliding);
   const contactResult = useModelStore((s) => s.result?.contact ?? null);
   const {
     pickTargetGroupId,
@@ -136,6 +144,13 @@ export function ContactSection({
               {targetGroup
                 ? text.addFaceTo(targetGroup.name)
                 : text.newContactForm}
+              {!targetGroup && (
+                <HintIcon
+                  symbol="ⓘ"
+                  hint={`${text.noteContact} ${text.noteContactScope}`}
+                  tone="hint"
+                />
+              )}
             </span>
             <button
               className={styles.iconBtn}
@@ -176,13 +191,6 @@ export function ContactSection({
             geometry="face"
           />
 
-          {!targetGroup && (
-            <>
-              <div className={styles.pickNote}>{text.noteContact}</div>
-              <div className={styles.pickNote}>{text.noteContactScope}</div>
-            </>
-          )}
-
           <button
             className={styles.primaryBtn}
             data-testid="apply-contact"
@@ -216,8 +224,21 @@ export function ContactSection({
                 </button>
               </div>
             </div>
+            <GroupNameField
+              key={group.id}
+              name={group.name}
+              onRename={(name) => renameContactGroup(group.id, name)}
+            />
 
             {summary(group, index)}
+
+            <div className={styles.contactSliding}>
+              <FiniteSlidingRow
+                testId={`contact-sliding-${group.id}`}
+                checked={group.finiteSliding}
+                onChange={(on) => setContactSliding(group.id, on)}
+              />
+            </div>
 
             {(["a", "b"] as const).map((side) => (
               <div key={side}>
@@ -233,15 +254,31 @@ export function ContactSection({
                     +
                   </button>
                 </div>
-                {contactFaces(group, side).map((face) => (
+                {contactFaces(group, side).map((face, i) => (
                   <div key={face.id} className={styles.bcFaceRow}>
                     <span className={styles.bcFaceIndent}>└</span>
-                    <span className={styles.bcFaceName}>{face.label}</span>
+                    <span className={styles.bcFaceName}>
+                      {connectionFaceName(face, i, elements, properties)}
+                    </span>
                     <button
                       className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
                       title={text.removeFace}
+                      data-testid={`contact-remove-face-${group.id}-${side}-${face.id}`}
                       onClick={() =>
-                        removeFaceFromContactGroup(group.id, side, face.id)
+                        removeFaceAsking(
+                          contactFaces(group, side),
+                          face.id,
+                          (faceId) =>
+                            removeFaceFromContactGroup(group.id, side, faceId),
+                          () =>
+                            requestDelete(group.name, () =>
+                              removeFaceFromContactGroup(
+                                group.id,
+                                side,
+                                face.id,
+                              ),
+                            ),
+                        )
                       }
                     >
                       ×

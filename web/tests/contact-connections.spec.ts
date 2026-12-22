@@ -14,6 +14,12 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { boxHexMesh } from "../../examples/validation/lib/mesh.mjs";
+import {
+  hexBoxPart,
+  nodesAtX,
+  openInConstraints,
+  pickFace,
+} from "./fixtures/injectedModel";
 import { addBoundary, openTree } from "./fixtures/tree";
 import { saveReport } from "./fixtures/report";
 
@@ -22,6 +28,7 @@ interface ContactGroupState {
   name: string;
   facesA: { id: number; label: string; nodeIds: number[] }[];
   facesB: { id: number; label: string; nodeIds: number[] }[];
+  finiteSliding: boolean;
 }
 
 interface ContactResultState {
@@ -39,12 +46,6 @@ type Store = {
       run?: { elementOrder: number };
     } | null;
     resultType: string;
-    setSelectedFace(face: {
-      nodeIds: number[];
-      label: string;
-      axis: "X" | "Y" | "Z";
-      isMax: boolean;
-    }): void;
   };
   setState(s: object): void;
 };
@@ -58,88 +59,48 @@ const OFFSET = 1000;
 
 // Two hex boxes along x, 0.5 mm apart, meshed independently (box B finer).
 function twoGappedBoxes() {
-  const boxA = boxHexMesh(LENGTH, SIDE, SIDE, 4, 2, 2);
-  const boxB = boxHexMesh(LENGTH, SIDE, SIDE, 4, 3, 3);
-  const nodes: { id: number; x: number; y: number; z: number }[] = [];
-  boxA.vertices.forEach((v: number[], i: number) =>
-    nodes.push({ id: i, x: v[0], y: v[1], z: v[2] }),
-  );
-  boxB.vertices.forEach((v: number[], i: number) =>
-    nodes.push({ id: OFFSET + i, x: v[0] + LENGTH + GAP, y: v[1], z: v[2] }),
-  );
-  const elements: {
-    id: number;
-    type: string;
-    nodeIds: number[];
-    propertyId: number;
-  }[] = [];
-  boxA.hexahedra.forEach((h: number[], i: number) =>
-    elements.push({ id: i + 1, type: "CHEXA", nodeIds: [...h], propertyId: 1 }),
-  );
-  boxB.hexahedra.forEach((h: number[], i: number) =>
-    elements.push({
-      id: OFFSET + i + 1,
-      type: "CHEXA",
-      nodeIds: h.map((n) => OFFSET + n),
-      propertyId: 2,
-    }),
-  );
-  const at = (x: number) =>
-    nodes.filter((node) => Math.abs(node.x - x) < 1e-9).map((node) => node.id);
+  const boxA = hexBoxPart(boxHexMesh(LENGTH, SIDE, SIDE, 4, 2, 2), {
+    nodeOffset: 0,
+    elementOffset: 1,
+    propertyId: 1,
+    shiftX: 0,
+  });
+  const boxB = hexBoxPart(boxHexMesh(LENGTH, SIDE, SIDE, 4, 3, 3), {
+    nodeOffset: OFFSET,
+    elementOffset: OFFSET + 1,
+    propertyId: 2,
+    shiftX: LENGTH + GAP,
+  });
+  const nodes = [...boxA.nodes, ...boxB.nodes];
   return {
+    name: "Two boxes",
     nodes,
-    elements,
-    facingA: at(LENGTH),
-    facingB: at(LENGTH + GAP),
-    farB: at(2 * LENGTH + GAP),
+    elements: [...boxA.elements, ...boxB.elements],
+    properties: [
+      { id: 1, materialId: 1 },
+      { id: 2, materialId: 1 },
+    ],
+    materials: [
+      {
+        id: 1,
+        name: "Steel",
+        young: 210000,
+        poisson: 0.3,
+        density: 7.85e-9,
+        law: "linearElastic",
+        color: "#4e79a7",
+      },
+    ],
+    facingA: nodesAtX(nodes, LENGTH),
+    facingB: nodesAtX(nodes, LENGTH + GAP),
+    farB: nodesAtX(nodes, 2 * LENGTH + GAP),
   };
 }
 
 async function openConstraintsMode(page: Page) {
   const model = twoGappedBoxes();
-  await page.goto("/app/");
-  await page.waitForFunction(
-    () => !!(window as unknown as { __kofemStore?: unknown }).__kofemStore,
-  );
-  await page.evaluate((injected) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
-      nodes: injected.nodes,
-      elements: injected.elements,
-      materials: [
-        {
-          id: 1,
-          name: "Steel",
-          young: 210000,
-          poisson: 0.3,
-          density: 7.85e-9,
-          law: "linearElastic",
-          color: "#4e79a7",
-        },
-      ],
-      properties: [
-        { id: 1, materialId: 1 },
-        { id: 2, materialId: 1 },
-      ],
-      modelName: "Two boxes",
-      hasStarted: true,
-      viewRepr: "surface",
-      mode: "constraints",
-    });
-  }, model);
+  await openInConstraints(page, model);
   return model;
-}
-
-async function pickFace(page: Page, nodeIds: number[]) {
-  await page.evaluate((ids) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore
-      .getState()
-      .setSelectedFace({
-        nodeIds: ids,
-        label: `Face (${ids.length} nodes)`,
-        axis: "X",
-        isMax: true,
-      });
-  }, nodeIds);
 }
 
 const contactState = (page: Page) =>
@@ -202,8 +163,13 @@ test("a contact needs both surfaces", async ({ page }) => {
 
 // Roller supports, box B's far end pushed 1 mm towards box A across the
 // 0.5 mm gap, a contact between the facing surfaces, solved at element order
-// `order`.
-async function solvePushedAcrossGap(page: Page, order = 1) {
+// `order`, the contact sliding finitely where `finiteSliding` (KOF-597, set
+// on the contact since KOF-613).
+async function solvePushedAcrossGap(
+  page: Page,
+  order = 1,
+  finiteSliding = false,
+) {
   const model = await openConstraintsMode(page);
   await page.evaluate(
     ({ nodes, farB, order }) => {
@@ -223,6 +189,10 @@ async function solvePushedAcrossGap(page: Page, order = 1) {
     { nodes: model.nodes, farB: model.farB, order },
   );
   await createContact(page, model);
+  if (finiteSliding) {
+    await page.getByTestId("tree-contact-1").click();
+    await page.getByTestId("contact-sliding-1").check();
+  }
 
   await openTree(page, "static");
   await page.getByRole("button", { name: /Run static solve/ }).click();
@@ -330,6 +300,51 @@ test("at element order 2 the two bars carry the same force at a uniform pressure
   );
 });
 
+// Finite sliding (KOF-597) is set on each contact (KOF-613), and pairs that
+// contact anew on the displaced surfaces: the bars, which do not slide,
+// carry the same force, and the tree and the report say how the contact was
+// paired.
+test("a contact set to slide finitely keeps it and carries the same force", async ({
+  page,
+  browser,
+}) => {
+  await solvePushedAcrossGap(page, 1, true);
+  const solved = await page.evaluate(() => {
+    const state = (
+      window as unknown as { __kofemStore: Store }
+    ).__kofemStore.getState();
+    return {
+      finiteSliding: state.contactGroups.map((group) => group.finiteSliding),
+      force: state.result?.contact?.force ?? null,
+    };
+  });
+  expect(solved.finiteSliding).toEqual([true]);
+  if (solved.force === null) throw new Error("no contact result");
+  expect(Math.abs(solved.force - EXPECTED_FORCE) / EXPECTED_FORCE).toBeLessThan(
+    1e-4,
+  );
+  // The Solve panel no longer holds it.
+  await expect(page.getByTestId("finite-sliding")).toHaveCount(0);
+  await expect(page.getByTestId("tree-contact-1")).toContainText(
+    "Finite sliding",
+  );
+  await page.getByTestId("tree-contact-1").click();
+  await expect(page.getByTestId("contact-sliding-1")).toBeChecked();
+  const { report } = await saveReport(page, browser);
+  await expect(report.getByTestId("report-contact-sliding-1")).toHaveAttribute(
+    "data-sliding",
+    "finite",
+  );
+
+  // Large deformation always pairs on the deformed surfaces: no choice.
+  // Switching it clears the solve above, which the report already holds.
+  await openTree(page, "static");
+  await page.getByTestId("large-deformation").check();
+  await page.getByTestId("tree-contact-1").click();
+  await expect(page.getByTestId("contact-sliding-1")).toHaveCount(0);
+  await expect(page.getByTestId("contact-sliding-1-large")).toBeVisible();
+});
+
 // The report of a contact model (KOF-504) names the contact, what it
 // carried and how the solve found it, and draws the contact pressure plot.
 test("a contact model's report lists the contact, its force and its pressure figure", async ({
@@ -351,13 +366,14 @@ test("a contact model's report lists the contact, its force and its pressure fig
 
   const definition = report.getByTestId("report-contact-def-1");
   await expect(definition).toHaveText("Contact 1");
-  // Surface A, surface B as the contact names them, and their node counts:
-  // box A's coarser face has 3 × 3 nodes, box B's finer one 4 × 4.
+  // Surface A, surface B as the contact names them, each face with the body
+  // it is on (KOF-632), their node counts (box A's coarser face has 3 × 3
+  // nodes, box B's finer one 4 × 4), and how far the contact let them slide.
   const [group] = await contactState(page);
-  const labels = (faces: { label: string }[]) =>
-    faces.map((face) => face.label).join(", ");
+  const labels = (faces: { label: string }[], body: number) =>
+    faces.map((face) => `${face.label} · Body ${body}`).join(", ");
   await expect(report.locator("tr", { has: definition })).toHaveText(
-    `Contact 1${labels(group.facesA)}${labels(group.facesB)}${model.facingA.length}/${model.facingB.length}`,
+    `Contact 1${labels(group.facesA, 1)}${labels(group.facesB, 2)}${model.facingA.length}/${model.facingB.length}Small sliding`,
   );
 
   const result = report.getByTestId("report-contact-1");
@@ -393,10 +409,20 @@ test("the contact pressure figure's legend is the range its plot draws", async (
   await solvePushedAcrossGap(page);
   await page.getByTestId("tree-add-results").click();
   await page.getByTestId("add-plot-contact-pressure").click();
+  // The plot keeps its limits (KOF-631), so they are set as the legend
+  // editor sets them, on the plot shown.
   await page.evaluate(() =>
-    (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
-      legendRange: { min: 0, max: 1000 },
-    }),
+    (
+      window as unknown as {
+        __kofemStore: {
+          getState(): {
+            setLegendRange(range: { min: number; max: number }): void;
+          };
+        };
+      }
+    ).__kofemStore
+      .getState()
+      .setLegendRange({ min: 0, max: 1000 }),
   );
 
   const { report } = await saveReport(page, browser, "tree-plot-2");

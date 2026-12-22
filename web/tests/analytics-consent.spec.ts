@@ -178,12 +178,14 @@ test.describe("consent", () => {
           () =>
             (
               window as unknown as {
-                __kofemStore: { getState(): { isRunning: boolean } };
+                __kofemStore: {
+                  getState(): { activeRun: { kind: string } | null };
+                };
               }
-            ).__kofemStore.getState().isRunning,
+            ).__kofemStore.getState().activeRun,
         ),
       )
-      .toBe(false);
+      .toBe(null);
     expect(await eventNames(page)).toEqual(before);
     expect(
       await page.evaluate(() =>

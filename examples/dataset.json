@@ -1,10 +1,10 @@
 {
   "repo": "mkofler96/kofem-examples",
-  "revision": "aade6602b26ffc7134ae81d899335ec0f8eda7b0",
+  "revision": "7208e3367a4d4f4921b1007cbb6598ed7e088f2d",
   "files": {
     "README.md": {
-      "size": 3527,
-      "sha256": "38c738dbcd3fcc99bc30761c79bf177d99fdc3cd6d9cd2558973219bf8eb0651"
+      "size": 3825,
+      "sha256": "2341ac55e372c495cbace29d9896a0b7e8d76409cb96b7ba4c09ed9e51838544"
     },
     "cad/hanger-hook/hanger-hook.sc": {
       "size": 55399,
@@ -13,6 +13,14 @@
     "cad/hanger-hook/hanger-hook.step": {
       "size": 60082,
       "sha256": "217c3883954925299af5da26b5f6f113d2cbcca6d78ff45d6a99de3e9b3c914b"
+    },
+    "cad/hook-interlock-filleted/hook-interlock-filleted.py": {
+      "size": 4245,
+      "sha256": "ec7bdf9b9189cb7fe57783d891bd8a52c767ab8fb2360d9f77d44f55433de0e2"
+    },
+    "cad/hook-interlock-filleted/hook-interlock-filleted.step": {
+      "size": 230921,
+      "sha256": "b79a3285498447c8d410f5f31897541d0949f0fdf2f666d8e10622e7305c04ca"
     },
     "cad/hook-interlock/hook-interlock.step": {
       "size": 82912,
@@ -79,8 +87,28 @@
       "sha256": "c48dc2924b891829b540aa738522e7e005cace57fa2056934ec9a25f7dac8e8e"
     },
     "site/angle-bracket.vtu": {
-      "size": 902739,
-      "sha256": "1bf4c819569559ddb3262da337515cf8eb4658877e79a162f62aebb031cbaf41"
+      "size": 902835,
+      "sha256": "e9a10c3770023f398d0f6997880620108d57d8fea8d58fa9a0cc49a7cdabc016"
+    },
+    "site/hook-interlock.model.step": {
+      "size": 230921,
+      "sha256": "b79a3285498447c8d410f5f31897541d0949f0fdf2f666d8e10622e7305c04ca"
+    },
+    "site/hook-interlock.png": {
+      "size": 529834,
+      "sha256": "8878a729cd83b600191a3e8bbc632439652944859b68cd798ad2675e3767d9a6"
+    },
+    "site/hook-interlock.result.json": {
+      "size": 809275,
+      "sha256": "1a754032f505917b753924b9dcff31f4f0e5efb0aa165e4d974e95c4089fea8b"
+    },
+    "site/hook-interlock.step": {
+      "size": 230921,
+      "sha256": "b79a3285498447c8d410f5f31897541d0949f0fdf2f666d8e10622e7305c04ca"
+    },
+    "site/hook-interlock.vtu": {
+      "size": 4628205,
+      "sha256": "39a15c6e695de71376c1c08efa42884670c614c9db695e003a6adbf3d6c131be"
     }
   }
 }

@@ -16,28 +16,28 @@ export const resultFieldMessages = defineMessages({
     pt: "Deslocamento (magnitude)",
   },
   Ux: {
-    en: "Ux",
-    de: "Ux",
-    fr: "Ux",
-    it: "Ux",
-    es: "Ux",
-    pt: "Ux",
+    en: "ux",
+    de: "ux",
+    fr: "ux",
+    it: "ux",
+    es: "ux",
+    pt: "ux",
   },
   Uy: {
-    en: "Uy",
-    de: "Uy",
-    fr: "Uy",
-    it: "Uy",
-    es: "Uy",
-    pt: "Uy",
+    en: "uy",
+    de: "uy",
+    fr: "uy",
+    it: "uy",
+    es: "uy",
+    pt: "uy",
   },
   Uz: {
-    en: "Uz",
-    de: "Uz",
-    fr: "Uz",
-    it: "Uz",
-    es: "Uz",
-    pt: "Uz",
+    en: "uz",
+    de: "uz",
+    fr: "uz",
+    it: "uz",
+    es: "uz",
+    pt: "uz",
   },
   "Von Mises stress": {
     en: "Von Mises stress",
@@ -148,20 +148,6 @@ export const resultFieldMessages = defineMessages({
 // The Results panel: adding plots, a plot's field, scale, probes and section
 // cut, and the support reactions.
 export const resultsMessages = defineMessages({
-  staticSolveHint: {
-    en: (unit: string) =>
-      unit === "" ? "Static solve" : `Static solve · ${unit}`,
-    de: (unit: string) =>
-      unit === "" ? "Statische Berechnung" : `Statische Berechnung · ${unit}`,
-    fr: (unit: string) =>
-      unit === "" ? "Calcul statique" : `Calcul statique · ${unit}`,
-    it: (unit: string) =>
-      unit === "" ? "Calcolo statico" : `Calcolo statico · ${unit}`,
-    es: (unit: string) =>
-      unit === "" ? "Cálculo estático" : `Cálculo estático · ${unit}`,
-    pt: (unit: string) =>
-      unit === "" ? "Cálculo estático" : `Cálculo estático · ${unit}`,
-  },
   runStaticFirst: {
     en: "Run a static study first",
     de: "Führen Sie zuerst eine statische Studie aus",
@@ -169,6 +155,136 @@ export const resultsMessages = defineMessages({
     it: "Esegui prima uno studio statico",
     es: "Ejecuta primero un estudio estático",
     pt: "Execute primeiro um estudo estático",
+  },
+  groupDisplacement: {
+    en: "Displacement",
+    de: "Verschiebung",
+    fr: "Déplacement",
+    it: "Spostamento",
+    es: "Desplazamiento",
+    pt: "Deslocamento",
+  },
+  groupStress: {
+    en: "Stress",
+    de: "Spannung",
+    fr: "Contrainte",
+    it: "Tensione",
+    es: "Tensión",
+    pt: "Tensão",
+  },
+  groupStrain: {
+    en: "Strain",
+    de: "Dehnung",
+    fr: "Déformation",
+    it: "Deformazione",
+    es: "Deformación",
+    pt: "Deformação",
+  },
+  groupContact: {
+    en: "Contact",
+    de: "Kontakt",
+    fr: "Contact",
+    it: "Contatto",
+    es: "Contacto",
+    pt: "Contato",
+  },
+  groupOther: {
+    en: "Other",
+    de: "Weitere",
+    fr: "Autres",
+    it: "Altro",
+    es: "Otros",
+    pt: "Outros",
+  },
+  // A field's row under its kind's heading: "Displacement" over "Magnitude",
+  // "In x"; "Stress" over "Von Mises", "Normal x", "Shear xy".
+  rowMagnitude: {
+    en: "Magnitude",
+    de: "Betrag",
+    fr: "Norme",
+    it: "Modulo",
+    es: "Magnitud",
+    pt: "Magnitude",
+  },
+  rowAlongAxis: {
+    en: (axis: string) => `In ${axis}`,
+    de: (axis: string) => `In ${axis}`,
+    fr: (axis: string) => `Selon ${axis}`,
+    it: (axis: string) => `Lungo ${axis}`,
+    es: (axis: string) => `En ${axis}`,
+    pt: (axis: string) => `Em ${axis}`,
+  },
+  rowVonMises: {
+    en: "Von Mises",
+    de: "Von Mises",
+    fr: "Von Mises",
+    it: "Von Mises",
+    es: "Von Mises",
+    pt: "Von Mises",
+  },
+  rowMaxPrincipal: {
+    en: "Max principal",
+    de: "Größte Hauptspannung",
+    fr: "Principale max.",
+    it: "Principale max",
+    es: "Principal máx.",
+    pt: "Principal máx.",
+  },
+  rowMinPrincipal: {
+    en: "Min principal",
+    de: "Kleinste Hauptspannung",
+    fr: "Principale min.",
+    it: "Principale min",
+    es: "Principal mín.",
+    pt: "Principal mín.",
+  },
+  rowComponents: {
+    en: "Components",
+    de: "Komponenten",
+    fr: "Composantes",
+    it: "Componenti",
+    es: "Componentes",
+    pt: "Componentes",
+  },
+  rowNormal: {
+    en: (axis: string) => `Normal ${axis}`,
+    de: (axis: string) => `Normal ${axis}`,
+    fr: (axis: string) => `Normale ${axis}`,
+    it: (axis: string) => `Normale ${axis}`,
+    es: (axis: string) => `Normal ${axis}`,
+    pt: (axis: string) => `Normal ${axis}`,
+  },
+  rowShear: {
+    en: (plane: string) => `Shear ${plane}`,
+    de: (plane: string) => `Schub ${plane}`,
+    fr: (plane: string) => `Cisaillement ${plane}`,
+    it: (plane: string) => `Tangenziale ${plane}`,
+    es: (plane: string) => `Cortante ${plane}`,
+    pt: (plane: string) => `Cisalhamento ${plane}`,
+  },
+  rowOutOfPlane: {
+    en: "Out of plane",
+    de: "Senkrecht zur Ebene",
+    fr: "Hors plan",
+    it: "Fuori piano",
+    es: "Fuera del plano",
+    pt: "Fora do plano",
+  },
+  rowPressure: {
+    en: "Pressure",
+    de: "Druck",
+    fr: "Pression",
+    it: "Pressione",
+    es: "Presión",
+    pt: "Pressão",
+  },
+  rowStatus: {
+    en: "Status",
+    de: "Status",
+    fr: "État",
+    it: "Stato",
+    es: "Estado",
+    pt: "Estado",
   },
   sectionCut: {
     en: "Section cut",
@@ -242,14 +358,6 @@ export const resultsMessages = defineMessages({
     es: "Optimización topológica · distribución de material",
     pt: "Otimização topológica · distribuição de material",
   },
-  runTopOptFirst: {
-    en: "Run a topology optimization first",
-    de: "Führen Sie zuerst eine Topologieoptimierung aus",
-    fr: "Lancez d'abord une optimisation topologique",
-    it: "Esegui prima un'ottimizzazione topologica",
-    es: "Ejecuta primero una optimización topológica",
-    pt: "Execute primeiro uma otimização topológica",
-  },
   meshRefinement: {
     en: "Mesh refinement",
     de: "Netzverfeinerung",
@@ -266,43 +374,35 @@ export const resultsMessages = defineMessages({
     es: "Estudio de refinamiento de malla · convergencia",
     pt: "Estudo de refinamento da malha · convergência",
   },
-  runRefinementFirst: {
-    en: "Run a mesh refinement study first",
-    de: "Führen Sie zuerst eine Netzverfeinerungsstudie aus",
-    fr: "Lancez d'abord une étude de raffinement du maillage",
-    it: "Esegui prima uno studio di raffinamento della mesh",
-    es: "Ejecuta primero un estudio de refinamiento de malla",
-    pt: "Execute primeiro um estudo de refinamento da malha",
-  },
   handCheckChanged: {
-    en: "The loads, supports or material changed, so the hand calculation no longer applies.",
-    de: "Lasten, Lagerungen oder Werkstoff wurden geändert, daher gilt die Handrechnung nicht mehr.",
-    fr: "Les charges, les appuis ou le matériau ont changé : le calcul manuel ne s'applique plus.",
-    it: "Carichi, vincoli o materiale sono cambiati, quindi il calcolo manuale non vale più.",
-    es: "Las cargas, los apoyos o el material cambiaron, así que el cálculo manual ya no es válido.",
-    pt: "As cargas, os apoios ou o material mudaram, então o cálculo manual não vale mais.",
+    en: "The loads, supports or material changed, so the reference value no longer applies.",
+    de: "Lasten, Lagerungen oder Werkstoff wurden geändert, daher gilt der Referenzwert nicht mehr.",
+    fr: "Les charges, les appuis ou le matériau ont changé : la valeur de référence ne s'applique plus.",
+    it: "Carichi, vincoli o materiale sono cambiati, quindi il valore di riferimento non vale più.",
+    es: "Las cargas, los apoyos o el material cambiaron, así que el valor de referencia ya no es válido.",
+    pt: "As cargas, os apoios ou o material mudaram, então o valor de referência não vale mais.",
   },
   handCheckUnreadable: {
     en: (reason: string) =>
-      `The hand calculation cannot be compared on this mesh. ${reason}`,
+      `The reference value cannot be compared on this mesh. ${reason}`,
     de: (reason: string) =>
-      `Die Handrechnung lässt sich auf diesem Netz nicht vergleichen. ${reason}`,
+      `Der Referenzwert lässt sich auf diesem Netz nicht vergleichen. ${reason}`,
     fr: (reason: string) =>
-      `Le calcul manuel ne peut pas être comparé sur ce maillage. ${reason}`,
+      `La valeur de référence ne peut pas être comparée sur ce maillage. ${reason}`,
     it: (reason: string) =>
-      `Il calcolo manuale non può essere confrontato su questa mesh. ${reason}`,
+      `Il valore di riferimento non può essere confrontato su questa mesh. ${reason}`,
     es: (reason: string) =>
-      `El cálculo manual no se puede comparar en esta malla. ${reason}`,
+      `El valor de referencia no se puede comparar en esta malla. ${reason}`,
     pt: (reason: string) =>
-      `O cálculo manual não pode ser comparado nesta malha. ${reason}`,
+      `O valor de referência não pode ser comparado nesta malha. ${reason}`,
   },
-  handCalculation: {
-    en: "hand calculation",
-    de: "Handrechnung",
-    fr: "calcul manuel",
-    it: "calcolo manuale",
-    es: "cálculo manual",
-    pt: "cálculo manual",
+  reference: {
+    en: "reference",
+    de: "Referenz",
+    fr: "référence",
+    it: "riferimento",
+    es: "referencia",
+    pt: "referência",
   },
   remove: {
     en: (name: string) => `Remove ${name}`,
@@ -327,6 +427,20 @@ export const resultsMessages = defineMessages({
     it: (reason: string) => `Non leggibile su questa mesh. ${reason}`,
     es: (reason: string) => `No se puede leer en esta malla. ${reason}`,
     pt: (reason: string) => `Não é possível ler nesta malha. ${reason}`,
+  },
+  // A typed point off the surface reads the nearest surface point (KOF-622).
+  probeSnapped: {
+    en: (point: string, distance: string) =>
+      `Read at ${point}, ${distance} mm away`,
+    de: (point: string, distance: string) =>
+      `Abgelesen bei ${point}, ${distance} mm entfernt`,
+    fr: (point: string, distance: string) => `Lu en ${point}, à ${distance} mm`,
+    it: (point: string, distance: string) =>
+      `Letto in ${point}, a ${distance} mm`,
+    es: (point: string, distance: string) =>
+      `Leído en ${point}, a ${distance} mm`,
+    pt: (point: string, distance: string) =>
+      `Lido em ${point}, a ${distance} mm`,
   },
   probeAt: {
     en: (point: string) => `at ${point}`,
@@ -412,13 +526,15 @@ export const resultsMessages = defineMessages({
       `Haz clic en el modelo para leer ${symbol} en ese punto.`,
     pt: (symbol: string) => `Clique no modelo para ler ${symbol} nesse ponto.`,
   },
-  enterXyz: {
-    en: "Enter x, y and z as numbers.",
-    de: "Geben Sie x, y und z als Zahlen ein.",
-    fr: "Saisissez x, y et z sous forme de nombres.",
-    it: "Inserisci x, y e z come numeri.",
-    es: "Introduce x, y y z como números.",
-    pt: "Informe x, y e z como números.",
+  // `axes`: the coordinates asked for, joined as a list in the language
+  // ("x, y and z"; "x and y" on a 2D model).
+  enterCoordinates: {
+    en: (axes: string) => `Enter ${axes} as numbers.`,
+    de: (axes: string) => `Geben Sie ${axes} als Zahlen ein.`,
+    fr: (axes: string) => `Saisissez ${axes} sous forme de nombres.`,
+    it: (axes: string) => `Inserisci ${axes} come numeri.`,
+    es: (axes: string) => `Introduce ${axes} como números.`,
+    pt: (axes: string) => `Informe ${axes} como números.`,
   },
   readAtPoint: {
     en: (symbol: string) => `Or read ${symbol} at a point (mm):`,
@@ -443,6 +559,14 @@ export const resultsMessages = defineMessages({
     it: "Aggiungi",
     es: "Añadir",
     pt: "Adicionar",
+  },
+  plotName: {
+    en: "Name",
+    de: "Name",
+    fr: "Nom",
+    it: "Nome",
+    es: "Nombre",
+    pt: "Nome",
   },
   deletePlot: {
     en: "Delete plot",
@@ -493,12 +617,12 @@ export const resultsMessages = defineMessages({
     pt: "Média nos nós",
   },
   averagingByElement: {
-    en: "By element type",
-    de: "Nach Elementtyp",
-    fr: "Selon le type d'élément",
-    it: "Per tipo di elemento",
-    es: "Según el tipo de elemento",
-    pt: "Por tipo de elemento",
+    en: "Automatic",
+    de: "Automatisch",
+    fr: "Automatique",
+    it: "Automatico",
+    es: "Automático",
+    pt: "Automático",
   },
   averagingPatch: {
     en: "Patch recovery",
@@ -524,6 +648,14 @@ export const resultsMessages = defineMessages({
     es: "Sin promediar",
     pt: "Sem média",
   },
+  averagingMethodHint: {
+    en: "Automatic: the mean for solid elements and quadratic 2D triangles, patch recovery for the other triangles. Average: the volume-weighted mean of the elements at the node. Patch recovery: a least-squares fit over the elements around each node (superconvergent patch recovery). Unaveraged: each element keeps its own values.",
+    de: "Automatisch: der Mittelwert für Volumenelemente und quadratische 2D-Dreiecke, Patch-Recovery für die übrigen Dreiecke. Mittelwert: das volumengewichtete Mittel der Elemente am Knoten. Patch-Recovery: eine Kleinste-Quadrate-Anpassung über die Elemente um jeden Knoten (superkonvergente Patch-Recovery). Ungemittelt: jedes Element behält seine eigenen Werte.",
+    fr: "Automatique : la moyenne pour les éléments volumiques et les triangles 2D quadratiques, la récupération par patch pour les autres triangles. Moyenne : la moyenne pondérée par le volume des éléments au nœud. Récupération par patch : un ajustement aux moindres carrés sur les éléments autour de chaque nœud (récupération superconvergente par patch). Sans moyenne : chaque élément garde ses propres valeurs.",
+    it: "Automatico: la media per gli elementi solidi e i triangoli 2D quadratici, il recupero a patch per gli altri triangoli. Media: la media pesata sul volume degli elementi al nodo. Recupero a patch: un adattamento ai minimi quadrati sugli elementi attorno a ogni nodo (recupero superconvergente a patch). Senza media: ogni elemento mantiene i propri valori.",
+    es: "Automático: el promedio para los elementos sólidos y los triángulos 2D cuadráticos, la recuperación por parches para los demás triángulos. Promedio: la media ponderada por volumen de los elementos en el nodo. Recuperación por parches: un ajuste por mínimos cuadrados sobre los elementos alrededor de cada nodo (recuperación superconvergente por parches). Sin promediar: cada elemento conserva sus propios valores.",
+    pt: "Automático: a média para os elementos sólidos e os triângulos 2D quadráticos, a recuperação por patch para os demais triângulos. Média: a média ponderada pelo volume dos elementos no nó. Recuperação por patch: um ajuste por mínimos quadrados sobre os elementos em torno de cada nó (recuperação superconvergente por patch). Sem média: cada elemento mantém seus próprios valores.",
+  },
   averagingThreshold: {
     en: "Averaging threshold (%)",
     de: "Mittelungsschwelle (%)",
@@ -531,6 +663,22 @@ export const resultsMessages = defineMessages({
     it: "Soglia di media (%)",
     es: "Umbral de promedio (%)",
     pt: "Limite de média (%)",
+  },
+  averagingThresholdLabel: {
+    en: "Threshold (%)",
+    de: "Schwelle (%)",
+    fr: "Seuil (%)",
+    it: "Soglia (%)",
+    es: "Umbral (%)",
+    pt: "Limite (%)",
+  },
+  averagingThresholdHint: {
+    en: "A node is averaged only where its elements differ by at most this share of the body's range; elsewhere each element keeps its own value. 100 % always averages.",
+    de: "Ein Knoten wird nur gemittelt, wo seine Elemente um höchstens diesen Anteil des Wertebereichs des Körpers abweichen; sonst behält jedes Element seinen eigenen Wert. 100 % mittelt immer.",
+    fr: "Un nœud n'est moyenné que là où ses éléments diffèrent d'au plus cette part de l'étendue du corps ; ailleurs, chaque élément garde sa propre valeur. 100 % moyenne toujours.",
+    it: "Un nodo viene mediato solo dove i suoi elementi differiscono al massimo di questa quota dell'intervallo del corpo; altrove ogni elemento mantiene il proprio valore. 100 % media sempre.",
+    es: "Un nodo solo se promedia donde sus elementos difieren como mucho en esta parte del rango del cuerpo; en otro caso cada elemento conserva su propio valor. 100 % siempre promedia.",
+    pt: "Um nó só recebe a média onde os seus elementos diferem no máximo nesta parte da faixa do corpo; nos demais, cada elemento mantém o próprio valor. 100 % sempre faz a média.",
   },
   averagingAcrossBodies: {
     en: "Average across bodies",
@@ -709,18 +857,26 @@ export const resultsMessages = defineMessages({
     pt: "Em equilíbrio",
   },
   offBy: {
+    en: (amount: string) => `Off by ${amount} N.`,
+    de: (amount: string) => `Abweichung ${amount} N.`,
+    fr: (amount: string) => `Écart de ${amount} N.`,
+    it: (amount: string) => `Scarto di ${amount} N.`,
+    es: (amount: string) => `Diferencia de ${amount} N.`,
+    pt: (amount: string) => `Diferença de ${amount} N.`,
+  },
+  offBySprings: {
     en: (amount: string) =>
-      `Off by ${amount} N. The solve may have stopped short of its tolerance, or a coupling or tie carries load to a node no support lists.`,
+      `Off by ${amount} N, which the stabilising springs of a body only contact holds carry.`,
     de: (amount: string) =>
-      `Abweichung ${amount} N. Die Berechnung hat ihre Toleranz eventuell nicht erreicht, oder eine Kopplung oder Verbindung leitet Last an einen Knoten, den keine Lagerung enthält.`,
+      `Abweichung ${amount} N, die die stabilisierenden Federn eines nur durch Kontakt gehaltenen Körpers tragen.`,
     fr: (amount: string) =>
-      `Écart de ${amount} N. Le calcul s'est peut-être arrêté avant sa tolérance, ou un couplage ou une liaison transmet de la charge à un nœud qu'aucun appui ne contient.`,
+      `Écart de ${amount} N, porté par les ressorts de stabilisation d'un corps tenu seulement par le contact.`,
     it: (amount: string) =>
-      `Scarto di ${amount} N. Il calcolo potrebbe essersi fermato prima della tolleranza, oppure un accoppiamento o un vincolo tie porta carico a un nodo che nessun vincolo contiene.`,
+      `Scarto di ${amount} N, portato dalle molle di stabilizzazione di un corpo tenuto solo dal contatto.`,
     es: (amount: string) =>
-      `Diferencia de ${amount} N. Puede que el cálculo se detuviera antes de su tolerancia, o que un acoplamiento o una unión lleve carga a un nodo que ningún apoyo incluye.`,
+      `Diferencia de ${amount} N, que llevan los resortes de estabilización de un cuerpo sujeto solo por el contacto.`,
     pt: (amount: string) =>
-      `Diferença de ${amount} N. O cálculo pode ter parado antes da tolerância, ou um acoplamento ou ligação leva carga a um nó que nenhum apoio inclui.`,
+      `Diferença de ${amount} N, carregada pelas molas de estabilização de um corpo segurado só pelo contato.`,
   },
   loadOnSupports: {
     en: (amount: string) =>
@@ -897,15 +1053,23 @@ export const resultsMessages = defineMessages({
     pt: "Limiar de densidade",
   },
   smoothNote: {
-    en: "Shows the surface where the density crosses the cutoff (the level set's own boundary at 0.50).",
-    de: "Zeigt die Fläche, an der die Dichte die Schwelle kreuzt (beim Level-Set dessen eigene Grenze bei 0,50).",
-    fr: "Affiche la surface où la densité franchit le seuil (pour la méthode level set, sa propre frontière à 0,50).",
-    it: "Mostra la superficie in cui la densità attraversa la soglia (per il level set, il suo confine a 0,50).",
-    es: "Muestra la superficie donde la densidad cruza el umbral (en el level set, su propio contorno en 0,50).",
-    pt: "Mostra a superfície onde a densidade cruza o limiar (no level set, sua própria fronteira em 0,50).",
+    en: "Shows the surface where the density crosses the threshold.",
+    de: "Zeigt die Fläche, an der die Dichte die Schwelle kreuzt.",
+    fr: "Affiche la surface où la densité franchit le seuil.",
+    it: "Mostra la superficie in cui la densità attraversa la soglia.",
+    es: "Muestra la superficie donde la densidad cruza el umbral.",
+    pt: "Mostra a superfície onde a densidade cruza o limiar.",
+  },
+  smoothNoteLevelSet: {
+    en: "Shows the surface where the density crosses the threshold; at 0.50 it is the level set's own boundary.",
+    de: "Zeigt die Fläche, an der die Dichte die Schwelle kreuzt; bei 0,50 ist es die eigene Grenze des Level-Sets.",
+    fr: "Affiche la surface où la densité franchit le seuil ; à 0,50, c'est la frontière propre du level set.",
+    it: "Mostra la superficie in cui la densità attraversa la soglia; a 0,50 è il confine proprio del level set.",
+    es: "Muestra la superficie donde la densidad cruza el umbral; en 0,50 es el contorno propio del level set.",
+    pt: "Mostra a superfície onde a densidade cruza o limiar; em 0,50 é a fronteira própria do level set.",
   },
   elementsNote: {
-    en: "Elements below the cutoff are hidden, revealing the optimized shape.",
+    en: "Elements below the threshold are hidden, revealing the optimized shape.",
     de: "Elemente unter der Schwelle werden ausgeblendet und legen die optimierte Form frei.",
     fr: "Les éléments sous le seuil sont masqués et révèlent la forme optimisée.",
     it: "Gli elementi sotto la soglia sono nascosti e rivelano la forma ottimizzata.",
@@ -1053,6 +1217,20 @@ export const resultsMessages = defineMessages({
     pt: (field: string) =>
       `O resultado não contém o campo “${field}”; resolva novamente para calculá-lo.`,
   },
+  probeOffSurface: {
+    en: (gap: string) =>
+      `The point is ${gap} mm off the part's surface. Enter a point on it.`,
+    de: (gap: string) =>
+      `Der Punkt liegt ${gap} mm neben der Oberfläche des Bauteils. Geben Sie einen Punkt darauf ein.`,
+    fr: (gap: string) =>
+      `Le point est à ${gap} mm de la surface de la pièce. Saisissez un point sur celle-ci.`,
+    it: (gap: string) =>
+      `Il punto dista ${gap} mm dalla superficie del pezzo. Inserisci un punto su di essa.`,
+    es: (gap: string) =>
+      `El punto está a ${gap} mm de la superficie de la pieza. Introduce un punto sobre ella.`,
+    pt: (gap: string) =>
+      `O ponto está a ${gap} mm da superfície da peça. Insira um ponto sobre ela.`,
+  },
   noSurfaceTriangles: {
     en: "The mesh has no surface triangles to place a probe on",
     de: "Das Netz hat keine Oberflächendreiecke, auf die eine Sonde gesetzt werden kann",
@@ -1156,6 +1334,15 @@ export const resultsMessages = defineMessages({
     it: "Coefficiente di sicurezza allo snervamento",
     es: "Factor de seguridad frente a la fluencia",
     pt: "Fator de segurança ao escoamento",
+  },
+  // On hover over the mark of a displacement larger than the part.
+  beyondThePart: {
+    en: "Larger than the part: a linear solve holds only for small displacements. Check the loads and units.",
+    de: "Größer als das Bauteil: Eine lineare Berechnung gilt nur für kleine Verschiebungen. Prüfen Sie Lasten und Einheiten.",
+    fr: "Plus grand que la pièce : un calcul linéaire ne vaut que pour de petits déplacements. Vérifiez les charges et les unités.",
+    it: "Più grande del pezzo: un calcolo lineare vale solo per piccoli spostamenti. Controlla carichi e unità.",
+    es: "Mayor que la pieza: un cálculo lineal solo vale para desplazamientos pequeños. Revisa las cargas y las unidades.",
+    pt: "Maior que a peça: um cálculo linear só vale para pequenos deslocamentos. Verifique as cargas e as unidades.",
   },
   safetyOnMax: {
     en: "On max σ_vm",

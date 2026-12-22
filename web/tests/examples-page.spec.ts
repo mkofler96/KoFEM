@@ -79,9 +79,10 @@ test("/examples/ lists every example, links its page and shows the results", asy
   await expect(page.getByTestId("disclaimer")).toContainText(
     "not certified for safety-critical design",
   );
-  await expect(page.locator(".meta").first()).toContainText(
-    `engine ${data.engine}`,
-  );
+  // The engine build is named on hover, not in the text (KOF-634).
+  await expect(
+    page.locator(".meta").first().locator(".build-name"),
+  ).toHaveAttribute("title", `Engine build ${data.engine}`);
 
   // One entry per example, each with its figure and a link to its page; every
   // benchmark also has a row in the results table.
@@ -213,6 +214,15 @@ test("every example has its own indexable page with figure, model and result", a
           `[data-study="${s.id}"] figure.chart picture.theme-light img[src$="-${name}.png"]`,
         );
       await expect(chart("mesh-convergence")).toBeVisible();
+      // The legend names the series only (KOF-646).
+      await expect(
+        page
+          .locator(`[data-study="${s.id}"] figure.chart .legend .key`)
+          .first(),
+      ).toBeVisible();
+      await expect(
+        page.locator(`[data-study="${s.id}"] figure.chart .legend .dot`),
+      ).toHaveCount(0);
       // Observed against expected rates, unless the study says why it has none.
       if (s.rates.noRate)
         await expect(chart("convergence-rate")).toHaveCount(0);

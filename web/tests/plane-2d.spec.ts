@@ -89,6 +89,15 @@ async function choosePlaneStress(page: Page): Promise<void> {
   );
 }
 
+// The plate's top face as the basis, once the body panel shows it: the pick
+// resolves after the click, and meshing before it would find no basis.
+async function pickTopFace(page: Page): Promise<void> {
+  await page.getByTestId("plane-basis-pick-face").click();
+  await lookFrom(page, [0, 0, 1]);
+  await clickModelAt(page, [30, 30, THICKNESS]);
+  await expect(page.getByTestId("body-plane-basis-1")).toContainText("Face");
+}
+
 async function meshIt(page: Page): Promise<void> {
   await openTree(page, "add-mesh");
   await page.getByTestId("max-element-size").fill("4");
@@ -109,7 +118,7 @@ async function supportAndPull(
   await addBoundary(page, "bc");
   await page.getByTestId("pick-geometry-edge").click();
   await clickModelAt(page, [0, -(HALF - 1), level]);
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 
   await addBoundary(page, "load");
   await page.getByTestId("pick-geometry-edge").click();
@@ -142,12 +151,9 @@ test("a plate with a hole as 2D plane stress on its top face shows σyy @pipelin
   page,
 }) => {
   await choosePlaneStress(page);
-  await page.getByTestId("plane-basis-pick-face").click();
-  await lookFrom(page, [0, 0, 1]);
-  await clickModelAt(page, [30, 30, THICKNESS]);
+  await pickTopFace(page);
 
   // The plate is a prism along z: the thickness comes from the part.
-  await expect(page.getByTestId("body-plane-basis-1")).toContainText("Face");
   await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
   const set = await planeState(page);
   expect(set.basis?.kind).toBe("face");
@@ -178,6 +184,29 @@ test("a plate with a hole as 2D plane stress on its top face shows σyy @pipelin
     "data-balanced",
     "true",
   );
+});
+
+// KOF-626: a 2D model's supports act on the section's edges and hold the
+// directions in its plane, so the support form starts on Edge and offers
+// those alone: Ux and Uy for a plate on its top face, no Uz, no rotations.
+test("the support form on a 2D body starts on Edge and offers Ux, Uy @pipeline", async ({
+  page,
+}) => {
+  await choosePlaneStress(page);
+  await pickTopFace(page);
+  await meshIt(page);
+
+  await lookFrom(page, [0, 0, 1]);
+  await addBoundary(page, "bc");
+  await expect(page.getByTestId("pick-geometry-edge")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await clickModelAt(page, [0, -(HALF - 1), THICKNESS]);
+  await expect(page.getByRole("checkbox", { name: "Ux" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Uy" })).toBeVisible();
+  for (const hidden of ["Uz", "Rx", "Ry", "Rz"])
+    await expect(page.getByRole("checkbox", { name: hidden })).toHaveCount(0);
 });
 
 test("the same plate on a cut plane through its middle @pipeline", async ({
@@ -224,9 +253,7 @@ test("a 2D body without a thickness is refused in the Mesh step @pipeline", asyn
   page,
 }) => {
   await choosePlaneStress(page);
-  await page.getByTestId("plane-basis-pick-face").click();
-  await lookFrom(page, [0, 0, 1]);
-  await clickModelAt(page, [30, 30, THICKNESS]);
+  await pickTopFace(page);
   await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
   await page.getByTestId("body-plane-thickness-1").fill("");
 
@@ -242,9 +269,7 @@ test("a load out of the plane warns on its card and refuses the solve, until it 
   page,
 }) => {
   await choosePlaneStress(page);
-  await page.getByTestId("plane-basis-pick-face").click();
-  await lookFrom(page, [0, 0, 1]);
-  await clickModelAt(page, [30, 30, THICKNESS]);
+  await pickTopFace(page);
   await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
   await meshIt(page);
   await supportAndPull(page, THICKNESS, ["0", "0", "500"]);
@@ -268,11 +293,28 @@ test("a load out of the plane warns on its card and refuses the solve, until it 
   await form.getByRole("button", { name: "Save" }).click();
   await expect(warning).toHaveCount(0);
   // 10 kN over the 100 mm edge of the 5 mm plate: the 20 MPa far field.
-  await expect(page.getByTestId("group-summary")).toHaveText(
+  await expect(page.getByTestId("group-summary")).toHaveAccessibleName(
     "100 mm × 5 mm → 20 MPa",
   );
 
   const peak = await solveAndShowSyy(page);
   expect(peak).toBeGreaterThan(2.4 * NOMINAL);
   expect(peak).toBeLessThan(3.6 * NOMINAL);
+});
+
+// KOF-629: what a 2D model cannot run is not offered. The level set and the
+// refinement study (which re-meshes in 3D) are refused for it, so the
+// Optimize panel has no method choice and Studies → + Add no refinement.
+test("a 2D model is offered neither the level set nor a refinement study @pipeline", async ({
+  page,
+}) => {
+  await choosePlaneStress(page);
+  await openTree(page, "topopt");
+  await expect(page.getByTestId("optimize-panel")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Level set", exact: true }),
+  ).toHaveCount(0);
+  await page.getByTestId("tree-add-studies").click();
+  await expect(page.getByTestId("add-study-static")).toBeVisible();
+  await expect(page.getByTestId("add-study-refinement")).toHaveCount(0);
 });

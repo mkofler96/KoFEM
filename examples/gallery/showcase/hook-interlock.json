@@ -1,0 +1,211 @@
+{
+  "id": "hook-interlock",
+  "name": "Hook interlock, held by contact",
+  "script": "examples:generate-hook-interlock",
+  "headline": "The slot floors carry 100.6 N of the 100 N load; the wall pushes back with 90 N on the upright and 97 N on the tab tips",
+  "inputs": [
+    {
+      "symbol": "F",
+      "value": 100,
+      "unit": "N"
+    },
+    {
+      "symbol": "t",
+      "value": 1,
+      "unit": "mm"
+    },
+    {
+      "symbol": "g",
+      "value": 0.2,
+      "unit": "mm"
+    },
+    {
+      "symbol": "E",
+      "value": 210000,
+      "unit": "MPa"
+    },
+    {
+      "symbol": "ν",
+      "value": 0.3,
+      "unit": ""
+    }
+  ],
+  "mesh": {
+    "elements": "63,687 linear 4-node tetrahedra (P1)",
+    "nodes": 15392,
+    "dofs": 46176,
+    "maxElementSize": 0.6
+  },
+  "fe": 100.57075492453711,
+  "readout": null,
+  "handCheck": {
+    "quantity": "Contact force on the slot floors",
+    "formula": "F",
+    "value": 100,
+    "unit": "N"
+  },
+  "contacts": [
+    {
+      "name": "Hooks on slot floors",
+      "normalForce": 100.571,
+      "force": [
+        7.17569,
+        0.0731159,
+        100.314
+      ],
+      "touching": 10,
+      "nodes": 302,
+      "centre": [
+        0.903713,
+        -0.00310858,
+        10.2
+      ]
+    },
+    {
+      "name": "Upright on wall front",
+      "normalForce": 89.631,
+      "force": [
+        89.3442,
+        -0.00223992,
+        -7.1662
+      ],
+      "touching": 23,
+      "nodes": 357,
+      "centre": [
+        1.2,
+        -0.0138066,
+        4
+      ]
+    },
+    {
+      "name": "Hook tips on wall back",
+      "normalForce": 96.7616,
+      "force": [
+        -96.5184,
+        0.00398593,
+        6.85531
+      ],
+      "touching": 56,
+      "nodes": 230,
+      "centre": [
+        -0.2,
+        -0.0445747,
+        10.05
+      ]
+    },
+    {
+      "name": "Hooks on slot sides at −Y",
+      "normalForce": 0,
+      "force": [
+        0,
+        0,
+        0
+      ],
+      "touching": 0,
+      "nodes": 63
+    },
+    {
+      "name": "Hooks on slot sides at +Y",
+      "normalForce": 0.0748611,
+      "force": [
+        -0.00139282,
+        -0.0748639,
+        -0.00356211
+      ],
+      "touching": 7,
+      "nodes": 67
+    }
+  ],
+  "couple": {
+    "loadX": 6.78103,
+    "hand": {
+      "floorX": 1,
+      "uprightZ": 4,
+      "tipZ": 10.049999999999999,
+      "a": 5.78103,
+      "h": 6.05,
+      "H": 95.5542
+    },
+    "solve": {
+      "a": 5.87732,
+      "h": 6.05,
+      "H": 97.1457
+    }
+  },
+  "clamp": {
+    "force": [
+      0.000145486,
+      -0.00000202156,
+      99.9999
+    ],
+    "springShare": 4.41534e-7
+  },
+  "iterations": 9,
+  "largeDeformation": {
+    "increments": 2
+  },
+  "meshStudy": {
+    "fine": {
+      "maxElementSize": 0.4,
+      "minElementSize": 0.04,
+      "elements": 86461,
+      "solveSeconds": 351
+    },
+    "contacts": [
+      {
+        "name": "Hooks on slot floors",
+        "coarse": 100.571,
+        "fine": 100.669
+      },
+      {
+        "name": "Upright on wall front",
+        "coarse": 89.631,
+        "fine": 89.465
+      },
+      {
+        "name": "Hook tips on wall back",
+        "coarse": 96.7616,
+        "fine": 96.8175
+      },
+      {
+        "name": "Hooks on slot sides at −Y",
+        "coarse": 0,
+        "fine": 0
+      },
+      {
+        "name": "Hooks on slot sides at +Y",
+        "coarse": 0.0748611,
+        "fine": 0.0763503
+      }
+    ]
+  },
+  "maxDisplacement": 1.12925,
+  "stress": {
+    "p99": 204.747,
+    "peak": 1366.7
+  },
+  "solveSeconds": 167,
+  "figure": {
+    "field": "vonMises",
+    "unit": "MPa",
+    "min": 0.0004441809448351245,
+    "max": 204.74665464593906,
+    "cap": "99th percentile of the volume",
+    "peak": 1366.6959373530742,
+    "deform": 1,
+    "width": 1200,
+    "height": 900
+  },
+  "page": {
+    "summary": "A sheet-metal clip hung in a slotted bracket and held by contact alone: where the load goes, and what the contact spikes are not.",
+    "model": "The clip's two tabs hook through the bracket's slots across 0.2 mm gaps; its plate carries F; the bracket's base is clamped.",
+    "supports": "The bracket's base clamped (Ux, Uy, Uz). Nothing holds the clip but contact.",
+    "loads": "F = 100 N downwards (−z), spread over the top of the clip's plate.",
+    "measured": "The force each contact carries, against the statics of the clip as a free body.",
+    "mesh": "Netgen, linear tetrahedra",
+    "source": "Statics of the clip"
+  },
+  "engine": "engine-07087884861f",
+  "fem": "fem-1203795d3244",
+  "generated": "2026-12-21"
+}

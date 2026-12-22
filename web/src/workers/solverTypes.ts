@@ -4,6 +4,7 @@
 import type { PlaneSolveInput } from "../lib/solve/planeRust.js";
 import type { PlaneBasis } from "../lib/planeBasis.js";
 import type { BeamBody } from "../lib/beamBodies.js";
+import type { Mesher } from "../lib/netgenRs.js";
 import type {
   SplitGeometryOptions,
   BooleanGeometryOptions,
@@ -122,14 +123,17 @@ export interface Load {
 //   force    — total force vector spread as a uniform traction over the face
 //   pressure — scalar magnitude applied as -p·n̂ (outward normal; + pushes in)
 //   traction — traction vector applied directly
+//   moment   — moment vector, spread as the linear traction that carries it
 // `name` (the load group's) and `unmatchedSelections` (selections that span no
 // face of the mesh) let the solve refuse a load it cannot apply in full, by
 // name (surfaceLoadRefusal, KOF-411).
 export interface SurfaceLoad {
-  type: "force" | "pressure" | "traction";
+  type: "force" | "pressure" | "traction" | "moment";
   faces: number[][];
   force?: [number, number, number];
   pressure?: number;
+  // A moment's vector (N·mm) about the faces' area centroid.
+  moment?: [number, number, number];
   name?: string;
   unmatchedSelections?: number;
   // Per face: the area it stands for, per unit of its own area. A shell
@@ -165,13 +169,15 @@ export interface SplitConeTipsPayload {
   format: string;
   faceIds: number[];
 }
-export interface RemoveFacesPayload {
-  // The current geometry file and its format — reloaded before the removal.
+export interface RepairFacesPayload {
   bytes: Uint8Array;
   format: string;
   faceIds: number[];
+  // mm
+  maxWidth: number;
 }
 export interface VolumeMeshPayload {
+  mesher: Mesher;
   bytes?: Uint8Array;
   format?: string;
   maxElementSize?: number;
@@ -314,9 +320,10 @@ export type SolvePayload = VolumeSolvePayload | PlaneSolvePayload;
 // Topology-optimization request: the same model the static solve takes (mesh +
 // materials + BCs/loads + ties/couplings) plus the TO settings block. The design
 // domain follows the element mix — all-solid, all-shell, or coupled shell/solid
-// (KOF-237). Couplings join the coupled design domain exactly as they do for
-// the solve; a tie is refused in every domain (routeTopOpt). Element order does
-// not apply (linear tets + DKT facets).
+// (KOF-237) — or is a 2D model's triangles (KOF-611). Couplings join the
+// coupled design domain exactly as they do for the solve; a tie is refused in
+// every domain (routeTopOpt). Element order applies to a 2D model only; the 3D
+// domains take linear tets and DKT facets.
 export interface TopOptPayload {
   nodes: Node[];
   elements: Element[];
@@ -334,6 +341,9 @@ export interface TopOptPayload {
   temperature?: TemperatureLoad | null;
   // Large deformation; the optimizer, which is linear, refuses it.
   largeDeformation?: LargeDeformation | null;
+  // A 2D model's plane solve input (planeSolveInput), whose triangles are the
+  // design domain (KOF-611); absent for a 3D model.
+  plane?: PlaneSolveInput;
   settings: TopOptSettings;
 }
 

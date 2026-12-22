@@ -10,7 +10,7 @@ import {
   buildReport,
   type ReportInput,
 } from "../../src/lib/report/buildReport";
-import { renderReport } from "../../src/lib/report/renderReport";
+import { renderReport, texNumber } from "../../src/lib/report/renderReport";
 import type { ContactResult } from "../../src/lib/contact";
 import type { ContactGroup, TieGroup } from "../../src/store/modelStore";
 import type {
@@ -25,6 +25,7 @@ import {
   type Extrapolator,
 } from "../../src/lib/refinementStudy";
 import type { DensityResult } from "../../src/store/topOptSlice";
+import type { BeamSection } from "../../src/workers/solverTypes";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -78,7 +79,8 @@ const element = (
 ): Element => ({
   id,
   type,
-  nodeIds: type === "CTRIA3" ? [1, 2, 3] : [1, 2, 3, 4],
+  nodeIds:
+    type === "CTRIA3" ? [1, 2, 3] : type === "CBEAM" ? [1, 2] : [1, 2, 3, 4],
   propertyId,
 });
 
@@ -87,6 +89,7 @@ function input(
   properties: Property[],
   elements: Element[],
   given: SolverResult | null,
+  beamSections: ReadonlyMap<number, BeamSection> = new Map(),
 ): ReportInput {
   const solved =
     given?.run && given.run.properties.length === 0
@@ -97,15 +100,17 @@ function input(
     createdAt: "25 November 2026",
     version: "dev",
     nodes: [1, 2, 3, 4].map((id) => ({ id, x: id, y: 0, z: 0 })),
+    nodeCount: 4,
     elements,
     properties,
     materials: [steel],
+    beamSections,
     bcGroups: [
       {
         id: 1,
         name: "Clamp",
         dofs: [0, 1, 2],
-        value: 0,
+        values: [0, 0, 0],
         faces: [{ id: 1, label: "Face 1", nodeIds: [1] }],
       },
     ],
@@ -120,8 +125,10 @@ function input(
         faces: [{ id: 2, label: "Face 2", nodeIds: [4] }],
       },
     ],
+    interfaces: null,
     tieGroups: [],
     contactGroups: [],
+    generalContact: null,
     temperature: null,
     meshSizes: { max: 5, min: 0.5, regions: {} },
     result: solved,
@@ -136,13 +143,20 @@ function input(
     topology: null,
     contactFigure: null,
     legend: {
-      title: "|U| [mm]",
+      title: "|u| [mm]",
       min: 0,
       max: 1.5,
       clampsAbove: false,
       clampsBelow: false,
     },
     figureField: "Displacement (magnitude)",
+    averaging: { method: "element", threshold: 1, acrossBodies: true },
+    shellSurface: null,
+    deformFactor: 10,
+    resultNotes: [],
+    probes: [],
+    probeField: "Displacement (magnitude)",
+    probeUnit: "mm",
   };
 }
 
@@ -248,6 +262,87 @@ describe("the report's bodies", () => {
     expect(strain.bodies[0].elementType).toBe(
       "2D plane strain, triangles in Plane z = 2.5 mm, depth 40 mm",
     );
+  });
+
+  // A 10 × 20 mm rectangle: A = 200 mm², Iy = 20·10³/12, Iz = 10·20³/12.
+  const rectangle: BeamSection = {
+    area: 200,
+    iy: 1666.6667,
+    iz: 6666.6667,
+    iyz: 0,
+    torsionConstant: 4577.4,
+    shearAreas: [166.7, 166.7],
+    sectionY: [0, 1, 0],
+  };
+
+  test("a beam body states its section's A, I and J (KOF-602)", () => {
+    const doc = buildReport(
+      input(
+        [
+          { id: 1, materialId: 1 },
+          { id: 2, materialId: 1, discretization: "beam" },
+        ],
+        [
+          element(1, "CTETRA", 1),
+          element(2, "CBEAM", 2),
+          element(3, "CBEAM", 2),
+        ],
+        result(run("coupled")),
+        new Map([[2, rectangle]]),
+      ),
+    );
+    expect(doc.bodies[1]).toMatchObject({
+      propertyId: 2,
+      family: "beam",
+      thickness: null,
+      elementType:
+        "Beam, 2-node Timoshenko, A 200 mm², Iy 1667 mm⁴, Iz 6667 mm⁴, J 4577 mm⁴",
+      elementCount: 2,
+    });
+    expect(renderReport(doc)).toContain(
+      'data-testid="report-body-2" data-element="beam"',
+    );
+  });
+
+  test("a beam body without its section is refused, not printed blank (KOF-602)", () => {
+    expect(() =>
+      buildReport(
+        input(
+          [{ id: 2, materialId: 1, discretization: "beam" }],
+          [element(1, "CBEAM", 2)],
+          result(run("coupled")),
+        ),
+      ),
+    ).toThrow(/beam elements of property 2 have no section/);
+  });
+
+  test("a model with beams says its stress numbers cover the solid regions only (KOF-602)", () => {
+    const html = renderReport(
+      buildReport(
+        input(
+          [
+            { id: 1, materialId: 1 },
+            { id: 2, materialId: 1, discretization: "beam" },
+          ],
+          [element(1, "CTETRA", 1), element(2, "CBEAM", 2)],
+          result(run("coupled")),
+          new Map([[2, rectangle]]),
+        ),
+      ),
+    );
+    expect(html).toContain(
+      'data-testid="report-solid-stress-only">Solid regions only: the beams&#39; stress is in the plot, not in these numbers yet.',
+    );
+    const solid = renderReport(
+      buildReport(
+        input(
+          [{ id: 1, materialId: 1 }],
+          [element(1, "CTETRA", 1)],
+          result(run("solid")),
+        ),
+      ),
+    );
+    expect(solid).not.toContain("report-solid-stress-only");
   });
 
   test("a body marked Shell on a solid mesh says it is idealised in the solve", () => {
@@ -441,6 +536,36 @@ describe("what the report refuses or says it lacks", () => {
   });
 });
 
+describe("a support's prescribed values (KOF-620)", () => {
+  const supportsOf = (values: number[]) => {
+    const given = input(
+      [{ id: 1, materialId: 1 }],
+      [element(1, "CTETRA", 1)],
+      result(run("solid")),
+    );
+    const doc = buildReport({
+      ...given,
+      bcGroups: [{ ...given.bcGroups[0], values }],
+    });
+    return { row: doc.supports[0], html: renderReport(doc) };
+  };
+
+  test("each held direction is listed at its own value", () => {
+    const { row, html } = supportsOf([0.5, 0.1, 0.6]);
+    expect(row).toMatchObject({ dofs: "Ux, Uy, Uz", values: [0.5, 0.1, 0.6] });
+    expect(html).toContain(
+      "<mn>0.5</mn><mo>,</mo><mn>0.1</mn><mo>,</mo><mn>0.6</mn>",
+    );
+  });
+
+  test("a support at one value for every direction states it once", () => {
+    const { html } = supportsOf([0, 0, 0]);
+    expect(html).toContain(
+      '<td>Ux, Uy, Uz</td><td class="n"><math><mn>0</mn></math></td>',
+    );
+  });
+});
+
 describe("the HTML file", () => {
   const html = renderReport(
     buildReport(
@@ -629,7 +754,7 @@ describe("the printed report", () => {
     const density: DensityResult = {
       density: new Float64Array(3),
       history,
-      converged: true,
+      outcome: "converged",
       iterations: 4,
       run: {
         method: "simp",
@@ -640,6 +765,8 @@ describe("the printed report", () => {
         moveLimit: 0.2,
         maxIterations: 200,
         tolerance: 0.01,
+        keepLoadsAndSupportsSolid: false,
+        projection: false,
       },
     };
     const html = renderReport(
@@ -661,6 +788,38 @@ describe("the printed report", () => {
       'data-testid="report-density-cutoff" data-value="0.5"',
     );
     expect(html).toContain('data-testid="report-figure-density"');
+  });
+
+  // KOF-629: a cancelled run's design is reported as such, never as converged.
+  test("a cancelled optimization says where it was cancelled", () => {
+    const history = [192.5, 120, 60].map((c, k) => ({
+      it: k + 1,
+      objective: c,
+      compliance: c,
+      volume: 0.5,
+      max_change: 0.1,
+    }));
+    const html = renderReport(
+      buildReport({
+        ...base(),
+        topology: {
+          result: {
+            density: new Float64Array(3),
+            history,
+            outcome: "cancelled",
+            iterations: 3,
+          },
+          threshold: 0.5,
+          figure: { src: "data:image/png;base64,CC", width: 300, height: 200 },
+        },
+      }),
+    );
+    expect(html).toContain("(cancelled — not converged)");
+    expect(html).toContain(
+      "cancelled at iteration <math><mn>3</mn></math>, not converged",
+    );
+    expect(html).not.toContain("(converged)");
+    expect(html).not.toContain("stopped at the limit");
   });
 });
 
@@ -705,12 +864,14 @@ const contactGroups: ContactGroup[] = [
     name: "Contact1",
     facesA: [face(3, [1, 2])],
     facesB: [face(4, [3, 4])],
+    finiteSliding: false,
   },
   {
     id: 2,
     name: "Contact2",
     facesA: [face(5, [5, 6])],
     facesB: [face(6, [7, 8]), face(7, [8, 9])],
+    finiteSliding: true,
   },
 ];
 
@@ -723,16 +884,26 @@ const contactResult: ContactResult = {
   contactIndex: new Uint32Array([0, 0, 1, 1, 1]),
   force: 16,
   iterations: 3,
+  general: null,
+  stabilisation: null,
 };
 
-function contactInput(): ReportInput {
+function contactInput(
+  solveRun: SolveRun = run("solid"),
+  contact: ContactResult = contactResult,
+): ReportInput {
   const base = input(
     [
       { id: 1, materialId: 1 },
       { id: 2, materialId: 1 },
     ],
-    [element(1, "CTETRA", 1), element(2, "CTETRA", 2)],
-    { ...result(run("solid")), contact: contactResult },
+    // Body 1 holds nodes 1–4, body 2 nodes 5–9: each surface lies on one.
+    [
+      element(1, "CTETRA", 1),
+      { id: 2, type: "CTETRA", nodeIds: [5, 6, 7, 8], propertyId: 2 },
+      { id: 3, type: "CTETRA", nodeIds: [6, 7, 8, 9], propertyId: 2 },
+    ],
+    { ...result(solveRun), contact },
   );
   return { ...base, contactGroups };
 }
@@ -755,18 +926,20 @@ describe("a report with contact (KOF-504)", () => {
       {
         id: 1,
         name: "Contact1",
-        facesA: ["Face 3"],
-        facesB: ["Face 4"],
+        facesA: ["Face 3 · Body 1"],
+        facesB: ["Face 4 · Body 1"],
         nodesA: 2,
         nodesB: 2,
+        sliding: "small",
       },
       {
         id: 2,
         name: "Contact2",
-        facesA: ["Face 5"],
-        facesB: ["Face 6", "Face 7"],
+        facesA: ["Face 5 · Body 2"],
+        facesB: ["Face 6 · Body 2", "Face 7 · Body 2"],
         nodesA: 2,
         nodesB: 3,
+        sliding: "finite",
       },
     ]);
   });
@@ -791,7 +964,7 @@ describe("a report with contact (KOF-504)", () => {
       html.indexOf("Mesh and solver"),
     );
     expect(boundary).toContain('data-testid="report-contact-def-1"');
-    expect(boundary).toContain("Face 6, Face 7");
+    expect(boundary).toContain("Face 6 · Body 2, Face 7 · Body 2");
     expect(html).toContain(
       'data-testid="report-contact-1" data-force="10" data-touching="1" data-total="2" data-peak="5"',
     );
@@ -806,6 +979,41 @@ describe("a report with contact (KOF-504)", () => {
     );
   });
 
+  // KOF-664: the counted side is the one with the smaller elements, which
+  // on a small face against a large one is also the side with fewer nodes;
+  // "finer" read as the side with more.
+  test("the note names the side whose nodes are counted by its element size", () => {
+    const html = renderReport(buildReport(contactInput()));
+    expect(html).toContain(
+      "Nodes are counted on the side with the smaller elements.",
+    );
+  });
+
+  // KOF-597: the springs that stabilise a body only contact holds under
+  // large deformation are part of the solution, up to a stated share.
+  test("states the share of a body's load stabilising springs carry", () => {
+    const stabilised = {
+      ...contactResult,
+      stabilisation: { nodeId: 4, share: 2.4e-4, limit: 1e-3 },
+    };
+    const doc = buildReport(contactInput(run("solid"), stabilised));
+    expect(doc.contact?.stabilisation).toEqual({
+      body: 1,
+      share: 2.4e-4,
+      limit: 1e-3,
+    });
+    const html = renderReport(doc);
+    expect(html).toContain(
+      'data-testid="report-contact-stabilisation" data-value="0.00024"',
+    );
+    expect(html).toContain("0.024 % of body 1&#39;s load (at most 0.1 %)");
+  });
+
+  test("states no stabilisation where the springs carry nothing", () => {
+    const html = renderReport(buildReport(contactInput()));
+    expect(html).not.toContain("report-contact-stabilisation");
+  });
+
   test("names the solve nonlinear, by active set, not linear elastic", () => {
     const html = renderReport(buildReport(contactInput()));
     expect(html).toContain(
@@ -817,6 +1025,70 @@ describe("a report with contact (KOF-504)", () => {
     expect(html).not.toContain("linear elastic, static");
   });
 
+  // KOF-597, KOF-613: how far each contact was let slide is its own setting.
+  test("states the sliding of each contact a linear solve used", () => {
+    const html = renderReport(buildReport(contactInput()));
+    expect(html).toContain(
+      'data-testid="report-contact-sliding-1" data-sliding="small"',
+    );
+    expect(html).toContain("Small sliding<");
+    expect(html).toContain(
+      'data-testid="report-contact-sliding-2" data-sliding="finite"',
+    );
+    expect(html).toContain("Finite sliding<");
+  });
+
+  test("a large-deformation contact solve is paired on the deformed surfaces", () => {
+    const html = renderReport(
+      buildReport(
+        contactInput({ ...run("solid"), largeDeformation: { increments: 4 } }),
+      ),
+    );
+    expect(html).toContain(
+      'data-testid="report-contact-sliding-1" data-sliding="finite"',
+    );
+    expect(html).not.toContain('data-sliding="small"');
+  });
+
+  test("states contact between all bodies with its search distance and sliding", () => {
+    const without = renderReport(buildReport(contactInput()));
+    expect(without).not.toContain("report-general-contact");
+    const auto = renderReport(
+      buildReport({
+        ...contactInput(),
+        generalContact: { limit: null, finiteSliding: false },
+      }),
+    );
+    expect(auto).toContain(
+      'data-testid="report-general-contact" data-sliding="small"',
+    );
+    expect(auto).toContain(
+      "Contact between all bodies: search distance Auto, small sliding",
+    );
+    const set = renderReport(
+      buildReport({
+        ...contactInput(),
+        generalContact: { limit: 0.3, finiteSliding: true },
+      }),
+    );
+    expect(set).toContain(
+      "Contact between all bodies: search distance 0.3 mm, finite sliding",
+    );
+  });
+
+  test("a solve without contact states no sliding", () => {
+    const html = renderReport(
+      buildReport(
+        input(
+          [{ id: 1, materialId: 1 }],
+          [element(1, "CTETRA", 1)],
+          result(run("solid")),
+        ),
+      ),
+    );
+    expect(html).not.toContain("report-contact-sliding");
+  });
+
   test("includes the contact pressure figure when its plot exists", () => {
     const without = renderReport(buildReport(contactInput()));
     expect(without).not.toContain("report-figure-contact-pressure");
@@ -826,6 +1098,42 @@ describe("a report with contact (KOF-504)", () => {
     expect(html).toContain('data-testid="report-figure-contact-pressure"');
     expect(html).toContain('src="data:image/png;base64,CC"');
     expect(html).toContain("Contact pressure [MPa]");
+  });
+
+  // KOF-632: "Contact between all bodies" finds its own interfaces, so a
+  // general contact solve has a result with no picked contact behind it.
+  test("a general contact solve without picked contacts reports what it found", () => {
+    const general = {
+      limit: 0.5,
+      interfaces: 2,
+      touchingInterfaces: 1,
+      candidatePairs: 40,
+      leftOut: 0,
+      rounds: 0,
+      overlaps: [],
+      narrowGaps: [],
+    };
+    const doc = buildReport({
+      ...contactInput(run("solid"), { ...contactResult, general }),
+      contactGroups: [],
+      generalContact: { limit: null, finiteSliding: false },
+    });
+    expect(doc.contact?.rows).toEqual([]);
+    expect(doc.contact?.general).toEqual({
+      interfaces: 2,
+      touchingInterfaces: 1,
+      force: 16,
+      touching: 4,
+      total: 5,
+      peak: 5,
+    });
+    const html = renderReport(doc);
+    expect(html).toContain(
+      'data-testid="report-contact-general" data-force="16" data-touching="4" data-total="5" data-peak="5"',
+    );
+    expect(html).toContain(
+      'data-testid="report-contact-interfaces" data-value="1" data-total="2"',
+    );
   });
 
   test("a contact result without the contacts that made it is refused", () => {
@@ -878,7 +1186,10 @@ describe("a report with ties (KOF-504)", () => {
   test("lists each tie with its surfaces, node counts, method and extent", () => {
     const base = input(
       [{ id: 1, materialId: 1 }],
-      [element(1, "CTETRA", 1)],
+      [
+        element(1, "CTETRA", 1),
+        { id: 2, type: "CTETRA", nodeIds: [4, 5, 6, 7], propertyId: 1 },
+      ],
       result(run("solid")),
     );
     const doc = buildReport({ ...base, tieGroups: ties });
@@ -886,8 +1197,8 @@ describe("a report with ties (KOF-504)", () => {
       {
         id: 1,
         name: "Tie1",
-        facesA: ["Face 3"],
-        facesB: ["Face 4"],
+        facesA: ["Face 3 · Body 1"],
+        facesB: ["Face 4 · Body 1"],
         nodesA: 2,
         nodesB: 3,
         method: "Constraint (MPC)",
@@ -896,8 +1207,8 @@ describe("a report with ties (KOF-504)", () => {
       {
         id: 2,
         name: "Tie2",
-        facesA: ["Face 5"],
-        facesB: ["Face 6"],
+        facesA: ["Face 5 · Body 1"],
+        facesB: ["Face 6 · Body 1"],
         nodesA: 1,
         nodesB: 1,
         method: "Node merge",
@@ -911,5 +1222,284 @@ describe("a report with ties (KOF-504)", () => {
     );
     expect(boundary).toContain('data-testid="report-tie-1"');
     expect(boundary).toContain('data-testid="report-tie-2"');
+  });
+});
+
+// KOF-632: the report says what the app did — the averaging it used, the
+// notes it showed beside the result, the scale the figures are drawn at —
+// and what it read: the probes, the shell surface and the reaction moments.
+describe("the report states what the app showed (KOF-632)", () => {
+  const solid = () =>
+    input(
+      [{ id: 1, materialId: 1 }],
+      [element(1, "CTETRA", 1)],
+      result(run("solid")),
+    );
+
+  test("states the averaging the plot used", () => {
+    const html = (method: "element" | "mean" | "patch" | "none") =>
+      renderReport(
+        buildReport({
+          ...solid(),
+          averaging: { method, threshold: 1, acrossBodies: true },
+        }),
+      );
+    expect(html("none")).toContain(
+      'data-testid="report-averaging" data-method="none"',
+    );
+    expect(html("none")).toContain("unaveraged");
+    expect(html("none")).not.toContain(
+      "averaged from the elements around them",
+    );
+    expect(html("patch")).toContain("patch recovery");
+    expect(html("element")).toContain("averaged from the elements around them");
+  });
+
+  test("lists the notes Results showed beside the result as warnings", () => {
+    const note = "On support “Clamp”: likely a singularity. Use P99 = 150 MPa.";
+    const html = renderReport(buildReport({ ...solid(), resultNotes: [note] }));
+    expect(html).toContain(note);
+    expect(html).not.toContain("None shown during the analysis.");
+  });
+
+  test("says the figures are drawn deformed, and at what scale", () => {
+    const html = renderReport(buildReport({ ...solid(), deformFactor: 105 }));
+    expect(html).toContain(
+      'data-testid="report-deform-scale" data-value="105"',
+    );
+    expect(html).toContain("deformed ×105");
+    const flat = renderReport(buildReport({ ...solid(), deformFactor: 0 }));
+    expect(flat).toContain("undeformed");
+  });
+
+  test("lists each probe with its point and value", () => {
+    const html = renderReport(
+      buildReport({
+        ...solid(),
+        probes: [
+          { name: "P1", at: [10, 0, 5], value: 12.5 },
+          { name: "P2", at: [20, 1, 0], value: 0.25 },
+        ],
+        probeField: "Von Mises stress",
+        probeUnit: "MPa",
+      }),
+    );
+    expect(html).toContain('data-testid="report-probe-P1" data-value="12.5"');
+    expect(html).toContain('data-testid="report-probe-P2" data-value="0.25"');
+  });
+
+  test("states the shell surface the stress is read on", () => {
+    const html = renderReport(buildReport({ ...solid(), shellSurface: "top" }));
+    expect(html).toContain(
+      'data-testid="report-shell-surface" data-surface="top"',
+    );
+    expect(html).toContain("Top (+normal)");
+    expect(renderReport(buildReport(solid()))).not.toContain(
+      "report-shell-surface",
+    );
+  });
+
+  test("states each support's reaction moment about its centroid", () => {
+    const base = solid();
+    const reactions = base.result?.reactions;
+    if (!reactions) throw new Error("the fixture has reactions");
+    const html = renderReport(
+      buildReport({
+        ...base,
+        result: {
+          ...base.result!,
+          reactions: {
+            ...reactions,
+            supports: [
+              {
+                ...reactions.supports[0],
+                moment: [0, 0, 2500],
+                centroid: [0, 5, 0],
+              },
+            ],
+          },
+        },
+      }),
+    );
+    expect(html).toContain(
+      'data-testid="report-reaction-moment-0" data-moment="0,0,2500"',
+    );
+  });
+});
+
+// KOF-665: the report counts the nodes the solve has unknowns at, the
+// number the Mesh panel shows, not only the mesh's corner nodes.
+const solidModel = () =>
+  input(
+    [{ id: 1, materialId: 1 }],
+    [element(1, "CTETRA", 1)],
+    result(run("solid")),
+  );
+
+describe("the report counts the solve's nodes (KOF-665)", () => {
+  test("a quadratic mesh's node count includes its edge nodes", () => {
+    const doc = buildReport({ ...solidModel(), nodeCount: 10 });
+    expect(doc.mesh.nodes).toBe(10);
+  });
+});
+
+// KOF-665: the moment table prints four significant figures in powers of
+// ten too, and a centroid coordinate at round-off as 0.
+describe("the reaction moment table prints its numbers (KOF-665)", () => {
+  test("a moment of 1e7 keeps four figures and round-off prints as 0", () => {
+    const base = solidModel();
+    const reactions = base.result?.reactions;
+    if (!reactions) throw new Error("the fixture has reactions");
+    const html = renderReport(
+      buildReport({
+        ...base,
+        result: {
+          ...base.result!,
+          reactions: {
+            ...reactions,
+            supports: [
+              {
+                ...reactions.supports[0],
+                moment: [0, 2.5e6, 1e7],
+                centroid: [0, 50, -7.781e-18],
+              },
+            ],
+          },
+        },
+      }),
+    );
+    const row = html.slice(
+      html.indexOf('data-testid="report-reaction-moment-0"'),
+    );
+    const cells = row.slice(0, row.indexOf("</tr>"));
+    expect(cells).toContain('<td class="n">0, 50, 0</td>');
+    expect(cells).not.toContain("e-18");
+    expect(texNumber(1e7, 4)).toBe("1.000×10^{7}");
+  });
+});
+
+// KOF-632: a support and a load on different faces never read "Face 1"
+// both; each face is named as the app names it, a contact face with its body.
+describe("the report names faces as the app does (KOF-632)", () => {
+  test("supports and loads name their CAD faces", () => {
+    const base = input(
+      [{ id: 1, materialId: 1 }],
+      [element(1, "CTETRA", 1)],
+      result(run("solid")),
+    );
+    const doc = buildReport({
+      ...base,
+      bcGroups: [
+        {
+          ...base.bcGroups[0],
+          faces: [
+            {
+              id: 1,
+              label: "Face 1",
+              nodeIds: [1],
+              geometry: "face",
+              cadFaceId: 2,
+            },
+          ],
+        },
+      ],
+      loadGroups: [
+        {
+          ...base.loadGroups[0],
+          faces: [
+            {
+              id: 2,
+              label: "Face 1",
+              nodeIds: [4],
+              geometry: "face",
+              cadFaceId: 7,
+            },
+          ],
+        },
+      ],
+    });
+    expect(doc.supports[0].faces).toEqual(["Face 2"]);
+    expect(doc.loads[0].faces).toEqual(["Face 7"]);
+  });
+
+  test("a contact face says which body it is on", () => {
+    const doc = buildReport({
+      ...contactInput(),
+      contactGroups: [
+        {
+          ...contactGroups[0],
+          facesA: [
+            {
+              id: 3,
+              label: "Face 1",
+              nodeIds: [1, 2],
+              geometry: "face",
+              cadFaceId: 4,
+            },
+          ],
+        },
+        contactGroups[1],
+      ],
+    });
+    expect(doc.contacts[0].facesA).toEqual(["Face 4 · Body 1"]);
+  });
+});
+
+// KOF-627: an interface is named in the report as in the model tree: by the
+// user's name, or by its two bodies until it has one. A removed interface and
+// the cut between two regions of one body join nothing the user set up.
+describe("the report's interfaces", () => {
+  const twoBodies: Property[] = [
+    { id: 1, materialId: 1 },
+    { id: 2, materialId: 1 },
+    { id: 3, materialId: 1, body: 2 },
+  ];
+  const base = () =>
+    input(twoBodies, [element(1, "CTETRA", 1)], result(run("solid")));
+  const iface = (id: number, bodyA: number, bodyB: number) => ({
+    id,
+    bodyA,
+    bodyB,
+    faceIds: [id],
+    type: "bonded" as const,
+  });
+
+  test("lists each interface by its name, with its bodies and type", () => {
+    const doc = buildReport({
+      ...base(),
+      interfaces: [
+        { ...iface(1, 1, 2), name: "Weld seam" },
+        iface(2, 1, 3),
+        { ...iface(3, 1, 2), removed: true },
+        iface(4, 2, 3),
+      ],
+    });
+    expect(doc.interfaces).toEqual([
+      {
+        id: 1,
+        name: "Weld seam",
+        bodies: "Body 1 ↔ Body 2 · Region 1",
+        type: "Bonded",
+      },
+      {
+        id: 2,
+        name: "Body 1 ↔ Body 2 · Region 2",
+        bodies: "Body 1 ↔ Body 2 · Region 2",
+        type: "Bonded",
+      },
+    ]);
+    const html = renderReport(doc);
+    const boundary = html.slice(
+      html.indexOf("Boundary conditions"),
+      html.indexOf("Mesh and solver"),
+    );
+    expect(boundary).toContain('data-testid="report-interface-1"');
+    expect(boundary).toContain("Weld seam");
+    expect(boundary).not.toContain('data-testid="report-interface-3"');
+  });
+
+  test("a model without interfaces has no interface table", () => {
+    const html = renderReport(buildReport({ ...base(), interfaces: null }));
+    expect(html).not.toContain("report-interface-");
   });
 });

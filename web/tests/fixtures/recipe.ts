@@ -14,6 +14,7 @@
 // written. Where the app has no control for a step the recipe asks for, the
 // driver throws a MissingUiCapability naming it instead of reaching around the UI.
 
+import { COMPLIANCE_UNIT } from "../../src/lib/topOptSettings";
 import type { ShellSurface, StressField } from "../../src/lib/stressFields";
 import { expect, type Page } from "@playwright/test";
 import { geometryCounts, importStepText } from "./split";
@@ -43,6 +44,7 @@ import {
   TESSELLATION_OPTIONS,
 } from "../../src/lib/engineOptions";
 import { solidMaxSizes } from "../../src/lib/regions";
+import { probePointAxes } from "../../src/lib/resultProbe";
 
 // ── The recipe contract, typed (mirrors the JSDoc in lib/recipe.mjs) ──────────
 
@@ -138,7 +140,9 @@ export type Probe =
       field: StressField;
       surface?: ShellSurface;
       at: Point;
-    });
+    })
+  // The normal force of the recipe's contact of that name (N).
+  | (ProbeCommon & { kind: "contactForce"; contact: string });
 
 // A stress field read at a point: read in the Results panel, not from a
 // snapshot (readStressAtPoint).
@@ -162,6 +166,8 @@ export interface OptimizeStep {
   moveLimit: number;
   maxIterations: number;
   tolerance: number;
+  projection: boolean;
+  keepLoadsAndSupportsSolid: boolean;
 }
 // An optimum has no closed form: the read-out is the run's final compliance.
 export interface ComplianceReadout {
@@ -182,6 +188,21 @@ export interface Tie {
   searchDistance?: number;
   method: "mpc" | "merge";
 }
+// A frictionless contact (recipe.mjs Contact): its two surfaces, picked as
+// for a tie, and its sliding.
+export interface Contact {
+  name: string;
+  facesA: FaceRef[];
+  facesB: FaceRef[];
+  sliding?: "finite";
+}
+// A surface-to-point coupling: the faces it grips, how, and the "Place at"
+// choice its reference point takes, by its label.
+export interface CouplingStep {
+  faces: FaceRef[];
+  kind: "distributing" | "kinematic";
+  placeAt: string;
+}
 interface RecipeSteps {
   step: () => string;
   splits: Split[];
@@ -194,6 +215,12 @@ interface RecipeSteps {
   loads: Load[];
   // Absent: the model has no tie (recipe.mjs Recipe).
   ties?: Tie[];
+  // Absent: the model has no contact (recipe.mjs Recipe).
+  contacts?: Contact[];
+  // Absent: small deformation (recipe.mjs Recipe).
+  largeDeformation?: { increments: number };
+  // Absent: the model has no coupling. Specs only; no case module has one.
+  couplings?: CouplingStep[];
   // Absent: no temperature change (recipe.mjs Recipe).
   temperature?: { formula: string };
 }
@@ -206,6 +233,8 @@ export interface OptimizationRecipe extends RecipeSteps {
   readout: ComplianceReadout;
 }
 export type Recipe = StaticRecipe | OptimizationRecipe;
+// What buildByHand performs: a recipe's steps, without its read-out.
+export type BuildSteps = RecipeSteps & { optimize?: OptimizeStep };
 
 // A recipe from a case module (plain JS): checked by the contract's own
 // validator, which throws a precise error on the first problem.
@@ -291,6 +320,15 @@ export interface Snapshot {
     searchDistance: number;
     method: string;
   }[];
+  contactGroups: {
+    name: string;
+    facesA: StoreFace[];
+    facesB: StoreFace[];
+    finiteSliding: boolean;
+  }[];
+  // The normal force each contact carried, in contactGroups' order, as its
+  // Contact section sums it; null when the result has no contact.
+  contactForces: number[] | null;
   elementOrder: number;
   // The 2D section's edges on the part's CAD faces (KOF-522); null for a 3D
   // mesh.
@@ -321,7 +359,25 @@ export function snapshot(page: Page): Promise<Snapshot> {
     const result = st.result as {
       displacements: Float64Array;
       vonMises?: Float64Array;
+      contact?: {
+        pressure: Float64Array;
+        area: Float64Array;
+        contactIndex: Uint32Array;
+      } | null;
     } | null;
+    const groups = st.contactGroups as Snapshot["contactGroups"];
+    const contact = result?.contact ?? null;
+    const contactForces =
+      contact === null
+        ? null
+        : groups.map((_, index) => {
+            let force = 0;
+            contact.contactIndex.forEach((own, node) => {
+              if (own === index)
+                force += contact.pressure[node] * contact.area[node];
+            });
+            return force;
+          });
     const plotted = (type: "Von Mises stress"): number[] => {
       const viewport = (
         window as unknown as {
@@ -354,6 +410,8 @@ export function snapshot(page: Page): Promise<Snapshot> {
       bcGroups: st.bcGroups as Snapshot["bcGroups"],
       loadGroups: st.loadGroups as Snapshot["loadGroups"],
       tieGroups: st.tieGroups as Snapshot["tieGroups"],
+      contactGroups: groups,
+      contactForces,
       elementOrder: st.elementOrder as number,
       planeEdges:
         (st.planeMesh as { edges: PlaneEdge[] } | null)?.edges ?? null,
@@ -430,13 +488,56 @@ export interface ResolvedFace {
   normal: Point;
 }
 
+// What finding a face to click needs from the store: the CAD tessellation, the
+// mesh's CAD faces and the properties. A snapshot carries the whole mesh too,
+// seconds of serialising on a large model for every face a recipe clicks.
+type FaceLookup = Pick<Snapshot, "tess" | "surfaceFaceIds" | "properties"> & {
+  elementTypes: string[];
+};
+
+function faceLookup(page: Page): Promise<FaceLookup> {
+  return page.evaluate(() => {
+    const st = (
+      window as unknown as {
+        __kofemStore: { getState(): Record<string, unknown> };
+      }
+    ).__kofemStore.getState();
+    const surface = st.stepSurface as {
+      points: Point[];
+      triangles: Point[];
+      faceIds?: number[];
+      bodyIds?: number[];
+    } | null;
+    if (!surface || !surface.faceIds || !surface.bodyIds)
+      throw new Error(
+        "faceLookup: no CAD geometry with face and body ids is loaded",
+      );
+    return {
+      tess: {
+        points: surface.points,
+        triangles: surface.triangles,
+        faceIds: surface.faceIds,
+        bodyIds: surface.bodyIds,
+      },
+      surfaceFaceIds: (st.surfaceFaceIds as number[] | null) ?? [],
+      properties: st.properties as Snapshot["properties"],
+      elementTypes: [
+        ...new Set((st.elements as { type: string }[]).map((e) => e.type)),
+      ],
+    };
+  });
+}
+
 // The CAD face whose display tessellation contains `at`: exactly one face within
 // the tessellation's chordal deflection (DEFLECTION_RELATIVE · model size), as
 // the contract's resolveFaceAt (and the node-side build) resolve it, so a point
 // on the true surface of a curved face resolves where the facets cut inside it.
 // Faces more than half the deflection farther than the nearest do not count:
 // the facets of a curved face beside a narrow one (a 40 mm rim on a 10 m shell).
-export function resolveFace(snap: Snapshot, at: Point): ResolvedFace {
+export function resolveFace(
+  snap: Pick<Snapshot, "tess">,
+  at: Point,
+): ResolvedFace {
   const { points, triangles, faceIds } = snap.tess;
   const tol = DEFLECTION_RELATIVE * modelSize(points);
   const hits = new Map<number, { dist: number; normal: Point }>();
@@ -608,7 +709,7 @@ async function clickFace(
   at: Point,
   target: PickTarget,
 ): Promise<number> {
-  const snap = await snapshot(page);
+  const snap = await faceLookup(page);
   const face = resolveFace(snap, at);
   // A support or load is picked on the mesh. A shell body's mesh is its
   // mid-surface: a face through the wall thickness (a plate's edge face) is
@@ -624,7 +725,7 @@ async function clickFace(
     !beamEnd &&
     !snap.surfaceFaceIds.includes(face.cadFaceId)
   ) {
-    const shellNote = snap.elements.some((e) => e.type === "CTRIA3")
+    const shellNote = snap.elementTypes.includes("CTRIA3")
       ? ", and it is not on the rim of the shell mid-surface either"
       : "";
     throw new MissingUiCapability(
@@ -766,9 +867,10 @@ async function pickGeometryFor(
   faces: FaceRef[],
   what: string,
 ): Promise<"face" | "edge"> {
-  const snap = await snapshot(page);
-  if (!snap.elements.some((e) => e.type === "CTRIA3" || e.type === "CPLANE3"))
+  const { elementTypes } = await faceLookup(page);
+  if (!elementTypes.includes("CTRIA3") && !elementTypes.includes("CPLANE3"))
     return "face";
+  const snap = await snapshot(page);
   const rim = snapshotRim(snap);
   const onRim = faces.map((f) =>
     rim.nodesByFace.has(resolveFace(snap, f.at).cadFaceId),
@@ -860,14 +962,14 @@ export async function applySplit(page: Page, split: Split): Promise<void> {
 
 // CAD bodies (not the shell sections a mesh derives).
 async function cadBodyIds(page: Page): Promise<number[]> {
-  return (await snapshot(page)).properties
+  return (await faceLookup(page)).properties
     .filter((p) => p.sourceBodyId === undefined)
     .map((p) => p.id);
 }
 
 // The CAD body a face is on: what a user opens in the tree after seeing the
 // face in the view.
-function cadBodyOfFace(snap: Snapshot, at: Point): number {
+function cadBodyOfFace(snap: Pick<Snapshot, "tess">, at: Point): number {
   const { cadFaceId } = resolveFace(snap, at);
   const triangle = snap.tess.faceIds.indexOf(cadFaceId);
   if (triangle < 0) throw new Error(`CAD face ${cadFaceId} has no triangle`);
@@ -879,7 +981,7 @@ export async function chooseElementType(
   discretization: Discretization,
 ): Promise<void> {
   if (discretization.kind === "mixed") {
-    const snap = await snapshot(page);
+    const snap = await faceLookup(page);
     const ids = await cadBodyIds(page);
     const named = discretization.bodies.map((b) =>
       cadBodyOfFace(snap, b.body.at),
@@ -965,7 +1067,7 @@ async function clickBasisFace(
   id: number,
   at: Point,
 ): Promise<void> {
-  const face = resolveFace(await snapshot(page), at);
+  const face = resolveFace(await faceLookup(page), at);
   const tried: string[] = [];
   for (const dir of viewDirections(face.normal)) {
     await lookFrom(page, dir);
@@ -1032,11 +1134,14 @@ export async function meshIt(
         const st = (
           window as unknown as {
             __kofemStore: {
-              getState(): { isMeshing: boolean; nodes: unknown[] };
+              getState(): {
+                activeRun: { kind: string } | null;
+                nodes: unknown[];
+              };
             };
           }
         ).__kofemStore.getState();
-        return !st.isMeshing && st.nodes.length > 0;
+        return st.activeRun?.kind !== "mesh" && st.nodes.length > 0;
       }),
     )
     .toBe(true);
@@ -1069,7 +1174,7 @@ async function checkShellThickness(
       ? discretization.bodies.filter(isShellBody)
       : [];
   if (discretization.kind === "mixed" && shellBodies.length === 0) return;
-  const snap = await snapshot(page);
+  const snap = await faceLookup(page);
   // The thickness the recipe gives the body a shell section came from.
   const thicknessOf = (sourceBodyId: number): number => {
     if (discretization.kind === "shell") return discretization.thickness;
@@ -1102,8 +1207,19 @@ async function checkShellThickness(
   }
 }
 
+function storeMaterials(page: Page): Promise<Snapshot["materials"]> {
+  return page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __kofemStore: { getState(): { materials: Snapshot["materials"] } };
+        }
+      ).__kofemStore.getState().materials,
+  );
+}
+
 async function createMaterial(page: Page, material: Material): Promise<number> {
-  const before = (await snapshot(page)).materials.map((m) => m.id);
+  const before = (await storeMaterials(page)).map((m) => m.id);
   await addMaterial(page);
   const field = (label: string) =>
     page.getByText(label, { exact: true }).locator("..").locator("input");
@@ -1116,7 +1232,7 @@ async function createMaterial(page: Page, material: Material): Promise<number> {
       .getByTestId("material-expansion")
       .fill(String(material.expansion));
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const materials = (await snapshot(page)).materials;
+  const materials = await storeMaterials(page);
   const created = materials.filter((m) => !before.includes(m.id));
   expect(created, "Save creates one material").toHaveLength(1);
   expect(created[0]).toMatchObject({
@@ -1145,7 +1261,7 @@ async function setMaterials(page: Page, recipe: Recipe): Promise<void> {
   for (const id of await cadBodyIds(page))
     await assignMaterial(page, id, shared);
   for (const entry of recipe.regionMaterials ?? []) {
-    const solid = cadBodyOfFace(await snapshot(page), entry.region.at);
+    const solid = cadBodyOfFace(await faceLookup(page), entry.region.at);
     await assignMaterial(
       page,
       solid,
@@ -1192,13 +1308,12 @@ async function addSupport(page: Page, support: Support): Promise<void> {
       continue;
     }
     if ((await box.isChecked()) !== wanted) await box.click();
+    if (wanted)
+      await page
+        .getByRole("textbox", { name: `${DOF_LABELS[dof]} value` })
+        .fill(String(support.value));
   }
-  await page
-    .getByText("Value", { exact: true })
-    .locator("..")
-    .locator("input")
-    .fill(String(support.value));
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   await expect(page.getByTestId("panel-title")).toHaveText(/^Support \d+$/);
   await nameGroup(page, support.name);
 }
@@ -1230,11 +1345,7 @@ function loadVector(load: Load): Point {
 async function addLoad(page: Page, load: Load): Promise<void> {
   await addBoundary(page, "load");
   await pickBoundary(page, load.faces, `"${load.name}"`);
-  await page
-    .getByText("Type", { exact: true })
-    .locator("..")
-    .locator("select")
-    .selectOption(load.kind);
+  await page.getByRole("combobox", { name: "Type" }).selectOption(load.kind);
   const input = (label: string) =>
     page.getByText(label, { exact: true }).locator("..").locator("input");
   if (load.kind === "pressure") {
@@ -1252,14 +1363,30 @@ async function addLoad(page: Page, load: Load): Promise<void> {
 }
 
 // The CAD body a face belongs to: the body of an element at one of its mesh
-// nodes (a face bounds one body; touching bodies would share it).
-function bodyOfFace(snap: Snapshot, at: Point): number {
-  const { cadFaceId } = resolveFace(snap, at);
-  const node = snap.surfaceTriangles[snap.surfaceFaceIds.indexOf(cadFaceId)];
-  if (!node) throw new Error(`CAD face ${cadFaceId} has no mesh triangle`);
-  const element = snap.elements.find((e) => e.nodeIds.includes(node[0]));
-  if (!element) throw new Error(`mesh node ${node[0]} is in no element`);
-  return element.propertyId;
+// nodes (a face bounds one body; touching bodies would share it). Looked up
+// in the page, which holds the mesh.
+async function bodyOfFace(page: Page, at: Point): Promise<number> {
+  const { cadFaceId } = resolveFace(await faceLookup(page), at);
+  return page.evaluate((face) => {
+    const st = (
+      window as unknown as {
+        __kofemStore: {
+          getState(): {
+            surfaceTriangles: number[][] | null;
+            surfaceFaceIds: number[] | null;
+            elements: { nodeIds: number[]; propertyId: number }[];
+          };
+        };
+      }
+    ).__kofemStore.getState();
+    if (!st.surfaceTriangles || !st.surfaceFaceIds)
+      throw new Error("the model has no mesh surface");
+    const node = st.surfaceTriangles[st.surfaceFaceIds.indexOf(face)];
+    if (!node) throw new Error(`CAD face ${face} has no mesh triangle`);
+    const element = st.elements.find((e) => e.nodeIds.includes(node[0]));
+    if (!element) throw new Error(`mesh node ${node[0]} is in no element`);
+    return element.propertyId;
+  }, cadFaceId);
 }
 
 // Show or hide bodies with their eye in the model tree, as a user does to see
@@ -1282,7 +1409,7 @@ async function setBodiesHidden(
 async function pickTieFaces(page: Page, faces: FaceRef[]): Promise<void> {
   const bodies = await cadBodyIds(page);
   for (const face of faces) {
-    const own = bodyOfFace(await snapshot(page), face.at);
+    const own = await bodyOfFace(page, face.at);
     const others = bodies.filter((body) => body !== own);
     await setBodiesHidden(page, others, true);
     await clickFace(page, face.at, "boundary");
@@ -1306,27 +1433,94 @@ async function addTie(page: Page, tie: Tie): Promise<void> {
   await expect(page.getByTestId("panel-title")).toHaveText(/^Tie \d+$/);
 }
 
-async function solve(page: Page): Promise<void> {
+// Boundary conditions → + Add → Contact: side A's faces, then side B's, each
+// clicked with the other body hidden; then its name and sliding.
+async function addContact(page: Page, contact: Contact): Promise<void> {
+  await addBoundary(page, "contact");
+  await pickTieFaces(page, contact.facesA);
+  await page.getByTestId("contact-side-b").click();
+  await pickTieFaces(page, contact.facesB);
+  await page.getByTestId("apply-contact").click();
+  await expect(page.getByTestId("panel-title")).toHaveText(/^Contact \d+$/);
+  await nameGroup(page, contact.name);
+  if (contact.sliding === "finite")
+    await page.locator('[data-testid^="contact-sliding-"]').check();
+}
+
+// Fill in a new coupling up to Apply. Each face is clicked with the other
+// bodies hidden, as for a tie: a bore's or slot's face lies behind the bolt
+// through it.
+export async function fillCoupling(
+  page: Page,
+  coupling: CouplingStep,
+): Promise<void> {
+  await addBoundary(page, "coupling");
+  await pickTieFaces(page, coupling.faces);
+  await page.getByTestId("coupling-kind").selectOption(coupling.kind);
+  await page
+    .getByTestId("coupling-place-at")
+    .selectOption({ label: coupling.placeAt });
+}
+
+async function addCoupling(page: Page, coupling: CouplingStep): Promise<void> {
+  await fillCoupling(page, coupling);
+  await page.getByTestId("apply-coupling").click();
+  await expect(page.getByTestId("panel-title")).toHaveText(/^Coupling \d+$/);
+}
+
+async function solve(
+  page: Page,
+  largeDeformation?: { increments: number },
+): Promise<void> {
   await openTree(page, "static");
+  if (largeDeformation !== undefined) {
+    await page.getByTestId("large-deformation").check();
+    await page
+      .getByTestId("load-increments")
+      .fill(String(largeDeformation.increments));
+  }
   const run = page.getByRole("button", { name: /Run static solve/ });
   await expect(run).toBeEnabled();
   await run.click();
-  const failed = page.getByText(/^Solver error:/);
-  await expect
-    .poll(async () => {
-      if (await failed.isVisible())
-        throw new Error((await failed.textContent()) as string);
-      return page.evaluate(() => {
-        const st = (
-          window as unknown as {
-            __kofemStore: {
-              getState(): { isRunning: boolean; result: unknown };
+  await awaitRun(page, /^Solver error:/, false, () =>
+    page.evaluate(() => {
+      const st = (
+        window as unknown as {
+          __kofemStore: {
+            getState(): {
+              activeRun: { kind: string } | null;
+              result: unknown;
             };
-          }
-        ).__kofemStore.getState();
-        return !st.isRunning && st.result !== null;
-      });
-    })
+          };
+        }
+      ).__kofemStore.getState();
+      return st.activeRun === null && st.result !== null;
+    }),
+  );
+}
+
+// Waits until `done` holds, and fails with the panel's error as soon as one
+// shows. A `long` run, the MBB beam's crisp design at 138 iterations, outlasts
+// the pipeline project's expect budget.
+async function awaitRun(
+  page: Page,
+  error: RegExp,
+  long: boolean,
+  done: () => Promise<boolean>,
+): Promise<void> {
+  const failed = page.getByText(error);
+  const check = async (): Promise<boolean> => {
+    if (await failed.isVisible())
+      throw new Error((await failed.textContent()) as string);
+    return done();
+  };
+  if (!long) {
+    await expect.poll(check).toBe(true);
+    return;
+  }
+  await expect
+    // eslint-disable-next-line kofem/no-test-timeouts -- the long run named above is longer than any other wait of the pipeline project
+    .poll(check, { timeout: 480_000 })
     .toBe(true);
 }
 
@@ -1341,10 +1535,14 @@ async function optimize(page: Page, step: OptimizeStep): Promise<void> {
     .click();
   const stress = page.getByTestId("topopt-stress-constraint");
   if (await stress.isChecked()) await stress.click();
+  await page.getByTestId("topopt-projection").setChecked(step.projection);
+  await page
+    .getByTestId("topopt-keep-loads-and-supports")
+    .setChecked(step.keepLoadsAndSupportsSolid);
   const fields: [string, number][] = [
-    ["Volume frac.", step.volumeFraction],
+    ["Volume fraction", step.volumeFraction],
     ["Penalty p", step.penalty],
-    ["Filter r_min", step.filterRadius],
+    ["Filter radius", step.filterRadius],
   ];
   for (const [label, value] of fields)
     await page.getByLabel(label, { exact: true }).fill(String(value));
@@ -1374,22 +1572,19 @@ async function optimize(page: Page, step: OptimizeStep): Promise<void> {
     moveLimit: String(step.moveLimit),
     maxIterations: String(step.maxIterations),
     tolerance: String(step.tolerance),
+    projection: step.projection,
+    keepLoadsAndSupportsSolid: step.keepLoadsAndSupportsSolid,
   });
   const run = page.getByRole("button", { name: /Run optimization/ });
   await expect(run).toBeEnabled();
   await run.click();
-  const failed = page.getByText(/^Optimization error:/);
-  await expect
-    .poll(
-      async () => {
-        if (await failed.isVisible())
-          throw new Error((await failed.textContent()) as string);
-        return page.getByTestId("topopt-final-compliance").count();
-      },
-      // eslint-disable-next-line kofem/no-test-timeouts -- ~100 iterations at about half a second each in the browser: longer than any other wait of the pipeline project
-      { timeout: 300_000 },
-    )
-    .toBe(1);
+  await awaitRun(
+    page,
+    /^Optimization error:/,
+    true,
+    async () =>
+      (await page.getByTestId("topopt-final-compliance").count()) === 1,
+  );
 }
 
 // The final compliance the Results panel's run summary shows after an
@@ -1416,7 +1611,9 @@ export async function readFinalCompliance(page: Page): Promise<number> {
   expect(value, "the panel shows the last iteration's compliance").toBe(
     last.compliance,
   );
-  await expect(shown).toHaveText(last.compliance.toExponential(3));
+  await expect(shown).toHaveText(
+    `${last.compliance.toExponential(3)} ${COMPLIANCE_UNIT}`,
+  );
   return value;
 }
 
@@ -1431,7 +1628,7 @@ export interface BuildReport {
 // or the optimization of a recipe with an optimize step.
 export async function buildByHand(
   page: Page,
-  recipe: Recipe,
+  recipe: BuildSteps,
 ): Promise<BuildReport> {
   const seconds: Record<string, number> = {};
   let mark = Date.now();
@@ -1457,10 +1654,13 @@ export async function buildByHand(
   for (const support of recipe.supports) await addSupport(page, support);
   for (const load of recipe.loads) await addLoad(page, load);
   for (const tie of recipe.ties ?? []) await addTie(page, tie);
+  for (const contact of recipe.contacts ?? []) await addContact(page, contact);
+  for (const coupling of recipe.couplings ?? [])
+    await addCoupling(page, coupling);
   if (recipe.temperature) await addTemperature(page, recipe.temperature);
   lap("boundary");
   if (recipe.optimize === undefined) {
-    await solve(page);
+    await solve(page, recipe.largeDeformation);
     lap("solve");
   } else {
     await optimize(page, recipe.optimize);
@@ -1556,7 +1756,14 @@ export function probeValue(snap: Snapshot, probe: Probe): number {
   const faceNodes = (faces: FaceRef[]) =>
     nodesOfFaces(snap, recipeFaceIds(snap, faces));
   let value: number;
-  if (probe.kind === "displacement") {
+  if (probe.kind === "contactForce") {
+    const index = snap.contactGroups.findIndex((g) => g.name === probe.contact);
+    if (index < 0)
+      throw new Error(`the model has no contact "${probe.contact}"`);
+    if (snap.contactForces === null)
+      throw new Error("the result carries no contact forces");
+    value = snap.contactForces[index];
+  } else if (probe.kind === "displacement") {
     if (probe.faces) {
       const nodes = faceNodes(probe.faces);
       value =
@@ -1630,12 +1837,23 @@ export async function readStressAtPoint(
   if (probe.surface !== undefined)
     await page.getByTestId("shell-surface").selectOption(probe.surface);
   const before = await page.locator('[data-testid^="probe-row-"]').count();
-  for (const [axis, value] of [
-    ["x", probe.at[0]],
-    ["y", probe.at[1]],
-    ["z", probe.at[2]],
-  ] as const)
-    await page.getByTestId(`probe-at-${axis}`).fill(String(value));
+  // A 2D model asks only for the coordinates in its plane (KOF-631).
+  const plane = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __kofemStore: {
+            getState(): {
+              planeMesh: { frame: { normal: [number, number, number] } } | null;
+            };
+          };
+        }
+      ).__kofemStore.getState().planeMesh?.frame ?? null,
+  );
+  for (const axis of probePointAxes(plane))
+    await page
+      .getByTestId(`probe-at-${axis}`)
+      .fill(String(probe.at[["x", "y", "z"].indexOf(axis)]));
   await page.getByTestId("probe-at-add").click();
   await expect(page.locator('[data-testid^="probe-row-"]')).toHaveCount(
     before + 1,

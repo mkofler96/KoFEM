@@ -25,6 +25,7 @@ import bimetallicStrip from "./bimetallic-strip.mjs";
 import plateWithHoleShell from "./plate-with-hole-shell.mjs";
 import mbbBeamTopopt from "./mbb-beam-topopt.mjs";
 import angleBracket from "./angle-bracket.mjs";
+import hookInterlock from "./hook-interlock.mjs";
 import plateWithHoleSymmetry from "./plate-with-hole-symmetry.mjs";
 import surfacePressure from "./surface-pressure.mjs";
 import tiePatchTest from "./tie-patch-test.mjs";
@@ -61,6 +62,7 @@ export default new Map([
   ["plate-with-hole-shell", plateWithHoleShell],
   ["mbb-beam-topopt", mbbBeamTopopt],
   ["angle-bracket", angleBracket],
+  ["hook-interlock", hookInterlock],
   ["plate-with-hole-symmetry", plateWithHoleSymmetry],
   ["surface-pressure", surfacePressure],
   ["tie-patch-test", tiePatchTest],

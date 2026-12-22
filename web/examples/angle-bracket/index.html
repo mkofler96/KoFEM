@@ -45,7 +45,7 @@
               "https://kofem.org/examples/angle-bracket.png",
               "https://kofem.org/examples/angle-bracket/angle-bracket-diagram.png"
             ],
-            "dateModified": "2026-12-07",
+            "dateModified": "2026-12-13",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -604,15 +604,6 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
-      }
       .dash {
         width: 16px;
         border-top: 2px dashed var(--muted);
@@ -796,6 +787,8 @@
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -894,6 +887,7 @@
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
             <li><a href="/examples/angle-bracket/" aria-current="page">Angle bracket, meshing the fillet</a></li>
             <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
       </nav>
@@ -984,12 +978,13 @@
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
             <li><a href="/examples/angle-bracket/" aria-current="page">Angle bracket, meshing the fillet</a></li>
             <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
         <button type="button" class="theme-toggle" hidden>Dark theme</button>
         </div>
       </details>
-      <p class="crumbs"><a href="/examples/#examples">Examples</a> / 2 of 3</p>
+      <p class="crumbs"><a href="/examples/#examples">Examples</a> / 2 of 4</p>
       <h1>Angle bracket, meshing the fillet</h1>
       <div class="lede">
         <p>A stress concentration needs small elements where the stress
@@ -1055,7 +1050,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 5 mm maximum element size: 14,220 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>21,839 nodes, 65,517 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-c54f47edb80f); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-768d6482e650">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-2e3c4281d03e">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The bracket is a STEP file in the example dataset. The two solid
@@ -1161,6 +1156,8 @@
         <a href="/theory/">Theory</a>
         <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

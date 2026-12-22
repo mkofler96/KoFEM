@@ -11,12 +11,14 @@
 // cut face is shared, so the mesh is conforming across it — and are not
 // listed as interfaces. A region can be promoted to a body of its own.
 
+import { parseStored } from "../i18n/numbers";
 import type { Element, Property } from "../store/geometrySlice";
 import { isCadBody } from "../store/geometrySlice";
 import { orderedDesignElements } from "./designElements";
 import { tr } from "../i18n/useLocale";
 import { geometryMessages } from "../i18n/messages/geometry";
 import { meshMessages } from "../i18n/messages/mesh";
+import { faceEntryName, type PickGeometry } from "./facePick";
 
 export type OptimizationRole = "design" | "solid" | "void";
 
@@ -183,17 +185,31 @@ export function solidsWithOwnSize(properties: Property[]): Property[] {
 // number — meshing must not guess what was meant.
 export function regionMaxSizes(properties: Property[]): Map<number, number> {
   const sizes = new Map<number, number>();
-  for (const p of properties.filter(isCadBody)) {
-    const raw = p.maxElementSize?.trim();
-    if (raw === undefined || raw === "") continue;
-    const size = parseFloat(raw);
-    if (!Number.isFinite(size) || size <= 0)
+  for (const { id, raw, size } of typedRegionSizes(properties)) {
+    if (size === null)
       throw new Error(
-        tr(meshMessages).regionSizeInvalid(solidName(properties, p.id), raw),
+        tr(meshMessages).regionSizeInvalid(solidName(properties, id), raw),
       );
-    sizes.set(p.id, size);
+    sizes.set(id, size);
   }
   return sizes;
+}
+
+/** The regions with a size of their own as typed; `size` is null for text that is not one. */
+export function typedRegionSizes(
+  properties: Property[],
+): { id: number; raw: string; size: number | null }[] {
+  return properties.filter(isCadBody).flatMap((p) => {
+    const raw = p.maxElementSize?.trim();
+    if (raw === undefined || raw === "") return [];
+    return [{ id: p.id, raw, size: parseElementSize(raw) }];
+  });
+}
+
+/** A max element size as typed, or null for text that is not one. */
+export function parseElementSize(text: string): number | null {
+  const size = parseStored(text);
+  return Number.isFinite(size) && size > 0 ? size : null;
 }
 
 // The elements topology optimization must keep solid or empty, as indices in
@@ -228,4 +244,34 @@ export function passiveElements(
   });
   if (solid.length === 0 && empty.length === 0) return undefined;
   return { solid, void: empty };
+}
+
+// A face of a contact or tie as its list names it (KOF-632): the face, and
+// the body it is on, "Face 7 · Body 2". A face picked between two bodies
+// names the body it was picked on; any other is on the body of its elements.
+export function connectionFaceName(
+  entry: {
+    label: string;
+    nodeIds: readonly number[];
+    geometry?: PickGeometry;
+    cadFaceId?: number;
+    solidId?: number;
+  },
+  index: number,
+  elements: readonly Pick<Element, "nodeIds" | "propertyId">[],
+  properties: Property[],
+): string {
+  const face = faceEntryName(entry, index);
+  if (entry.solidId !== undefined)
+    return `${face} · ${solidName(properties, entry.solidId)}`;
+  const [first] = entry.nodeIds;
+  const element = elements.find((e) => e.nodeIds.includes(first));
+  if (element === undefined)
+    throw new Error(`${face} lies on no element — the model is inconsistent`);
+  const property = properties.find((p) => p.id === element.propertyId);
+  if (property === undefined)
+    throw new Error(
+      `${face} lies on elements of property ${element.propertyId}, which the model does not have`,
+    );
+  return `${face} · ${elementBodyName(properties, property)}`;
 }

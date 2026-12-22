@@ -20,7 +20,7 @@ use std::f64::consts::PI;
 use kofem_shellize::geometry::{cross, dot, sub, tet_mesh_boundary, Vec3};
 use kofem_shellize::{
     extract_thin_wall_shells, shell_body_tets, ExtractOptions, ShellExtraction, ShellizeError,
-    ShellizeMesh,
+    ShellizeMesh, MAX_WALL,
 };
 
 /// Six tets per grid cell (Kuhn), corners numbered w + 2·u + 4·v.
@@ -129,7 +129,7 @@ fn extract(mesh: &ShellizeMesh) -> Result<ShellExtraction, ShellizeError> {
     extract_thin_wall_shells(
         mesh,
         &ExtractOptions {
-            max_wall: 15.0,
+            max_wall: MAX_WALL,
             shell_body_ids: Some(vec![1]),
         },
     )
@@ -255,7 +255,7 @@ fn thick_wall_is_not_found_without_a_shell_choice() {
     let shells = extract_thin_wall_shells(
         &cylindrical_panel_of(25.0),
         &ExtractOptions {
-            max_wall: 15.0,
+            max_wall: MAX_WALL,
             shell_body_ids: None,
         },
     )

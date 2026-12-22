@@ -179,6 +179,11 @@
     <priority>0.6</priority>
     <image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-whole-strip-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-quarter-strip-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-off-centre-pull-diagram.png</image:loc></image:image>
   </url>
+  <url>
+    <loc>https://kofem.org/examples/hook-interlock/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/hook-interlock.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/hook-interlock/hook-interlock-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/hook-interlock/hook-interlock-free-body.png</image:loc></image:image>
+  </url>
   <!-- examples:end -->
   <url>
     <loc>https://kofem.org/privacy/</loc>
@@ -204,8 +209,9 @@
   <url><loc>https://kofem.org/theory/numerical-methods/couplings/</loc><image:image><image:loc>https://kofem.org/theory/figures/coupling-bolt-idealisation.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/coupling-screw-sections.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/coupling-torsion-decay.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/numerical-methods/linear-solve/</loc><image:image><image:loc>https://kofem.org/theory/figures/cg-convergence.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/numerical-methods/multigrid/</loc><image:image><image:loc>https://kofem.org/theory/figures/multigrid-smoothing.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-aggregates.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-v-cycle.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-prolongator.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-scaling.png</image:loc></image:image></url>
+  <url><loc>https://kofem.org/theory/numerical-methods/bodies-held-by-contact/</loc></url>
   <url><loc>https://kofem.org/theory/results/displacement-and-stress/</loc><image:image><image:loc>https://kofem.org/theory/figures/stress-averaging.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/plate-hole-concentration.png</image:loc></image:image></url>
-  <url><loc>https://kofem.org/theory/results/nodal-and-element-results/</loc></url>
+  <url><loc>https://kofem.org/theory/results/nodal-and-element-results/</loc><image:image><image:loc>https://kofem.org/theory/figures/plane-recovery.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/results/interpretation-and-convergence/</loc><image:image><image:loc>https://kofem.org/theory/figures/convergence-rates.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/verification/axial-bar/</loc><image:image><image:loc>https://kofem.org/theory/figures/axial-bar.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/verification/strategy/</loc><image:image><image:loc>https://kofem.org/theory/figures/verification-validation.png</image:loc></image:image></url>

@@ -16,6 +16,7 @@ import { PlaneBasisSection } from "./PlaneBasisSection";
 import { itemSelection, type TreeTarget } from "../../store/viewSlice";
 import { useGeometry } from "../../hooks/useGeometry";
 import { useEngineGate } from "../../store/engineStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { SplitSection } from "./SplitSection";
 import { BooleanSection } from "./BooleanSection";
 import { EYE_ICON, EYE_OFF_ICON } from "./bodyIcons";
@@ -28,26 +29,32 @@ import {
   type BodyGroup,
   type OptimizationRole,
 } from "../../lib/regions";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatList, formatSignificant } from "../../i18n/numbers";
+import { HintIcon } from "./HintIcon";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import type { ShellRoute, ShellRouteReason } from "../../wasm/pkg/kofem_wasm";
+import { useJoinedBodies } from "../../hooks/useJoinedBodies";
 import styles from "./Panel.module.css";
 import { BeamChoiceNote, useBeamChoice } from "./BeamChoice";
 import { beamMessages } from "../../i18n/messages/beams";
 
 type GeometryText = (typeof geometryMessages)["en"];
 
-// Tooltip for a body's name: what the last mesh made of its walls. Empty for a
-// body the mesh left solid, so only shelled bodies carry the hint.
-function sectionsTip(
+// A Shell body's wall thickness from the last mesh, one per section; null for
+// a body the mesh left solid (KOF-633).
+function sectionsThickness(
   sections: Property[],
   text: GeometryText,
-): string | undefined {
-  if (sections.length === 0) return undefined;
-  const thicknesses = sections
-    .map((s) => (s.thickness === undefined ? "?" : `${s.thickness} mm`))
-    .join(", ");
-  return text.shellSections(sections.length, thicknesses);
+  intl: string,
+): string | null {
+  if (sections.length === 0) return null;
+  const thicknesses = sections.map((s) =>
+    s.thickness === undefined
+      ? "?"
+      : `${formatSignificant(s.thickness, 3, intl)} mm`,
+  );
+  return text.shellThickness(formatList(thicknesses, intl));
 }
 
 type MeshRoute = Extract<ShellRoute, { path: "mesh" }>;
@@ -97,11 +104,11 @@ const IGES_CARD_ICON = (
 
 // STEP / IGES import cards with their hidden file inputs.
 function ImportSection() {
-  const { isImporting, isRunning, stepImportError, importCadFile } =
-    useGeometry();
+  const { isImporting, stepImportError, importCadFile } = useGeometry();
   // A file picked while the engine loads waits for it; a failed engine
   // blocks the import with the reason on hover.
   const engine = useEngineGate();
+  const gate = useRunGate("geometry");
   const text = useT(geometryMessages);
   const importLabel = engine.waiting ? text.waitingForEngine : text.importing;
 
@@ -139,8 +146,8 @@ function ImportSection() {
       <div className={styles.cardGrid}>
         <button
           className={styles.importCard}
-          disabled={isImporting || isRunning || engine.blocked}
-          title={engine.reason}
+          disabled={isImporting || gate.blocked}
+          title={gate.reason}
           onClick={() => stepRef.current?.click()}
         >
           {STEP_CARD_ICON}
@@ -152,8 +159,8 @@ function ImportSection() {
 
         <button
           className={styles.importCard}
-          disabled={isImporting || isRunning || engine.blocked}
-          title={engine.reason}
+          disabled={isImporting || gate.blocked}
+          title={gate.reason}
           onClick={() => igesRef.current?.click()}
         >
           {IGES_CARD_ICON}
@@ -199,9 +206,11 @@ function BodyDetail({ id }: { id: number }) {
   const promoteRegion = useModelStore((s) => s.promoteRegion);
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const text = useT(geometryMessages);
+  const intl = useIntlTag();
   const planeText = useT(planeMessages);
   const beamText = useT(beamMessages);
   const beamChoice = useBeamChoice(id);
+  const joined = useJoinedBodies();
   if (!prop) return null;
   const roleLabels: Record<OptimizationRole, string> = {
     design: text.roleDesign,
@@ -214,9 +223,6 @@ function BodyDetail({ id }: { id: number }) {
 
   const hidden = hiddenBodyIds.includes(prop.id);
   const bodies = properties.filter(isCadBody);
-  // Several bodies, not just several regions of one: the regions of a body are
-  // connected by construction, so the bonding note is about bodies only.
-  const assembly = bodyGroups(properties).length > 1;
   const suppressed = prop.suppressed === true;
   // The last body still in the model cannot go — there would be nothing left.
   const lastBody =
@@ -228,14 +234,20 @@ function BodyDetail({ id }: { id: number }) {
   );
   const stillMeshed = mismatch.stillMeshed.includes(prop.id);
   const notMeshed = mismatch.missing.includes(prop.id);
-  const tip = sectionsTip(shellSectionsOf(properties, prop.id), text);
+  const thickness = sectionsThickness(
+    shellSectionsOf(properties, prop.id),
+    text,
+    intl,
+  );
   const route =
     prop.discretization === "shell"
       ? shellRoutes.find(
           (r): r is MeshRoute => r.body === prop.id && r.path === "mesh",
         )
       : undefined;
-  const unbonded = unconnectedBodies(interfaces, properties).includes(prop.id);
+  const unbonded = unconnectedBodies(interfaces, properties, joined).includes(
+    prop.id,
+  );
   // The material a body the mesh added was offered (KOF-413). A deleted one has
   // nothing to keep; the solve's pre-flight names that case.
   const offeredMaterial = materials.find((m) => m.id === prop.materialId);
@@ -337,7 +349,14 @@ function BodyDetail({ id }: { id: number }) {
       {isPlaneDiscretization(prop.discretization) && !suppressed && (
         <PlaneBasisSection body={prop} />
       )}
-      {tip && <p className={styles.formNote}>{tip}</p>}
+      {thickness !== null && (
+        <p className={styles.formNote}>
+          <span data-testid={`body-shell-thickness-${prop.id}`}>
+            {thickness}
+          </span>
+          <HintIcon symbol="ⓘ" hint={text.shellThicknessHint} tone="hint" />
+        </p>
+      )}
       {route && (
         <p
           className={styles.formNote}
@@ -366,12 +385,10 @@ function BodyDetail({ id }: { id: number }) {
           ))}
         </select>
       </div>
-      {unbonded ? (
+      {unbonded && (
         <p className={styles.fieldError} data-testid="body-unbonded-note">
           {text.unbondedNote}
         </p>
-      ) : (
-        assembly && <p className={styles.formNote}>{text.bodiesNote}</p>
       )}
       {isRegion && (
         <button

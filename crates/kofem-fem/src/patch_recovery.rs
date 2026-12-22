@@ -46,9 +46,22 @@
 //!   statistics (KOF-506): a sliver at a sharp feature does not weigh as much
 //!   as the large elements around it.
 //! - A node where groups meet (a fold, a shell standing on a solid) weighs
-//!   their values by the volume of their elements at the node, and a group
-//!   too small for any unique fit gives the volume-weighted mean of its
-//!   elements' values at the node.
+//!   their values by the volume of their elements at the node.
+//! - The elements a patch can grow to, a body (bodies that share nodes, when
+//!   averaging reaches across them) or a sheet between folds, can be too few
+//!   for a unique fit (KOF-609): one element; two or three linear
+//!   tetrahedra, or two triangles, of constant stress; four linear
+//!   tetrahedra around one edge, whose centroids always share a plane.
+//!   Patch recovery is defined there as the volume-weighted mean of the
+//!   elements' values at the node. For a lone tetrahedron or triangle that is
+//!   also what the fit to its own linear field gives. The alternative, a fit of reduced rank that
+//!   is level in the directions the samples do not span, extrapolates from
+//!   too little: of two equal regular tetrahedra with stresses a and b, the
+//!   far corner of the first would read 2.5 a − 1.5 b, outside both.
+//!   CalculiX's patch recovery likewise takes the average of the sampling
+//!   points of a patch of fewer than five hexahedra or quadratic tetrahedra
+//!   (`iavflag` in
+//!   <https://github.com/Dhondtguido/CalculiX/blob/master/src/zienzhu.f>).
 //! - A node no element uses (a coupling's reference point) has no value:
 //!   NaN (KOF-565). NaN rides in the same `f64` array across the WASM
 //!   boundary, and it fails every comparison and poisons every sum, so a fold
@@ -65,7 +78,7 @@ use crate::error::FemError;
 use crate::field_statistics::{
     check_elements, check_finite, invalid, weighted_elements, ElementMesh,
 };
-use crate::mesh::{cross, dot, sub};
+use crate::mesh::{cross, dot, sub, ElementOrder};
 use crate::plane::element::RULE as TRIANGLE_RULE;
 use crate::shell::normals::FEATURE_ANGLE_DEG;
 
@@ -127,16 +140,24 @@ pub enum NodalAveraging {
     /// Superconvergent patch recovery, as [`nodal_recovery_corners`].
     PatchRecovery,
     /// Each group of elements at a node by the method that reads its kind
-    /// best: solid elements by the mean, triangles (shell facets, a 2D
-    /// model's plane triangles) by patch recovery. A triangle's corner value
-    /// on a free edge is an extrapolation of its linear stress that differs
-    /// from its neighbours' by the element's own error, and a free edge's
-    /// nodes alternate between one or two triangles and three or four, so a
-    /// mean there alternates with them; a fit through the triangles' samples
-    /// does not. A linear tetrahedron's stress is constant, and a fit through
-    /// those constants, extrapolated to a free surface, overshoots a peak
-    /// that their mean does not.
-    ByElementType,
+    /// best: solid elements and a 2D model's quadratic triangles by the mean,
+    /// other triangles (shell facets, a 2D model's linear triangles) by patch
+    /// recovery. Such a triangle's corner value on a free edge is an
+    /// extrapolation of its stress that differs from its neighbours' by the
+    /// element's own error, and a free edge's nodes alternate between one or
+    /// two triangles and three or four, so a mean there alternates with them;
+    /// a fit through the triangles' samples does not. A linear tetrahedron's
+    /// stress is constant, and a fit through those constants, extrapolated to
+    /// a free surface, overshoots a peak that their mean does not. A quadratic
+    /// triangle's stress is linear, and the linear fit (stable at a boundary
+    /// node, see the module documentation) smooths away the variation its
+    /// samples carry: a 2D plate's hole-edge peak read 1.2 % under the exact
+    /// factor at a 1 mm mesh, against 0.3 % by the mean (KOF-635).
+    ByElementType {
+        /// The order the triangles were solved at: a 2D model's plane
+        /// triangles at either, shell facets always linear.
+        triangles: ElementOrder,
+    },
 }
 
 impl NodalAveraging {
@@ -145,7 +166,9 @@ impl NodalAveraging {
         match self {
             Self::None | Self::Mean => false,
             Self::PatchRecovery => true,
-            Self::ByElementType => kind == Kind::Triangle,
+            Self::ByElementType { triangles } => {
+                kind == Kind::Triangle && triangles == ElementOrder::Linear
+            }
         }
     }
 }
@@ -186,7 +209,7 @@ pub fn element_nodal_field(
     }
     let at = |element: usize, k: usize| values[offsets[element] + k];
     let samples = match options.method {
-        NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => {
+        NodalAveraging::PatchRecovery | NodalAveraging::ByElementType { .. } => {
             corner_samples(&model, &offsets, |at| [values[at]])
         }
         NodalAveraging::None | NodalAveraging::Mean => Vec::new(),
@@ -198,17 +221,18 @@ pub fn element_nodal_field(
         options.threshold,
         |node, region, members| match options.method {
             NodalAveraging::Mean => model.group_mean(node, members, &at),
-            NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => model.recovered(
-                node,
-                region,
-                options.method,
-                |group| model.group_mean(node, group, &at),
-                |origin, axes, patch| {
-                    model
-                        .fit(origin, axes, patch, &samples)
-                        .map(|[value]| value)
-                },
-            ),
+            NodalAveraging::PatchRecovery | NodalAveraging::ByElementType { .. } => model
+                .recovered(
+                    node,
+                    region,
+                    options.method,
+                    |group| model.group_mean(node, group, &at),
+                    |origin, axes, patch| {
+                        model
+                            .fit(origin, axes, patch, &samples)
+                            .map(|[value]| value)
+                    },
+                ),
             NodalAveraging::None => unreachable!("an unaveraged field returned above"),
         },
     ))
@@ -988,8 +1012,9 @@ impl<'a> Model<'a> {
     /// The value recovered at `node` from `groups`, each group's weighed by
     /// its elements' volume: `fit` over a patch about the node (its origin,
     /// the group's fitting axes, the patch's elements) where `method`
-    /// patches the group's kind and some patch gives a unique fit, `mean` of
-    /// the group otherwise.
+    /// patches the group's kind, `mean` of the group where it does not or
+    /// where the whole body or sheet is too small for a unique fit (see the
+    /// module documentation).
     fn recovered(
         &self,
         node: u32,
