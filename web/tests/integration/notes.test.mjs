@@ -50,6 +50,21 @@ test("an upcoming release is listed first and claims no release date", () => {
   expect(released).toContain("blob/v0.7.0/CHANGELOG.md");
 });
 
+// v0.1.0 to v0.3.0 were tagged before CHANGELOG.md existed; their entries
+// first appear in v0.4.0's.
+test("a release whose tag has no CHANGELOG links its section in a later tag's", () => {
+  const pages = renderNotesPages([
+    { ...release("0.4.0", "2026-10-24") },
+    { ...release("0.1.0", "2026-07-05"), changelogTag: "v0.4.0" },
+  ]);
+  expect(pageAt(pages, "notes/v0.1.0/index.html")).toContain(
+    "blob/v0.4.0/CHANGELOG.md#010---2026-07-05",
+  );
+  expect(pageAt(pages, "notes/v0.4.0/index.html")).toContain(
+    'blob/v0.4.0/CHANGELOG.md"',
+  );
+});
+
 test("only one release can be upcoming", () => {
   expect(() =>
     renderNotesPages([release("0.8.0", null), release("0.9.0", null)]),

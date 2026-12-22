@@ -5,6 +5,8 @@
 export default {
   version: "0.2.0",
   date: "2026-09-08",
+  // Tagged before CHANGELOG.md existed.
+  changelogTag: "v0.4.0",
   summary:
     "Shell elements, mixed shell/solid models and assemblies of several bodies, each with its own material.",
   notes: [],

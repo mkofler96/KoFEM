@@ -5,6 +5,8 @@
 export default {
   version: "0.3.0",
   date: "2026-09-28",
+  // Tagged before CHANGELOG.md existed.
+  changelogTag: "v0.4.0",
   summary:
     "Topology optimization with SIMP or level sets, on solid, shell and coupled models.",
   notes: [],

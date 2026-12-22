@@ -5,6 +5,8 @@
 export default {
   version: "0.1.0",
   date: "2026-07-05",
+  // Tagged before CHANGELOG.md existed.
+  changelogTag: "v0.4.0",
   summary:
     "The first release: import a STEP or IGES part, mesh it with tetrahedra and solve a linear-elastic solid in the browser.",
   notes: [],

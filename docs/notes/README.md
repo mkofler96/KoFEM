@@ -19,6 +19,8 @@ belong to. They use the Theory Guide's three-column layout and theme, plus
    listed first, says it is not released yet and has no changelog link. The
    release PR sets the date; `just test-web notes` fails while the version in
    `web/package.json` has notes without one.
+   A release whose tag has no `CHANGELOG.md` (v0.1.0 to v0.3.0) names the
+   first tag that has its section in `changelogTag`.
 2. List it in `web/notes/releases.mjs`.
 3. Run `cd web && bun run notes:generate` and commit the generated HTML and
    the sitemap's notes block.

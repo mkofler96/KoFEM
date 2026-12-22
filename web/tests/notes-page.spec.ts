@@ -7,6 +7,14 @@ import { releases } from "../notes/releases.mjs";
 const RELEASE = "/notes/v0.7.0/";
 const ARTICLE = "/notes/v0.7.0/rust-solver/";
 const TITLE = "Rewriting KoFEM’s finite-element solver in Rust";
+// Tagged before CHANGELOG.md existed: their section of v0.4.0's.
+const V040_CHANGELOG =
+  "https://github.com/mkofler96/KoFEM/blob/v0.4.0/CHANGELOG.md";
+const CHANGELOG_LINKS: Record<string, string> = {
+  "0.3.0": `${V040_CHANGELOG}#030---2026-09-28`,
+  "0.2.0": `${V040_CHANGELOG}#020---2026-09-08`,
+  "0.1.0": `${V040_CHANGELOG}#010---2026-07-05`,
+};
 
 test.describe("static notes", () => {
   test.use({ javaScriptEnabled: false });
@@ -104,6 +112,17 @@ test.describe("static notes", () => {
       ],
       ["Scordelis–Lo roof", "/examples/scordelis-lo-roof/"],
       ["patch-recovered", "/theory/results/nodal-and-element-results/"],
+      ["hook interlock", "/examples/hook-interlock/"],
+      ["Beams: a straight region solved on its axis", "/notes/v0.8.0/beams/"],
+      [
+        "2D plane stress and plane strain",
+        "/notes/v0.8.0/plane-stress-and-plane-strain/",
+      ],
+      [
+        "Contact and large deformation",
+        "/notes/v0.8.0/contact-and-large-deformation/",
+      ],
+      ["The analysis report", "/notes/v0.8.0/analysis-report/"],
     ] as const)
       await expect(
         page.getByRole("main").getByRole("link", { name, exact: true }),
@@ -148,7 +167,8 @@ test.describe("static notes", () => {
         page.getByRole("link", { name: "full list of changes" }),
       ).toHaveAttribute(
         "href",
-        `https://github.com/mkofler96/KoFEM/blob/v${version}/CHANGELOG.md`,
+        CHANGELOG_LINKS[version] ??
+          `https://github.com/mkofler96/KoFEM/blob/v${version}/CHANGELOG.md`,
       );
     }
   });
@@ -186,7 +206,16 @@ test.describe("static notes", () => {
   for (const width of [320, 390]) {
     test(`notes can be read on a ${width}px screen`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
-      for (const path of ["/notes/", RELEASE, ARTICLE]) {
+      for (const path of [
+        "/notes/",
+        RELEASE,
+        "/notes/v0.8.0/",
+        ...releases
+          .find((release) => release.version === "0.8.0")!
+          .notes.map((note) => `/notes/v0.8.0/${note.slug}/`),
+        // Last: the checks below read its table.
+        ARTICLE,
+      ]) {
         await page.goto(path);
         expect(
           await page.evaluate(

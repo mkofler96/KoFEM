@@ -59,6 +59,18 @@ test("public pages share navigation and typography without JavaScript", async ({
     expect(appearance).toEqual(appearances[0]);
 });
 
+// An arrow on a link says it opens a new tab. Only GitHub does.
+test("no header link that opens in the same tab carries an arrow", async ({
+  page,
+}) => {
+  for (const path of PAGES) {
+    await page.goto(path);
+    const sameTab = page.getByRole("banner").locator("a:not([target])");
+    await expect(sameTab.first()).toBeVisible();
+    await expect(sameTab.locator("svg")).toHaveCount(0);
+  }
+});
+
 for (const width of [320, 390]) {
   test(`public navigation fits a ${width}px screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });

@@ -184,6 +184,16 @@ function overviewPage(ordered) {
   });
 }
 
+// A release names `changelogTag` when its own tag has no CHANGELOG.md; the
+// link then goes to its section there, under GitHub's heading anchor for
+// "## [x.y.z] - YYYY-MM-DD".
+function changelogUrl(release) {
+  if (release.changelogTag === undefined)
+    return `${GITHUB}/blob/v${release.version}/CHANGELOG.md`;
+  const anchor = `${release.version.replaceAll(".", "")}---${release.date}`;
+  return `${GITHUB}/blob/${release.changelogTag}/CHANGELOG.md#${anchor}`;
+}
+
 function releasePage(ordered, release) {
   return page({
     ordered,
@@ -199,7 +209,7 @@ function releasePage(ordered, release) {
         ${
           upcoming(release)
             ? ""
-            : `<p class="notes-changelog">Fixes and smaller changes are in the <a href="${GITHUB}/blob/v${release.version}/CHANGELOG.md">full list of changes</a>.</p>`
+            : `<p class="notes-changelog">Fixes and smaller changes are in the <a href="${changelogUrl(release)}">full list of changes</a>.</p>`
         }`,
   });
 }
