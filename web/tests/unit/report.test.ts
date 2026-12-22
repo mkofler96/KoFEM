@@ -978,6 +978,16 @@ describe("a report with contact (KOF-504)", () => {
     );
   });
 
+  // KOF-664: the counted side is the one with the smaller elements, which
+  // on a small face against a large one is also the side with fewer nodes;
+  // "finer" read as the side with more.
+  test("the note names the side whose nodes are counted by its element size", () => {
+    const html = renderReport(buildReport(contactInput()));
+    expect(html).toContain(
+      "Nodes are counted on the side of each contact with the smaller elements, where it faces the other side: the solve measures the pressure there.",
+    );
+  });
+
   // KOF-597: the springs that stabilise a body only contact holds under
   // large deformation are part of the solution, up to a stated share.
   test("states the share of a body's load stabilising springs carry", () => {

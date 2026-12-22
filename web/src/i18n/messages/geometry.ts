@@ -388,12 +388,12 @@ export const geometryMessages = defineMessages({
     pt: "Manter vazio",
   },
   unbondedNote: {
-    en: "Not bonded to any other body — it floats unless a support or tie holds it.",
-    de: "Mit keinem anderen Körper verbunden – er schwebt frei, solange ihn keine Lagerung oder Verbindung hält.",
-    fr: "Lié à aucun autre corps — il flotte sauf si un appui ou une liaison le retient.",
-    it: "Non incollato ad alcun altro corpo — è libero a meno che un vincolo o un tie lo trattenga.",
-    es: "No está unido a ningún otro cuerpo: queda libre salvo que lo sujete un apoyo o una unión.",
-    pt: "Não está colado a nenhum outro corpo — fica solto, a menos que um apoio ou uma ligação o segure.",
+    en: "Not bonded to any other body — it floats unless a support, tie or contact holds it.",
+    de: "Mit keinem anderen Körper verbunden – er schwebt frei, solange ihn keine Lagerung, Verbindung oder kein Kontakt hält.",
+    fr: "Lié à aucun autre corps — il flotte sauf si un appui, une liaison ou un contact le retient.",
+    it: "Non incollato ad alcun altro corpo — è libero a meno che un vincolo, un tie o un contatto lo trattenga.",
+    es: "No está unido a ningún otro cuerpo: queda libre salvo que lo sujete un apoyo, una unión o un contacto.",
+    pt: "Não está colado a nenhum outro corpo — fica solto, a menos que um apoio, uma ligação ou um contato o segure.",
   },
   promoteToBody: {
     en: "Promote to body",

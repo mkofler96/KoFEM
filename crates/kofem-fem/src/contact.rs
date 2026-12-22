@@ -867,13 +867,16 @@ pub struct ContactState {
     pub gap: Vec<f64>,
     /// Whether the node is closed (in the active set).
     pub closed: Vec<bool>,
-    /// The area each node's pressure acts on (Dⱼⱼ).
+    /// The area each node's pressure is taken over, so that pressure times
+    /// area is the condition's normal force: Dⱼⱼ here, and under large
+    /// deformation the node's whole area on its surface
+    /// ([`crate::finite_contact::FiniteContact::state`]).
     pub area: Vec<f64>,
     /// The unit direction each condition holds its node along: the outward
     /// normal of the node's own surface, less the components a support
-    /// holds. The condition pushes its node with −pⱼ Dⱼⱼ nⱼ and the other
-    /// surface with the opposite, so these give the force each contact
-    /// carries as a vector where its normals turn.
+    /// holds. The condition pushes its node with −pressure · area · nⱼ and
+    /// the other surface with the opposite, so these give the force each
+    /// contact carries as a vector where its normals turn.
     pub normal: Vec<[f64; 3]>,
     /// The pair each node's condition belongs to, as an index into the pairs
     /// given; from their count on, pairs the contacts grew into (see the
@@ -900,7 +903,7 @@ pub struct ContactState {
 }
 
 impl ContactState {
-    /// The total normal force the contact carries, Σ pⱼ Dⱼⱼ.
+    /// The total normal force the contact carries, Σ pressure · area.
     #[must_use]
     pub fn force(&self) -> f64 {
         self.pressure

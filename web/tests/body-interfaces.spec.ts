@@ -12,7 +12,7 @@ import path from "path";
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { gotoApp, importStep } from "./fixtures/app";
-import { openBody } from "./fixtures/tree";
+import { addBoundary, openBody } from "./fixtures/tree";
 
 const TWO_BOXES = path.resolve("..", "test_files", "two_boxes.stp");
 // Three bodies; Body 3 touches neither of the others.
@@ -98,5 +98,17 @@ test("a body that touches no other body is flagged as unbonded", async ({
   await openBody(page, 3);
   await expect(page.getByTestId("body-unbonded-note")).toBeVisible();
   await openBody(page, 1);
+  await expect(page.getByTestId("body-unbonded-note")).toHaveCount(0);
+});
+
+// A contact holds the bodies it acts on, as a tie does (KOF-664): contact
+// between all bodies takes Body 3's flag away.
+test("a body contact may hold is not flagged as unbonded", async ({ page }) => {
+  await importStep(page, CRANE_HOOK);
+  await expect(page.getByTestId("tree-body-3")).toContainText("unbonded");
+  await addBoundary(page, "generalContact");
+  await page.getByTestId("add-general-contact").click();
+  await expect(page.getByTestId("tree-body-3")).not.toContainText("unbonded");
+  await openBody(page, 3);
   await expect(page.getByTestId("body-unbonded-note")).toHaveCount(0);
 });
