@@ -207,22 +207,13 @@ const FIGURE_SVG_STYLE = `
       svg.conv .mark {
         stroke-width: 2;
       }
-      svg.conv .mark.s1.under {
+      svg.conv .mark.s1 {
         fill: var(--s1);
         stroke: var(--bg);
       }
-      svg.conv .mark.s2.under {
+      svg.conv .mark.s2 {
         fill: var(--s2);
         stroke: var(--bg);
-      }
-      svg.conv .mark.over {
-        fill: var(--bg);
-      }
-      svg.conv .mark.s1.over {
-        stroke: var(--s1);
-      }
-      svg.conv .mark.s2.over {
-        stroke: var(--s2);
       }
       svg.conv .hit {
         fill: transparent;
@@ -807,15 +798,6 @@ const STYLE = `
       }
       .swatch.s2 {
         background: var(--s2);
-      }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
       }
       .dash {
         width: 16px;
