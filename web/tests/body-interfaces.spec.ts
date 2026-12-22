@@ -11,8 +11,8 @@ import os from "os";
 import path from "path";
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
-import { gotoApp, importStep } from "./fixtures/app";
-import { addBoundary, openBody } from "./fixtures/tree";
+import { gotoApp, gotoExample, importStep } from "./fixtures/app";
+import { openBody } from "./fixtures/tree";
 
 const TWO_BOXES = path.resolve("..", "test_files", "two_boxes.stp");
 // Three bodies; Body 3 touches neither of the others.
@@ -101,14 +101,16 @@ test("a body that touches no other body is flagged as unbonded", async ({
   await expect(page.getByTestId("body-unbonded-note")).toHaveCount(0);
 });
 
-// A contact holds the bodies it acts on, as a tie does (KOF-664): contact
-// between all bodies takes Body 3's flag away.
-test("a body contact may hold is not flagged as unbonded", async ({ page }) => {
-  await importStep(page, CRANE_HOOK);
-  await expect(page.getByTestId("tree-body-3")).toContainText("unbonded");
-  await addBoundary(page, "generalContact");
-  await page.getByTestId("add-general-contact").click();
-  await expect(page.getByTestId("tree-body-3")).not.toContainText("unbonded");
-  await openBody(page, 3);
+// A contact holds the bodies it acts on, as a tie does (KOF-664): in the
+// hook interlock example contacts alone hold the clip on the bracket, so
+// neither body is flagged.
+test("bodies a contact holds are not flagged as unbonded @pipeline", async ({
+  page,
+}) => {
+  await gotoExample(page, "hook-interlock");
+  await expect(page.getByTestId("tree-body-1")).toBeVisible();
+  await expect(page.getByTestId("tree-body-1")).not.toContainText("unbonded");
+  await expect(page.getByTestId("tree-body-2")).not.toContainText("unbonded");
+  await openBody(page, 1);
   await expect(page.getByTestId("body-unbonded-note")).toHaveCount(0);
 });
