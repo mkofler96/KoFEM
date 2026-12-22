@@ -9,11 +9,19 @@ import { useTopOpt } from "../../hooks/useTopOpt";
 import { resultUnit } from "../../lib/resultField";
 import {
   buildDensityStl,
+  buildDensitySurface,
   buildSmoothDensityStl,
+  buildSmoothDensitySurface,
   densityStlFileName,
+  facetedStlHeader,
   levelSetField,
   nodalDensity,
+  smoothStlHeader,
 } from "../../lib/densityField";
+import { planeDesignStl, planeSlab } from "../../lib/planeDesignStl";
+import { planeMeshTarget } from "../../lib/planeModel";
+import type { PlaneFrame } from "../../lib/planeBasis";
+import type { Element, Node, Property } from "../../store/modelStore";
 import { DensityThresholdControl } from "./DensityThresholdControl";
 import { NotConvergedNotice } from "./NotConvergedNotice";
 import { useIntlTag, useT } from "../../i18n/useLocale";
@@ -264,30 +272,33 @@ function TopOptSummary(design: DensityResult) {
 // Writes the thresholded shape the viewport shows as a binary STL (KOF-239):
 // the smooth surface in Smooth mode (the level set's own φ contour, or the
 // node-averaged density for SIMP — the same field DensityField draws), the
-// element boundary in Elements mode.
+// element boundary in Elements mode. A 2D model's shape is extruded through
+// its thickness to the solid it stands for (KOF-666).
 function downloadDensityStl(
   design: DensityResult,
   threshold: number,
   smooth: boolean,
 ) {
   const { density, levelSet } = design;
-  const { nodes, elements, modelName } = useModelStore.getState();
-  let stl: ArrayBuffer | null;
-  if (!smooth) stl = buildDensityStl(nodes, elements, density, threshold);
-  else {
-    const field = levelSet
+  const { nodes, elements, modelName, planeMesh, properties } =
+    useModelStore.getState();
+  const field = !smooth
+    ? null
+    : levelSet
       ? levelSetField(levelSet)
       : nodalDensity(nodes, elements, density);
-    stl = field
-      ? buildSmoothDensityStl(
-          nodes,
-          elements,
-          field,
-          threshold,
-          levelSet ? "level set" : "density",
-        )
-      : null;
-  }
+  const what = levelSet ? "level set" : "density";
+  const stl =
+    planeMesh === null
+      ? smooth
+        ? field &&
+          buildSmoothDensityStl(nodes, elements, field, threshold, what)
+        : buildDensityStl(nodes, elements, density, threshold)
+      : planeShapeStl(
+          { nodes, elements, density, threshold, field, what },
+          planeMesh.frame,
+          properties,
+        );
   if (!stl)
     throw new Error(
       `STL export: no surface at threshold ${threshold} — the density (${density.length} values) does not match the current mesh or keeps no element`,
@@ -298,4 +309,38 @@ function downloadDensityStl(
   anchor.download = densityStlFileName(modelName, threshold, design);
   anchor.click();
   URL.revokeObjectURL(url);
+}
+
+// The 2D design's shape, smooth when `field` is given, extruded across the
+// thickness the plane solve used; null when nothing is kept.
+function planeShapeStl(
+  shape: {
+    nodes: Node[];
+    elements: Element[];
+    density: Float64Array;
+    threshold: number;
+    field: Float64Array | null;
+    what: string;
+  },
+  frame: PlaneFrame,
+  properties: Property[],
+): ArrayBuffer | null {
+  const { nodes, elements, density, threshold, field, what } = shape;
+  const target = planeMeshTarget(properties);
+  if (target.kind !== "plane")
+    throw new Error(
+      `STL export: the 2D design has no thickness to extrude across${target.kind === "refused" ? ` (${target.message})` : ""}`,
+    );
+  const basis = target.bodies[0].planeBasis?.basis.kind;
+  if (basis === undefined)
+    throw new Error("STL export: the 2D body has no basis to extrude from");
+  const surface = field
+    ? buildSmoothDensitySurface(nodes, elements, field, threshold)
+    : buildDensitySurface(nodes, elements, density, threshold);
+  if (!surface) return null;
+  return planeDesignStl(
+    surface,
+    planeSlab(frame, basis, target.thickness),
+    field ? smoothStlHeader(what, threshold) : facetedStlHeader(threshold),
+  );
 }

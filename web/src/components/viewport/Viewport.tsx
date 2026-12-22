@@ -12,6 +12,7 @@ import { pickingEvents } from "./pickingEvents";
 import { ColorBar } from "./ColorBar";
 import { GIZMO_MARGIN } from "./viewCovers";
 import { DensityColorBar } from "./DensityColorBar";
+import { CancelledDesignNotice } from "./CancelledDesignNotice";
 import { StartScreen } from "./StartScreen";
 import { RefinementChart } from "./RefinementChart";
 import { TopOptChart } from "./TopOptChart";
@@ -94,6 +95,7 @@ export function Viewport() {
       {/* Result field legend — static field, or density for a TO run */}
       <ColorBar />
       <DensityColorBar />
+      <CancelledDesignNotice />
 
       {/* Results → Mesh refinement: the convergence chart in place of 3D.
           The canvas stays mounted underneath, so opening a level is instant. */}

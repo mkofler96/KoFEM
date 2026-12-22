@@ -15,6 +15,7 @@ mod beam;
 mod boundary_summary;
 mod contact;
 mod convergence;
+mod extrusion;
 mod failure;
 mod field;
 mod interface_split;
@@ -49,6 +50,7 @@ pub use convergence::{
     clamped_free_wedge_exponent, extrapolate_to_zero_size, fit_convergence_rate,
     relative_element_sizes, ConvergenceRate, ZeroSizeExtrapolation,
 };
+pub use extrusion::extrude_planar_surface;
 pub use failure::{record_panics, take_panic_message};
 pub use field::{check_field_expression, evaluate_field_expression};
 pub use large_deformation::{LargeDeformationRun, LargeDeformationSolution};

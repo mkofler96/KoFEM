@@ -15,10 +15,10 @@ import styles from "./Panel.module.css";
 // What Results and the Optimize panel show for a design that did not
 // converge. A run that stopped at its iteration limit (KOF-412) gets the
 // warning and the way out: run again with a higher limit. A run the user
-// cancelled (KOF-629) gets Run again with the same limit, and the sentence
-// saying where it was cancelled on hover: the user has just cancelled it, and
-// the chart's header says it too. A design cut between load and supports (a
-// level set, or a crisp SIMP design) gets its warning in either case.
+// cancelled (KOF-629) says where it was cancelled, also when reopened from a
+// file, and gets Run again with the same limit (KOF-666). A design cut
+// between load and supports (a level set, or a crisp SIMP design) gets its
+// warning in either case.
 // Renders nothing for a converged run.
 export function NotConvergedNotice({
   run,
@@ -51,15 +51,22 @@ export function NotConvergedNotice({
   if (run.outcome === "cancelled")
     return (
       <>
-        <button
-          className={styles.outlineBtn}
-          data-testid="topopt-cancelled"
-          disabled={gate.blocked}
-          title={gate.blocked ? gate.reason : (notice ?? undefined)}
-          onClick={onRerun}
+        <div
+          className={styles.warnNotice}
+          role="status"
+          data-testid="topopt-cancelled-notice"
         >
-          {text.runAgainSame}
-        </button>
+          <span>{notice}</span>
+          <button
+            className={styles.outlineBtn}
+            data-testid="topopt-cancelled"
+            disabled={gate.blocked}
+            title={gate.reason}
+            onClick={onRerun}
+          >
+            {text.runAgainSame}
+          </button>
+        </div>
         {brokenBanner}
       </>
     );
