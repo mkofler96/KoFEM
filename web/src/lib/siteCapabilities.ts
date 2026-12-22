@@ -50,7 +50,7 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     title: "Topology optimization",
-    detail: ["SIMP on solids and shells, or level sets."],
+    detail: ["SIMP on solids, shells and 2D models, or level sets."],
   },
   {
     title: "Validated against known answers",

@@ -69,6 +69,15 @@ describe("site capabilities", () => {
     ).toBe(true);
   });
 
+  // v0.8.0 optimizes 2D models too (#771); the release notes say so.
+  test("topology optimization names 2D models", () => {
+    const topology = CAPABILITIES.find(
+      (capability) => capability.title === "Topology optimization",
+    );
+    if (!topology) throw new Error("no topology optimization capability");
+    expect(capabilityText(topology)).toMatch(/\b2D\b/);
+  });
+
   test("llms.txt links the release notes", () => {
     expect(llmsTxt()).toContain("(https://kofem.org/notes/)");
   });
