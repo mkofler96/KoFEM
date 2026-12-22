@@ -32,9 +32,9 @@
 mod stacked;
 
 use kofem_fem::{
-    assemble_stiffness, mortar_integrals, prepare_constrained_static, solve_pcg_with, AmgSettings,
-    CgSettings, Coupling, CouplingKind, FemError, NormalConstraint, PreconditionerChoice,
-    StoppingRule,
+    assemble_stiffness, constrained_reduction, mortar_integrals, prepare_constrained_static,
+    solve_pcg_with, AmgSettings, CgSettings, Coupling, CouplingKind, FemError, NormalConstraint,
+    PreconditionerChoice, StoppingRule,
 };
 use stacked::{stacked, Block, Shape, Stacked, POISSON};
 
@@ -428,6 +428,85 @@ fn normal_constraints_along_one_direction_on_one_node_are_refused() {
     assert!(
         matches!(&result, Err(FemError::CouplingInput { reason }) if reason.contains("not independent")),
         "got {result:?}"
+    );
+}
+
+/// A node tied to one under a normal constraint moves with it in x, y and z,
+/// offset included, although that node's unknowns are along its own frame;
+/// and a constraint may follow the tied node.
+#[test]
+fn a_node_tied_to_one_under_a_normal_moves_with_it() {
+    let model = blocks(Shape::Hex, Shape::Hex);
+    let all = rows(&model, OFFSET);
+    let mut held = all[0].clone();
+    // Tilted, so that no axis of the frame is a coordinate axis.
+    held.normal = [2.0 / 7.0, 3.0 / 7.0, -6.0 / 7.0];
+    // The lower block's node at the same place is tied to it.
+    let apart = |first: [f64; 3], second: [f64; 3]| -> f64 {
+        first
+            .iter()
+            .zip(second)
+            .map(|(one, other)| (one - other).abs())
+            .sum()
+    };
+    let points = model.mesh.node_coordinates();
+    let tied = (0..points.len())
+        .find(|&node| node != held.node && apart(points[node], points[held.node]) < 1e-12)
+        .expect("the blocks share their corners");
+    held.masters = vec![all[1].node];
+    held.weights = vec![1.0];
+    let mut follower = all[2].clone();
+    follower.masters = vec![tied];
+    follower.weights = vec![1.0];
+    let tie = Coupling {
+        reference: tied,
+        nodes: vec![held.node],
+        weights: vec![1.0],
+        kind: CouplingKind::Tie { dof_mask: 0b111 },
+    };
+    let constraints = [held.clone(), follower.clone()];
+    let (reduction, _) = constrained_reduction(&model.mesh, &[tie], &constraints, &[], &[])
+        .expect("a tie may follow a node under a normal");
+    let count = points.len();
+    let free: Vec<f64> = (0..3 * count)
+        .map(|dof| 1e-3 * (dof as f64).sin())
+        .collect();
+    let moved = reduction.expand(
+        &reduction
+            .restrict(&widen(&free))
+            .expect("one value per DOF"),
+    );
+
+    let close = |first: f64, second: f64| (first - second).abs() < 1e-15;
+    for axis in 0..3 {
+        assert!(
+            close(moved[6 * tied + axis], moved[6 * held.node + axis]),
+            "axis {axis}: the tied node moves with its master"
+        );
+    }
+    for constraint in &constraints {
+        let normal = constraint.normal;
+        let expected: f64 = constraint
+            .masters
+            .iter()
+            .zip(&constraint.weights)
+            .map(|(&master, &weight)| weight * along(&moved, master, normal))
+            .sum();
+        assert!(
+            close(
+                along(&moved, constraint.node, normal),
+                expected + constraint.offset
+            ),
+            "node {} is {OFFSET} off what it follows",
+            constraint.node
+        );
+    }
+    let constrained = [held.node, tied, follower.node];
+    assert!(
+        (0..3 * count)
+            .filter(|dof| !constrained.contains(&(dof / 3)))
+            .all(|dof| close(moved[6 * (dof / 3) + dof % 3], free[dof])),
+        "every other node keeps its displacement"
     );
 }
 

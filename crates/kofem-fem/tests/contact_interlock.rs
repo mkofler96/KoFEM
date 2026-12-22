@@ -379,3 +379,11 @@ fn the_hook_interlock_does_not_grow_a_contact_whose_faces_do_not_face() {
 fn the_hook_interlock_carries_its_load_without_contacts_grown_by_a_swing() {
     turns_onto_its_contacts(1.0);
 }
+
+/// Closing every node a swing carries through the bracket, and opening
+/// every one that pulls, comes back to the same set every nine solves on
+/// this grid.
+#[test]
+fn the_hook_interlock_comes_to_rest_where_changing_every_node_at_once_cycles() {
+    turns_onto_its_contacts(1.3);
+}
