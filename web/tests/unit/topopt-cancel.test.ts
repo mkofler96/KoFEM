@@ -71,6 +71,25 @@ describe("cancelling a run", () => {
     expect(useModelStore.getState().activeResult).toBe("density");
   });
 
+  // KOF-666: the new run's design and chart show from its start, not the
+  // previous run's summary until its first iteration.
+  test("a new run sets the previous run's design aside as it starts", () => {
+    const store = useModelStore.getState();
+    store.beginRun("optimize");
+    stream(3);
+    useModelStore.getState().keepCancelledDesign();
+    useModelStore.setState({ activeRun: null });
+    expect(useModelStore.getState().densityResult).not.toBeNull();
+
+    useModelStore.getState().beginRun("optimize");
+    useModelStore.getState().startTopOptRun();
+    const started = useModelStore.getState();
+    expect(started.densityResult).toBeNull();
+    expect(started.liveDensity).toBeNull();
+    expect(started.mode).toBe("results");
+    expect(started.activeResult).toBe("density");
+  });
+
   test("keeps the level set of a level-set run", () => {
     const store = useModelStore.getState();
     store.beginRun("optimize");

@@ -257,6 +257,73 @@ function turnOf(build, contacts) {
 
 const length = (vector) => Math.hypot(...vector);
 
+// The pressure each contact condition reports is its force over the area
+// its node stands for on its own surface, a third of each of the node's
+// triangles there (KOF-664): never the sliver of that area the other
+// surface happens to cover, which made a 7 N force read 3.9e9 MPa on the
+// hook interlock. The state is at the solve's last settled iterate, which
+// its last correction moved by far less than LAST_CORRECTION of an area.
+// A closed condition presses: its force is not below −PULL of the largest.
+const LAST_CORRECTION = 1e-3;
+const PULL = 1e-6;
+
+function expectPressureOverNodalArea(build, contacts) {
+  const { nodes, surfaceTriangles, surfaceFaceIds, result } = build;
+  const { contact } = result;
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const displaced = (id) => {
+    const i = index.get(id);
+    return [nodes[i].x, nodes[i].y, nodes[i].z].map(
+      (value, k) => value + result.displacements[3 * i + k],
+    );
+  };
+  // ∫ Nⱼ over each side's displaced triangles, by node, per contact.
+  const shares = build.contactGroups.map((group) =>
+    [group.facesA, group.facesB].map((faces) => {
+      const own = new Set(faces.map((face) => face.cadFaceId));
+      const share = new Map();
+      surfaceTriangles.forEach((triangle, k) => {
+        if (!own.has(surfaceFaceIds[k])) return;
+        const [corner, ...others] = triangle.map(displaced);
+        const [first, second] = others.map((point) =>
+          point.map((value, k) => value - corner[k]),
+        );
+        const area =
+          Math.hypot(
+            first[1] * second[2] - first[2] * second[1],
+            first[2] * second[0] - first[0] * second[2],
+            first[0] * second[1] - first[1] * second[0],
+          ) / 2;
+        for (const id of triangle)
+          share.set(id, (share.get(id) ?? 0) + area / 3);
+      });
+      return share;
+    }),
+  );
+  const largest = contact.pressure.reduce(
+    (most, pressure, c) => Math.max(most, Math.abs(pressure * contact.area[c])),
+    0,
+  );
+  const names = new Set(contacts.map(({ name }) => name));
+  let checked = 0;
+  contact.nodeIds.forEach((id, c) => {
+    const pair = contact.contactIndex[c];
+    if (!names.has(build.contactGroups[pair].name)) return;
+    const [onA, onB] = shares[pair];
+    const share = onA.get(id) ?? onB.get(id);
+    expect(share).toBeDefined();
+    expect(Math.abs(contact.area[c] - share) / share).toBeLessThan(
+      LAST_CORRECTION,
+    );
+    if (contact.closed[c] === 1)
+      expect(contact.pressure[c] * contact.area[c]).toBeGreaterThanOrEqual(
+        -PULL * largest,
+      );
+    checked++;
+  });
+  expect(checked).toBeGreaterThan(0);
+}
+
 // How the load splits between the floor, the front and back walls and any
 // further `others`. Before loading the floor's normal is Z and the walls'
 // X: the floor would carry the whole load and the walls an equal and
@@ -432,5 +499,9 @@ describe("hook interlock", () => {
   test("hanging load: no node penetrates the surface it faces", async () => {
     const solved = await build();
     expectNoPenetration(solved, INTERLOCK_CONTACTS, INTERLOCK_GAP);
+  });
+
+  test("hanging load: each node's pressure is its force over its area, and none pulls", async () => {
+    expectPressureOverNodalArea(await build(), INTERLOCK_CONTACTS);
   });
 });

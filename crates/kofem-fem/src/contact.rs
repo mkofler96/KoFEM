@@ -367,6 +367,10 @@ struct SlaveNode {
     weights: Vec<f64>,
     /// Dⱼⱼ: the area the node's pressure acts on.
     area: f64,
+    /// ∫ Ñⱼ over the node's whole support on the slave surface, undeformed,
+    /// which the reported pressure is taken over
+    /// ([`ContactCg::state`]).
+    support: f64,
     /// τⱼ: the slave displacement the condition holds, ũⱼ = Σᵢ τⱼᵢ uᵢ, the
     /// node itself first ([`SlaveIntegrals::slave_basis`]).
     basis: Vec<(usize, f64)>,
@@ -732,6 +736,7 @@ impl ContactInterface {
                     slave.normal = before.normal;
                     slave.area = coverage * before.integral;
                     slave.share = slave.area;
+                    slave.support = before.integral;
                 }
             }
         }
@@ -843,6 +848,7 @@ impl SlaveNode {
                 .collect(),
             masters: integrals.masters,
             area: integrals.diagonal,
+            support: integrals.diagonal / integrals.coverage,
             basis: integrals.slave_basis,
             spread: integrals.slave_spread,
         }
@@ -886,13 +892,15 @@ pub struct ContactState {
     pub gap: Vec<f64>,
     /// Whether the node is closed (in the active set).
     pub closed: Vec<bool>,
-    /// The area each node's pressure acts on (Dⱼⱼ).
+    /// The node's whole area on its surface, ∫ Ñⱼ over its support: the
+    /// area its pressure is taken over, so that pressure times area is the
+    /// condition's normal force.
     pub area: Vec<f64>,
     /// The unit direction each condition holds its node along: the outward
     /// normal of the node's own surface, less the components a support
-    /// holds. The condition pushes its node with −pⱼ Dⱼⱼ nⱼ and the other
-    /// surface with the opposite, so these give the force each contact
-    /// carries as a vector where its normals turn.
+    /// holds. The condition pushes its node with −pressure · area · nⱼ and
+    /// the other surface with the opposite, so these give the force each
+    /// contact carries as a vector where its normals turn.
     pub normal: Vec<[f64; 3]>,
     /// The pair each node's condition belongs to, as an index into the pairs
     /// given; from their count on, pairs the contacts grew into (see the
@@ -919,7 +927,7 @@ pub struct ContactState {
 }
 
 impl ContactState {
-    /// The total normal force the contact carries, Σ pⱼ Dⱼⱼ.
+    /// The total normal force the contact carries, Σ pressure · area.
     #[must_use]
     pub fn force(&self) -> f64 {
         self.pressure
@@ -1680,7 +1688,10 @@ impl ContactCg {
     }
 
     /// The contact state at the last settled iterate; `None` before the
-    /// first.
+    /// first. Each node reports its force pⱼDⱼⱼ over its whole support Aⱼ,
+    /// as [`crate::finite_contact::FiniteContact::state`] does: the lumped
+    /// L² projection of the multiplier field, which a node the other
+    /// surface covers only in part does not inflate (KOF-664).
     #[must_use]
     pub fn state(&self) -> Option<ContactState> {
         let setup = self.setup.as_ref()?;
@@ -1690,13 +1701,20 @@ impl ContactCg {
                 .iter()
                 .map(|active| setup.slaves[active.index].node)
                 .collect(),
-            pressure: setup.nodes.iter().map(|active| active.pressure).collect(),
+            pressure: setup
+                .nodes
+                .iter()
+                .map(|active| {
+                    let slave = &setup.slaves[active.index];
+                    active.pressure * slave.area / slave.support
+                })
+                .collect(),
             gap: setup.nodes.iter().map(|active| active.gap).collect(),
             closed: setup.nodes.iter().map(|active| active.closed).collect(),
             area: setup
                 .nodes
                 .iter()
-                .map(|active| setup.slaves[active.index].area)
+                .map(|active| setup.slaves[active.index].support)
                 .collect(),
             normal: setup.nodes.iter().map(|active| active.normal).collect(),
             pairs: setup
@@ -3147,6 +3165,7 @@ fn merged(first: &SlaveNode, second: &SlaveNode) -> SlaveNode {
         masters: weights.keys().copied().collect(),
         weights: weights.values().copied().collect(),
         area,
+        support: first.support + second.support,
         basis: first.basis.clone(),
         spread,
     }

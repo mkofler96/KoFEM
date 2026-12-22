@@ -209,3 +209,54 @@ test("the limit check", () => {
   for (const wrong of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
     expect(isContactLimit(wrong)).toBe(false);
 });
+
+// Contact between all bodies is an entry under Boundary conditions, removed
+// there; no solver setting turns it off (KOF-664). Large deformation is the
+// solver setting it is.
+test("each refusal of general contact says where to remove it", () => {
+  const refusal = (solve: () => unknown): string => {
+    try {
+      solve();
+    } catch (error) {
+      return (error as Error).message;
+    }
+    throw new Error("not refused");
+  };
+  const coupled = refusal(() =>
+    routeSolve({
+      ...base,
+      couplings: [
+        {
+          name: "RP1",
+          kind: "distributing",
+          dofs: [0, 1, 2, 3, 4, 5],
+          refNodeId: 1,
+          faces: [{ nodeIds: [2, 3, 4] }],
+        },
+      ],
+    }),
+  );
+  const ordered = refusal(() => routeSolve({ ...base, elementOrder: 2 }));
+  const large = refusal(() =>
+    routeSolve({ ...base, largeDeformation: { increments: 5 } }),
+  );
+  const optimized = refusal(() =>
+    routeTopOpt({
+      nodes,
+      elements: [tet],
+      materials: [steel],
+      properties: base.properties,
+      constraints: [],
+      loads: [],
+      generalContact: { limit: null, finiteSliding: false },
+      settings: {} as TopOptPayload["settings"],
+    }),
+  );
+  for (const message of [coupled, ordered, large, optimized])
+    expect(message).toMatch(
+      /remove contact between all bodies under Boundary conditions/i,
+    );
+  for (const message of [coupled, ordered, optimized])
+    expect(message).not.toMatch(/solver settings/);
+  expect(large).toMatch(/turn off Large deformation in the solver settings/i);
+});

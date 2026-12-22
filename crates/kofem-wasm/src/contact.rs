@@ -439,7 +439,8 @@ impl ContactSolution {
             .collect()
     }
 
-    /// The area each slave vertex's pressure acts on (Dⱼⱼ).
+    /// The area each slave vertex's pressure is taken over: pressure times area
+    /// is its normal force (see `ContactState::area`).
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn area(&self) -> Vec<f64> {

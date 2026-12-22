@@ -124,6 +124,9 @@ pub struct LinearisedSlave {
     pub weighted_gap: Linear,
     /// How much of the node's multiplier support the master covers.
     pub coverage: f64,
+    /// ∫ Nⱼ over the node's whole support on the slave surface: the area
+    /// the node stands for there, covered or not (Dⱼⱼ / `coverage`).
+    pub support: f64,
 }
 
 /// A number with its derivative with respect to `N` inputs (forward-mode
@@ -927,6 +930,7 @@ fn into_slaves(sums: Sums, positions: &[[f64; 3]]) -> Result<Vec<LinearisedSlave
             normal,
             weighted_gap,
             coverage,
+            support: full,
         });
     }
     Ok(nodes)

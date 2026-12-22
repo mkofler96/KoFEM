@@ -553,12 +553,12 @@ export const reportMessages = defineMessages({
     pt: "Interfaces em contato",
   },
   contactNote: {
-    en: "Frictionless contact; the surfaces may slide along each other. Nodes are counted on the finer surface of each contact, where the solve measures the pressure.",
-    de: "Reibungsfreier Kontakt; die Flächen dürfen aneinander entlanggleiten. Gezählt werden die Knoten der feiner vernetzten Fläche jedes Kontakts, an denen die Berechnung den Druck ermittelt.",
-    fr: "Contact sans frottement ; les surfaces peuvent glisser l'une sur l'autre. Les nœuds sont comptés sur la surface la plus finement maillée de chaque contact, où le calcul mesure la pression.",
-    it: "Contatto senza attrito; le superfici possono scorrere l'una sull'altra. I nodi sono contati sulla superficie più fine di ogni contatto, dove il calcolo misura la pressione.",
-    es: "Contacto sin fricción; las superficies pueden deslizarse una sobre otra. Los nodos se cuentan en la superficie más fina de cada contacto, donde el cálculo mide la presión.",
-    pt: "Contato sem atrito; as superfícies podem deslizar uma sobre a outra. Os nós são contados na superfície mais fina de cada contato, onde o cálculo mede a pressão.",
+    en: "Frictionless; surfaces may slide. Nodes are counted on the side with the smaller elements.",
+    de: "Reibungsfrei; die Flächen dürfen gleiten. Gezählt werden die Knoten der Seite mit den kleineren Elementen.",
+    fr: "Sans frottement ; les surfaces peuvent glisser. Les nœuds sont comptés du côté aux plus petits éléments.",
+    it: "Senza attrito; le superfici possono scorrere. I nodi sono contati sul lato con gli elementi più piccoli.",
+    es: "Sin fricción; las superficies pueden deslizarse. Los nodos se cuentan en el lado con los elementos más pequeños.",
+    pt: "Sem atrito; as superfícies podem deslizar. Os nós são contados no lado com os elementos menores.",
   },
   contactPressureCaption: {
     en: "Contact pressure on the contact surfaces.",

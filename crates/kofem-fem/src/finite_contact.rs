@@ -309,6 +309,9 @@ struct Contacting {
     /// whose slave surface it was merged with.
     covers: Vec<usize>,
     diagonal: Linear,
+    /// ∫ Nⱼ over the node's whole support on its slave surface, covered or
+    /// not: the area its pressure is reported over ([`FiniteContact::state`]).
+    support: f64,
     masters: Vec<usize>,
     coupling: Vec<Linear>,
     normal: [Linear; 3],
@@ -325,6 +328,7 @@ impl Contacting {
             reversed,
             covers: vec![pair],
             diagonal: slave.diagonal,
+            support: slave.support,
             masters: slave.masters,
             coupling: slave.coupling,
             normal: slave.normal,
@@ -372,6 +376,11 @@ impl Contacting {
 
     fn normal_value(&self) -> [f64; 3] {
         self.normal.each_ref().map(|component| component.value)
+    }
+
+    /// The normal force Pⱼ = pⱼ Dⱼⱼ the condition exerts at `pressure`.
+    fn force(&self, pressure: f64) -> f64 {
+        pressure * self.diagonal.value
     }
 
     /// Gⱼ as (DOF, value) pairs: Dⱼⱼ nⱼ on the slave, −Mⱼₖ nⱼ on each master.
@@ -726,23 +735,37 @@ impl FiniteContact {
     /// The contact state at the last settled iterate; `None` before the
     /// first. Gaps and pressures are on the deformed geometry: the pressure
     /// is a force per deformed area.
+    ///
+    /// A condition's pressure is its normal force Pⱼ = pⱼ Dⱼⱼ over Aⱼ = ∫ Nⱼ,
+    /// the area the node stands for on its surface, and `area` is Aⱼ
+    /// (KOF-664). That is the lumped L² projection of the multiplier field
+    /// Σₖ pₖ ψₖ onto the surface's nodal functions: ∫ ψₖ Nⱼ over the covered
+    /// part is δₖⱼ Dⱼⱼ (biorthogonality, see the module notes), so
+    /// ∫ (Σₖ pₖ ψₖ) Nⱼ = Pⱼ, and lumping ∫ Nⱼ Nᵢ to the diagonal leaves
+    /// Pⱼ / Aⱼ. Where the master covers the whole support, Dⱼⱼ = Aⱼ and it
+    /// is the multiplier pⱼ itself. Where it covers a sliver, the multiplier
+    /// is the mean over that sliver alone of a force that the condition
+    /// gathers from its whole support — a bearing on the master's edge lumped
+    /// onto the slave node past it — and grows without bound as the sliver
+    /// thins, though the force stays finite.
     #[must_use]
     pub fn state(&self) -> Option<ContactState> {
         let evaluated = self.evaluated.as_ref()?;
         Some(ContactState {
             nodes: evaluated.nodes.iter().map(|node| node.node).collect(),
-            pressure: evaluated.pressure.clone(),
+            pressure: evaluated
+                .nodes
+                .iter()
+                .zip(&evaluated.pressure)
+                .map(|(node, &pressure)| node.force(pressure) / node.support)
+                .collect(),
             gap: evaluated.nodes.iter().map(Contacting::gap).collect(),
             closed: evaluated
                 .nodes
                 .iter()
                 .map(|node| self.is_closed(node.key()))
                 .collect(),
-            area: evaluated
-                .nodes
-                .iter()
-                .map(|node| node.diagonal.value)
-                .collect(),
+            area: evaluated.nodes.iter().map(|node| node.support).collect(),
             normal: evaluated
                 .nodes
                 .iter()
@@ -1730,15 +1753,15 @@ impl FiniteContact {
             .map(|(force, shift)| force - shift)
             .collect();
         let (pressure, _) = self.pressures(&evaluated.nodes, &left, motion)?;
-        let tolerance = self.gmres.relative_tolerance
-            * pressure.iter().map(|value| value.abs()).fold(0.0, f64::max);
+        let force = condition_forces(&evaluated.nodes, &pressure);
+        let tolerance = self.gmres.relative_tolerance * largest(&force);
         Ok(evaluated
             .nodes
             .iter()
-            .zip(&pressure)
-            .filter(|&(node, &pressure)| {
+            .zip(&force)
+            .filter(|&(node, &force)| {
                 self.is_closed(node.key())
-                    && pressure < -tolerance
+                    && force < -tolerance
                     && !self.opened_on_way.contains(&node.key())
             })
             .map(|(node, _)| node.key())
@@ -1859,7 +1882,8 @@ impl FiniteContact {
     /// Open the closed nodes that pull, close the open nodes that overlap,
     /// and take in the nodes newly covered; returns (set changed, a closed
     /// node still overlapping). Below `tolerance` times the largest
-    /// displacement or pressure, a gap or pressure carries no sign.
+    /// displacement or normal force, a gap or force carries no sign
+    /// (KOF-664).
     fn update_active_set(
         &mut self,
         nodes: &[Contacting],
@@ -1872,8 +1896,8 @@ impl FiniteContact {
             .map(|value| value.abs())
             .fold(0.0, f64::max);
         let gap_tolerance = tolerance * self.reach;
-        let pressure_tolerance =
-            tolerance * pressure.iter().map(|value| value.abs()).fold(0.0, f64::max);
+        let force = condition_forces(nodes, pressure);
+        let force_tolerance = tolerance * largest(&force);
         let first = self.settles == 0;
         let covered: BTreeSet<ConditionKey> = nodes.iter().map(Contacting::key).collect();
         let mut flipped = std::mem::take(&mut self.closed_on_way);
@@ -1884,7 +1908,7 @@ impl FiniteContact {
             }
         }
         let mut overlap = false;
-        for (node, &pressure) in nodes.iter().zip(pressure) {
+        for (node, &force) in nodes.iter().zip(&force) {
             let gap = node.gap();
             match self.status.get_mut(&node.key()) {
                 None => {
@@ -1904,7 +1928,7 @@ impl FiniteContact {
                     // has been solved with it closed, which opens it where
                     // it pulls ([`FiniteContact::pulling`]).
                     let flip = if status.closed {
-                        !self.landed.contains(&node.key()) && pressure < -pressure_tolerance
+                        !self.landed.contains(&node.key()) && force < -force_tolerance
                     } else {
                         gap < -gap_tolerance
                     };
@@ -3175,6 +3199,20 @@ fn independent_of(conditions: &[Contacting], normal: [f64; 3]) -> bool {
     orthonormal_span(&normals, (1.0 - SAME_SURFACE * SAME_SURFACE).sqrt()).is_some()
 }
 
+/// Each condition's normal force Pⱼ = pⱼ Dⱼⱼ at the `pressure` of each.
+fn condition_forces(nodes: &[Contacting], pressure: &[f64]) -> Vec<f64> {
+    nodes
+        .iter()
+        .zip(pressure)
+        .map(|(node, &pressure)| node.force(pressure))
+        .collect()
+}
+
+/// The largest magnitude among `values`, zero for none.
+fn largest(values: &[f64]) -> f64 {
+    values.iter().map(|value| value.abs()).fold(0.0, f64::max)
+}
+
 /// One node's two shares of one surface as one condition, as one contact
 /// over both would integrate it: D and each master's M summed, the normal
 /// the D-weighted mean of theirs, held by the pair of the larger share.
@@ -3210,6 +3248,7 @@ fn merged(first: &Contacting, second: &Contacting) -> Contacting {
         reversed: false,
         covers,
         diagonal,
+        support: first.support + second.support,
         masters: coupling.keys().copied().collect(),
         coupling: coupling.into_values().collect(),
         normal: normalised(&weighted),

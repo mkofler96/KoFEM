@@ -57,6 +57,7 @@ pub mod mortar_linearised;
 pub mod nonlinear;
 pub mod patch_recovery;
 pub mod piece;
+pub mod planar_extrusion;
 pub mod plane;
 pub mod reactions;
 pub mod report;
@@ -123,6 +124,7 @@ pub use patch_recovery::{
     element_nodal_field, element_nodal_von_mises, nodal_recovery, nodal_recovery_corners,
     AveragingOptions, NodalAveraging,
 };
+pub use planar_extrusion::extrude_planar_surface;
 pub use reactions::{
     fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, narrow_to_translations,
     nodal_residual, summarize_reactions, summarize_reactions_at, widen_translations,

@@ -66,6 +66,8 @@ pub enum FemError {
     ReportField { reason: String },
     #[error("support or load summary: {reason}")]
     BoundarySummary { reason: String },
+    #[error("planar extrusion: {reason}")]
+    ExtrusionInput { reason: String },
     #[error(
         "a coupled, tied or mixed solve works on a reduction of the stiffness matrix, \
          so it has no assembled matrix to give back"

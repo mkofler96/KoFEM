@@ -19,6 +19,8 @@
 //! * A body that only the contact holds, across an initial gap and free to
 //!   slide along the contact, is pressed on all the same; a load the
 //!   contact cannot take is refused with the motion nothing holds.
+//! * A node the other surface covers in part reports its force over its
+//!   whole area (KOF-664).
 
 #![allow(
     clippy::expect_used,
@@ -2317,6 +2319,73 @@ fn two_contacts_meeting_at_a_line_one_sliding_finitely_act_as_one() {
         assert!(
             (found - pressure).abs() < 1e-5 * pressure,
             "{found} instead of {pressure}"
+        );
+    }
+}
+
+/// The undeformed area of each node's faces on `faces`: a third of each
+/// triangle it is a corner of.
+fn nodal_areas(faces: &[MortarFace]) -> std::collections::BTreeMap<usize, f64> {
+    let mut areas = std::collections::BTreeMap::new();
+    for face in faces {
+        let corner = face.points[0];
+        let edge = |to: usize| -> [f64; 3] {
+            std::array::from_fn(|axis| face.points[to][axis] - corner[axis])
+        };
+        let (first, second) = (edge(1), edge(2));
+        let cross = [
+            first[1] * second[2] - first[2] * second[1],
+            first[2] * second[0] - first[0] * second[2],
+            first[0] * second[1] - first[1] * second[0],
+        ];
+        let area = cross.iter().map(|value| value * value).sum::<f64>().sqrt() / 2.0;
+        for &node in &face.nodes {
+            *areas.entry(node).or_default() += area / 3.0;
+        }
+    }
+    areas
+}
+
+/// The lower block's top only up to x = 0.5 under the upper block's bottom,
+/// whose nodes at x = 1/3 it covers in part: each node's pressure is still
+/// its force over its whole area, as under large deformation (KOF-664).
+#[test]
+fn a_block_on_the_edge_of_a_strip_reports_its_force_over_the_nodes_area() {
+    let model = pressed(Shape::Tet, Shape::Tet);
+    let pairs = [ContactPair {
+        slave: model.upper_bottom.clone(),
+        master: model
+            .lower_top
+            .iter()
+            .filter(|face| face.points.iter().all(|point| point[0] <= 0.5 + 1e-12))
+            .cloned()
+            .collect(),
+    }];
+    let (dofs, values) = model.symmetry_supports();
+    let forces = model.top_traction(|along, _| if along <= 0.25 { TRACTION } else { 0.0 });
+    let outcome = solve(
+        &model.mesh,
+        ContactInterface::new(&model.mesh, &pairs).expect("a valid contact interface"),
+        &dofs,
+        &values,
+        &forces,
+        1,
+        PreconditionerChoice::SymmetricGaussSeidel,
+    );
+    let areas = nodal_areas(&model.upper_bottom);
+    let partly = outcome
+        .state
+        .nodes
+        .iter()
+        .filter(|&&node| (model.vertices[node][0] - 1.0 / 3.0).abs() < 1e-12)
+        .count();
+    assert!(partly > 0, "no node at the strip's edge holds a condition");
+    for (index, &node) in outcome.state.nodes.iter().enumerate() {
+        assert!(
+            (outcome.state.area[index] - areas[&node]).abs() <= 1e-9 * areas[&node],
+            "node {node}: area {} against its share {} of the surface",
+            outcome.state.area[index],
+            areas[&node]
         );
     }
 }

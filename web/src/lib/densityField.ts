@@ -209,15 +209,22 @@ export function buildDensitySurface(
   return { positions, normals, colors, triangleCount: n };
 }
 
-// Binary STL of a density surface as the viewport draws it, in the model's own
-// length units (STL carries none). The facet normal is recomputed from each
-// triangle's winding (a smooth surface carries averaged vertex normals, which
-// are not facet normals).
+// Binary STL of a triangle soup (9 coordinates per triangle), in the model's
+// own length units (STL carries none). The facet normal is recomputed from
+// each triangle's winding (a smooth surface carries averaged vertex normals,
+// which are not facet normals).
 //
 // Layout: 80-byte header, uint32 triangle count, then per triangle 12 float32
 // (normal, three vertices) and a uint16 attribute word, all little-endian.
-function surfaceToStl(surface: DensitySurface, header: string): ArrayBuffer {
-  const count = surface.triangleCount;
+export function trianglesToStl(
+  positions: ArrayLike<number>,
+  header: string,
+): ArrayBuffer {
+  if (positions.length % 9 !== 0)
+    throw new Error(
+      `STL export: ${positions.length} coordinates are not whole triangles of 9`,
+    );
+  const count = positions.length / 9;
   const buffer = new ArrayBuffer(84 + count * 50);
   const view = new DataView(buffer);
   for (let i = 0; i < header.length && i < 80; i++)
@@ -229,12 +236,11 @@ function surfaceToStl(surface: DensitySurface, header: string): ArrayBuffer {
     view.setFloat32(offset, v, true);
     offset += 4;
   };
-  const pos = surface.positions;
   const vertex = (t: number, k: number): Node => ({
     id: -1,
-    x: pos[9 * t + 3 * k],
-    y: pos[9 * t + 3 * k + 1],
-    z: pos[9 * t + 3 * k + 2],
+    x: positions[9 * t + 3 * k],
+    y: positions[9 * t + 3 * k + 1],
+    z: positions[9 * t + 3 * k + 2],
   });
   for (let t = 0; t < count; t++) {
     const tri = [vertex(t, 0), vertex(t, 1), vertex(t, 2)];
@@ -253,11 +259,21 @@ function surfaceToStl(surface: DensitySurface, header: string): ArrayBuffer {
   return buffer;
 }
 
+// The STL headers of the element view's and the smooth view's shape.
+export function facetedStlHeader(threshold: number): string {
+  return `KoFEM topology optimization, density >= ${threshold.toFixed(2)}`;
+}
+
+export function smoothStlHeader(what: string, level: number): string {
+  return `KoFEM topology optimization, smooth ${what} >= ${level.toFixed(2)}`;
+}
+
 // Binary STL of the retained-material surface at `threshold` (KOF-239): exactly
 // the faceted shape the element view draws. Solid elements export as the
 // closed, outward-oriented boundary of the kept set; kept shell facets export
-// as zero-thickness mid-surface triangles. Returns null when nothing is kept —
-// there is no shape to export.
+// as zero-thickness mid-surface triangles. A 2D model's triangles export
+// through its thickness instead (planeDesignStl). Returns null when nothing
+// is kept — there is no shape to export.
 export function buildDensityStl(
   nodes: Node[],
   elements: Element[],
@@ -266,10 +282,7 @@ export function buildDensityStl(
 ): ArrayBuffer | null {
   const surface = buildDensitySurface(nodes, elements, density, threshold);
   if (!surface) return null;
-  return surfaceToStl(
-    surface,
-    `KoFEM topology optimization, density >= ${threshold.toFixed(2)}`,
-  );
+  return trianglesToStl(surface.positions, facetedStlHeader(threshold));
 }
 
 // Download filename for the exported shape; encodes the cutoff so exports at
@@ -663,8 +676,5 @@ export function buildSmoothDensityStl(
 ): ArrayBuffer | null {
   const surface = buildSmoothDensitySurface(nodes, elements, field, level);
   if (!surface) return null;
-  return surfaceToStl(
-    surface,
-    `KoFEM topology optimization, smooth ${what} >= ${level.toFixed(2)}`,
-  );
+  return trianglesToStl(surface.positions, smoothStlHeader(what, level));
 }

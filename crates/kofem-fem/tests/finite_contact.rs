@@ -32,6 +32,9 @@
 //!   free rigid motions left out, not with springs that hide the buckling.
 //! * Surfaces of hexahedra are refused.
 //! * The state names the pair each node's condition belongs to.
+//! * A block bearing on the edge of a narrower strip reports each node's
+//!   force over the node's whole area on its surface, also where the strip
+//!   covers a sliver of its support, and no closed node pulls (KOF-664).
 
 #![allow(
     clippy::expect_used,
@@ -1440,4 +1443,119 @@ fn a_loose_column_past_its_buckling_load_is_refused_as_unstable() {
         ),
         "{error}"
     );
+}
+
+/// ∫ Nⱼ over the faces of `faces` around each node, on the geometry the
+/// `displacements` (3 per node) leave: a third of each triangle's area to
+/// each of its corners.
+fn nodal_areas(
+    faces: &[MortarFace],
+    vertices: &[[f64; 3]],
+    displacements: &[f64],
+) -> std::collections::BTreeMap<usize, f64> {
+    let at = |node: usize| -> [f64; 3] {
+        std::array::from_fn(|axis| vertices[node][axis] + displacements[3 * node + axis])
+    };
+    let mut areas = std::collections::BTreeMap::new();
+    for face in faces {
+        let corner = at(face.nodes[0]);
+        let edge = |to: usize| -> [f64; 3] {
+            let point = at(face.nodes[to]);
+            std::array::from_fn(|axis| point[axis] - corner[axis])
+        };
+        let (first, second) = (edge(1), edge(2));
+        let cross = [
+            first[1] * second[2] - first[2] * second[1],
+            first[2] * second[0] - first[0] * second[2],
+            first[0] * second[1] - first[1] * second[0],
+        ];
+        let area = cross.iter().map(|value| value * value).sum::<f64>().sqrt() / 2.0;
+        for &node in &face.nodes {
+            *areas.entry(node).or_default() += area / 3.0;
+        }
+    }
+    areas
+}
+
+/// A finer block overhangs a narrower strip of the lower block's top and is
+/// pressed on its overhang, so it bears on the strip's edge, where the slave
+/// nodes just past it have a sliver of their support covered (KOF-664).
+#[test]
+fn a_block_bearing_on_the_edge_of_a_strip_reports_its_force_over_the_nodes_area() {
+    // The strip's edge a ten-thousandth of the upper mesh's spacing past
+    // the upper nodes at x = 0.5: the nodes at x = 0.75 have that sliver of
+    // their support covered, as the tab's nodes past the slot floor's edge.
+    let edge = 0.5 + 0.25e-4;
+    let model = blocks([2, 2, 2], [4, 4, 2], 0.0);
+    let first_upper = model.first_upper;
+    let model = moved(model, |node, point| {
+        if node < first_upper && (point[0] - 0.5).abs() < 1e-12 {
+            [edge, point[1], point[2]]
+        } else {
+            point
+        }
+    });
+    let pairs = [ContactPair {
+        slave: model.upper_bottom.clone(),
+        master: strip(&model.lower_top, |along_x| along_x <= edge + 1e-12),
+    }];
+    let (dofs, values) = model.symmetry_supports();
+    let forces = model.top_traction(|along, _| if along >= 0.75 { -2.0 } else { 0.0 });
+    let solver = FiniteContact::new(
+        &model.mesh,
+        &pairs,
+        GmresSettings {
+            relative_tolerance: 1e-6,
+            ..GMRES
+        },
+        multigrid(),
+        SHARE,
+    )
+    .expect("valid contact");
+    let mut newton = NewtonRun::start(
+        TotalLagrangian::new(&model.mesh),
+        solver,
+        &model.mesh,
+        &dofs,
+        &values,
+        &forces,
+        NewtonSettings {
+            increments: 1,
+            max_iterations: 30,
+            tolerance: 1e-10,
+        },
+    )
+    .expect("starts");
+    while !matches!(
+        newton.advance(usize::MAX).expect("solves"),
+        NewtonStatus::Converged
+    ) {}
+    let state = newton.solver().state().expect("settled");
+    let solution = newton.into_solution().expect("a solution");
+    let areas = nodal_areas(
+        &model.upper_bottom,
+        &model.vertices,
+        &solution.displacements,
+    );
+    let largest = state
+        .pressure
+        .iter()
+        .zip(&state.area)
+        .map(|(pressure, area)| (pressure * area).abs())
+        .fold(0.0, f64::max);
+    for (index, &node) in state.nodes.iter().enumerate() {
+        assert!(
+            (state.area[index] - areas[&node]).abs() <= 1e-9 * areas[&node],
+            "node {node}: area {} against its share {} of the surface",
+            state.area[index],
+            areas[&node]
+        );
+        if state.closed[index] {
+            assert!(
+                state.pressure[index] * state.area[index] >= -1e-6 * largest,
+                "closed node {node} pulls with {}",
+                state.pressure[index] * state.area[index]
+            );
+        }
+    }
 }
