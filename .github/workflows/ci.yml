@@ -366,8 +366,14 @@ jobs:
   # heavy STEP-to-result flows (`pipeline`); see web/playwright.config.ts.
   # A test that fails and then passes on retry is reported as flaky, with its
   # trace in the uploaded report, and does not fail the job.
+  #
+  # Playwright cuts shards by test count, in file order, not by time. The
+  # `pipeline` project holds the example rebuilds (examples-by-hand.spec.ts):
+  # about half its time in adjacent tests of up to seven minutes each. Six
+  # shards keep any run of adjacent tests within one shard well inside the
+  # timeout (KOF-668); `ui` tests take seconds, and two shards suffice.
   e2e:
-    name: Browser tests (${{ matrix.project }} ${{ matrix.shard }}/2)
+    name: Browser tests (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: [wasm, rust]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -376,8 +382,15 @@ jobs:
       # Every shard reports, so one failure does not hide another.
       fail-fast: false
       matrix:
-        project: [ui, pipeline]
-        shard: [1, 2]
+        include:
+          - { project: ui, shard: 1, shards: 2 }
+          - { project: ui, shard: 2, shards: 2 }
+          - { project: pipeline, shard: 1, shards: 6 }
+          - { project: pipeline, shard: 2, shards: 6 }
+          - { project: pipeline, shard: 3, shards: 6 }
+          - { project: pipeline, shard: 4, shards: 6 }
+          - { project: pipeline, shard: 5, shards: 6 }
+          - { project: pipeline, shard: 6, shards: 6 }
 
     env:
       KOFEM_WASM_SKIP_FETCH: 1
@@ -393,7 +406,7 @@ jobs:
         timeout-minutes: 5
 
       - name: Browser tests
-        run: just test-e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
+        run: just test-e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
 
       # The HTML report with the trace of every retried test, and the raw
       # results. Kept for green runs too: a flaky test leaves the job green.
