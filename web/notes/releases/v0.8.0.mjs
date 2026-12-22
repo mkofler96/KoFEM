@@ -16,7 +16,7 @@ const read = (note) =>
 
 export default {
   version: "0.8.0",
-  date: null,
+  date: "2026-12-23",
   summary:
     "Beams, 2D plane stress and plane strain, contact and large deformation, crisper topology designs, shells built on the CAD mid-surface, and the numbers an analyst checks, in a report.",
   notes: [beams, plane, contact, analysisReport],
