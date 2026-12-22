@@ -12,7 +12,6 @@ export interface DesignPart {
   /** How it is made, for example "3D print"; null when not stated. */
   process: string | null;
   bought: boolean;
-  /** Paths of this part's own files within the version. */
   files: string[];
 }
 
@@ -25,11 +24,8 @@ export interface DesignFile {
 export interface DesignVersion {
   number: number;
   createdAt: string;
-  /** What changed since the version before. */
   note: string | null;
-  /** The file the 3D view shows. */
   model: string;
-  /** A PNG or JPEG of the design, for the list. */
   picture: string | null;
   parts: DesignPart[];
   files: DesignFile[];
@@ -44,7 +40,6 @@ export interface DesignSummary {
   updatedAt: string;
   /** Also the newest version's number. */
   versionCount: number;
-  /** The newest version's picture. */
   picture: string | null;
 }
 
@@ -53,7 +48,6 @@ export interface Design extends DesignSummary {
   versions: DesignVersion[];
 }
 
-/** What an upload says about its files. */
 export interface DesignManifest {
   title: string;
   description: string;
@@ -73,6 +67,7 @@ export interface UploadResult {
 }
 
 export const API_PATH = "/community/api";
+export const LOCAL_SERVER = "http://127.0.0.1:4180";
 
 export type ModelFormat = "step" | "stl";
 
@@ -83,18 +78,15 @@ export function modelFormat(path: string): ModelFormat | null {
   return null;
 }
 
-/** Whether `path` is a picture the list can show. */
 export function isPicture(path: string): boolean {
   return /\.(png|jpe?g)$/i.test(path);
 }
 
-/** The address of one stored file. */
 export function fileUrl(id: string, version: number, path: string): string {
   const encoded = path.split("/").map(encodeURIComponent).join("/");
   return `${API_PATH}/designs/${encodeURIComponent(id)}/${version}/files/${encoded}`;
 }
 
-/** The address of a design's page. */
 export function designUrl(id: string): string {
   return `/community/?design=${encodeURIComponent(id)}`;
 }

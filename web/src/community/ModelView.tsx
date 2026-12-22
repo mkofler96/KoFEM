@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { modelFormat } from "./contract";
 import type { ReadReply, ReadRequest } from "./modelReader.worker";
 import type { ModelBody } from "./readModel";
-import { useLoaded } from "./useLoaded";
+import { useLoaded, type Loaded } from "./useLoaded";
 import styles from "./community.module.css";
 
 const PLAIN_COLOR = "#8fa3ba";
@@ -159,19 +159,8 @@ function Stage({ bounds }: { bounds: THREE.Sphere }) {
   );
 }
 
-export function ModelView({
-  url,
-  path,
-  selected,
-  onSelect,
-}: {
-  url: string;
-  path: string;
-  /** The picked part's name; the others fade. */
-  selected: string | null;
-  onSelect: (name: string | null) => void;
-}) {
-  const model = useLoaded(
+export function useModel(url: string, path: string): Loaded<ModelBody[]> {
+  return useLoaded(
     useCallback(() => {
       const format = modelFormat(path);
       if (format === null)
@@ -179,13 +168,20 @@ export function ModelView({
       return readInWorker({ url, format });
     }, [url, path]),
   );
+}
+
+export function ModelView({
+  model,
+  selected,
+  onSelect,
+}: {
+  model: Loaded<ModelBody[]>;
+  /** The picked part's name; the others fade. */
+  selected: string | null;
+  onSelect: (name: string | null) => void;
+}) {
   const bodies = model.state === "ready" ? model.value : null;
   const bounds = useMemo(() => bodies && boundsOf(bodies), [bodies]);
-  // A part the file does not name fades nothing.
-  const picked =
-    selected !== null && bodies?.some((body) => body.name === selected)
-      ? selected
-      : null;
   return (
     <div
       className={styles.view}
@@ -213,7 +209,7 @@ export function ModelView({
             <Body
               key={index}
               body={body}
-              faded={picked !== null && body.name !== picked}
+              faded={selected !== null && body.name !== selected}
               onPick={() => onSelect(body.name === selected ? null : body.name)}
             />
           ))}

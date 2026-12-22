@@ -52,7 +52,7 @@ An uploaded file is always sent as a download, never shown as a page.
 ## Tests
 
 ```bash
-cd community && bun test
+just test-community
 ```
 
 The page's tests are `web/tests/unit/community-links.test.ts`,

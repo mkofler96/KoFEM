@@ -21,7 +21,10 @@ import {
   readSourceLineIndex,
   withBuildSource,
 } from "./source-links.mjs";
-import { API_PATH as COMMUNITY_API } from "./src/community/contract";
+import {
+  API_PATH as COMMUNITY_API,
+  LOCAL_SERVER,
+} from "./src/community/contract";
 import { llmsTxt } from "./src/lib/siteCapabilities";
 import {
   analyticsPlugin,
@@ -269,7 +272,7 @@ export default defineConfig(({ mode }) => {
   // where feature flags are. Its server answers under the site's own address.
   const communityProxy = {
     [`${COMMUNITY_API}/`]: {
-      target: process.env.KOFEM_COMMUNITY_SERVER || "http://127.0.0.1:4180",
+      target: process.env.KOFEM_COMMUNITY_SERVER || LOCAL_SERVER,
     },
   };
 

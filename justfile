@@ -77,7 +77,11 @@ test-rust *args:
 # TypeScript logic and both WebAssembly modules, without a browser.
 test-web *args: _wasm fetch-dataset
     cd web && bun test --parallel "$@"
-    {{ if args == "" { "cd community && bun install --frozen-lockfile && bun test" } else { "" } }}
+    {{ if args == "" { "just test-community" } else { "" } }}
+
+# KoFEM community's server and export tool (`just test-community export`).
+test-community *args:
+    cd community && bun install --frozen-lockfile && bun test "$@"
 
 # KoFEM community on this computer, at http://localhost:5173/community/
 # (community/README.md). Ctrl+C stops both the server and the web app.

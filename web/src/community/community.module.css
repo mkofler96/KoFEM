@@ -226,6 +226,9 @@
   text-align: left;
   background: none;
   border: 0;
+}
+
+button.partName {
   cursor: pointer;
 }
 

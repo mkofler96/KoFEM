@@ -82,7 +82,7 @@ test("a part can be picked and its file downloaded", async ({
   const id = await upload(request, {
     parts: [
       {
-        name: "Fin",
+        name: "Part 1",
         quantity: 2,
         material: "PETG",
         process: "3D print",
@@ -92,16 +92,41 @@ test("a part can be picked and its file downloaded", async ({
     ],
   });
   await page.goto(designUrl(id));
-  const part = page.getByRole("button", { name: "Fin × 2" });
+  const part = page.getByRole("button", { name: "Part 1 × 2" });
   await expect(part).toContainText("PETG · 3D print");
   await part.click();
   await expect(part).toHaveAttribute("aria-pressed", "true");
+  // Offered once: with its part, not again in a list of files.
+  await expect(page.locator('a[href$="/fins.step"]')).toHaveCount(2);
+  await expect(page.getByRole("link", { name: "look.png" })).toBeVisible();
 
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Download Fin as STEP" }).click();
+  await page.getByRole("link", { name: "Download Part 1 as STEP" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe("fins.step");
   expect(fs.readFileSync(await file.path()).equals(STEP)).toBe(true);
+});
+
+test("a part the 3D file does not hold says so", async ({ page, request }) => {
+  const part = {
+    quantity: 1,
+    material: null,
+    process: null,
+    bought: false,
+    files: [],
+  };
+  const id = await upload(request, {
+    parts: [
+      { ...part, name: "Part 1" },
+      { ...part, name: "Prat 2" },
+    ],
+  });
+  await page.goto(designUrl(id));
+  await expect(page.getByRole("button", { name: "Part 1" })).toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "Prat 2" }),
+  ).toContainText("Not in the 3D view");
+  await expect(page.getByRole("button", { name: "Prat 2" })).toHaveCount(0);
 });
 
 test("a design opens in the solver", async ({ page, request }) => {

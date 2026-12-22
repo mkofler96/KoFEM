@@ -128,6 +128,8 @@ write the minimal code that makes it pass, then clean up with the suite green.
 - A new test goes where its runner looks, and nowhere lists test files:
   - Rust numerics: `crates/<crate>/tests`.
   - TypeScript logic without WebAssembly: `web/tests/unit/<name>.test.ts`.
+  - The community server and export tool: `community/tests/<name>.test.ts`
+    (`just test-community <name>`).
   - The engine or the Rust module without a browser:
     `web/tests/integration/<name>.test.mjs`, loading them through
     `web/tests/support/wasm.mjs`.

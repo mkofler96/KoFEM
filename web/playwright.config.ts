@@ -110,7 +110,7 @@ export default defineConfig({
       cwd: "../community",
       url: `${COMMUNITY_SERVER}/community/api/designs`,
       reuseExistingServer: false,
-      env: { KOFEM_COMMUNITY_PORT: new URL(COMMUNITY_SERVER).port },
+      env: { KOFEM_COMMUNITY_SERVER: COMMUNITY_SERVER },
     },
   ],
 });

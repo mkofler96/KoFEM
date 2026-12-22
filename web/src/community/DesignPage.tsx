@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { deleteDesign, getDesign } from "./api";
 import { solverUrl } from "./solverLink";
 import {
@@ -12,40 +12,62 @@ import {
   type DesignVersion,
 } from "./contract";
 import { formatDate, formatName, formatSize } from "./format";
-import { ModelView } from "./ModelView";
+import { ModelView, useModel } from "./ModelView";
 import { useLoaded } from "./useLoaded";
 import styles from "./community.module.css";
+
+function PartName({ part, missing }: { part: DesignPart; missing: boolean }) {
+  const about = [
+    part.material,
+    part.bought ? "Bought" : part.process,
+    missing ? "Not in the 3D view" : null,
+  ]
+    .filter((text) => text !== null)
+    .join(" · ");
+  return (
+    <>
+      <span>
+        {part.name}
+        {part.quantity > 1 && (
+          <span className={styles.muted}> × {part.quantity}</span>
+        )}
+      </span>
+      {about && <span className={styles.muted}>{about}</span>}
+    </>
+  );
+}
 
 function PartRow({
   part,
   urlOf,
+  shownNames,
   selected,
   onSelect,
 }: {
   part: DesignPart;
   urlOf: (path: string) => string;
+  /** The part names in the 3D view: none for an STL, null until it is read. */
+  shownNames: ReadonlySet<string> | null;
   selected: boolean;
   onSelect: () => void;
 }) {
-  const about = [part.material, part.bought ? "Bought" : part.process]
-    .filter((text) => text !== null)
-    .join(" · ");
   const step = part.files.find((path) => modelFormat(path) === "step");
+  const shown = shownNames !== null && shownNames.has(part.name);
+  const missing = shownNames !== null && shownNames.size > 0 && !shown;
+  const name = <PartName part={part} missing={missing} />;
   return (
     <li className={selected ? styles.partSelected : styles.part}>
-      <button
-        className={styles.partName}
-        aria-pressed={selected}
-        onClick={onSelect}
-      >
-        <span>
-          {part.name}
-          {part.quantity > 1 && (
-            <span className={styles.muted}> × {part.quantity}</span>
-          )}
-        </span>
-        {about && <span className={styles.muted}>{about}</span>}
-      </button>
+      {shown ? (
+        <button
+          className={styles.partName}
+          aria-pressed={selected}
+          onClick={onSelect}
+        >
+          {name}
+        </button>
+      ) : (
+        <span className={styles.partName}>{name}</span>
+      )}
       <span className={styles.partFiles}>
         {part.files.map((path) => (
           <a
@@ -72,17 +94,24 @@ function PartRow({
 }
 
 function VersionPanel({
-  design,
   version,
+  urlOf,
+  shownNames,
   selected,
   onSelect,
 }: {
-  design: Design;
   version: DesignVersion;
+  urlOf: (path: string) => string;
+  shownNames: ReadonlySet<string> | null;
   selected: string | null;
   onSelect: (name: string | null) => void;
 }) {
-  const urlOf = (path: string) => fileUrl(design.id, version.number, path);
+  // The model and the parts' files have their own buttons.
+  const offered = new Set([
+    version.model,
+    ...version.parts.flatMap((part) => part.files),
+  ]);
+  const otherFiles = version.files.filter(({ path }) => !offered.has(path));
   return (
     <>
       <div className={styles.actions}>
@@ -104,6 +133,7 @@ function VersionPanel({
                 key={part.name}
                 part={part}
                 urlOf={urlOf}
+                shownNames={shownNames}
                 selected={selected === part.name}
                 onSelect={() =>
                   onSelect(selected === part.name ? null : part.name)
@@ -113,19 +143,21 @@ function VersionPanel({
           </ul>
         </section>
       )}
-      <section>
-        <h2>Files</h2>
-        <ul className={styles.rows}>
-          {version.files.map((file) => (
-            <li key={file.path} className={styles.file}>
-              <a className={styles.link} href={urlOf(file.path)}>
-                {file.path}
-              </a>
-              <span className={styles.muted}>{formatSize(file.size)}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {otherFiles.length > 0 && (
+        <section>
+          <h2>Other files</h2>
+          <ul className={styles.rows}>
+            {otherFiles.map((file) => (
+              <li key={file.path} className={styles.file}>
+                <a className={styles.link} href={urlOf(file.path)}>
+                  {file.path}
+                </a>
+                <span className={styles.muted}>{formatSize(file.size)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }
@@ -136,6 +168,19 @@ function DesignView({ design }: { design: Design }) {
   const [failure, setFailure] = useState<string | null>(null);
   const version = design.versions.find((entry) => entry.number === number);
   if (!version) throw new Error(`The design has no version ${number}`);
+  const urlOf = (path: string) => fileUrl(design.id, version.number, path);
+  const model = useModel(urlOf(version.model), version.model);
+  const shownNames = useMemo(
+    () =>
+      model.state === "ready"
+        ? new Set(
+            model.value
+              .map((body) => body.name)
+              .filter((name) => name !== null),
+          )
+        : null,
+    [model],
+  );
 
   async function remove() {
     if (!window.confirm(`Delete "${design.title}" with all its versions?`))
@@ -152,8 +197,7 @@ function DesignView({ design }: { design: Design }) {
     <main className={styles.design}>
       <ModelView
         key={version.number}
-        url={fileUrl(design.id, version.number, version.model)}
-        path={version.model}
+        model={model}
         selected={selected}
         onSelect={setSelected}
       />
@@ -189,8 +233,9 @@ function DesignView({ design }: { design: Design }) {
         </p>
         {version.note !== null && <p>{version.note}</p>}
         <VersionPanel
-          design={design}
           version={version}
+          urlOf={urlOf}
+          shownNames={shownNames}
           selected={selected}
           onSelect={setSelected}
         />
