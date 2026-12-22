@@ -71,6 +71,9 @@ export interface ReportInput {
   createdAt: string;
   version: string;
   nodes: Node[];
+  // The nodes the solve has unknowns at, as the Mesh panel counts them
+  // (lib/meshStatistics meshNodeCount): with a quadratic mesh's edge nodes.
+  nodeCount: number;
   elements: Element[];
   properties: Property[];
   materials: Material[];
@@ -600,7 +603,7 @@ export function buildReport(input: ReportInput): ReportDocument {
         ? null
         : text.temperature(input.temperature.formula),
     mesh: {
-      nodes: input.nodes.length,
+      nodes: input.nodeCount,
       elements: input.elements.length,
       sizes:
         input.meshSizes === null

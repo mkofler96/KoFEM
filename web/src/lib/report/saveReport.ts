@@ -45,6 +45,7 @@ import {
 import { showPlot, type ResultPlot } from "../../store/studySlice";
 import { CONTACT_PRESSURE } from "../contact";
 import { safetyFactors, safetyModel } from "../safetyFactor";
+import { meshNodeCount } from "../meshStatistics";
 import { renderReport } from "./renderReport";
 import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
@@ -262,6 +263,13 @@ export async function saveReport(): Promise<void> {
     }),
     version: APP_VERSION,
     nodes,
+    // The solve's own order; a result read from a file has no run, and the
+    // model's order is its.
+    nodeCount: meshNodeCount(
+      nodes,
+      elements,
+      result.run?.elementOrder ?? state.elementOrder,
+    ),
     elements,
     properties: state.properties,
     materials: state.materials,

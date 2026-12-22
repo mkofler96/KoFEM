@@ -285,6 +285,49 @@ impl BoundaryFaces {
         sums.into_iter().map(unit_or_zero).collect()
     }
 
+    /// Each vertex's share of the area of the boundary faces of its group
+    /// (`group` says which of `groups` groups a vertex is in, if any): a third
+    /// of every triangle whose corners are all in one group, a quadrilateral
+    /// split into two triangles. The share-weighted mean of a group's
+    /// vertices is then the area centroid of its faces, exactly for flat
+    /// faces (KOF-665). Zero at a vertex on no such face.
+    #[must_use]
+    pub fn group_vertex_areas(
+        &self,
+        mesh: &TetMesh,
+        groups: usize,
+        group: impl Fn(u32) -> Option<usize>,
+    ) -> Vec<f64> {
+        let points = mesh.vertices();
+        let mut shares = vec![0.0; points.len()];
+        let in_one_group = |corners: &[u32]| {
+            group(corners[0]).is_some_and(|first| {
+                first < groups && corners.iter().all(|&corner| group(corner) == Some(first))
+            })
+        };
+        let mut add = |corners: [u32; 3]| {
+            let [first, second, third] = corners.map(|vertex| points[vertex as usize]);
+            let doubled = cross(sub(second, first), sub(third, first));
+            let third_of_area = 0.5 * dot(doubled, doubled).sqrt() / 3.0;
+            for vertex in corners {
+                shares[vertex as usize] += third_of_area;
+            }
+        };
+        for face in &self.triangles {
+            if in_one_group(&face.corners) {
+                add(face.corners);
+            }
+        }
+        for face in &self.quads {
+            if in_one_group(&face.corners) {
+                let [first, second, third, fourth] = face.corners;
+                add([first, second, third]);
+                add([first, third, fourth]);
+            }
+        }
+        shares
+    }
+
     /// Visit every boundary face with its corners and its outward area
     /// vector (twice the area for a triangle; for a quadrilateral the cross
     /// product of its diagonals, also twice its area).

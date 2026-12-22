@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Linear tetrahedra lock in bending: with too few through a thin wall the
-// solve returns a result that is too stiff, and refining the linear mesh a
-// little barely moves it (KOF-274). This finds the thinnest wall of each solid
-// body (planar or curved) and estimates how many elements span it, so the
-// pre-flight can warn.
+// Linear tetrahedra lock in bending: with too few through a thin wall that
+// bends, the solve returns a result that is too stiff, and refining the linear
+// mesh a little barely moves it (KOF-274). A wall that only stretches or
+// shears they carry exactly, so the check reads the solved result: it finds
+// each solid body's walls (planar or curved), measures how much each bends,
+// and estimates how much compliance the linear elements lack there
+// (crates/kofem-fem/src/wall_bending.rs, KOF-665).
 
 import {
   detectCurvedWalls,
@@ -15,8 +17,8 @@ import {
 import { buildVertexIndexer } from "../solveMeshPacking.js";
 import { buildShellizeMesh } from "./autoShell.js";
 import type {
-  Constraint,
   Element,
+  Material,
   Node,
   Property,
   VolumeSolveModel,
@@ -26,21 +28,29 @@ import { ModelRefusal, type RefusalKind } from "./refusals.js";
 import { intlTag, tr } from "../../i18n/useLocale.js";
 import { formatFixed, formatList } from "../../i18n/numbers.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
+import { solidStrainEnergy, wallBending } from "../../wasm/fem/kofem_wasm.js";
+import { release } from "./rustFailure.js";
 
-// Below this many linear elements through a wall the bending stiffness is
-// more than ~12 % too high (100×20×3 mm cantilever: 3 elements → 72 % of the
-// converged deflection, 4 → 88 %).
-export const MIN_LINEAR_ELEMENTS_THROUGH_WALL = 4;
+// A body is flagged when its walls' bending, by the estimate, leaves the
+// solve this much of its compliance short: what four linear elements through
+// a wall in pure bending lack (r(4) = 16/20.1 of the converged deflection),
+// the bar the check held before it read the result.
+export const THIN_WALL_SHORTFALL = 0.2;
 
 export interface ThinWallFinding {
   bodyId: number;
+  // The wall of the body whose bending lacks the most energy.
   thickness: number; // mm
   elementsThrough: number; // estimated linear elements across the wall
   // A tube or bend rather than a flat wall.
   curved: boolean;
+  // The share of the solve's compliance the body's walls lack, by the
+  // estimate.
+  shortfall: number;
 }
 
 // KOF-567; "pending" while the check waits for the solver worker (KOF-630).
+// It reads a solved result, so a model has none before its first solve.
 export type ThinWallCheck =
   | { status: "done"; findings: ThinWallFinding[] }
   | { status: "failed" }
@@ -53,80 +63,31 @@ export interface ThinWallCheckInput {
   surfaceTriangles?: [number, number, number][];
   surfaceFaceIds?: number[];
   elementOrder: number;
-  // The supports' held DOFs; absent or empty for none.
-  constraints?: Constraint[];
+  materials: Material[];
+  // The solved displacements, three per node in `nodes` order.
+  displacements: Float64Array;
 }
 
-// A normal this close to an axis is along it: Uz holds a face whose normal is z.
-const ALONG_AXIS = 1 - 1e-6;
-
-// Whether every node of CAD face `face` is held along `normal` (unit), or in
-// all three directions. A wall held so on a whole face cannot bend through its
-// thickness, which is what linear elements get too stiff in: the tied
-// thick-walled cylinder, a plane-strain slice held in z on its end faces, is
-// within 1 % of Lamé with 2.5 elements through those faces (KOF-630).
-function heldAcross(
-  face: number,
-  normal: readonly [number, number, number] | null,
-  triangles: [number, number, number][],
-  faceIds: number[],
-  held: Map<number, Set<number>>,
-): boolean {
-  const axis =
-    normal === null
-      ? -1
-      : normal.findIndex((component) => Math.abs(component) >= ALONG_AXIS);
-  let any = false;
-  for (let t = 0; t < triangles.length; t++) {
-    if (faceIds[t] !== face) continue;
-    for (const nodeId of triangles[t]) {
-      const dofs = held.get(nodeId);
-      if (dofs === undefined) return false;
-      const fixed =
-        (axis >= 0 && dofs.has(axis)) ||
-        [0, 1, 2].every((dof) => dofs.has(dof));
-      if (!fixed) return false;
-      any = true;
-    }
-  }
-  return any;
+function materialOf(
+  property: Property,
+  materials: readonly Material[],
+): Material {
+  const material = materials.find((m) => m.id === property.materialId);
+  if (!material)
+    throw new Error(
+      `body ${property.id} uses material ${property.materialId}, which the model does not have`,
+    );
+  return material;
 }
 
-// Mean edge length of the surface triangles on one CAD face.
-function meanFaceEdge(
-  nodes: Node[],
-  triangles: [number, number, number][],
-  faceIds: number[],
-  face: number,
-): number {
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const at = (id: number): Node => {
-    const node = byId.get(id);
-    if (!node)
-      throw new Error(`surface triangle references unknown node ${id}`);
-    return node;
-  };
-  let sum = 0;
-  let count = 0;
-  triangles.forEach((tri, t) => {
-    if (faceIds[t] !== face) return;
-    for (let k = 0; k < 3; k++) {
-      const from = at(tri[k]);
-      const to = at(tri[(k + 1) % 3]);
-      sum += Math.hypot(from.x - to.x, from.y - to.y, from.z - to.z);
-      count++;
-    }
-  });
-  if (count === 0)
-    throw new Error(`wall face ${face} has no surface triangles in the mesh`);
-  return sum / count;
-}
-
-// The solid bodies whose thinnest wall holds fewer than
-// MIN_LINEAR_ELEMENTS_THROUGH_WALL linear elements. Empty for a quadratic
-// mesh, a mixed shell/solid mesh, or a mesh without surface data. Needs the
-// Rust module loaded (it runs the wall detector). Throws on surface data whose
-// triangles and face ids do not pair up.
+// The solid bodies whose walls' bending leaves the solve at least
+// THIN_WALL_SHORTFALL of its compliance short. A wall that only stretches,
+// or one held across its thickness so that it cannot bend (KOF-630), lacks
+// nothing. Empty for a quadratic mesh, a
+// mixed shell/solid mesh, or a mesh without surface data. Needs the Rust
+// module loaded. Throws on surface data whose triangles and face ids do not
+// pair up, displacements that are not three per node, or a body whose
+// material is missing.
 export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
   const { nodes, elements, properties, surfaceTriangles, surfaceFaceIds } =
     input;
@@ -138,20 +99,43 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
       `the mesh has ${surfaceTriangles.length} surface triangles but ${surfaceFaceIds.length} CAD face ids`,
     );
   if (elements.some((e) => e.type !== "CTETRA")) return [];
+  if (input.displacements.length !== 3 * nodes.length)
+    throw new Error(
+      `${input.displacements.length} displacement values for ${nodes.length} nodes`,
+    );
 
   const vid = buildVertexIndexer(nodes);
-  const held = new Map<number, Set<number>>();
-  for (const { nodeId, dof } of input.constraints ?? []) {
-    const dofs = held.get(nodeId) ?? new Set<number>();
-    dofs.add(dof);
-    held.set(nodeId, dofs);
-  }
+  const points = new Float64Array(3 * nodes.length);
+  nodes.forEach((node, i) => points.set([node.x, node.y, node.z], 3 * i));
+
+  // The whole model's strain energy: the work the load did on it.
+  const solids = elements.filter((e) => {
+    const property = properties.find((p) => p.id === e.propertyId);
+    return property !== undefined && !property.suppressed;
+  });
+  const materialOfElement = solids.map((e) => {
+    const property = properties.find((p) => p.id === e.propertyId);
+    if (!property)
+      throw new Error(`element ${e.id} has no body ${e.propertyId}`);
+    return materialOf(property, input.materials);
+  });
+  const energy = solidStrainEnergy(
+    points,
+    input.displacements,
+    Uint32Array.from(
+      solids.flatMap((e) => e.nodeIds.map((id) => vid(id, "element"))),
+    ),
+    Float64Array.from(materialOfElement, (m) => m.young),
+    Float64Array.from(materialOfElement, (m) => m.poisson),
+  );
+
   const findings: ThinWallFinding[] = [];
   const maxWall = shellThinWallRule().max_wall;
   for (const property of properties) {
     if (property.suppressed || property.discretization === "shell") continue;
     const bodyTets = elements.filter((e) => e.propertyId === property.id);
     if (bodyTets.length === 0) continue;
+    const material = materialOf(property, input.materials);
     // Only this body goes to the detector: it drops faces under 1 % of the
     // largest face it sees, so a big neighbour would hide a small body's walls.
     const bodyNodes = new Set(bodyTets.flatMap((e) => e.nodeIds));
@@ -170,37 +154,57 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
         body: wall.body,
         face: wall.keep,
         partner: wall.partner,
-        normal: wall.normal,
         thk: wall.thk,
         curved: false,
       })),
       ...detectCurvedWalls(mesh, { maxWall }).map((wall) => ({
         ...wall,
-        normal: null,
         curved: true,
       })),
     ];
-    let worst: ThinWallFinding | null = null;
+    const faceTriangles = (face: number) =>
+      Uint32Array.from(
+        bodyTris.flatMap((tri, t) =>
+          bodyFaces[t] === face ? tri.map((id) => vid(id, "wall face")) : [],
+        ),
+      );
+    let missing = 0;
+    let worst: {
+      missing: number;
+      finding: Omit<ThinWallFinding, "shortfall">;
+    } | null = null;
     for (const wall of measured) {
       if (wall.body !== property.id) continue;
-      if (
-        [wall.face, wall.partner].some((face) =>
-          heldAcross(face, wall.normal, bodyTris, bodyFaces, held),
-        )
-      )
-        continue;
-      const edge = meanFaceEdge(nodes, bodyTris, bodyFaces, wall.face);
-      const elementsThrough = wall.thk / edge;
-      if (worst === null || elementsThrough < worst.elementsThrough)
-        worst = {
-          bodyId: property.id,
-          thickness: wall.thk,
-          elementsThrough,
-          curved: wall.curved,
-        };
+      const estimate = wallBending(
+        points,
+        input.displacements,
+        faceTriangles(wall.face),
+        faceTriangles(wall.partner),
+        wall.thk,
+        material.young,
+        material.poisson,
+      );
+      try {
+        missing += estimate.missingEnergy;
+        if (worst === null || estimate.missingEnergy > worst.missing)
+          worst = {
+            missing: estimate.missingEnergy,
+            finding: {
+              bodyId: property.id,
+              thickness: wall.thk,
+              elementsThrough: estimate.elementsThrough,
+              curved: wall.curved,
+            },
+          };
+      } finally {
+        release(estimate);
+      }
     }
-    if (worst && worst.elementsThrough < MIN_LINEAR_ELEMENTS_THROUGH_WALL)
-      findings.push(worst);
+    if (worst === null) continue;
+    // An unloaded model stores no energy and lacks none.
+    const shortfall = missing === 0 ? 0 : missing / (energy + missing);
+    if (shortfall >= THIN_WALL_SHORTFALL)
+      findings.push({ ...worst.finding, shortfall });
   }
   return findings;
 }

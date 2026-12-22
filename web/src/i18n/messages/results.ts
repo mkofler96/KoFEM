@@ -1217,6 +1217,20 @@ export const resultsMessages = defineMessages({
     pt: (field: string) =>
       `O resultado não contém o campo “${field}”; resolva novamente para calculá-lo.`,
   },
+  probeOffSurface: {
+    en: (gap: string) =>
+      `The point is ${gap} mm from the part's surface. A probe reads the surface: enter a point on it.`,
+    de: (gap: string) =>
+      `Der Punkt liegt ${gap} mm von der Oberfläche des Bauteils entfernt. Eine Sonde liest die Oberfläche: Geben Sie einen Punkt darauf ein.`,
+    fr: (gap: string) =>
+      `Le point est à ${gap} mm de la surface de la pièce. Une sonde lit la surface : saisissez un point sur celle-ci.`,
+    it: (gap: string) =>
+      `Il punto dista ${gap} mm dalla superficie del pezzo. Una sonda legge la superficie: inserisci un punto su di essa.`,
+    es: (gap: string) =>
+      `El punto está a ${gap} mm de la superficie de la pieza. Una sonda lee la superficie: introduce un punto sobre ella.`,
+    pt: (gap: string) =>
+      `O ponto está a ${gap} mm da superfície da peça. Uma sonda lê a superfície: insira um ponto sobre ela.`,
+  },
   noSurfaceTriangles: {
     en: "The mesh has no surface triangles to place a probe on",
     de: "Das Netz hat keine Oberflächendreiecke, auf die eine Sonde gesetzt werden kann",

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useMeshNodeCount } from "./useMeshStatistics";
 import { useEffect } from "react";
 import type { Check } from "../lib/preflight";
 import { requireTerms } from "../store/termsGate";
@@ -100,6 +101,7 @@ export function useTopOpt() {
   // A mesh made before a body was suppressed or restored, or an interface
   // removed, is another assembly than the model.
   const meshStale = useModelStore(meshStaleMessage);
+  const solveNodes = useMeshNodeCount();
   const meshOk = nodes.length > 0 && meshStale === null;
   // Every body must resolve to an existing material — same rule as the solve.
   const materialsExist =
@@ -374,7 +376,12 @@ export function useTopOpt() {
   const caseChecks: Check[] = [
     {
       ok: meshOk,
-      label: meshCheckLabel(nodes.length, elements.length, meshStale),
+      label: meshCheckLabel(
+        nodes.length > 0,
+        solveNodes,
+        elements.length,
+        meshStale,
+      ),
     },
     {
       ok: matOk,

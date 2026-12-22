@@ -299,10 +299,27 @@ export default {
     <p><strong>Measured in KoFEM.</strong> An internal study of a 3 mm
       sheet-metal bracket found that order 2 on the same tetrahedral mesh about doubled the
       maximum displacement. Halving the order-1 element size changed it by
-      only 2.6%. KoFEM warns before the solve when a solid body has a wall
-      with fewer than about four order-1 elements across it, and suggests
-      order 2 or a shell
-      (${sourceLink("web/src/lib/solve/thinWall.ts", "export const MIN_LINEAR_ELEMENTS_THROUGH_WALL", "thinWall.ts")}).</p>
+      only 2.6%. The CalculiX manual says the same of its four-node
+      tetrahedron: it "tends to be too stiff in bending, e.g. for slender
+      beams or thin plates under bending"
+      (<a href="http://www.dhondt.de/ccx_2.21.pdf">CalculiX CrunchiX User's
+      Manual 2.21</a>, §6.2.6, p. 99).</p>
+    <p><strong>How KoFEM checks.</strong> A wall that only stretches or
+      shears is carried exactly by order-1 elements, however few span it, so
+      the check reads the solved result. For each wall of a solid body it
+      splits the strain on the two faces into stretching, their mean, and
+      bending, half their difference, and takes the wall's bending energy.
+      On a cantilever plate, ${tex("n")} order-1 elements through the
+      thickness bend ${tex("r(n) = n^2/(n^2 + 4.1)")} as far as converged
+      elements (one element: 20%; four: 80%), so the converged solve would
+      hold ${tex("U_b(1 - r)/r")} more energy than the ${tex("U_b")} the wall
+      shows. KoFEM warns after the solve when that lacks at least 20% of the
+      model's compliance, the shortfall of four elements through a wall in
+      pure bending, and suggests order 2 or a shell
+      (${sourceLink("web/src/lib/solve/thinWall.ts", "export const THIN_WALL_SHORTFALL", "thinWall.ts")},
+      ${sourceLink("crates/kofem-fem/src/wall_bending.rs", "pub fn wall_bending(", "wall_bending.rs")}).
+      A thin wall that the load stretches, twists as a tube, or holds across
+      its thickness raises no warning.</p>
     <p>For a thin-walled or bending-dominated solid:</p>
     <ul>
       <li>compare order 1 with order 2 on the same mesh before trusting the

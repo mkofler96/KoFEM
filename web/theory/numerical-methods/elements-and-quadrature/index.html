@@ -1065,10 +1065,27 @@
     <p><strong>Measured in KoFEM.</strong> An internal study of a 3 mm
       sheet-metal bracket found that order 2 on the same tetrahedral mesh about doubled the
       maximum displacement. Halving the order-1 element size changed it by
-      only 2.6%. KoFEM warns before the solve when a solid body has a wall
-      with fewer than about four order-1 elements across it, and suggests
-      order 2 or a shell
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/thinWall.ts#__KOFEM_LINE_OF__export%20const%20MIN_LINEAR_ELEMENTS_THROUGH_WALL">thinWall.ts</a>).</p>
+      only 2.6%. The CalculiX manual says the same of its four-node
+      tetrahedron: it "tends to be too stiff in bending, e.g. for slender
+      beams or thin plates under bending"
+      (<a href="http://www.dhondt.de/ccx_2.21.pdf">CalculiX CrunchiX User's
+      Manual 2.21</a>, §6.2.6, p. 99).</p>
+    <p><strong>How KoFEM checks.</strong> A wall that only stretches or
+      shears is carried exactly by order-1 elements, however few span it, so
+      the check reads the solved result. For each wall of a solid body it
+      splits the strain on the two faces into stretching, their mean, and
+      bending, half their difference, and takes the wall's bending energy.
+      On a cantilever plate, <math><mi>n</mi></math> order-1 elements through the
+      thickness bend <math><mi>r</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>n</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>=</mo></math>​<math><msup><mi>n</mi><mn>2</mn></msup><mo lspace="0" rspace="0">/</mo><mo stretchy="false" lspace="0" rspace="0">(</mo><msup><mi>n</mi><mn>2</mn></msup><mo>+</mo><mn>4.1</mn><mo stretchy="false" lspace="0" rspace="0">)</mo></math> as far as converged
+      elements (one element: 20%; four: 80%), so the converged solve would
+      hold <math><msub><mi>U</mi><mi>b</mi></msub><mo stretchy="false" lspace="0" rspace="0">(</mo><mn>1</mn><mo>−</mo><mi>r</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo lspace="0" rspace="0">/</mo><mi>r</mi></math> more energy than the <math><msub><mi>U</mi><mi>b</mi></msub></math> the wall
+      shows. KoFEM warns after the solve when that lacks at least 20% of the
+      model's compliance, the shortfall of four elements through a wall in
+      pure bending, and suggests order 2 or a shell
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/thinWall.ts#__KOFEM_LINE_OF__export%20const%20THIN_WALL_SHORTFALL">thinWall.ts</a>,
+      <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/wall_bending.rs#__KOFEM_LINE_OF__pub%20fn%20wall_bending(">wall_bending.rs</a>).
+      A thin wall that the load stretches, twists as a tube, or holds across
+      its thickness raises no warning.</p>
     <p>For a thin-walled or bending-dominated solid:</p>
     <ul>
       <li>compare order 1 with order 2 on the same mesh before trusting the

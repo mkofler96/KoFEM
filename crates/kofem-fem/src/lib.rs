@@ -74,6 +74,7 @@ pub mod thermal;
 pub mod tie;
 pub mod topology;
 pub mod transition;
+pub mod wall_bending;
 
 pub use amg::{
     AmgSettings, LevelInfo, NodeBlock, Preconditioner, SmoothedAggregation, SymmetricGaussSeidel,
@@ -125,8 +126,9 @@ pub use patch_recovery::{
 };
 pub use reactions::{
     fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, narrow_to_translations,
-    nodal_residual, summarize_reactions, summarize_reactions_at, widen_translations,
-    with_outward_normals, NodalReaction, ReactionSummary, SupportReaction,
+    nodal_residual, summarize_reactions, summarize_reactions_at, summarize_solid_reactions,
+    summarize_solid_reactions_at, widen_translations, with_outward_normals, NodalReaction,
+    ReactionSummary, SupportReaction,
 };
 pub use report::{report_stats, ReportStats, ReportStress};
 pub use rigid_body::{free_rigid_motions, FreeMotion, RigidBodyModel, RigidContact, RigidLink};
@@ -154,3 +156,7 @@ pub use tie::{
     TieReport, TiedSolution, VertexTies,
 };
 pub use transition::{find_interface_faces, Diagonal, InterfaceFace};
+pub use wall_bending::{
+    linear_tet_bending_ratio, solid_strain_energy, wall_bending, WallBending, WallFaces,
+    LINEAR_TET_LOCKING,
+};

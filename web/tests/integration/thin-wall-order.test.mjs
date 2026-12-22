@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Linear-tet thin-wall check (KOF-274): thinWallFindings flags a wall that
-// fewer than 4 linear elements span, and stays quiet for a fine mesh, order 2,
-// and Shell or suppressed bodies. Uses the synthetic box mesher of
-// wall-detection.test.mjs.
+// Linear-tet thin-wall check (KOF-274, KOF-665): thinWallFindings flags a
+// wall that too few linear elements span when it bends, and stays quiet for a
+// wall that only stretches, a fine mesh, order 2, and Shell or suppressed
+// bodies. Uses the synthetic box mesher of wall-detection.test.mjs, with
+// displacement fields written down rather than solved.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import {
@@ -100,8 +101,14 @@ function boxes(specs) {
   return mesh;
 }
 
-// Store-model view of the flat mesh: 1-based node ids, one CTETRA per tet.
-function model(mesh, elementOrder) {
+// Bending about y, curvature 1e-4 / mm, about the 2 mm slab's mid-plane.
+const bend = ([x, , z]) => [-1e-4 * x * (z - 1), 0, 0.5e-4 * x * x];
+// Stretching along x.
+const stretch = ([x]) => [1e-4 * x, 0, 0];
+
+// Store-model view of the flat mesh: 1-based node ids, one CTETRA per tet,
+// steel, and the displacements of `field` at the nodes.
+function model(mesh, elementOrder, field = bend) {
   const nodes = [];
   for (let i = 0; i < mesh.V.length; i += 3)
     nodes.push({
@@ -126,6 +133,10 @@ function model(mesh, elementOrder) {
     surfaceTriangles: mesh.surfFace.map((_, i) => tri(i)),
     surfaceFaceIds: mesh.surfFace,
     elementOrder,
+    materials: [{ id: 1, name: "Steel", young: 210000, poisson: 0.3 }],
+    displacements: Float64Array.from(
+      nodes.flatMap((node) => field([node.x, node.y, node.z])),
+    ),
   };
 }
 
@@ -143,7 +154,7 @@ describe("linear thin-wall check", () => {
     await loadFem();
   });
 
-  test("coarse mesh: the wall is flagged", () => {
+  test("coarse mesh, bent: the wall is flagged", () => {
     // 2 mm wall, in-plane edges ~10 mm: one element would span a fifth of it.
     const found = thinWallFindings(
       model(boxes([slab([60, 40], [6, 4, 1])]), 1),
@@ -151,13 +162,37 @@ describe("linear thin-wall check", () => {
     expect(found, JSON.stringify(found)).toHaveLength(1);
   });
 
-  test("coarse mesh: thickness is 2 mm and under 4 elements through", () => {
+  test("coarse mesh: thickness is 2 mm, under 4 elements through, and the result far too stiff", () => {
     const found = thinWallFindings(
       model(boxes([slab([60, 40], [6, 4, 1])]), 1),
     );
     expect(found).toHaveLength(1);
     expect(Math.abs(found[0].thickness - 2)).toBeLessThan(1e-6);
     expect(found[0].elementsThrough).toBeLessThan(4);
+    expect(found[0].shortfall).toBeGreaterThan(0.5);
+  });
+
+  // KOF-665: linear tetrahedra carry a wall's stretching exactly; only its
+  // bending makes them too stiff.
+  test("coarse mesh, stretched: no finding", () => {
+    const found = thinWallFindings(
+      model(boxes([slab([60, 40], [6, 4, 1])]), 1, stretch),
+    );
+    expect(found, JSON.stringify(found)).toHaveLength(0);
+  });
+
+  test("coarse mesh, unloaded: no finding", () => {
+    const found = thinWallFindings(
+      model(boxes([slab([60, 40], [6, 4, 1])]), 1, () => [0, 0, 0]),
+    );
+    expect(found).toHaveLength(0);
+  });
+
+  test("displacements that do not match the nodes are refused", () => {
+    const input = model(boxes([slab([60, 40], [6, 4, 1])]), 1);
+    expect(() =>
+      thinWallFindings({ ...input, displacements: new Float64Array(3) }),
+    ).toThrow(/3 displacement values/);
   });
 
   test("coarse mesh: a planar wall is not curved, and Shell is offered", () => {
@@ -187,42 +222,6 @@ describe("linear thin-wall check", () => {
     expect(found).toHaveLength(0);
   });
 
-  // A wall held across its thickness on a whole face cannot bend through
-  // it, so the stiffness linear elements add in bending does not arise: the
-  // tied thick-walled cylinder, a plane-strain slice held in z on both end
-  // faces, was flagged though it is within 1 % of Lamé (KOF-630).
-  const heldOnFace = (input, face, dof) => ({
-    ...input,
-    constraints: [
-      ...new Set(
-        input.surfaceTriangles.flatMap((tri, t) =>
-          input.surfaceFaceIds[t] === face ? tri : [],
-        ),
-      ),
-    ].map((nodeId) => ({ nodeId, dof })),
-  });
-
-  test("a wall held across its thickness on one face: no finding", () => {
-    const input = model(boxes([slab([60, 40], [6, 4, 1])]), 1);
-    // Face 4 is the slab's z = 0 side; dof 2 is Uz.
-    expect(thinWallFindings(heldOnFace(input, 4, 2))).toHaveLength(0);
-  });
-
-  test("a wall held along itself only: still flagged", () => {
-    const input = model(boxes([slab([60, 40], [6, 4, 1])]), 1);
-    expect(thinWallFindings(heldOnFace(input, 4, 0))).toHaveLength(1);
-  });
-
-  test("a wall held across its thickness on part of a face: still flagged", () => {
-    const input = heldOnFace(
-      model(boxes([slab([60, 40], [6, 4, 1])]), 1),
-      4,
-      2,
-    );
-    input.constraints = input.constraints.slice(1);
-    expect(thinWallFindings(input)).toHaveLength(1);
-  });
-
   test("body marked Shell: not checked", () => {
     const input = model(boxes([slab([60, 40], [6, 4, 1])]), 1);
     input.properties[0].discretization = "shell";
@@ -246,7 +245,12 @@ describe("linear thin-wall check", () => {
       body: 2,
       faceBase: 10,
     };
-    const found = thinWallFindings(model(boxes([slabSpec, hugeSpec]), 1));
+    // Only the plate is loaded: the huge body stays where it is.
+    const found = thinWallFindings(
+      model(boxes([slabSpec, hugeSpec]), 1, (point) =>
+        point[1] < 100 ? bend(point) : [0, 0, 0],
+      ),
+    );
     expect(
       found.some((finding) => finding.bodyId === 1),
       JSON.stringify(found),

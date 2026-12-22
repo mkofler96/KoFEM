@@ -366,6 +366,29 @@ describe("anchorAtPoint", () => {
     ).toEqual({ point: [1, 8, 0], triangle: [1, 3, 4] });
   });
 
+  // KOF-665: a typed point away from the surface, inside the part or outside
+  // it, is refused rather than read at the nearest surface point.
+  test("refuses a point inside the part, away from its surface", () => {
+    expect(() => anchorAtPoint([5, 5, -3], coarse)).toThrow(
+      "The point is 3 mm from the part's surface. A probe reads the surface: enter a point on it.",
+    );
+  });
+
+  test("refuses a point far outside the part", () => {
+    expect(() => anchorAtPoint([4000, 0, 0], coarse)).toThrow(
+      /3990 mm from the part's surface/,
+    );
+  });
+
+  test("takes a point on a curved face between its facets and the CAD surface", () => {
+    // Within the sag of the nearest facet's longest edge (14.1 mm here) on
+    // a face curved no tighter than that edge: L·(1 − √3/2) = 1.89 mm.
+    expect(anchorAtPoint([5, 5, -1.7], coarse)).toEqual({
+      point: [5, 5, -1.7],
+      cadFaceId: 1,
+    });
+  });
+
   test("refuses a point that is not finite, and a mesh without a surface", () => {
     expect(() => anchorAtPoint([Number.NaN, 0, 0], coarse)).toThrow(/finite/);
     expect(() =>

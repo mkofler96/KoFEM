@@ -4,6 +4,7 @@
 // Results slice: solver output, solve settings, and the app's stage
 // transitions (mode navigation).
 
+import type { ThinWallCheck } from "../lib/solve/thinWall";
 import { CONTACT_FIELDS, type ContactResult } from "../lib/contact";
 import { PLANE_FIELDS, type PlaneResult } from "../lib/planeResult";
 import type { SliceCreator } from "./modelStore";
@@ -64,6 +65,9 @@ export interface SolverResult {
   // How the solve ran, for the analysis report (KOF-391); absent on a result
   // that did not come from a static solve here (a saved file).
   run?: SolveRun;
+  // The thin-wall check of this result (KOF-665): it reads the solved
+  // bending, so it goes with the result. Absent where it did not run.
+  thinWalls?: ThinWallCheck;
 }
 
 // What a static solve was run with: its path, its preconditioner, the element
@@ -354,6 +358,8 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
     set((s) => {
       const anchor = anchorAtPoint(point, {
         nodes: s.nodes,
+        elements: s.elements,
+        properties: s.properties,
         surfaceTriangles: s.surfaceTriangles,
         surfaceFaceIds: s.surfaceFaceIds,
       });

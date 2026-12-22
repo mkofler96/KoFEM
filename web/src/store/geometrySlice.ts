@@ -208,6 +208,7 @@ export function suppressionMismatchMessage(
 // all ask here.
 export function meshStaleMessage(s: {
   nodes: unknown[];
+  elements: readonly Pick<Element, "type" | "propertyId">[];
   properties: Property[];
   meshSuppressedIds: number[];
   interfaces: BodyInterface[] | null;
@@ -222,7 +223,49 @@ export function meshStaleMessage(s: {
     interfaceMismatchMessage(
       removedAfterMesh(s.interfaces, s.meshRemovedInterfaceIds, hasMesh),
       s.properties,
+    ) ??
+    elementTypeMismatchMessage(
+      elementTypeMismatch(s.properties, s.elements),
+      s.properties,
     )
+  );
+}
+
+// The CAD bodies whose element type the mesh does not show (KOF-665): a body
+// set to Shell whose walls the mesh did not idealise as shell facets, or a
+// body set to Solid that the mesh did. Meshing reads the element type, so the
+// body was set after meshing; only a re-mesh makes the mesh the model. A
+// body the mesh left out (suppressed, not meshed) is not compared.
+export function elementTypeMismatch(
+  properties: readonly Property[],
+  elements: readonly Pick<Element, "type" | "propertyId">[],
+): number[] {
+  const bodyOf = new Map(properties.map((p) => [p.id, p.sourceBodyId ?? p.id]));
+  const meshed = new Set<number>();
+  const asShell = new Set<number>();
+  for (const element of elements) {
+    const body = bodyOf.get(element.propertyId) ?? element.propertyId;
+    meshed.add(body);
+    if (element.type === "CTRIA3") asShell.add(body);
+  }
+  return properties
+    .filter((p) => isCadBody(p) && !p.suppressed && meshed.has(p.id))
+    .filter((p) => {
+      const shell = p.discretization === "shell";
+      const solid =
+        p.discretization === undefined || p.discretization === "solid";
+      return (shell && !asShell.has(p.id)) || (solid && asShell.has(p.id));
+    })
+    .map((p) => p.id);
+}
+
+function elementTypeMismatchMessage(
+  bodies: number[],
+  properties: Property[],
+): string | null {
+  if (bodies.length === 0) return null;
+  return tr(meshMessages).elementTypeChanged(
+    bodies.map((id) => solidName(properties, id)).join(", "),
   );
 }
 

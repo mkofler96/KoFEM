@@ -415,8 +415,13 @@ test("the reactions balance in moment where the forces act, in the deformed conf
     expect(Math.abs(support.force[axis])).toBeLessThan(1e-9 * scale);
     expect(Math.abs(support.moment[axis])).toBeLessThan(1e-9 * scale);
   }
-  // The arrows stay where the support's nodes are drawn, undeformed.
-  expect(support.centroid).toEqual([0.25, 0.25, 0.25]);
+  // The arrows stay where the support is drawn, undeformed: at the area
+  // centroid of its faces, the whole surface of the tetrahedron (KOF-665).
+  // Three right triangles of area ½ with centroids at ⅓ on two axes, and the
+  // slanted face of area √3/2 with its centroid at ⅓ on all three.
+  const slanted = Math.sqrt(3) / 2;
+  const centroid = (2 * (0.5 / 3) + slanted / 3) / (1.5 + slanted);
+  for (const axis of support.centroid) expect(axis).toBeCloseTo(centroid, 12);
 });
 
 test("a column pushed past its Euler load is refused as unstable", async () => {

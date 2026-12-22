@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { useMeshNodeCount } from "../../hooks/useMeshStatistics";
 import {
   meshKind,
   meshSizesChanged,
@@ -74,7 +75,10 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   const generalContact = useModelStore((s) => s.generalContact);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   const temperature = useModelStore((s) => s.temperature);
-  const nodeCount = useModelStore((s) => s.nodes.length);
+  // The solve's nodes, as the Mesh panel counts them (KOF-665): a
+  // quadratic mesh's edge nodes too. Absent while the Rust module loads.
+  const nodeReading = useMeshNodeCount();
+  const nodeCount = nodeReading?.kind === "value" ? nodeReading.nodes : null;
   const faceSizes = useModelStore((s) => s.faceSizes);
   const meshType = useModelStore((s) =>
     s.nodes.length > 0 ? meshKind(s.elements) : null,
@@ -177,7 +181,9 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
                 }[meshType],
                 detail: meshOutOfDate
                   ? text.outOfDate
-                  : text.nodeCount(nodeCount.toLocaleString(intl)),
+                  : nodeCount === null
+                    ? undefined
+                    : text.nodeCount(nodeCount.toLocaleString(intl)),
               },
             ]
           : []),

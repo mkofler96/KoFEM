@@ -645,19 +645,35 @@ export const meshMessages = defineMessages({
         ? `Escolha o material do corpo ${bodies}: a malha o adicionou`
         : `Escolha os materiais dos corpos ${bodies}: a malha os adicionou`,
   },
+  // The way out is the one the user has: Solid. A removed interface stays
+  // removed (KOF-627), and the user's name for it is the one they know.
   removedInterfaceNotSolid: {
-    en: (a: string, b: string, body: string) =>
-      `The interface ${a} ↔ ${b} is removed, but ${body} is not meshed as a solid. Mesh both bodies as solids to part them there.`,
-    de: (a: string, b: string, body: string) =>
-      `Die Kontaktfläche ${a} ↔ ${b} ist entfernt, aber ${body} wird nicht als Volumen vernetzt. Vernetzen Sie beide Körper als Volumen, um sie dort zu trennen.`,
-    fr: (a: string, b: string, body: string) =>
-      `L'interface ${a} ↔ ${b} est supprimée, mais ${body} n'est pas maillé en volume. Maillez les deux corps en volume pour les séparer à cet endroit.`,
-    it: (a: string, b: string, body: string) =>
-      `L'interfaccia ${a} ↔ ${b} è rimossa, ma ${body} non è meshato come solido. Mesha entrambi i corpi come solidi per separarli lì.`,
-    es: (a: string, b: string, body: string) =>
-      `La interfaz ${a} ↔ ${b} está eliminada, pero ${body} no se malla como sólido. Malle ambos cuerpos como sólidos para separarlos ahí.`,
-    pt: (a: string, b: string, body: string) =>
-      `A interface ${a} ↔ ${b} foi removida, mas ${body} não é malhado como sólido. Gere malha sólida para os dois corpos para separá-los ali.`,
+    en: (name: string, body: string) =>
+      `The interface ${name} is removed, and only solids can be parted there. Set ${body} to Solid.`,
+    de: (name: string, body: string) =>
+      `Die Kontaktfläche ${name} ist entfernt, und dort lassen sich nur Volumenkörper trennen. Setzen Sie ${body} auf Volumen.`,
+    fr: (name: string, body: string) =>
+      `L'interface ${name} est supprimée, et seuls des volumes peuvent y être séparés. Passez ${body} en Volumique.`,
+    it: (name: string, body: string) =>
+      `L'interfaccia ${name} è rimossa, e lì si possono separare solo solidi. Imposta ${body} su Solido.`,
+    es: (name: string, body: string) =>
+      `La interfaz ${name} está eliminada, y ahí solo se pueden separar sólidos. Cambia ${body} a Sólido.`,
+    pt: (name: string, body: string) =>
+      `A interface ${name} foi removida, e ali só se podem separar sólidos. Mude ${body} para Sólido.`,
+  },
+  elementTypeChanged: {
+    en: (bodies: string) =>
+      `Re-mesh: the element type of ${bodies} changed after meshing`,
+    de: (bodies: string) =>
+      `Neu vernetzen: der Elementtyp von ${bodies} wurde nach dem Vernetzen geändert`,
+    fr: (bodies: string) =>
+      `Remailler : le type d'élément de ${bodies} a changé après le maillage`,
+    it: (bodies: string) =>
+      `Rigenera la mesh: il tipo di elemento di ${bodies} è cambiato dopo la mesh`,
+    es: (bodies: string) =>
+      `Volver a mallar: el tipo de elemento de ${bodies} cambió después de mallar`,
+    pt: (bodies: string) =>
+      `Gerar malha de novo: o tipo de elemento de ${bodies} mudou depois da malha`,
   },
   removedAfterMesh: {
     en: (name: string) => `Re-mesh: ${name} was removed after meshing`,
