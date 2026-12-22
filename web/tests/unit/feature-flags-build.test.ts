@@ -27,6 +27,17 @@ test("an unknown VITE_FEATURE_FLAGS value stops the build", () => {
   ).toThrow(/VITE_FEATURE_FLAGS/);
 });
 
+test("the community page, its 3D reader and their files are too", () => {
+  const files = [
+    "community/index.html",
+    "assets/community-B1.js",
+    "assets/community-B1.css",
+    "assets/modelReader.worker-B1.js",
+    "assets/occt-import-js-B1.wasm",
+  ];
+  expect(flagOnlyFiles([...files, "assets/app-DHRrrH9I.js"])).toEqual(files);
+});
+
 test("the netgen-rs module and its loader are files only a flag reaches", () => {
   expect(
     flagOnlyFiles([

@@ -47,8 +47,9 @@ The community page (`web/src/community/`, in builds with feature flags only)
 reads STEP files with
 [occt-import-js](https://github.com/kovacsv/occt-import-js) under the LGPL-2.1,
 a separate WebAssembly module that contains OpenCASCADE Technology (LGPL-2.1
-with an additional exception). Both license texts are installed under
-`web/node_modules/occt-import-js/dist/`.
+with an additional exception). The web distribution ships both license texts, at
+[`/licenses/occt-import-js.txt`](web/public/licenses/occt-import-js.txt) and
+[`/licenses/occt.txt`](web/public/licenses/occt.txt).
 
 ## Rust crates
 

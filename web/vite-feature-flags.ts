@@ -3,7 +3,7 @@
 
 // Feature flags (KOF-642) are built into development builds and builds made
 // with VITE_FEATURE_FLAGS=on (the :dev image) only. A build without them must
-// not bundle what only a flag loads: the netgen-rs module.
+// not bundle what they alone hold: the netgen-rs module and the community page.
 
 import type { Plugin } from "vite";
 
@@ -19,8 +19,10 @@ export function featureFlagsBuilt(build: {
   );
 }
 
-// The netgen-rs mesher's module and its loader (crates/kofem-netgen-wasm).
-const FLAG_ONLY_FILE = /(^|\/)kofem_netgen_wasm(_bg)?-[^/]+\.(js|wasm)$/;
+// The netgen-rs mesher's module and its loader (crates/kofem-netgen-wasm), and
+// the community page (src/community) with its 3D file reader.
+const FLAG_ONLY_FILE =
+  /(^|\/)kofem_netgen_wasm(_bg)?-[^/]+\.(js|wasm)$|^community\/|(^|\/)(community|modelReader\.worker|occt-import-js)-[^/]+$/;
 
 // The import of that module (src/lib/netgenRs.ts). Vite emits a module's WASM
 // file as soon as it reads the module, even where the code that imports it is
