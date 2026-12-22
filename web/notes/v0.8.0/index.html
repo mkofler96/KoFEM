@@ -889,8 +889,15 @@ results moved on purpose:</p>
 now averaged to the nodes by element volume (solids) or patch-recovered
 (shell triangles); v0.7.0 averaged one value per element. Peaks on quadratic
 tetrahedra rise: plate with a hole +2.4 % (Kt 3.127 → 3.203), cantilever
-+22 %, Cook’s membrane +33 %, and the torsion examples show point peaks where
-the torque enters. Displacements are unchanged.</li>
++22 %, Cook’s membrane +33 %. Displacements are unchanged.</li>
+      <li><strong>A moment on a face</strong> is now spread as the traction it
+causes, by the area each node carries; v0.7.0 split it by distance from the
+axis alone, which roughly doubled the stress at the loaded face. The torsion
+examples’ twist moves closer to theory (<a href="/examples/beam-torsion/">square beam</a>
++0.74 % → +0.30 %, <a href="/examples/shaft-torsion/">hollow shaft</a>
++1.97 % → +0.80 %), and their plotted peaks drop by 17 % and 33 % now that
+they no longer sit at the loaded face’s corners. Any model with a face moment
+changes when solved again.</li>
       <li><strong>Distributing couplings</strong> whose reference point is off the
 centroid of the coupled surface now keep the lever arm: a saved file moves
 from 1.905 to 2.523 mm (beam theory: 2.533 mm). v0.7.0 was wrong here.</li>
@@ -905,19 +912,30 @@ shells move, by up to 36 % on coarse meshes; the
 <a href="/examples/plate-with-hole-shell/">shell plate with a hole</a> moves
 from Kt 3.177 to 3.133, closer to the reference. Shells joined to solids no
 longer pass a moment at the seam: the coupled crane hook’s peak displacement
-goes from 0.284 to 0.490 mm.</li>
+goes from 0.284 to 0.490 mm. Supports, loads and results on a Shell body now
+go to the truly nearest mid-surface node, which could differ where the
+nearest one lay across a search-grid cell.</li>
       <li><strong>Quadratic elements.</strong> Supports hold only the nodes on
 the supported faces; a clamped order-2 hexahedron face now holds its centre
 node (up to 2.9 % in displacement). Where two supported faces meet, order-2
 tetrahedra move by about 0.3 % in displacement.</li>
       <li><strong>Mixed hexahedra and tetrahedra</strong> move by 0.5–2.3 % at
 their interface, now joined through transition elements.</li>
+      <li><strong>Bodies that touch only along an edge or at a point</strong>
+now have their own nodes there. v0.7.0 joined them at those nodes, a bond no
+interface listed. A tie, a contact or a shared face still joins them.</li>
+      <li><strong>Topology optimization.</strong> A new optimization starts with
+Crisp design and Keep loads and supports solid on and the filter radius sized
+from the mesh. A v0.7.0 file keeps its own settings and re-optimizes to the
+same design. The <a href="/examples/mbb-beam-topopt/">MBB beam</a> now runs on
+a finer mesh with both options: compliance 47.45 → 37.38 N·mm.</li>
     </ul>
     <p>Some models v0.7.0 solved are now refused with the reason, because the
 solve could not apply them correctly: a surface load on faces off the mesh
 boundary, a load group that spans no face, a moment on a solid node of a model
-with shells, an edge load on a wall idealised as a shell at solve time, and a
-tie across a gap whose master nodes lie on one line.</p>
+with shells, an edge load on a wall idealised as a shell at solve time, a tie
+across a gap whose master nodes lie on one line, a tie whose two surfaces are
+the same faces, and a support that holds no direction.</p>
 
     <h2 id="known-limitations">Known limitations</h2>
     <ul>
