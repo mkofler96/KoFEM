@@ -46,7 +46,7 @@
               "https://kofem.org/examples/hook-interlock/hook-interlock-diagram.png",
               "https://kofem.org/examples/hook-interlock/hook-interlock-free-body.png"
             ],
-            "dateModified": "2026-12-21",
+            "dateModified": "2026-12-22",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1001,7 +1001,7 @@
           <img src="/examples/hook-interlock.png" width="1200" height="900" alt="Hook interlock, held by contact: von mises stress on the deformed shape, displacements drawn 1 times enlarged" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">0.000444&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max" role="img" aria-label="at least 205&nbsp;MPa, peak 1370&nbsp;MPa" title="Peak 1370&nbsp;MPa">≥ 205&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">0.000447&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max" role="img" aria-label="at least 204&nbsp;MPa, peak 1570&nbsp;MPa" title="Peak 1570&nbsp;MPa">≥ 204&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, deformed shape, displacements drawn 1 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1064,7 +1064,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 0.6 mm maximum element size: 63,687 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>15,392 nodes, 46,176 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-1203795d3244">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-71cf795a0a5f">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The geometry is the interlock of the contact regression test with
@@ -1081,11 +1081,11 @@
       <div class="table-wrap">
         <table class="spec">
           <tr><th scope="row"></th><td><strong>Statics</strong></td><td><strong>KoFEM</strong></td></tr>
-          <tr><th scope="row">Slot floors, N</th><td>100.00&nbsp;N</td><td>100.57&nbsp;N</td></tr>
-          <tr><th scope="row">Upright on the wall's front, H</th><td>≈&nbsp;95.55&nbsp;N</td><td>89.63&nbsp;N</td></tr>
-          <tr><th scope="row">Tab tips on the wall's back, H</th><td>≈&nbsp;95.55&nbsp;N</td><td>96.76&nbsp;N</td></tr>
-          <tr><th scope="row">F·a/h at the solve's contact centres</th><td colspan="2">97.15&nbsp;N (a = 5.88&nbsp;mm, h = 6.05&nbsp;mm)</td></tr>
-          <tr><th scope="row">Von Mises, 99th percentile</th><td colspan="2">205&nbsp;MPa</td></tr>
+          <tr><th scope="row">Slot floors, N</th><td>100.00&nbsp;N</td><td>100.63&nbsp;N</td></tr>
+          <tr><th scope="row">Upright on the wall's front, H</th><td>≈&nbsp;95.55&nbsp;N</td><td>89.66&nbsp;N</td></tr>
+          <tr><th scope="row">Tab tips on the wall's back, H</th><td>≈&nbsp;95.55&nbsp;N</td><td>96.79&nbsp;N</td></tr>
+          <tr><th scope="row">F·a/h at the solve's contact centres</th><td colspan="2">97.17&nbsp;N (a = 5.88&nbsp;mm, h = 6.05&nbsp;mm)</td></tr>
+          <tr><th scope="row">Von Mises, 99th percentile</th><td colspan="2">204&nbsp;MPa</td></tr>
           <tr><th scope="row">Largest displacement</th><td colspan="2">1.13&nbsp;mm</td></tr>
         </table>
       </div>
@@ -1095,43 +1095,43 @@
         (100.00&nbsp;N against 100.00&nbsp;N),
         so all of it passes through the contacts; the weak springs that
         keep a body held only by contact solvable carry
-        4e-7 of it.</p>
+        5e-8 of it.</p>
         <p>The upright and the tips do not take quite an equal pair. Under
         load the clip turns a few degrees, and the slot floors' contact,
         normal to the turned tabs, pushes them forward by
         7.18&nbsp;N as well as up. Along x, the upright's
-        89.34&nbsp;N and that push balance the tips'
-        96.52&nbsp;N. The hand check's <math><mi>H</mi></math> lies
+        89.37&nbsp;N and that push balance the tips'
+        96.55&nbsp;N. The hand check's <math><mi>H</mi></math> lies
         between the two, and with the solve's own contact centres F·a/h
-        gives 97.15&nbsp;N. The same turn makes the
-        floors' force, 100.57&nbsp;N, a little more than
+        gives 97.17&nbsp;N. The same turn makes the
+        floors' force, 100.63&nbsp;N, a little more than
         <math><mi>F</mi></math>: the slanted upright and tips push the clip down by
-        0.31&nbsp;N on net, which the
+        0.38&nbsp;N on net, which the
         floors carry too.</p>
         <p>The example opens on a 0.6&nbsp;mm
         mesh, the coarsest on which contact holds the clip: at 0.8&nbsp;mm the
         upright's face has too few nodes to stop it along x. The
         0.4&nbsp;mm mesh of the issue's
-        prototype takes over twice as long to solve and moves no contact
-        force by more than 0.17&nbsp;N:</p>
+        prototype takes 1.2 times as long to solve and moves no contact
+        force by more than 0.19&nbsp;N:</p>
         <div class="table-wrap">
           <table class="spec">
             <tr><th scope="row"></th><td><strong>0.6&nbsp;mm</strong></td><td><strong>0.4&nbsp;mm</strong></td></tr>
-            <tr><th scope="row">Hooks on slot floors</th><td>100.57&nbsp;N</td><td>100.67&nbsp;N</td></tr>
-            <tr><th scope="row">Upright on wall front</th><td>89.63&nbsp;N</td><td>89.47&nbsp;N</td></tr>
-            <tr><th scope="row">Hook tips on wall back</th><td>96.76&nbsp;N</td><td>96.82&nbsp;N</td></tr>
+            <tr><th scope="row">Hooks on slot floors</th><td>100.63&nbsp;N</td><td>100.67&nbsp;N</td></tr>
+            <tr><th scope="row">Upright on wall front</th><td>89.66&nbsp;N</td><td>89.46&nbsp;N</td></tr>
+            <tr><th scope="row">Hook tips on wall back</th><td>96.79&nbsp;N</td><td>96.82&nbsp;N</td></tr>
             <tr><th scope="row">Hooks on slot sides at −Y</th><td>0.00&nbsp;N</td><td>0.00&nbsp;N</td></tr>
             <tr><th scope="row">Hooks on slot sides at +Y</th><td>0.07&nbsp;N</td><td>0.08&nbsp;N</td></tr>
           </table>
         </div>
-        <p>The peak von Mises stress, 1367&nbsp;MPa, sits
+        <p>The peak von Mises stress, 1567&nbsp;MPa, sits
         on the front edge of the slot floors, where the tabs bear on the
         bracket. A sharp edge pressed into a flat face carries its force on a
         line of nodes, and the stress there grows as the mesh is refined
         (the issue's 0.4&nbsp;mm prototype showed over 2000&nbsp;MPa): it is
         how the mesh resolves a line contact, not the stress the part
         carries. So the figure's colours stop at the 99th percentile,
-        205&nbsp;MPa, the value the Results panel shows
+        204&nbsp;MPa, the value the Results panel shows
         beside the peak: 99&nbsp;% of the volume is at or below it.</p>
         <p>Limitations. The contact is frictionless, so only the slots'
         sides hold the clip along y: the faceted contact surfaces push it

@@ -36,7 +36,7 @@
     "dofs": 46176,
     "maxElementSize": 0.6
   },
-  "fe": 100.57075492453711,
+  "fe": 100.63162107513713,
   "readout": null,
   "handCheck": {
     "quantity": "Contact force on the slot floors",
@@ -47,49 +47,49 @@
   "contacts": [
     {
       "name": "Hooks on slot floors",
-      "normalForce": 100.571,
+      "normalForce": 100.632,
       "force": [
-        7.17569,
-        0.0731159,
-        100.314
+        7.18194,
+        0.0667356,
+        100.375
       ],
       "touching": 10,
-      "nodes": 302,
+      "nodes": 303,
       "centre": [
-        0.903713,
-        -0.00310858,
+        0.902318,
+        -0.0031073,
         10.2
       ]
     },
     {
       "name": "Upright on wall front",
-      "normalForce": 89.631,
+      "normalForce": 89.6585,
       "force": [
-        89.3442,
-        -0.00223992,
-        -7.1662
+        89.3667,
+        -0.0029729,
+        -7.22704
       ],
-      "touching": 23,
+      "touching": 11,
       "nodes": 357,
       "centre": [
         1.2,
-        -0.0138066,
+        -0.0237275,
         4
       ]
     },
     {
       "name": "Hook tips on wall back",
-      "normalForce": 96.7616,
+      "normalForce": 96.7915,
       "force": [
-        -96.5184,
-        0.00398593,
-        6.85531
+        -96.5487,
+        0.00416415,
+        6.852
       ],
       "touching": 56,
       "nodes": 230,
       "centre": [
         -0.2,
-        -0.0445747,
+        -0.0237264,
         10.05
       ]
     },
@@ -106,14 +106,14 @@
     },
     {
       "name": "Hooks on slot sides at +Y",
-      "normalForce": 0.0748611,
+      "normalForce": 0.0679325,
       "force": [
-        -0.00139282,
-        -0.0748639,
-        -0.00356211
+        -0.0000191536,
+        -0.0679325,
+        0.0000796823
       ],
-      "touching": 7,
-      "nodes": 67
+      "touching": 1,
+      "nodes": 69
     }
   ],
   "couple": {
@@ -127,20 +127,20 @@
       "H": 95.5542
     },
     "solve": {
-      "a": 5.87732,
+      "a": 5.87871,
       "h": 6.05,
-      "H": 97.1457
+      "H": 97.1688
     }
   },
   "clamp": {
     "force": [
-      0.000145486,
-      -0.00000202156,
-      99.9999
+      0.0000168473,
+      -0.0000056556,
+      100
     ],
-    "springShare": 4.41534e-7
+    "springShare": 4.55288e-8
   },
-  "iterations": 9,
+  "iterations": 10,
   "largeDeformation": {
     "increments": 2
   },
@@ -149,23 +149,23 @@
       "maxElementSize": 0.4,
       "minElementSize": 0.04,
       "elements": 86461,
-      "solveSeconds": 351
+      "solveSeconds": 301
     },
     "contacts": [
       {
         "name": "Hooks on slot floors",
-        "coarse": 100.571,
+        "coarse": 100.632,
         "fine": 100.669
       },
       {
         "name": "Upright on wall front",
-        "coarse": 89.631,
-        "fine": 89.465
+        "coarse": 89.6585,
+        "fine": 89.4648
       },
       {
         "name": "Hook tips on wall back",
-        "coarse": 96.7616,
-        "fine": 96.8175
+        "coarse": 96.7915,
+        "fine": 96.8171
       },
       {
         "name": "Hooks on slot sides at −Y",
@@ -174,24 +174,24 @@
       },
       {
         "name": "Hooks on slot sides at +Y",
-        "coarse": 0.0748611,
-        "fine": 0.0763503
+        "coarse": 0.0679325,
+        "fine": 0.0764162
       }
     ]
   },
-  "maxDisplacement": 1.12925,
+  "maxDisplacement": 1.12898,
   "stress": {
-    "p99": 204.747,
-    "peak": 1366.7
+    "p99": 204.054,
+    "peak": 1567.37
   },
-  "solveSeconds": 167,
+  "solveSeconds": 246,
   "figure": {
     "field": "vonMises",
     "unit": "MPa",
-    "min": 0.0004441809448351245,
-    "max": 204.74665464593906,
+    "min": 0.00044729186551268935,
+    "max": 204.0540537454377,
     "cap": "99th percentile of the volume",
-    "peak": 1366.6959373530742,
+    "peak": 1567.3720548709962,
     "deform": 1,
     "width": 1200,
     "height": 900
@@ -206,6 +206,6 @@
     "source": "Statics of the clip"
   },
   "engine": "engine-07087884861f",
-  "fem": "fem-1203795d3244",
-  "generated": "2026-12-21"
+  "fem": "fem-71cf795a0a5f",
+  "generated": "2026-12-22"
 }

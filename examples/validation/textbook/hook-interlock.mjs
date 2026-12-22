@@ -28,6 +28,17 @@ const mm = (value) => value.toFixed(2);
 const meshShift = (row) =>
   Math.max(...row.meshStudy.contacts.map((c) => Math.abs(c.coarse - c.fine)));
 
+// The fine mesh's solve time over the example's, both timed in one generator
+// run, so the page states the cost its own record measured.
+const fineCost = (row) => {
+  const ratio = row.meshStudy.fine.solveSeconds / row.solveSeconds;
+  if (!(ratio > 1))
+    throw new Error(
+      `hook-interlock: the ${row.meshStudy.fine.maxElementSize} mm mesh solved in ${row.meshStudy.fine.solveSeconds} s, no longer than the example's ${row.solveSeconds} s`,
+    );
+  return ratio.toFixed(1);
+};
+
 export default {
   searchTitle: "Contact FEA: a sheet-metal clip held by contact",
   description:
@@ -124,7 +135,7 @@ export default {
         mesh, the coarsest on which contact holds the clip: at 0.8&nbsp;mm the
         upright's face has too few nodes to stop it along x. The
         ${row.meshStudy.fine.maxElementSize}&nbsp;mm mesh of the issue's
-        prototype takes over twice as long to solve and moves no contact
+        prototype takes ${fineCost(row)} times as long to solve and moves no contact
         force by more than ${N(meshShift(row))}&nbsp;N:</p>
         <div class="table-wrap">
           <table class="spec">

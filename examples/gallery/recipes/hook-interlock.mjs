@@ -50,8 +50,8 @@ export default {
   // upright's face has too few nodes and the solve refuses the clip as held
   // by contact alone along x. The 0.4 mm mesh of the prototype changes no
   // contact force by more than 0.2 % of the load (the generator builds it and
-  // the page shows both), and its solve takes over twice as long in the GUI
-  // rebuild every CI run makes (web/tests/examples-by-hand.spec.ts).
+  // the page shows both), and its solve takes longer in the GUI rebuild every
+  // CI run makes (web/tests/examples-by-hand.spec.ts).
   mesh: { maxElementSize: 0.6, minElementSize: 0.06, order: 1 },
   // Statics of the clip as a free body: only the slot floors face the load's
   // direction, so they carry all of it; the upright and the tab tips, whose
