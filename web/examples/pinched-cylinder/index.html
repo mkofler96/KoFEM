@@ -605,15 +605,6 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
-      }
       .dash {
         width: 16px;
         border-top: 2px dashed var(--muted);
@@ -1111,7 +1102,7 @@
       <section class="study" id="convergence" data-study="pinched-cylinder">
         <h3>Mesh convergence: Pinched cylinder, curved shell triangles</h3>
         <figure class="chart">
-          <div class="legend"><span class="key"><span class="swatch s1"></span>Shell (linear)</span><span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
+          <div class="legend"><span class="key"><span class="swatch s1"></span>Shell (linear)</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/pinched-cylinder/pinched-cylinder-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/pinched-cylinder/pinched-cylinder-mesh-convergence.png" width="440" height="250" alt="Pinched cylinder, curved shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/pinched-cylinder/pinched-cylinder-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/pinched-cylinder/pinched-cylinder-mesh-convergence.png" width="440" height="250" alt="Pinched cylinder, curved shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>

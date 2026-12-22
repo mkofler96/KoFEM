@@ -214,6 +214,15 @@ test("every example has its own indexable page with figure, model and result", a
           `[data-study="${s.id}"] figure.chart picture.theme-light img[src$="-${name}.png"]`,
         );
       await expect(chart("mesh-convergence")).toBeVisible();
+      // The legend names the series only (KOF-646).
+      await expect(
+        page
+          .locator(`[data-study="${s.id}"] figure.chart .legend .key`)
+          .first(),
+      ).toBeVisible();
+      await expect(
+        page.locator(`[data-study="${s.id}"] figure.chart .legend .dot`),
+      ).toHaveCount(0);
       // Observed against expected rates, unless the study says why it has none.
       if (s.rates.noRate)
         await expect(chart("convergence-rate")).toHaveCount(0);

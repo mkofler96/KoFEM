@@ -60,6 +60,15 @@ describe("the convergence chart", () => {
     expect(svg.match(/class="mark /g)).toHaveLength(3);
   });
 
+  // KOF-646: whether a level lands above or below the reference depends on
+  // the reference chosen, so the point does not encode it.
+  test("draws a point the same whether it is above or below the reference", () => {
+    const marks = [...svg.matchAll(/<circle class="(mark [^"]*)"/g)].map(
+      (m) => m[1],
+    );
+    expect(marks).toEqual(["mark s1", "mark s1", "mark s1"]);
+  });
+
   test("draws no tolerance line", () => {
     expect(svg).not.toContain('class="tol');
     expect(svg).not.toContain("tolerance");

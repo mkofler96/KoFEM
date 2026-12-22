@@ -461,11 +461,10 @@ export function convergenceChart(study) {
         .join(" ");
       const marks = s.points
         .map((p) => {
-          const under = p.errPct < 0;
           const tip = `${s.label}, ${p.mesh}: ${int(p.dofs)} DOFs, difference ${p.errPct > 0 ? "+" : MINUS}${Math.abs(p.errPct).toFixed(2)} %${p.ci ? " (the example's mesh)" : ""}`;
           const cx = f(X(p.dofs)),
             cy = f(Y(Math.abs(p.errPct)));
-          return `<g><title>${esc(tip)}</title><circle class="hit" cx="${cx}" cy="${cy}" r="10"/><circle class="mark s${i + 1}${under ? " under" : " over"}" cx="${cx}" cy="${cy}" r="4.5"/></g>`;
+          return `<g><title>${esc(tip)}</title><circle class="hit" cx="${cx}" cy="${cy}" r="10"/><circle class="mark s${i + 1}" cx="${cx}" cy="${cy}" r="4.5"/></g>`;
         })
         .join("");
       return `<path class="line s${i + 1}" d="${path}"/>${marks}`;
@@ -545,7 +544,7 @@ function rateChart(study, rates) {
       const marks = rel
         .map((h, j) => {
           const tip = `${s.label}, ${s.levels[j]}: discretisation error ${errs[j].toPrecision(2)} %`;
-          return `<g><title>${esc(tip)}</title><circle class="hit" cx="${f(X(h))}" cy="${f(Y(errs[j]))}" r="10"/><circle class="mark s${i + 1} under" cx="${f(X(h))}" cy="${f(Y(errs[j]))}" r="4.5"/></g>`;
+          return `<g><title>${esc(tip)}</title><circle class="hit" cx="${f(X(h))}" cy="${f(Y(errs[j]))}" r="10"/><circle class="mark s${i + 1}" cx="${f(X(h))}" cy="${f(Y(errs[j]))}" r="4.5"/></g>`;
         })
         .join("");
       return `${guide}<path class="line s${i + 1}" d="${path}"/>${marks}`;
@@ -649,7 +648,7 @@ function convergenceSection(study, def, row) {
       <section class="study" id="convergence" data-study="${study.id}">
         <h3>Mesh convergence: ${esc(study.title)}</h3>
         <figure class="chart">
-          <div class="legend">${legend}<span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
+          <div class="legend">${legend}</div>
           ${convergenceChart(study)}
           <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
