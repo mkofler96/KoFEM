@@ -1,6 +1,6 @@
 {
   "repo": "mkofler96/kofem-examples",
-  "revision": "7208e3367a4d4f4921b1007cbb6598ed7e088f2d",
+  "revision": "939ec326f898b1ba8c7bc22d30f20eaeb91310ff",
   "files": {
     "README.md": {
       "size": 3825,
@@ -95,12 +95,12 @@
       "sha256": "b79a3285498447c8d410f5f31897541d0949f0fdf2f666d8e10622e7305c04ca"
     },
     "site/hook-interlock.png": {
-      "size": 529834,
-      "sha256": "8878a729cd83b600191a3e8bbc632439652944859b68cd798ad2675e3767d9a6"
+      "size": 531113,
+      "sha256": "a7d95e7bc0ca47d071b37121795e66fe0d31f706c05c0578161550ae2535e853"
     },
     "site/hook-interlock.result.json": {
-      "size": 809275,
-      "sha256": "1a754032f505917b753924b9dcff31f4f0e5efb0aa165e4d974e95c4089fea8b"
+      "size": 809167,
+      "sha256": "79d881b494015b8d4850c1362e0264e36e4a17847e0d24240d3f0eafc39f8f6a"
     },
     "site/hook-interlock.step": {
       "size": 230921,
