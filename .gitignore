@@ -3,6 +3,7 @@ target/
 
 # Node
 web/node_modules/
+community/node_modules/
 web/dist/
 web/.vite/
 

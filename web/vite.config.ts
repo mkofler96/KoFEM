@@ -21,6 +21,7 @@ import {
   readSourceLineIndex,
   withBuildSource,
 } from "./source-links.mjs";
+import { API_PATH as COMMUNITY_API } from "./src/community/contract";
 import { llmsTxt } from "./src/lib/siteCapabilities";
 import {
   analyticsPlugin,
@@ -264,6 +265,14 @@ export default defineConfig(({ mode }) => {
   // static hosts). See vite-analytics.ts.
   const gaSnippet = analyticsSnippet(env.VITE_GA_ID);
 
+  // KoFEM community (../community): not public yet, so its page is built only
+  // where feature flags are. Its server answers under the site's own address.
+  const communityProxy = {
+    [`${COMMUNITY_API}/`]: {
+      target: process.env.KOFEM_COMMUNITY_SERVER || "http://127.0.0.1:4180",
+    },
+  };
+
   return {
     // Multi-page: "/" serves the static marketing landing (index.html); the
     // React solver app lives at "/app/" (app/index.html). MPA mode disables the
@@ -297,6 +306,8 @@ export default defineConfig(({ mode }) => {
         ...coveragePlugins,
       ],
     },
+    server: { proxy: communityProxy },
+    preview: { proxy: communityProxy },
     build: {
       target: "esnext",
       // Fail closed: source maps and unminified output are an explicit
@@ -310,6 +321,9 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: {
           app: htmlEntry("./app/index.html"),
+          ...(flagsBuilt && {
+            community: htmlEntry("./community/index.html"),
+          }),
         },
       },
     },

@@ -41,6 +41,15 @@ licensed (mostly MIT). The authoritative, always-current list of these
 dependencies and their resolved versions is `web/package.json` together with the
 lockfile; their license texts are installed under `web/node_modules/<pkg>/`.
 
+### STEP reader of the community page
+
+The community page (`web/src/community/`, in builds with feature flags only)
+reads STEP files with
+[occt-import-js](https://github.com/kovacsv/occt-import-js) under the LGPL-2.1,
+a separate WebAssembly module that contains OpenCASCADE Technology (LGPL-2.1
+with an additional exception). Both license texts are installed under
+`web/node_modules/occt-import-js/dist/`.
+
 ## Rust crates
 
 The Rust crates (`kofem-fem`, `kofem-shellize`, `kofem-wasm`, `kofem-netgen`

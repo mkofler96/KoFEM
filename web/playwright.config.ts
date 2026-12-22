@@ -26,6 +26,7 @@ import { termsAcceptedState } from "./tests/support/termsAccepted";
 
 const CI = Boolean(process.env.CI);
 const BASE_URL = "http://localhost:4173";
+const COMMUNITY_SERVER = "http://127.0.0.1:4181";
 
 // The pinned headless shell where installed (CI), else the pre-installed
 // Chromium of a cloud session; see playwright-browser.ts.
@@ -93,10 +94,23 @@ export default defineConfig({
       expect: { timeout: 240_000 },
     },
   ],
-  webServer: {
-    command: "bun run build:dev && bun run preview",
-    url: BASE_URL,
-    reuseExistingServer: !CI,
-    timeout: 300_000,
-  },
+  webServer: [
+    {
+      command: "bun run build:dev && bun run preview",
+      url: BASE_URL,
+      reuseExistingServer: !CI,
+      timeout: 300_000,
+      env: { KOFEM_COMMUNITY_SERVER: COMMUNITY_SERVER },
+    },
+    {
+      // tests/community.spec.ts, on a port and folder of its own: never the
+      // designs `just community` keeps.
+      command:
+        "bun install --frozen-lockfile && KOFEM_COMMUNITY_DATA=$(mktemp -d) bun src/main.ts",
+      cwd: "../community",
+      url: `${COMMUNITY_SERVER}/community/api/designs`,
+      reuseExistingServer: false,
+      env: { KOFEM_COMMUNITY_PORT: new URL(COMMUNITY_SERVER).port },
+    },
+  ],
 });

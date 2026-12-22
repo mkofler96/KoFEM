@@ -1,0 +1,6 @@
+{
+  "name": "kofem-community",
+  "version": "0.1.0",
+  "description": "Export 3D designs made with Claude to KoFEM community.",
+  "license": "AGPL-3.0-or-later"
+}

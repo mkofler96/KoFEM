@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { TopBar } from "./components/topbar/TopBar";
 import { Sidebar } from "./components/panel/Sidebar";
@@ -19,6 +19,8 @@ import { useModelStore } from "./store/modelStore";
 import { SMALL_SCREEN_QUERY, showStartScreen } from "./store/viewSlice";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { isExampleId, openExample, refuseExampleId } from "./lib/examples";
+import { openLinkedDesign } from "./community/openLinkedDesign";
+import { useGeometry } from "./hooks/useGeometry";
 import { guardUnsavedWork } from "./lib/unsavedWork";
 import { cancelOutdatedRuns } from "./workers/cancelRun";
 import {
@@ -40,6 +42,19 @@ function useExampleFromUrl() {
     const controller = new AbortController();
     if (id && !isExampleId(id)) refuseExampleId(id);
     else if (id) openExample(id, controller.signal);
+    return () => controller.abort();
+  }, []);
+}
+
+// `/app/?design=<file address>` opens a STEP file of KoFEM community, the
+// target of its "Analyse in KoFEM" links.
+function useDesignFromUrl() {
+  const { importCadFile } = useGeometry();
+  const importFile = useRef(importCadFile);
+  useEffect(() => {
+    if (!__KOFEM_FEATURE_FLAGS__) return;
+    const controller = new AbortController();
+    openLinkedDesign(importFile.current, controller.signal);
     return () => controller.abort();
   }, []);
 }
@@ -76,6 +91,7 @@ function Workspace() {
   useWorkflowAnalytics();
   useConsentBannerLanguage();
   useExampleFromUrl();
+  useDesignFromUrl();
   useEffect(guardUnsavedWork, []);
   useEffect(cancelOutdatedRuns, []);
   useTreeSelectionSync();

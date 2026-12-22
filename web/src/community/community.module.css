@@ -1,0 +1,292 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: 48px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.home {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link {
+  color: var(--accent);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.page h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.page h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.page p {
+  margin: 0;
+}
+
+.page [role="alert"] {
+  color: var(--warn);
+}
+
+/* The list */
+
+.list {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  display: grid;
+  gap: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.card:hover {
+  border-color: var(--accent);
+}
+
+.picture {
+  display: block;
+  aspect-ratio: 4 / 3;
+  background: var(--surface-3);
+}
+
+.picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cardText {
+  display: grid;
+  padding: 12px;
+}
+
+/* One design */
+
+.design {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+
+.view {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface-3);
+}
+
+.view canvas {
+  display: block;
+  touch-action: none;
+}
+
+.viewText {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.facts select {
+  height: 32px;
+  padding: 0 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-md);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.button,
+.primary {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-md);
+}
+
+.button:hover {
+  background: var(--hover);
+}
+
+.primary {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.part,
+.partSelected,
+.file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.partSelected {
+  background: var(--accent-soft);
+}
+
+.partName {
+  flex: 1;
+  display: grid;
+  padding: 8px 4px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.partFiles {
+  display: flex;
+  gap: 4px;
+}
+
+.partFiles .button {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.file {
+  padding: 8px 4px;
+}
+
+.delete {
+  align-self: flex-start;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--warn);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.delete:hover {
+  text-decoration: underline;
+}
+
+.page :is(a, button, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 800px) {
+  .design {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .view {
+    height: 55vh;
+  }
+
+  .panel {
+    overflow: visible;
+    border-left: 0;
+  }
+
+  .button,
+  .primary,
+  .facts select {
+    height: 40px;
+  }
+
+  .partFiles .button {
+    height: 36px;
+    padding: 0 10px;
+  }
+}

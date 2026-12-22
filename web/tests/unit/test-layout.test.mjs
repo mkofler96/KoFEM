@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Where a test file lives decides whether anything runs it. bun finds
-// *.test.* under web/tests/unit and web/tests/integration; Playwright finds
+// *.test.* under web/tests/unit, web/tests/integration and community/tests,
+// which `just test-web` runs; Playwright finds
 // *.spec.ts under web/tests; cargo finds the Rust tests under crates/. A test
 // file anywhere else, or one written as a standalone script
 // the way the tests used to be, would exist and never run. These checks turn
@@ -28,13 +29,13 @@ function repoFiles() {
 
 const files = repoFiles();
 const BUN_TEST = /\.test\.[cm]?[jt]sx?$/;
-const BUN_FOLDERS = /^web\/tests\/(unit|integration)\//;
+const BUN_FOLDERS = /^(web\/tests\/(unit|integration)|community\/tests)\//;
 
 describe("every test file is where its runner looks", () => {
-  test("bun tests live in web/tests/unit or web/tests/integration", () => {
+  test("bun tests live in web/tests/unit, web/tests/integration or community/tests", () => {
     expect(
       files.filter((file) => BUN_TEST.test(file) && !BUN_FOLDERS.test(file)),
-      "bun finds *.test.* files only under web/tests/unit and web/tests/integration; move these there",
+      "bun finds *.test.* files only under web/tests/unit, web/tests/integration and community/tests; move these there",
     ).toEqual([]);
   });
 

@@ -49,9 +49,10 @@ const WORKER_SOURCES = [
 ];
 
 // The netgen-rs mesher, a 27 MB module that only a feature flag loads: an
-// offline install leaves it out, and its loader with it.
+// offline install leaves it out, and its loader with it. The community page
+// needs its server, so it is no offline page either.
 const NOT_PRECACHED_ASSET =
-  /^\/assets\/kofem_netgen_wasm(_bg)?-[^/]+\.(js|wasm)$/;
+  /^\/assets\/(kofem_netgen_wasm(_bg)?|community|modelReader\.worker|occt-import-js)-[^/]+\.(js|wasm|css)$/;
 
 /** Whether an offline install stores the built asset at `url`. */
 export function isPrecachedAsset(url: string): boolean {

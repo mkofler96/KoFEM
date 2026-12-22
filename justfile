@@ -50,6 +50,7 @@ check-web:
     cd web && bun run typecheck
     cd web && bun run lint
     cd web && bun run format:check
+    cd community && bun install --frozen-lockfile && bun run typecheck
 
 # gitleaks over every commit in the checkout: fails on any secret, redacted.
 # Colour off for its git calls: gitleaks 8.30.1 reads no diff from coloured
@@ -76,6 +77,13 @@ test-rust *args:
 # TypeScript logic and both WebAssembly modules, without a browser.
 test-web *args: _wasm fetch-dataset
     cd web && bun test --parallel "$@"
+    {{ if args == "" { "cd community && bun install --frozen-lockfile && bun test" } else { "" } }}
+
+# KoFEM community on this computer, at http://localhost:5173/community/
+# (community/README.md). Ctrl+C stops both the server and the web app.
+community:
+    cd community && bun install --frozen-lockfile
+    trap 'kill $(jobs -p)' EXIT; (cd community && exec bun src/main.ts) & cd web && bun run dev --port 5173 --strictPort
 
 # The app in a browser (Playwright builds and serves it).
 test-e2e *args: fetch-dataset

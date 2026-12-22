@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "kofem-community": {
+      "command": "bun",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/src/mcp.ts"]
+    }
+  }
+}
