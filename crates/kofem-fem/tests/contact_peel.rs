@@ -25,7 +25,7 @@ use kofem_fem::contact::ContactCg;
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatus};
 use kofem_fem::{
     assemble_stiffness, AmgSettings, CgSettings, Isotropic, PreconditionerChoice, StoppingRule,
-    TetMesh,
+    TetMesh, VertexTies,
 };
 
 const WIDTH: f64 = 20.0;
@@ -101,8 +101,74 @@ impl Model {
     }
 }
 
+/// What pries the bracket off, and how the model starts.
+struct Case {
+    name: &'static str,
+    /// Moves the arm's end down by this, in place of the load.
+    moved: Option<f64>,
+    /// How far off the leg the wall starts, at its bottom and its top;
+    /// below zero, how deep in it.
+    gap: [f64; 2],
+    /// A rib is tied to the wall's side, up to its contact face.
+    rib: bool,
+}
+
+const LOADED: Case = Case {
+    name: "loaded",
+    moved: None,
+    gap: [0.0; 2],
+    rib: false,
+};
+
 #[test]
 fn a_bracket_peels_off_its_wall_within_the_apps_iteration_limit() {
+    peels(&LOADED);
+}
+
+/// The support still has its motion to make when the first nodes meet the
+/// wall.
+#[test]
+fn a_bracket_a_support_pries_off_its_wall_converges_as_fast() {
+    peels(&Case {
+        name: "pried by a support",
+        moved: Some(2.0),
+        gap: [0.0001; 2],
+        ..LOADED
+    });
+}
+
+/// The overlap is still to be closed when the first nodes meet the wall.
+#[test]
+fn a_bracket_that_starts_in_its_wall_converges_as_fast() {
+    peels(&Case {
+        name: "overlapping",
+        gap: [-0.0001, 0.0003],
+        ..LOADED
+    });
+}
+
+/// Nodes that slide along the wall have the rib's nodes tied to them.
+#[test]
+fn a_bracket_on_a_wall_with_a_tied_rib_converges_as_fast() {
+    peels(&Case {
+        name: "tied rib",
+        rib: true,
+        ..LOADED
+    });
+}
+
+/// A case's mesh, contact faces, ties, supports and load.
+struct Bracket {
+    model: Model,
+    leg: Vec<u32>,
+    wall: Vec<u32>,
+    ties: Option<VertexTies>,
+    fixed: Vec<u32>,
+    values: Vec<f64>,
+    forces: Vec<f64>,
+}
+
+fn bracket(case: &Case) -> Bracket {
     let step = 2.5;
     let mut model = Model::default();
     let half = WIDTH / 2.0;
@@ -114,15 +180,26 @@ fn a_bracket_peels_off_its_wall_within_the_apps_iteration_limit() {
     );
     let first_of_wall = model.points.len() as u32;
     model.add(step, [-half, 0.0, 0.0], [WIDTH, WALL, HEIGHT], |_| true);
+    let first_of_rib = model.points.len() as u32;
+    if case.rib {
+        model.add(step, [half, 0.0, 0.0], [THICKNESS, WALL, HEIGHT], |_| true);
+    }
+    for point in &mut model.points[first_of_wall as usize..] {
+        point[1] += case.gap[0] + (case.gap[1] - case.gap[0]) * point[2] / HEIGHT;
+    }
 
     let leg = model.vertices(|vertex, [_, depth, _]| vertex < first_of_wall && depth.abs() < EPS);
-    let wall = model.vertices(|vertex, [_, depth, _]| vertex >= first_of_wall && depth.abs() < EPS);
+    let wall = model.vertices(|vertex, [_, depth, _]| {
+        (first_of_wall..first_of_rib).contains(&vertex) && depth < step / 2.0
+    });
     // The wall's back, and the leg clamped through its thickness on a patch
     // near the top, where a bolt would hold it.
-    let fixed: Vec<u32> = model
+    let mut fixed: Vec<u32> = model
         .vertices(|vertex, [across, depth, height]| {
-            if vertex >= first_of_wall {
-                depth > WALL - EPS
+            if vertex >= first_of_rib {
+                false
+            } else if vertex >= first_of_wall {
+                depth > WALL - step / 2.0
             } else {
                 depth > -THICKNESS - EPS
                     && across.abs() < 5.0 + EPS
@@ -134,10 +211,57 @@ fn a_bracket_peels_off_its_wall_within_the_apps_iteration_limit() {
         .collect();
     let end = model.vertices(|_, [_, depth, _]| depth < -REACH + EPS);
     let mut forces = vec![0.0; 3 * model.points.len()];
+    let mut values = vec![0.0; fixed.len()];
     for &vertex in &end {
-        forces[3 * vertex as usize + 2] = -LOAD / end.len() as f64;
+        if let Some(moved) = case.moved {
+            fixed.push(3 * vertex + 2);
+            values.push(-moved);
+        } else {
+            forces[3 * vertex as usize + 2] = -LOAD / end.len() as f64;
+        }
     }
+    // Each node of the rib's face on the wall's side on the one under it.
+    let ties = case.rib.then(|| {
+        let on_side = |from: u32, to: u32| {
+            model.vertices(|vertex, [across, ..]| {
+                (from..to).contains(&vertex) && (across - half).abs() < EPS
+            })
+        };
+        let side = on_side(first_of_wall, first_of_rib);
+        let rib = on_side(first_of_rib, u32::MAX);
+        assert_eq!(side.len(), rib.len(), "the rib shares the wall's grid");
+        let offsets: Vec<u32> = (0..=rib.len() as u32).collect();
+        VertexTies::new(
+            model.points.len(),
+            &rib,
+            &offsets,
+            &side,
+            &vec![1.0; rib.len()],
+        )
+        .expect("the rib ties")
+    });
 
+    Bracket {
+        model,
+        leg,
+        wall,
+        ties,
+        fixed,
+        values,
+        forces,
+    }
+}
+
+fn peels(case: &Case) {
+    let Bracket {
+        model,
+        leg,
+        wall,
+        ties,
+        fixed,
+        values,
+        forces,
+    } = bracket(case);
     let coordinates: Vec<f64> = model.points.iter().flatten().copied().collect();
     let mesh = TetMesh::new(
         &coordinates,
@@ -149,7 +273,7 @@ fn a_bracket_peels_off_its_wall_within_the_apps_iteration_limit() {
     let solver = ContactCg::from_picked_surfaces(
         &mesh,
         &[(leg, wall)],
-        None,
+        ties,
         CgSettings {
             relative_tolerance: TOLERANCE,
             max_iterations: 5_000,
@@ -163,7 +287,7 @@ fn a_bracket_peels_off_its_wall_within_the_apps_iteration_limit() {
         solver,
         &mesh,
         &fixed,
-        &vec![0.0; fixed.len()],
+        &values,
         &forces,
         NewtonSettings {
             increments: 1,
@@ -179,8 +303,9 @@ fn a_bracket_peels_off_its_wall_within_the_apps_iteration_limit() {
     let touching = state.closed.iter().filter(|&&closed| closed).count();
     let iterations = solution.increments[0].iterations;
     println!(
-        "peeling bracket: {iterations} active-set iterations, {touching} of {} slave nodes \
+        "peeling bracket, {}: {iterations} active-set iterations, {touching} of {} slave nodes \
          touching, contact force {:.3}",
+        case.name,
         state.nodes.len(),
         state.force()
     );
