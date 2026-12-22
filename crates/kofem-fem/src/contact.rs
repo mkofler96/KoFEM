@@ -2239,8 +2239,17 @@ impl Setup {
         if first >= 1.0 {
             return Ok(());
         }
+        let blocked: BTreeSet<usize> = changes
+            .iter()
+            .enumerate()
+            .filter(|&(index, change)| {
+                change.is_some() && self.nodes[index].gap <= tolerance * self.reach
+            })
+            .map(|(index, _)| index)
+            .collect();
         let reached = tolerance * (self.reach + first * largest);
-        let mut stopped = self.feasible(energy, energy.part(correction, first), tolerance)?;
+        let mut stopped =
+            self.feasible(energy, energy.part(correction, first), &blocked, tolerance)?;
         stopped
             .met
             .extend(changes.iter().enumerate().filter_map(|(index, change)| {
@@ -2248,7 +2257,7 @@ impl Setup {
                     .is_some_and(|change| self.nodes[index].gap + first * change <= reached)
                     .then_some(index)
             }));
-        let slid = self.slide(correction, (first, &stopped), energy, tolerance);
+        let slid = self.slide(correction, (first, &stopped), &blocked, energy, tolerance);
         self.step = if slid.is_some() {
             Step::Slid
         } else {
@@ -2272,6 +2281,7 @@ impl Setup {
         &self,
         correction: &[f64],
         (first, stopped): (f64, &Feasible),
+        blocked: &BTreeSet<usize>,
         energy: &Energy<'_>,
         tolerance: f64,
     ) -> Option<Feasible> {
@@ -2282,8 +2292,12 @@ impl Setup {
             // Conditions that cannot hold together, as two along one normal
             // on a node, rule the fraction out: a smaller one, or the stop at
             // the first, meets them one by one.
-            let Ok(slid) = self.feasible(energy, energy.part(correction, fraction), tolerance)
-            else {
+            let Ok(slid) = self.feasible(
+                energy,
+                energy.part(correction, fraction),
+                blocked,
+                tolerance,
+            ) else {
                 continue;
             };
             let change = energy.change(&slid.correction);
@@ -2302,7 +2316,10 @@ impl Setup {
     /// correction's own reduction gives ([`CoupledReduction`]) once those
     /// nodes are constrained as well, so that the ties and the supports
     /// hold too, and nodes that share nodes are solved for together. That
-    /// can push further nodes through; they join until none is.
+    /// can push further nodes through; they join until none is. The
+    /// `blocked` nodes touch, and the whole correction presses them in: they
+    /// have no gap to go a part of, so they stay on the surface however
+    /// small the part.
     ///
     /// # Errors
     /// As [`constrained_reduction`].
@@ -2310,6 +2327,7 @@ impl Setup {
         &self,
         energy: &Energy<'_>,
         part: Vec<f64>,
+        blocked: &BTreeSet<usize>,
         tolerance: f64,
     ) -> Result<Feasible, FemError> {
         let gap_tolerance = tolerance * (self.reach + largest_entry(&part));
@@ -2324,7 +2342,7 @@ impl Setup {
                 let gap = active.gap + slave.gap_change(active.normal, &correction);
                 if active.closed {
                     off |= !projected && gap.abs() > gap_tolerance;
-                } else if gap < -gap_tolerance {
+                } else if gap < -gap_tolerance || blocked.contains(&index) {
                     off |= met.insert(index);
                 }
             }

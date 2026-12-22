@@ -2246,3 +2246,77 @@ fn two_picked_contacts_split_in_two_act_as_one_and_do_not_grow() {
     );
     assert_eq!(state.grown_faces, 0, "the shared edge is no overlap");
 }
+
+/// Two bars pushed together across a gap by a support, their facing
+/// surfaces one contact on y ≤ ½ and another on y ≥ ½, only the second
+/// paired anew on the displaced surfaces: the nodes on the line between them
+/// carry one condition, and the bars are two springs in series.
+#[test]
+fn two_contacts_meeting_at_a_line_one_sliding_finitely_act_as_one() {
+    let height = 2.5;
+    let young = 210_000.0;
+    let bar = |across| Block {
+        cells: [across, across, 4],
+        height,
+        shape: Shape::Hex,
+        young,
+    };
+    let gap = 0.125;
+    let push = 2.0 * gap;
+    let model = stacked(bar(2), bar(4), gap);
+    let (mut dofs, mut values) = model.symmetry_supports();
+    let top = height + gap + height;
+    let on = |level: f64, keep: &dyn Fn(f64) -> bool| -> Vec<u32> {
+        (0u32..)
+            .zip(&model.vertices)
+            .filter(|(_, point)| (point[2] - level).abs() < 1e-9 && keep(point[1]))
+            .map(|(vertex, _)| vertex)
+            .collect()
+    };
+    for vertex in on(top, &|_| true) {
+        dofs.push(3 * vertex + 2);
+        values.push(-push);
+    }
+    let half = |keep: &dyn Fn(f64) -> bool| (on(height, keep), on(height + gap, keep));
+    // The app's settings for a small model.
+    let cg = CgSettings {
+        relative_tolerance: 1e-6,
+        ..CG
+    };
+    let solver = ContactCg::from_picked_surfaces(
+        &model.mesh,
+        &[half(&|across| across <= 0.5), half(&|across| across >= 0.5)],
+        None,
+        cg,
+        PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+    )
+    .expect("two contacts")
+    .with_sliding(&[Sliding::Small, Sliding::Finite])
+    .expect("a sliding per contact");
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&model.mesh)),
+        solver,
+        &model.mesh,
+        &dofs,
+        &values,
+        &vec![0.0; 3 * model.vertices.len()],
+        NewtonSettings {
+            increments: 1,
+            max_iterations: 50,
+            tolerance: 1e-6,
+        },
+    )
+    .expect("starts");
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
+    let state = run.solver().state().expect("settled");
+    let pressure = young * (push - gap) / (2.0 * height);
+    let iterations = run.into_solution().expect("finished").increments[0].iterations;
+    println!("two contacts at a line, one finite: {iterations} active-set iterations");
+    assert!(state.closed.iter().all(|&closed| closed), "all touch");
+    for found in &state.pressure {
+        assert!(
+            (found - pressure).abs() < 1e-5 * pressure,
+            "{found} instead of {pressure}"
+        );
+    }
+}
