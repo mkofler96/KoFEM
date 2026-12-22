@@ -493,6 +493,9 @@ export interface ResolvedFace {
 // seconds of serialising on a large model for every face a recipe clicks.
 type FaceLookup = Pick<Snapshot, "tess" | "surfaceFaceIds" | "properties"> & {
   hasShellElements: boolean;
+  // Shell or 2D elements: a mesh with a rim, where a face can be picked as
+  // an Edge (pickGeometryFor). Without them no snapshot is needed to tell.
+  hasRimElements: boolean;
 };
 
 function faceLookup(page: Page): Promise<FaceLookup> {
@@ -523,6 +526,9 @@ function faceLookup(page: Page): Promise<FaceLookup> {
       properties: st.properties as Snapshot["properties"],
       hasShellElements: (st.elements as { type: string }[]).some(
         (e) => e.type === "CTRIA3",
+      ),
+      hasRimElements: (st.elements as { type: string }[]).some(
+        (e) => e.type === "CTRIA3" || e.type === "CPLANE3",
       ),
     };
   });
@@ -867,9 +873,8 @@ async function pickGeometryFor(
   faces: FaceRef[],
   what: string,
 ): Promise<"face" | "edge"> {
+  if (!(await faceLookup(page)).hasRimElements) return "face";
   const snap = await snapshot(page);
-  if (!snap.elements.some((e) => e.type === "CTRIA3" || e.type === "CPLANE3"))
-    return "face";
   const rim = snapshotRim(snap);
   const onRim = faces.map((f) =>
     rim.nodesByFace.has(resolveFace(snap, f.at).cadFaceId),
@@ -968,7 +973,7 @@ async function cadBodyIds(page: Page): Promise<number[]> {
 
 // The CAD body a face is on: what a user opens in the tree after seeing the
 // face in the view.
-function cadBodyOfFace(snap: Snapshot, at: Point): number {
+function cadBodyOfFace(snap: Pick<Snapshot, "tess">, at: Point): number {
   const { cadFaceId } = resolveFace(snap, at);
   const triangle = snap.tess.faceIds.indexOf(cadFaceId);
   if (triangle < 0) throw new Error(`CAD face ${cadFaceId} has no triangle`);
@@ -980,7 +985,7 @@ export async function chooseElementType(
   discretization: Discretization,
 ): Promise<void> {
   if (discretization.kind === "mixed") {
-    const snap = await snapshot(page);
+    const snap = await faceLookup(page);
     const ids = await cadBodyIds(page);
     const named = discretization.bodies.map((b) =>
       cadBodyOfFace(snap, b.body.at),
@@ -1173,7 +1178,7 @@ async function checkShellThickness(
       ? discretization.bodies.filter(isShellBody)
       : [];
   if (discretization.kind === "mixed" && shellBodies.length === 0) return;
-  const snap = await snapshot(page);
+  const snap = await faceLookup(page);
   // The thickness the recipe gives the body a shell section came from.
   const thicknessOf = (sourceBodyId: number): number => {
     if (discretization.kind === "shell") return discretization.thickness;
@@ -1206,8 +1211,21 @@ async function checkShellThickness(
   }
 }
 
+// The model's materials. Read on their own: a snapshot would serialise the
+// whole mesh to read them.
+function storeMaterials(page: Page): Promise<Snapshot["materials"]> {
+  return page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __kofemStore: { getState(): { materials: Snapshot["materials"] } };
+        }
+      ).__kofemStore.getState().materials,
+  );
+}
+
 async function createMaterial(page: Page, material: Material): Promise<number> {
-  const before = (await snapshot(page)).materials.map((m) => m.id);
+  const before = (await storeMaterials(page)).map((m) => m.id);
   await addMaterial(page);
   const field = (label: string) =>
     page.getByText(label, { exact: true }).locator("..").locator("input");
@@ -1220,7 +1238,7 @@ async function createMaterial(page: Page, material: Material): Promise<number> {
       .getByTestId("material-expansion")
       .fill(String(material.expansion));
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const materials = (await snapshot(page)).materials;
+  const materials = await storeMaterials(page);
   const created = materials.filter((m) => !before.includes(m.id));
   expect(created, "Save creates one material").toHaveLength(1);
   expect(created[0]).toMatchObject({
@@ -1249,7 +1267,7 @@ async function setMaterials(page: Page, recipe: Recipe): Promise<void> {
   for (const id of await cadBodyIds(page))
     await assignMaterial(page, id, shared);
   for (const entry of recipe.regionMaterials ?? []) {
-    const solid = cadBodyOfFace(await snapshot(page), entry.region.at);
+    const solid = cadBodyOfFace(await faceLookup(page), entry.region.at);
     await assignMaterial(
       page,
       solid,
