@@ -13,14 +13,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import type {
-  Design,
-  DesignFile,
-  DesignManifest,
-  DesignPart,
-  DesignSummary,
-  DesignVersion,
-  UploadResult,
+import {
+  modelFormat,
+  type Design,
+  type DesignFile,
+  type DesignManifest,
+  type DesignPart,
+  type DesignSummary,
+  type DesignVersion,
+  type UploadResult,
 } from "../../web/src/community/contract";
 
 const SCHEMA = `
@@ -73,6 +74,20 @@ interface VersionRow {
 
 const sha256 = (bytes: Uint8Array | string) =>
   new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+
+// FILE_NAME(name, time_stamp, …) in a STEP file's header (ISO 10303-21): the
+// moment of the export, which differs each time the same shape is exported.
+const STEP_TIME = /(FILE_NAME\s*\(\s*'(?:[^']|'')*'\s*,\s*)'[^']*'/;
+
+/** A hash of what the file says, whenever it was exported. */
+function contentHash(path: string, bytes: Uint8Array): string {
+  if (modelFormat(path) !== "step") return sha256(bytes);
+  const text = Buffer.from(bytes).toString("latin1");
+  const headerEnd = text.indexOf("ENDSEC;");
+  if (headerEnd === -1) return sha256(bytes);
+  const header = text.slice(0, headerEnd).replace(STEP_TIME, "$1''");
+  return sha256(header + text.slice(headerEnd));
+}
 
 export class DesignStore {
   private readonly db: Database;
@@ -152,7 +167,7 @@ export class DesignStore {
     const content = sha256(
       JSON.stringify([
         described,
-        files.map((file) => [file.path, file.sha256]).sort(),
+        files.map(({ path, bytes }) => [path, contentHash(path, bytes)]).sort(),
       ]),
     );
     return this.db.transaction((): UploadResult => {

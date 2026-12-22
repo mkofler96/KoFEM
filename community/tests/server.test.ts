@@ -138,6 +138,25 @@ test("exporting an unchanged design adds nothing", async () => {
   expect(again).toEqual({ id: first.id, version: 1, created: false });
 });
 
+test("the export time in a STEP header is no change, the shape is", async () => {
+  const step = (time: string, shape: string) => ({
+    ...FILES,
+    "bracket.step": `ISO-10303-21;
+HEADER;
+FILE_NAME('Shelf''s bracket','${time}',(''),(''),'','','');
+ENDSEC;
+DATA;
+#1=${shape};
+ENDSEC;
+`,
+  });
+  await uploaded(manifest(), step("2026-12-22T12:33:18", "POINT(1.)"));
+  const later = step("2026-12-22T12:33:28", "POINT(1.)");
+  expect((await uploaded(manifest(), later)).created).toBe(false);
+  const changed = step("2026-12-22T12:33:28", "POINT(2.)");
+  expect((await uploaded(manifest(), changed)).version).toBe(2);
+});
+
 test("designs without an artifact are never merged", async () => {
   const one = await uploaded(manifest({ artifactUrl: null }));
   const two = await uploaded(manifest({ artifactUrl: null }));
