@@ -11,6 +11,7 @@ import { test, expect } from "./coverage";
 import { bootstrapCantilever } from "./fixtures/cantilever";
 import { gotoApp, waitForStore } from "./fixtures/app";
 import { fakeImport } from "./fixtures/mesh";
+import { meshedAs } from "./fixtures/meshedAs";
 import { openTree } from "./fixtures/tree";
 import { shellOrderRefusal } from "../src/lib/solve/refusals";
 
@@ -19,9 +20,7 @@ interface StoreWindow {
     getState(): {
       stepBytes: Uint8Array | null;
       elementOrder: number;
-      properties: { id: number }[];
       elements: { nodeIds: number[] }[];
-      setBodyDiscretization(propertyId: number, disc: "solid" | "shell"): void;
       setElementOrder(order: number): void;
     };
     setState(state: object): void;
@@ -36,13 +35,7 @@ function store(page: Page) {
           .getState()
           .setElementOrder(value);
       }, order),
-    setDiscretization: (disc: "solid" | "shell") =>
-      page.evaluate((value) => {
-        const state = (
-          window as unknown as StoreWindow
-        ).__kofemStore.getState();
-        state.setBodyDiscretization(state.properties[0].id, value);
-      }, disc),
+    setDiscretization: (disc: "solid" | "shell") => meshedAs(page, disc),
     // One tie between two faces of the first element: enough for the
     // pre-flight, which reads only that the model declares it.
     addTie: () =>

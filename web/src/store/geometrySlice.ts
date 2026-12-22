@@ -131,6 +131,10 @@ export interface Property {
   // validated when meshing starts. Absent on every other body.
   planeBasis?: BodyPlaneBasis;
   planeThickness?: string;
+  // The element type the current mesh was made with, once the user has set
+  // another: only a re-mesh makes the mesh the model again (KOF-665). Absent
+  // while the mesh, if any, has the body as `discretization` says.
+  meshedAs?: BodyDiscretization;
   // Set by the mesh: absent until a mesh made the body a beam.
   beamBody?: BeamBody;
   // Set on a body the mesh contained but the body table did not (meshing split
@@ -208,7 +212,6 @@ export function suppressionMismatchMessage(
 // all ask here.
 export function meshStaleMessage(s: {
   nodes: unknown[];
-  elements: readonly Pick<Element, "type" | "propertyId">[];
   properties: Property[];
   meshSuppressedIds: number[];
   interfaces: BodyInterface[] | null;
@@ -224,48 +227,22 @@ export function meshStaleMessage(s: {
       removedAfterMesh(s.interfaces, s.meshRemovedInterfaceIds, hasMesh),
       s.properties,
     ) ??
-    elementTypeMismatchMessage(
-      elementTypeMismatch(s.properties, s.elements),
-      s.properties,
-    )
+    elementTypeMessage(s.properties, hasMesh)
   );
 }
 
-// The CAD bodies whose element type the mesh does not show (KOF-665): a body
-// set to Shell whose walls the mesh did not idealise as shell facets, or a
-// body set to Solid that the mesh did. Meshing reads the element type, so the
-// body was set after meshing; only a re-mesh makes the mesh the model. A
-// body the mesh left out (suppressed, not meshed) is not compared.
-export function elementTypeMismatch(
-  properties: readonly Property[],
-  elements: readonly Pick<Element, "type" | "propertyId">[],
-): number[] {
-  const bodyOf = new Map(properties.map((p) => [p.id, p.sourceBodyId ?? p.id]));
-  const meshed = new Set<number>();
-  const asShell = new Set<number>();
-  for (const element of elements) {
-    const body = bodyOf.get(element.propertyId) ?? element.propertyId;
-    meshed.add(body);
-    if (element.type === "CTRIA3") asShell.add(body);
-  }
-  return properties
-    .filter((p) => isCadBody(p) && !p.suppressed && meshed.has(p.id))
-    .filter((p) => {
-      const shell = p.discretization === "shell";
-      const solid =
-        p.discretization === undefined || p.discretization === "solid";
-      return (shell && !asShell.has(p.id)) || (solid && asShell.has(p.id));
-    })
-    .map((p) => p.id);
-}
-
-function elementTypeMismatchMessage(
-  bodies: number[],
+// The bodies whose element type the user changed after meshing. A suppressed
+// body is not in the model, whatever it was meshed as.
+function elementTypeMessage(
   properties: Property[],
+  hasMesh: boolean,
 ): string | null {
-  if (bodies.length === 0) return null;
+  const changed = properties.filter(
+    (p) => p.meshedAs !== undefined && !p.suppressed,
+  );
+  if (!hasMesh || changed.length === 0) return null;
   return tr(meshMessages).elementTypeChanged(
-    bodies.map((id) => solidName(properties, id)).join(", "),
+    changed.map((p) => solidName(properties, p.id)).join(", "),
   );
 }
 
@@ -810,6 +787,10 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           `Cannot set element type: body ${propertyId} does not exist`,
         );
       if (disc !== prop.discretization) invalidateResults(s);
+      // eslint-disable-next-line kofem/no-silent-fallback -- absent is solid: every body starts solid (Property.discretization)
+      const meshed = prop.meshedAs ?? prop.discretization ?? "solid";
+      if (s.nodes.length === 0 || disc === meshed) delete prop.meshedAs;
+      else prop.meshedAs = meshed;
       prop.discretization = disc;
       if (!isPlaneDiscretization(disc)) {
         delete prop.planeBasis;
@@ -1280,13 +1261,14 @@ function cadFaceBodies(
   return out;
 }
 
-// The CAD bodies without what a mesh derived from them: the shell sections
-// and the beam data (KOF-628). A mesh replaces both, so a mesh that derives
-// nothing leaves none of the previous mesh's behind.
+// The CAD bodies without what a mesh derived from them: the shell sections,
+// the beam data (KOF-628) and the element type it was made with (KOF-665). A
+// mesh replaces them all, so a mesh that derives nothing leaves none of the
+// previous mesh's behind.
 export function withoutMeshDerivations(properties: Property[]): Property[] {
   return properties.filter(isCadBody).map((p) => {
-    if (p.beamBody === undefined) return p;
-    const { beamBody: _derived, ...body } = p;
+    if (p.beamBody === undefined && p.meshedAs === undefined) return p;
+    const { beamBody: _derived, meshedAs: _previous, ...body } = p;
     return body;
   });
 }

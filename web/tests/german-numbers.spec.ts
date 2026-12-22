@@ -40,24 +40,25 @@ async function solveExample(page: Page, id: string): Promise<void> {
 test.describe("German browser", () => {
   test.use({ locale: "de-DE" });
 
-  test("a probe typed with a decimal comma says where it read @pipeline", async ({
+  test("a probe typed with a decimal comma is read, and refused in German off the surface @pipeline", async ({
     page,
   }) => {
     await solveExample(page, "axial-bar");
-    // Inside the 100 × 100 mm bar: read on the surface, 50 mm away.
+    // Inside the 100 × 100 mm bar, 49,5 mm from its nearest side: a probe
+    // reads the surface, so it is refused with the distance (KOF-665).
     await page.getByTestId("probe-at-x").fill("500,5");
     await page.getByTestId("probe-at-y").fill("50");
-    await page.getByTestId("probe-at-z").fill("50");
+    await page.getByTestId("probe-at-z").fill("50,5");
     await page.getByTestId("probe-at-add").click();
-    await expect(page.getByTestId("probe-at-error")).toHaveCount(0);
-    // A marker on the row says so on hover, named by what it says.
-    await expect(page.getByTestId("probe-snapped-1")).toHaveAttribute(
-      "title",
-      /^Abgelesen bei \(500,5; .+\) mm, 50 mm entfernt$/,
+    await expect(page.getByTestId("probe-at-error")).toHaveText(
+      "Der Punkt liegt 49,5 mm von der Oberfläche des Bauteils entfernt. Eine Sonde liest die Oberfläche: Geben Sie einen Punkt darauf ein.",
     );
-    await expect(
-      page.getByRole("img", { name: /^Abgelesen bei .+ 50 mm entfernt$/ }),
-    ).toBeVisible();
+    await expect(page.getByTestId("probe-row-1")).toHaveCount(0);
+
+    await page.getByTestId("probe-at-z").fill("100");
+    await page.getByTestId("probe-at-add").click();
+    await expect(page.getByTestId("probe-row-1")).toBeVisible();
+    await expect(page.getByTestId("probe-at-error")).toHaveCount(0);
     // The min and max read with a decimal comma, never a decimal point.
     for (const end of ["min", "max"]) {
       const shown = await page.getByTestId(`probe-value-${end}`).innerText();

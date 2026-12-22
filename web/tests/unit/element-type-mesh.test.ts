@@ -5,14 +5,17 @@
 // date, and the re-mesh that a removed interface refuses names the
 // interface as the user named it and says the way out.
 
-import { expect, test } from "bun:test";
-import {
-  meshStaleMessage,
-  type Element,
-  type Property,
-} from "../../src/store/geometrySlice";
-import { interfaceSplitRefusal } from "../../src/lib/interfaceSplit";
+import { beforeEach, expect, test } from "bun:test";
+import "../support/browser-globals.mjs";
+import type { Element, Property } from "../../src/store/geometrySlice";
 import type { BodyInterface } from "../../src/lib/interfaces";
+
+const { useModelStore } = await import("../../src/store/modelStore");
+const { meshStaleMessage, withoutMeshDerivations } =
+  await import("../../src/store/geometrySlice");
+const { parseAnalysisFile, serializeAnalysis } =
+  await import("../../src/lib/analysisFile");
+const { interfaceSplitRefusal } = await import("../../src/lib/interfaceSplit");
 
 const tet = (id: number, propertyId: number): Element => ({
   id,
@@ -20,58 +23,66 @@ const tet = (id: number, propertyId: number): Element => ({
   nodeIds: [1, 2, 3, 4],
   propertyId,
 });
-const facet = (id: number, propertyId: number): Element => ({
-  id,
-  type: "CTRIA3",
-  nodeIds: [1, 2, 3],
-  propertyId,
-});
 
-const stale = (properties: Property[], elements: Element[]) =>
-  meshStaleMessage({
-    nodes: [{}],
-    elements,
+const state = () => useModelStore.getState();
+const stale = () => meshStaleMessage(state());
+const meshed = (properties: Property[]) =>
+  useModelStore.setState({
+    nodes: [1, 2, 3, 4].map((id) => ({ id, x: id, y: id * id, z: 0 })),
+    elements: properties.map((p, i) => tet(i + 1, p.id)),
     properties,
     meshSuppressedIds: [],
     interfaces: null,
     meshRemovedInterfaceIds: [],
   });
 
+beforeEach(() =>
+  meshed([
+    { id: 1, materialId: 1 },
+    { id: 2, materialId: 1 },
+  ]),
+);
+
 test("a body set to Shell after meshing makes the volume mesh out of date", () => {
-  expect(
-    stale(
-      [
-        { id: 1, materialId: 1 },
-        { id: 2, materialId: 1, discretization: "shell" },
-      ],
-      [tet(1, 1), tet(2, 2)],
-    ),
-  ).toBe("Re-mesh: the element type of Body 2 changed after meshing");
+  state().setBodyDiscretization(2, "shell");
+  expect(stale()).toBe(
+    "Re-mesh: the element type of Body 2 changed after meshing",
+  );
 });
 
-test("a body set back to Solid after its shell mesh makes it out of date", () => {
-  expect(
-    stale(
-      [
-        { id: 1, materialId: 1, discretization: "solid" },
-        { id: 3, materialId: 1, thickness: 2, sourceBodyId: 1 },
-      ],
-      [facet(1, 3)],
-    ),
-  ).toBe("Re-mesh: the element type of Body 1 changed after meshing");
+test("setting the body back to what it was meshed as makes the mesh current", () => {
+  state().setBodyDiscretization(2, "shell");
+  state().setBodyDiscretization(2, "beam");
+  expect(stale()).not.toBeNull();
+  state().setBodyDiscretization(2, "solid");
+  expect(stale()).toBeNull();
 });
 
-test("a mesh of every body as its element type says is up to date", () => {
-  expect(
-    stale(
-      [
-        { id: 1, materialId: 1, discretization: "shell" },
-        { id: 2, materialId: 1 },
-        { id: 3, materialId: 1, thickness: 2, sourceBodyId: 1 },
-      ],
-      [facet(1, 3), tet(2, 1), tet(3, 2)],
-    ),
-  ).toBeNull();
+// The solve idealises such a body itself (lib/solve/autoShell), and an
+// analysis that holds one may have no geometry left to mesh.
+test("tetrahedra of a body that was Shell when they were made are up to date", () => {
+  meshed([{ id: 1, materialId: 1, discretization: "shell" }]);
+  expect(stale()).toBeNull();
+});
+
+test("the mesh is still out of date after save and load", () => {
+  state().setBodyDiscretization(2, "shell");
+  const opened = parseAnalysisFile(serializeAnalysis(state()));
+  expect(opened.properties[1].meshedAs).toBe("solid");
+});
+
+test("an element type set before the first mesh changes no mesh", () => {
+  useModelStore.setState({ nodes: [], elements: [] });
+  state().setBodyDiscretization(2, "shell");
+  expect(state().properties[1].meshedAs).toBeUndefined();
+});
+
+test("a new mesh takes the element types as they are", () => {
+  state().setBodyDiscretization(2, "shell");
+  expect(withoutMeshDerivations(state().properties)).toEqual([
+    { id: 1, materialId: 1 },
+    { id: 2, materialId: 1, discretization: "shell" },
+  ]);
 });
 
 test("the removed interface's refusal uses its name and says the way out", () => {
