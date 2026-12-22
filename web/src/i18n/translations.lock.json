@@ -4423,6 +4423,14 @@
     "es": "3407e5604c9d",
     "pt": "74fb146c94b2"
   },
+  "mesh.ts:meshMessages.elementTypeChanged": {
+    "en": "ed801762616d",
+    "de": "1282805f1533",
+    "fr": "1e1c14147f5b",
+    "it": "8d11642d5560",
+    "es": "89a037f78297",
+    "pt": "aea29e8773fe"
+  },
   "mesh.ts:meshMessages.elements": {
     "en": "5e822c8804d8",
     "de": "a98c15b39b04",
@@ -4968,12 +4976,12 @@
     "pt": "1276fa87bbb1"
   },
   "mesh.ts:meshMessages.removedInterfaceNotSolid": {
-    "en": "e895670240dd",
-    "de": "fec77b742c8c",
-    "fr": "4a0eaa4f87b5",
-    "it": "feca5a971928",
-    "es": "7e11adc45b99",
-    "pt": "54c9eec8d0e3"
+    "en": "d741ff86496b",
+    "de": "9d233e159627",
+    "fr": "911f1ef17a02",
+    "it": "dd16c29d3293",
+    "es": "29df101c22eb",
+    "pt": "b3fe1291b43c"
   },
   "mesh.ts:meshMessages.repairNarrowFaces": {
     "en": "5e705d999764",
@@ -9655,6 +9663,14 @@
     "es": "c6eef79f2f1b",
     "pt": "ecc83e206ff6"
   },
+  "results.ts:resultsMessages.probeOffSurface": {
+    "en": "3b5c858f77e0",
+    "de": "f4c471ac48ce",
+    "fr": "fc9d1815a115",
+    "it": "b15ff5c2041b",
+    "es": "71e57aa13792",
+    "pt": "1486b985f329"
+  },
   "results.ts:resultsMessages.probeSnapped": {
     "en": "79967ecf5503",
     "de": "ef57c85ed9e7",
@@ -10534,6 +10550,14 @@
     "it": "5ae160af1be7",
     "es": "4ce47800fecd",
     "pt": "c4f675c7f447"
+  },
+  "shell.ts:shellMessages.nodesNotCounted": {
+    "en": "fe8c80a3a577",
+    "de": "ef8dc2b503df",
+    "fr": "96f792f850a0",
+    "it": "918810ff35cd",
+    "es": "b4c5ce649f79",
+    "pt": "8194be00590f"
   },
   "shell.ts:shellMessages.outOfDate": {
     "en": "c1092ab19971",

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useState } from "react";
+import { SAMPLE, useSampleGuide } from "../../lib/sampleGuide";
 import { useModelStore } from "../../store/modelStore";
 import { loadKind, type LoadKind } from "../../store/modelStore";
 import { usePickedFaces } from "../../hooks/usePickedFaces";
@@ -96,9 +97,14 @@ export function LoadSection({
   // prescribe each component on its own — like the displacement BC above.
   // Force and moment carry a [x,y,z] vector; pressure is a single scalar.
   const [loadKindSel, setLoadKindSel] = useState<LoadKind>("force");
-  const [forceVec, setForceVec] = useState<[string, string, string]>([
-    ...LOAD_VECTOR_DEFAULTS.force,
-  ]);
+  // The tutorial's guide asks for its own force; the form starts at it, so
+  // what the guide says and what the form holds agree (KOF-665).
+  const guided = useSampleGuide((s) => s.geometry !== null);
+  const [forceVec, setForceVec] = useState<[string, string, string]>(() =>
+    guided
+      ? ["0", String(SAMPLE.loadFy), "0"]
+      : [...LOAD_VECTOR_DEFAULTS.force],
+  );
   const [momentVec, setMomentVec] = useState<[string, string, string]>([
     ...LOAD_VECTOR_DEFAULTS.moment,
   ]);

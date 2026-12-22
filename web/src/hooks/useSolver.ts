@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useMeshNodeCount } from "./useMeshStatistics";
 import type { ElementStress } from "../lib/stressFields";
 import { useEffect, useMemo, useState } from "react";
 import { requireTerms } from "../store/termsGate";
@@ -32,6 +33,7 @@ import {
   thinWallWarnings,
   type ThinWallCheck,
   type ThinWallFinding,
+  type ThinWallWarning,
 } from "../lib/solve/thinWall";
 import {
   incompressibleFindings,
@@ -130,11 +132,11 @@ export function useSolver() {
   const text = useT(solveMessages);
   const { logs, startRun, finishRun, failRun, dropRun } =
     useWorkerLogs("solve");
-  const [thinWalls, setThinWalls] = useState<ThinWallCheck>(NO_THIN_WALLS);
 
   // A mesh made before a body was suppressed or restored, or an interface
   // removed, is another assembly than the model.
   const meshStale = useModelStore(meshStaleMessage);
+  const solveNodes = useMeshNodeCount();
   const meshOk = nodes.length > 0 && meshStale === null;
   // Every body must resolve to an existing material — a body left pointing at
   // a deleted material would fail in the solver with the same message.
@@ -282,60 +284,54 @@ export function useSolver() {
     plane.input,
   ]);
 
-  // Linear tets on a thin wall give too-stiff results (KOF-274): check the
-  // meshed model for walls spanned by too few elements.
-  useEffect(() => {
-    let current = true;
-    // A 2D model has no walls through its thickness to span.
-    if (nodes.length === 0 || elementOrder !== 1 || planeMesh !== null) {
-      setThinWalls(NO_THIN_WALLS);
-      return;
-    }
-    setThinWalls({ status: "pending" });
-    sendCheck<{ findings: ThinWallFinding[] }>(
-      "thin_wall_check",
-      {
-        nodes,
-        elements,
-        properties,
-        surfaceTriangles,
-        surfaceFaceIds,
-        elementOrder,
-        constraints,
-      },
-      () => current,
-    )
-      .then(({ findings }) => {
-        if (current) setThinWalls({ status: "done", findings });
-      })
-      .catch((err: Error) => {
-        if (!current) return;
-        console.error("[thin-wall check] failed:", err.message);
-        setThinWalls({ status: "failed" });
-      });
-    return () => {
-      current = false;
-    };
-  }, [
-    nodes,
-    elements,
-    properties,
-    surfaceTriangles,
-    surfaceFaceIds,
-    elementOrder,
-    constraints,
-    planeMesh,
-  ]);
+  // Linear tets on a thin wall that bends give too-stiff results (KOF-274).
+  // The check reads the solved result (KOF-665), so it is stored with that
+  // result: a change that clears the result clears the check with it.
+  const thinWallCheck = useModelStore(
+    (s) => s.result?.thinWalls ?? NO_THIN_WALLS,
+  );
 
   // The thin-wall warnings name only the remedies the model's routing takes.
-  const thinWallNotes = useMemo(() => {
+  const thinWallNotesOf = (check: ThinWallCheck): ThinWallWarning[] => {
     if (panelModel === null || panelModel.kind !== "volume") return [];
     const bodies =
-      thinWalls.status === "done"
-        ? thinWalls.findings.map((finding) => finding.bodyId)
+      check.status === "done"
+        ? check.findings.map((finding) => finding.bodyId)
         : [];
-    return thinWallWarnings(thinWalls, thinWallRemedies(panelModel, bodies));
-  }, [panelModel, thinWalls]);
+    return thinWallWarnings(check, thinWallRemedies(panelModel, bodies));
+  };
+  const thinWallNotes = thinWallNotesOf(thinWallCheck);
+
+  // The thin-wall check of a solved result; none for a 2D model, which has no
+  // walls through its thickness to span, or for quadratic elements.
+  async function checkThinWalls(
+    displacements: Float64Array,
+    wanted: () => boolean,
+  ): Promise<ThinWallCheck> {
+    if (elementOrder !== 1 || planeMesh !== null) return NO_THIN_WALLS;
+    try {
+      const { findings } = await sendCheck<{ findings: ThinWallFinding[] }>(
+        "thin_wall_check",
+        {
+          nodes,
+          elements,
+          properties,
+          surfaceTriangles,
+          surfaceFaceIds,
+          elementOrder,
+          materials,
+          temperature,
+          displacements,
+        },
+        wanted,
+      );
+      return { status: "done", findings };
+    } catch (err) {
+      if (err instanceof WorkerResetError || !(err instanceof Error)) throw err;
+      console.error("[thin-wall check] failed:", err.message);
+      return { status: "failed" };
+    }
+  }
 
   // Linear elements lock on a nearly incompressible material (KOF-400).
   const incompressible = useMemo(
@@ -374,14 +370,7 @@ export function useSolver() {
             preconditioner: choice.selected.method,
             elementOrder,
             largeDeformation: largeDeformationRun,
-            warnings: [
-              ...thinWallNotes.map(({ message, detail }) =>
-                [message, detail]
-                  .filter((part) => part !== undefined)
-                  .join(" "),
-              ),
-              ...incompressible.map(incompressibleMessage),
-            ],
+            warnings: incompressible.map(incompressibleMessage),
             materials,
             properties,
           };
@@ -438,7 +427,7 @@ export function useSolver() {
       plane: PlaneResult | null;
     }>("solve", payload, "solve")
       .then(
-        ({
+        async ({
           displacements,
           vonMises,
           stress,
@@ -448,7 +437,12 @@ export function useSolver() {
           plane,
         }) => {
           if (!runIsActive(runId)) throw new WorkerResetError();
+          const walls = await checkThinWalls(displacements, () =>
+            runIsActive(runId),
+          );
+          if (!runIsActive(runId)) throw new WorkerResetError();
           setResult({
+            thinWalls: walls,
             displacements,
             vonMises,
             stress,
@@ -456,7 +450,22 @@ export function useSolver() {
             reactions,
             contact,
             plane,
-            run,
+            // The report lists the thin-wall warnings the result raised
+            // before the ones the Solve panel showed.
+            run:
+              run === undefined
+                ? undefined
+                : {
+                    ...run,
+                    warnings: [
+                      ...thinWallNotesOf(walls).map(({ message, detail }) =>
+                        [message, detail]
+                          .filter((part) => part !== undefined)
+                          .join(" "),
+                      ),
+                      ...run.warnings,
+                    ],
+                  },
           });
           finishRun();
           trackSolveCompleted({
@@ -518,7 +527,12 @@ export function useSolver() {
   const checks: Check[] = [
     {
       ok: meshOk,
-      label: meshCheckLabel(nodes.length, elements.length, meshStale),
+      label: meshCheckLabel(
+        nodes.length > 0,
+        solveNodes,
+        elements.length,
+        meshStale,
+      ),
     },
     {
       ok: matOk,

@@ -175,7 +175,11 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   await expect(tip).toBeVisible();
   await page.getByTestId("sample-guide-action").click();
   await clickCadFace(page, 37);
-  await page.getByText("Fy (N)").locator("..").locator("input").fill("-2000");
+  // The form starts at the guide's force, so the user only applies it
+  // (KOF-665).
+  await expect(
+    page.getByText("Fy (N)").locator("..").locator("input"),
+  ).toHaveValue("-2000");
   await page.getByRole("button", { name: "Apply Load" }).click();
   await expect(guideAt(page, "run")).toBeVisible();
 

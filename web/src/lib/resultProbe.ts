@@ -30,7 +30,8 @@ import {
 } from "./resultField";
 import type { ShellSurface } from "./stressFields";
 import { axisAcross, type PlaneFrame } from "./planeBasis";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
+import { formatSignificant } from "../i18n/numbers";
 import { resultFieldMessages, resultsMessages } from "../i18n/messages/results";
 
 type Vec3 = [number, number, number];
@@ -59,8 +60,8 @@ export type ProbeReading =
       // The point read, on the current mesh's undeformed surface (mm).
       at: Vec3;
       // Its distance from the point the probe was placed at (mm): a point
-      // typed off the surface is read at the nearest surface point
-      // (KOF-447), and the panel says so (KOF-622).
+      // typed between a curved face and its facets is read at the nearest
+      // facet point (KOF-447, KOF-665), and the panel says so (KOF-622).
       offset: number;
       // The displacement vector there (mm).
       displacement: Vec3;
@@ -136,6 +137,9 @@ function closestWeights(p: Vec3, a: Vec3, b: Vec3, c: Vec3): Vec3 {
   return [1 - wb - wc, wb, wc];
 }
 
+const distance = (u: Vec3, v: Vec3) =>
+  Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
+
 const blend = (w: Vec3, a: Vec3, b: Vec3, c: Vec3): Vec3 => [
   w[0] * a[0] + w[1] * b[0] + w[2] * c[0],
   w[0] * a[1] + w[1] * b[1] + w[2] * c[1],
@@ -208,14 +212,87 @@ function elementOfTriangle(
   return found;
 }
 
+// Half the thickness of the shell whose facet `triangle` is, or 0 where it is
+// the face of a solid.
+function shellHalfThickness(
+  triangle: Tri,
+  model: { elements: readonly Element[]; properties: readonly Property[] },
+): number {
+  const facet = model.elements.find(
+    (e) =>
+      e.type === "CTRIA3" && triangle.every((id) => e.nodeIds.includes(id)),
+  );
+  if (facet === undefined) return 0;
+  const property = model.properties.find((p) => p.id === facet.propertyId);
+  if (property?.thickness === undefined)
+    throw new Error(
+      `shell facet ${facet.id} has no thickness (section ${facet.propertyId})`,
+    );
+  return property.thickness / 2;
+}
+
+function unitNormal(a: Vec3, b: Vec3, c: Vec3): Vec3 {
+  const toB = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const toC = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const normal: Vec3 = [
+    toB[1] * toC[2] - toB[2] * toC[1],
+    toB[2] * toC[0] - toB[0] * toC[2],
+    toB[0] * toC[1] - toB[1] * toC[0],
+  ];
+  const length = Math.hypot(...normal);
+  return [normal[0] / length, normal[1] / length, normal[2] / length];
+}
+
+// The farthest a CAD face can lie from its facet `t`. On a face curved no
+// tighter than the facet's longest edge L, a chord sags at most
+// R − √(R² − L²/4) ≤ L·(1 − √3/2). Where the face is tighter, its facets
+// show it: with the angle θ to the next facet on the face, the sag is at
+// most L·tan(θ/2)/√3, the small-angle sag of an equilateral facet on a
+// sphere (a cylinder's, L/2·tan(θ/4), is less), and never more than the
+// facet's circumradius L/√3.
+function facetSag(
+  t: number,
+  triangles: readonly Tri[],
+  faceIds: readonly number[] | null | undefined,
+  position: (id: number) => Vec3,
+): number {
+  const [a, b, c] = triangles[t].map(position);
+  const edge = Math.max(distance(a, b), distance(b, c), distance(c, a));
+  const normal = unitNormal(a, b, c);
+  let tangent = 0;
+  if (faceIds)
+    triangles.forEach((other, k) => {
+      if (k === t || faceIds[k] !== faceIds[t]) return;
+      if (other.filter((id) => triangles[t].includes(id)).length !== 2) return;
+      const [p, q, r] = other.map(position);
+      const next = unitNormal(p, q, r);
+      const cos = Math.min(
+        1,
+        Math.max(
+          -1,
+          normal[0] * next[0] + normal[1] * next[1] + normal[2] * next[2],
+        ),
+      );
+      tangent = Math.max(tangent, Math.tan(Math.acos(cos) / 2));
+    });
+  return (
+    edge * Math.max(1 - Math.sqrt(3) / 2, Math.min(1, tangent) / Math.sqrt(3))
+  );
+}
+
 // A probe anchor for a point given by its coordinates (KOF-447): the CAD face
 // of the surface triangle nearest the point (or that triangle, where it has no
 // CAD face), so the probe reads the point as one placed there by a click. A
 // point on an edge between faces reads the same either way: the plotted field
-// is continuous at the nodes.
+// is continuous at the nodes. A point away from the surface is refused; a
+// shell's surface lies half its thickness off its mid-surface facets.
 export function anchorAtPoint(
   point: Vec3,
-  model: CadFacedMesh & { nodes: Node[] },
+  model: CadFacedMesh & {
+    nodes: Node[];
+    elements: readonly Element[];
+    properties: readonly Property[];
+  },
 ): { point: Vec3 } & ({ cadFaceId: number } | { triangle: Tri }) {
   if (!point.every(Number.isFinite))
     throw new Error(`A probe point must be finite, got ${point.join(", ")}`);
@@ -249,6 +326,17 @@ export function anchorAtPoint(
       best = t;
     }
   });
+  // Farther off than the CAD face can be from its facet, the point is inside
+  // the part or outside it, and reading the surface instead would move the
+  // probe without a word (KOF-665).
+  const gap = Math.sqrt(bestDist);
+  const reach =
+    facetSag(best, surfaceTriangles, surfaceFaceIds, position) +
+    shellHalfThickness(surfaceTriangles[best], model);
+  if (gap > reach)
+    throw new Error(
+      tr(resultsMessages).probeOffSurface(formatSignificant(gap, 3, intlTag())),
+    );
   const cadFaceId = surfaceFaceIds?.[best];
   return cadFaceId !== undefined
     ? { point, cadFaceId }

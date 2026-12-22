@@ -139,8 +139,10 @@ export function texNumber(value: number, digits: number): string {
   if (value === 0) return "0";
   const exponent = Math.floor(Math.log10(Math.abs(value)));
   if (exponent < -3 || exponent >= 6) {
+    // The mantissa keeps its trailing zeros: 1.000×10⁷ has four figures,
+    // 1×10⁷ reads as one (KOF-665).
     const [mantissa, power] = value.toExponential(digits - 1).split("e");
-    return `${Number(mantissa)}×10^{${Number(power)}}`;
+    return `${mantissa}×10^{${Number(power)}}`;
   }
   return grouped(String(Number(value.toPrecision(digits))));
 }
@@ -402,8 +404,9 @@ function reactionsSection(
   return forces + momentsTable(reactions, supportNames, numbering);
 }
 
-// Each support's reaction moment about its own centroid (KOF-632), as the
-// solve sums it (lib/solve/reactions).
+// Each support's reaction moment about its own centroid (KOF-632): the area
+// centroid of the faces it holds (KOF-665), as the solve sums it
+// (lib/solve/reactions).
 function momentsTable(
   reactions: ReactionSummary,
   supportNames: string[],
@@ -412,11 +415,13 @@ function momentsTable(
   const text = tr(reportMessages);
   const results = tr(resultsMessages);
   const scale = Math.max(...reactions.supports.map((s) => norm(s.moment)));
+  // A coordinate at round-off next to the others prints as 0 (KOF-665).
+  const reach = Math.max(...reactions.supports.map((s) => norm(s.centroid)));
   const rows = reactions.supports
     .filter((s) => s.vertices > 0)
     .map(
       (s) =>
-        `<tr data-testid="report-reaction-moment-${s.support}" data-moment="${s.moment.join(",")}"><td>${escapeHtml(supportNames[s.support] ?? results.support(s.support + 1))}</td><td class="n">${escapeHtml(s.centroid.map((c) => reportNumber(c)).join(", "))}</td>${[
+        `<tr data-testid="report-reaction-moment-${s.support}" data-moment="${s.moment.join(",")}"><td>${escapeHtml(supportNames[s.support] ?? results.support(s.support + 1))}</td><td class="n">${escapeHtml(s.centroid.map((c) => reactionComponent(c, reach)).join(", "))}</td>${[
           ...s.moment,
           norm(s.moment),
         ]

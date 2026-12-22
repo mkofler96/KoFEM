@@ -37,6 +37,7 @@ mod statistics;
 mod stiffness;
 mod tie;
 mod topology;
+mod wall_bending;
 
 pub use beam::BeamModel;
 pub use boundary_summary::{
@@ -76,8 +77,8 @@ use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatu
 use kofem_fem::{
     assemble_stiffness, corner_stress_tensors, fold_onto_vertices, fold_onto_vertices_at,
     load_on_held_nodes, nodal_residual, prepare_coupled_static, prepare_static,
-    prepare_tied_static, solve_pcg_with, summarize_reactions, summarize_reactions_at, von_mises,
-    widen_translations, with_outward_normals, AmgSettings, BoundaryFaces, CgSettings,
+    prepare_tied_static, solve_pcg_with, summarize_solid_reactions, summarize_solid_reactions_at,
+    von_mises, widen_translations, with_outward_normals, AmgSettings, BoundaryFaces, CgSettings,
     CoupledReduction, Coupling, CouplingKind, ElementOrder, FemError, IcPreconditioner, Isotropic,
     PcgRun, PcgStatus, PreconditionerChoice, PreparedCoupled, PreparedIc, PreparedTied,
     ReactionSummary, ShellSurface, StoppingRule, SurfaceLoadKind, TetMesh, TieReport, ALL_DOFS,
@@ -482,8 +483,8 @@ impl ElasticModel {
             let deformed = self.deformed_nodes(&solution.full_dofs)?;
             let reactions = fold_onto_vertices_at(&self.mesh, &residual, &deformed)
                 .map_err(|error| to_js(&error))?;
-            summarize_reactions_at(
-                self.mesh.vertices(),
+            summarize_solid_reactions_at(
+                &self.mesh,
                 &deformed[..self.mesh.vertex_count()],
                 &reactions,
                 &loads,
@@ -493,7 +494,7 @@ impl ElasticModel {
         } else {
             let reactions =
                 fold_onto_vertices(&self.mesh, &residual).map_err(|error| to_js(&error))?;
-            summarize_reactions(self.mesh.vertices(), &reactions, &loads, owners, supports)
+            summarize_solid_reactions(&self.mesh, &reactions, &loads, owners, supports)
         }
         .map_err(|error| to_js(&error))?;
         // Counted before folding: a free edge node's load is not on a support

@@ -14,7 +14,11 @@
 import { splitInterfaces, surfaceOwners } from "../wasm/fem/kofem_wasm.js";
 import { isSolidBody } from "../store/geometrySlice";
 import type { Element, Node, Property } from "../store/geometrySlice";
-import { isInterfaceActive, type BodyInterface } from "./interfaces";
+import {
+  interfaceLabel,
+  isInterfaceActive,
+  type BodyInterface,
+} from "./interfaces";
 import { solidName } from "./regions";
 import { release } from "./solve/rustFailure.js";
 import { tr } from "../i18n/useLocale";
@@ -83,8 +87,7 @@ export function interfaceSplitRefusal(
         );
       if (!isSolidBody(prop))
         return tr(meshMessages).removedInterfaceNotSolid(
-          solidName(properties, i.bodyA),
-          solidName(properties, i.bodyB),
+          interfaceLabel(i, properties),
           solidName(properties, body),
         );
     }

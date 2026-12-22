@@ -141,6 +141,10 @@ export interface Property {
   // validated when meshing starts. Absent on every other body.
   planeBasis?: BodyPlaneBasis;
   planeThickness?: string;
+  // The element type the current mesh was made with, once the user has set
+  // another: only a re-mesh makes the mesh the model again (KOF-665). Absent
+  // while the mesh, if any, has the body as `discretization` says.
+  meshedAs?: BodyDiscretization;
   // Set by the mesh: absent until a mesh made the body a beam.
   beamBody?: BeamBody;
   // Set on a body the mesh contained but the body table did not (meshing split
@@ -232,7 +236,23 @@ export function meshStaleMessage(s: {
     interfaceMismatchMessage(
       removedAfterMesh(s.interfaces, s.meshRemovedInterfaceIds, hasMesh),
       s.properties,
-    )
+    ) ??
+    elementTypeMessage(s.properties, hasMesh)
+  );
+}
+
+// The bodies whose element type the user changed after meshing. A suppressed
+// body is not in the model, whatever it was meshed as.
+function elementTypeMessage(
+  properties: Property[],
+  hasMesh: boolean,
+): string | null {
+  const changed = properties.filter(
+    (p) => p.meshedAs !== undefined && !p.suppressed,
+  );
+  if (!hasMesh || changed.length === 0) return null;
+  return tr(meshMessages).elementTypeChanged(
+    changed.map((p) => solidName(properties, p.id)).join(", "),
   );
 }
 
@@ -777,6 +797,10 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           `Cannot set element type: body ${propertyId} does not exist`,
         );
       if (disc !== prop.discretization) invalidateResults(s);
+      // eslint-disable-next-line kofem/no-silent-fallback -- absent is solid: every body starts solid (Property.discretization)
+      const meshed = prop.meshedAs ?? prop.discretization ?? "solid";
+      if (s.nodes.length === 0 || disc === meshed) delete prop.meshedAs;
+      else prop.meshedAs = meshed;
       prop.discretization = disc;
       if (!isPlaneDiscretization(disc)) {
         delete prop.planeBasis;
@@ -1247,13 +1271,14 @@ function cadFaceBodies(
   return out;
 }
 
-// The CAD bodies without what a mesh derived from them: the shell sections
-// and the beam data (KOF-628). A mesh replaces both, so a mesh that derives
-// nothing leaves none of the previous mesh's behind.
+// The CAD bodies without what a mesh derived from them: the shell sections,
+// the beam data (KOF-628) and the element type it was made with (KOF-665). A
+// mesh replaces them all, so a mesh that derives nothing leaves none of the
+// previous mesh's behind.
 export function withoutMeshDerivations(properties: Property[]): Property[] {
   return properties.filter(isCadBody).map((p) => {
-    if (p.beamBody === undefined) return p;
-    const { beamBody: _derived, ...body } = p;
+    if (p.beamBody === undefined && p.meshedAs === undefined) return p;
+    const { beamBody: _derived, meshedAs: _previous, ...body } = p;
     return body;
   });
 }

@@ -10,7 +10,7 @@ import {
   buildReport,
   type ReportInput,
 } from "../../src/lib/report/buildReport";
-import { renderReport } from "../../src/lib/report/renderReport";
+import { renderReport, texNumber } from "../../src/lib/report/renderReport";
 import type { ContactResult } from "../../src/lib/contact";
 import type { ContactGroup, TieGroup } from "../../src/store/modelStore";
 import type {
@@ -100,6 +100,7 @@ function input(
     createdAt: "25 November 2026",
     version: "dev",
     nodes: [1, 2, 3, 4].map((id) => ({ id, x: id, y: 0, z: 0 })),
+    nodeCount: 4,
     elements,
     properties,
     materials: [steel],
@@ -1323,6 +1324,57 @@ describe("the report states what the app showed (KOF-632)", () => {
     expect(html).toContain(
       'data-testid="report-reaction-moment-0" data-moment="0,0,2500"',
     );
+  });
+});
+
+// KOF-665: the report counts the nodes the solve has unknowns at, the
+// number the Mesh panel shows, not only the mesh's corner nodes.
+const solidModel = () =>
+  input(
+    [{ id: 1, materialId: 1 }],
+    [element(1, "CTETRA", 1)],
+    result(run("solid")),
+  );
+
+describe("the report counts the solve's nodes (KOF-665)", () => {
+  test("a quadratic mesh's node count includes its edge nodes", () => {
+    const doc = buildReport({ ...solidModel(), nodeCount: 10 });
+    expect(doc.mesh.nodes).toBe(10);
+  });
+});
+
+// KOF-665: the moment table prints four significant figures in powers of
+// ten too, and a centroid coordinate at round-off as 0.
+describe("the reaction moment table prints its numbers (KOF-665)", () => {
+  test("a moment of 1e7 keeps four figures and round-off prints as 0", () => {
+    const base = solidModel();
+    const reactions = base.result?.reactions;
+    if (!reactions) throw new Error("the fixture has reactions");
+    const html = renderReport(
+      buildReport({
+        ...base,
+        result: {
+          ...base.result!,
+          reactions: {
+            ...reactions,
+            supports: [
+              {
+                ...reactions.supports[0],
+                moment: [0, 2.5e6, 1e7],
+                centroid: [0, 50, -7.781e-18],
+              },
+            ],
+          },
+        },
+      }),
+    );
+    const row = html.slice(
+      html.indexOf('data-testid="report-reaction-moment-0"'),
+    );
+    const cells = row.slice(0, row.indexOf("</tr>"));
+    expect(cells).toContain('<td class="n">0, 50, 0</td>');
+    expect(cells).not.toContain("e-18");
+    expect(texNumber(1e7, 4)).toBe("1.000×10^{7}");
   });
 });
 

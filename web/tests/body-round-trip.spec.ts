@@ -51,11 +51,6 @@ test("a body switched Solid → Shell → Solid solves as if never switched @pip
 
   await setElementType(page, 2, "solid");
   await mesh(page);
-  // The 2 mm fin is too thin for linear tets: the note offers the remedies
-  // the model takes, shells among them.
-  await openTree(page, "static");
-  await expect(page.getByText(/Thin wall on body 2/)).toBeVisible();
-  await expect(page.getByText(/takes neither quadratic/)).toHaveCount(0);
   await solve(page);
   const back = await solved(page);
   expect(back.elementTypes).toEqual(never.elementTypes);

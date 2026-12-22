@@ -389,8 +389,11 @@ describe("Hand check: probes", () => {
     expect(at([100, 0, 0], "top")).toEqual({ kind: "compare", fe: 10 });
     expect(at([0, 50, 0], "bottom")).toEqual({ kind: "compare", fe: -30 });
     expect(at([0, 0, 0], "top")).toEqual({ kind: "compare", fe: 20 });
-    // A point off the surface reads its nearest surface point: node 1.
-    expect(at([120, -5, 3], "top")).toEqual({ kind: "compare", fe: 10 });
+    // A point off the part is refused, not moved to the nearest surface
+    // point (KOF-665).
+    expect(() => at([120, -5, 3], "top")).toThrow(
+      "The point is 20.8 mm off the part's surface.",
+    );
   });
 
   test("stress at a point on a result without stress tensors is an error", () => {

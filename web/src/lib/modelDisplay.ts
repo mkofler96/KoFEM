@@ -5,6 +5,9 @@ import { intlTag, tr } from "../i18n/useLocale";
 import { formatExponential, formatPrecision } from "../i18n/numbers";
 import { modelSummaryMessages } from "../i18n/messages/viewport";
 import { solveMessages } from "../i18n/messages/solve";
+import { meshMessages } from "../i18n/messages/mesh";
+import { shellMessages } from "../i18n/messages/shell";
+import type { NodeCountReading } from "../hooks/useMeshStatistics";
 import type { PickGeometry } from "./facePick";
 import type { Property } from "../store/geometrySlice";
 import { isNodalFace } from "../store/boundaryRebuild";
@@ -61,16 +64,38 @@ export function loadsSummary(counts: LoadCounts): string {
 }
 
 // The mesh row of the Solve and Optimize pre-flight checks. A mesh made before
-// a body was suppressed or restored is stale, and `stale` says why.
+// a body was suppressed or restored is stale, and `stale` says why. The node
+// count is the solve's, as the Mesh panel and the report give it (KOF-665):
+// null while it is being counted.
 export function meshCheckLabel(
-  nodeCount: number,
+  hasMesh: boolean,
+  nodes: NodeCountReading | null,
   elementCount: number,
   stale: string | null,
 ): string {
   if (stale !== null) return stale;
   const text = tr(modelSummaryMessages);
-  if (nodeCount === 0) return text.noMesh;
-  return text.meshReady(nodeCount, elementCount);
+  if (!hasMesh) return text.noMesh;
+  const mesh = tr(meshMessages);
+  if (nodes === null) return mesh.nodeCountPending;
+  if (nodes.kind === "unreadable")
+    return mesh.nodeCountUnreadable(nodes.reason);
+  return text.meshReady(nodes.nodes, elementCount);
+}
+
+// The end of the mesh's row in the model tree: the solve's nodes, or that they
+// could not be counted; the Mesh panel the row opens gives the reason.
+// Nothing while they are being counted.
+export function meshRowDetail(
+  nodes: NodeCountReading | null,
+  outOfDate: boolean,
+  intl: string,
+): string | undefined {
+  const text = tr(shellMessages);
+  if (outOfDate) return text.outOfDate;
+  if (nodes === null) return undefined;
+  if (nodes.kind === "unreadable") return text.nodesNotCounted;
+  return text.nodeCount(nodes.nodes.toLocaleString(intl));
 }
 
 // The material row of the Solve and Optimize pre-flight checks, once every

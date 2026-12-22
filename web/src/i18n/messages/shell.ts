@@ -166,6 +166,14 @@ export const shellMessages = defineMessages({
     es: "desactualizada",
     pt: "desatualizada",
   },
+  nodesNotCounted: {
+    en: "not counted",
+    de: "nicht gezählt",
+    fr: "non comptés",
+    it: "non contati",
+    es: "sin contar",
+    pt: "não contados",
+  },
   nodeCount: {
     en: (count: string) => `${count} nodes`,
     de: (count: string) => `${count} Knoten`,
