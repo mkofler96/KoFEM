@@ -103,6 +103,16 @@ export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3" | "CPLANE3" | "CBEAM";
 export type BodyDiscretization =
   "shell" | "solid" | "beam" | PlaneDiscretization;
 
+// Every body starts solid, so a property whose discretization nobody set is
+// a solid body.
+export function isSolidBody(
+  property: Pick<Property, "discretization">,
+): boolean {
+  return (
+    property.discretization === undefined || property.discretization === "solid"
+  );
+}
+
 export interface Property {
   id: number;
   materialId: number;

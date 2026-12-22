@@ -170,6 +170,24 @@ test("contact between all bodies is off until added as a boundary condition", as
   expect(await generalContact(page)).toBeNull();
 });
 
+// Removed in its own panel, it asks first, as every other delete does
+// (KOF-664).
+test("removing it in its panel asks first", async ({ page }) => {
+  await openPushedBars(page);
+  await addGeneralContact(page);
+  await page.getByTestId("general-contact-remove").click();
+  const dialog = page.getByRole("dialog", {
+    name: "Delete Contact between all bodies?",
+  });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("tree-generalContact-1")).toBeVisible();
+  expect(await generalContact(page)).not.toBeNull();
+  await page.getByTestId("general-contact-remove").click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByTestId("tree-generalContact-1")).toHaveCount(0);
+  expect(await generalContact(page)).toBeNull();
+});
+
 test("with it off, the bars pass through each other: no contact", async ({
   page,
 }) => {

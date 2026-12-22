@@ -12,6 +12,7 @@
 // an axis, and a 2D body a section, each on nodes of its own.
 
 import { splitInterfaces, surfaceOwners } from "../wasm/fem/kofem_wasm.js";
+import { isSolidBody } from "../store/geometrySlice";
 import type { Element, Node, Property } from "../store/geometrySlice";
 import {
   interfaceLabel,
@@ -84,8 +85,7 @@ export function interfaceSplitRefusal(
         throw new Error(
           `Interface ${i.id} names body ${body}, which the model does not have`,
         );
-      // Absent is solid: every body starts solid (Property.discretization).
-      if (prop.discretization !== undefined && prop.discretization !== "solid")
+      if (!isSolidBody(prop))
         return tr(meshMessages).removedInterfaceNotSolid(
           interfaceLabel(i, properties),
           solidName(properties, body),

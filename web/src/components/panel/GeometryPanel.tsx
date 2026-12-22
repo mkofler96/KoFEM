@@ -34,7 +34,7 @@ import { formatList, formatSignificant } from "../../i18n/numbers";
 import { HintIcon } from "./HintIcon";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import type { ShellRoute, ShellRouteReason } from "../../wasm/pkg/kofem_wasm";
-import { useTiedBodies } from "../../hooks/useTiedBodies";
+import { useJoinedBodies } from "../../hooks/useJoinedBodies";
 import styles from "./Panel.module.css";
 import { BeamChoiceNote, useBeamChoice } from "./BeamChoice";
 import { beamMessages } from "../../i18n/messages/beams";
@@ -210,7 +210,7 @@ function BodyDetail({ id }: { id: number }) {
   const planeText = useT(planeMessages);
   const beamText = useT(beamMessages);
   const beamChoice = useBeamChoice(id);
-  const tied = useTiedBodies();
+  const joined = useJoinedBodies();
   if (!prop) return null;
   const roleLabels: Record<OptimizationRole, string> = {
     design: text.roleDesign,
@@ -245,7 +245,7 @@ function BodyDetail({ id }: { id: number }) {
           (r): r is MeshRoute => r.body === prop.id && r.path === "mesh",
         )
       : undefined;
-  const unbonded = unconnectedBodies(interfaces, properties, tied).includes(
+  const unbonded = unconnectedBodies(interfaces, properties, joined).includes(
     prop.id,
   );
   // The material a body the mesh added was offered (KOF-413). A deleted one has

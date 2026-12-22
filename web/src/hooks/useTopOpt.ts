@@ -91,7 +91,6 @@ export function useTopOpt() {
   const isOptimizing = useModelStore(selectRunning("optimize"));
   const setDensityResult = useModelStore((s) => s.setDensityResult);
   const setLiveDensity = useModelStore((s) => s.setLiveDensity);
-  const showTopOptResult = useModelStore((s) => s.showTopOptResult);
   // In the store, not the component: the run hands off to Results as it
   // starts, so the panel that started it is gone by the time it fails.
   const error = useModelStore((s) => s.topOptError);
@@ -246,9 +245,8 @@ export function useTopOpt() {
     // Straight to Results → Density, as the mesh refinement study goes to its
     // chart: the density streams there live, and the panel switches to the
     // convergence chart.
-    showTopOptResult();
+    useModelStore.getState().startTopOptRun();
     clearLogs();
-    setLiveDensity(null);
     setProgressCallback((progress) =>
       useModelStore.getState().streamLiveDesign(progress, settings),
     );

@@ -274,6 +274,10 @@ export interface TopOptSlice {
   // Keep the running optimization's last streamed design as the result,
   // marked as cancelled: called as the user cancels it (useTopOpt).
   keepCancelledDesign(): void;
+  // A run starts: the design it replaces goes, so the run's own live design
+  // and chart show, not the previous run's until the first iteration; and
+  // Results → Density opens, in the same update (showTopOptResult).
+  startTopOptRun(): void;
   setTopOptView(view: TopOptView): void;
   setTopOptError(error: FailureNotice | null): void;
   setFullPartCompliance(compliance: number): void;
@@ -283,6 +287,19 @@ export interface TopOptSlice {
   showTopOptResult(): void;
   rerunTopOpt(): void;
   clearTopOptRunRequest(): void;
+}
+
+// Results → Density, adding its plot when there is none yet. The view stays
+// as the user left it: a rerun from the chart stays on the chart.
+function openTopOptResult(s: ModelState): void {
+  const plot = ensurePlot(s, "density");
+  s.mode = "results";
+  endPickSessionOutside(s, s.mode);
+  s.treeSelection = {
+    group: "results",
+    target: { type: "item", kind: "plot", id: plot.id },
+  };
+  showPlot(s, plot);
 }
 
 export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
@@ -401,6 +418,12 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
       s.activeResult = "density";
       ensurePlot(s, "density");
     }),
+  startTopOptRun: () =>
+    set((s) => {
+      s.densityResult = null;
+      s.liveDensity = null;
+      openTopOptResult(s);
+    }),
   // Run an optimization that did not converge again: a capped one with twice
   // its iteration limit, a cancelled one with the same. It starts from
   // scratch: the optimizers take no starting design. The design it replaces
@@ -437,19 +460,7 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
     set((s) => {
       s.topOptError = error;
     }),
-  showTopOptResult: () =>
-    set((s) => {
-      const plot = ensurePlot(s, "density");
-      s.mode = "results";
-      endPickSessionOutside(s, s.mode);
-      s.treeSelection = {
-        group: "results",
-        target: { type: "item", kind: "plot", id: plot.id },
-      };
-      // The view stays as the user left it: a rerun from the chart stays on
-      // the chart.
-      showPlot(s, plot);
-    }),
+  showTopOptResult: () => set(openTopOptResult),
   clearTopOptRunRequest: () =>
     set((s) => {
       s.topOptRunRequested = false;

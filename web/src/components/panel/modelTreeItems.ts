@@ -34,7 +34,7 @@ import {
 } from "../../store/viewSlice";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
-import { useTiedBodies } from "../../hooks/useTiedBodies";
+import { useJoinedBodies } from "../../hooks/useJoinedBodies";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 
 export interface TreeItem {
@@ -70,7 +70,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   const loadGroups = useModelStore((s) => s.loadGroups);
   const waitingGroups = useModelStore((s) => s.waitingGroups);
   const tieGroups = useModelStore((s) => s.tieGroups);
-  const tied = useTiedBodies();
+  const joined = useJoinedBodies();
   const contactGroups = useModelStore((s) => s.contactGroups);
   const generalContact = useModelStore((s) => s.generalContact);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
@@ -96,7 +96,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   return useMemo(() => {
     const colorOf = (materialId: number) =>
       materials.find((m) => m.id === materialId)?.color;
-    const unbonded = new Set(unconnectedBodies(interfaces, properties, tied));
+    const unbonded = new Set(unconnectedBodies(interfaces, properties, joined));
     // The tree's note on a body or region whose material the mesh offered
     // and nobody has chosen yet (KOF-413).
     const chooseMaterial = text.chooseMaterial;
@@ -315,7 +315,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     hasGeometry,
     properties,
     interfaces,
-    tied,
+    joined,
     materials,
     bcGroups,
     loadGroups,
