@@ -1882,11 +1882,8 @@ impl FiniteContact {
     /// Open the closed nodes that pull, close the open nodes that overlap,
     /// and take in the nodes newly covered; returns (set changed, a closed
     /// node still overlapping). Below `tolerance` times the largest
-    /// displacement or normal force, a gap or force carries no sign. The
-    /// sign is the pressure's, but its size is not a scale: a node with a
-    /// sliver of its support covered can hold a pressure orders above the
-    /// rest ([`FiniteContact::state`]), under which a pull would pass for
-    /// none (KOF-664).
+    /// displacement or normal force, a gap or force carries no sign
+    /// (KOF-664).
     fn update_active_set(
         &mut self,
         nodes: &[Contacting],

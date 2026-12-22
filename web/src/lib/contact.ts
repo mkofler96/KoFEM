@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { isSolidBody } from "../store/geometrySlice";
 import type { Element, Property } from "../store/geometrySlice";
 
 // Frictionless contact between two picked surfaces (KOF-485): the surfaces
@@ -48,11 +49,8 @@ export interface GeneralContactSetting {
   finiteSliding: boolean;
 }
 
-// The regions (property ids) each contact holds together, for the bodies
-// a contact keeps from being unbonded (unconnectedBodies in
-// lib/interfaces.ts), as a tie does: a picked contact the bodies of its two
-// surfaces, and contact between all bodies every body solved as a solid,
-// the bodies it acts on (KOF-664), from before the mesh on.
+// Bodies each contact holds, so they are not called unbonded (KOF-664);
+// general contact holds every solid.
 export function contactBodies(
   contacts: readonly Pick<ContactDefinition, "facesA" | "facesB">[],
   general: GeneralContactSetting | null,
@@ -75,11 +73,7 @@ export function contactBodies(
   });
   if (general === null) return held;
   const solids = properties
-    // A body nobody has set the discretization of is a solid (geometrySlice).
-    .filter(
-      ({ discretization }) =>
-        discretization === undefined || discretization === "solid",
-    )
+    .filter(isSolidBody)
     .map(({ id }) => id)
     .sort((first, second) => first - second);
   return [...held, solids];

@@ -553,12 +553,12 @@ export const reportMessages = defineMessages({
     pt: "Interfaces em contato",
   },
   contactNote: {
-    en: "Frictionless contact; the surfaces may slide along each other. Nodes are counted on the side of each contact with the smaller elements, where it faces the other side: the solve measures the pressure there.",
-    de: "Reibungsfreier Kontakt; die Flächen dürfen aneinander entlanggleiten. Gezählt werden die Knoten der Seite jedes Kontakts mit den kleineren Elementen, wo sie der anderen Seite gegenüberliegt: Dort ermittelt die Berechnung den Druck.",
-    fr: "Contact sans frottement ; les surfaces peuvent glisser l'une sur l'autre. Les nœuds sont comptés sur le côté de chaque contact aux plus petits éléments, là où il fait face à l'autre côté : le calcul y mesure la pression.",
-    it: "Contatto senza attrito; le superfici possono scorrere l'una sull'altra. I nodi sono contati sul lato di ogni contatto con gli elementi più piccoli, dove è affacciato all'altro lato: lì il calcolo misura la pressione.",
-    es: "Contacto sin fricción; las superficies pueden deslizarse una sobre otra. Los nodos se cuentan en el lado de cada contacto con los elementos más pequeños, donde está frente al otro lado: allí el cálculo mide la presión.",
-    pt: "Contato sem atrito; as superfícies podem deslizar uma sobre a outra. Os nós são contados no lado de cada contato com os elementos menores, onde está de frente para o outro lado: ali o cálculo mede a pressão.",
+    en: "Frictionless; surfaces may slide. Nodes are counted on the side with the smaller elements.",
+    de: "Reibungsfrei; die Flächen dürfen gleiten. Gezählt werden die Knoten der Seite mit den kleineren Elementen.",
+    fr: "Sans frottement ; les surfaces peuvent glisser. Les nœuds sont comptés du côté aux plus petits éléments.",
+    it: "Senza attrito; le superfici possono scorrere. I nodi sono contati sul lato con gli elementi più piccoli.",
+    es: "Sin fricción; las superficies pueden deslizarse. Los nodos se cuentan en el lado con los elementos más pequeños.",
+    pt: "Sem atrito; as superfícies podem deslizar. Os nós são contados no lado com os elementos menores.",
   },
   contactPressureCaption: {
     en: "Contact pressure on the contact surfaces.",

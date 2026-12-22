@@ -1478,14 +1478,8 @@ fn nodal_areas(
 }
 
 /// A finer block overhangs a narrower strip of the lower block's top and is
-/// pressed on its overhang, so it bears on the strip's edge (KOF-664, the
-/// hook interlock's tab on its slot floor). The slave nodes just past the
-/// edge carry that bearing with a sliver of their support covered: their
-/// dual multiplier pⱼ = nⱼ·rⱼ/Dⱼⱼ grows without bound as the sliver thins.
-/// The state reports each condition's force over the node's whole area on
-/// its surface instead. And no closed condition pulls: at the solve's
-/// tolerance of 1e-6, as the app's, a multiplier over ten thousand times
-/// the rest once let a pull pass for no sign.
+/// pressed on its overhang, so it bears on the strip's edge, where the slave
+/// nodes just past it have a sliver of their support covered (KOF-664).
 #[test]
 fn a_block_bearing_on_the_edge_of_a_strip_reports_its_force_over_the_nodes_area() {
     // The strip's edge a ten-thousandth of the upper mesh's spacing past

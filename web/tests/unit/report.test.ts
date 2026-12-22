@@ -984,7 +984,7 @@ describe("a report with contact (KOF-504)", () => {
   test("the note names the side whose nodes are counted by its element size", () => {
     const html = renderReport(buildReport(contactInput()));
     expect(html).toContain(
-      "Nodes are counted on the side of each contact with the smaller elements, where it faces the other side: the solve measures the pressure there.",
+      "Nodes are counted on the side with the smaller elements.",
     );
   });
 
