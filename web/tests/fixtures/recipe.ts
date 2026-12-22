@@ -492,10 +492,7 @@ export interface ResolvedFace {
 // mesh's CAD faces and the properties. A snapshot carries the whole mesh too,
 // seconds of serialising on a large model for every face a recipe clicks.
 type FaceLookup = Pick<Snapshot, "tess" | "surfaceFaceIds" | "properties"> & {
-  hasShellElements: boolean;
-  // Shell or 2D elements: a mesh with a rim, where a face can be picked as
-  // an Edge (pickGeometryFor). Without them no snapshot is needed to tell.
-  hasRimElements: boolean;
+  elementTypes: string[];
 };
 
 function faceLookup(page: Page): Promise<FaceLookup> {
@@ -524,12 +521,9 @@ function faceLookup(page: Page): Promise<FaceLookup> {
       },
       surfaceFaceIds: (st.surfaceFaceIds as number[] | null) ?? [],
       properties: st.properties as Snapshot["properties"],
-      hasShellElements: (st.elements as { type: string }[]).some(
-        (e) => e.type === "CTRIA3",
-      ),
-      hasRimElements: (st.elements as { type: string }[]).some(
-        (e) => e.type === "CTRIA3" || e.type === "CPLANE3",
-      ),
+      elementTypes: [
+        ...new Set((st.elements as { type: string }[]).map((e) => e.type)),
+      ],
     };
   });
 }
@@ -731,7 +725,7 @@ async function clickFace(
     !beamEnd &&
     !snap.surfaceFaceIds.includes(face.cadFaceId)
   ) {
-    const shellNote = snap.hasShellElements
+    const shellNote = snap.elementTypes.includes("CTRIA3")
       ? ", and it is not on the rim of the shell mid-surface either"
       : "";
     throw new MissingUiCapability(
@@ -873,7 +867,9 @@ async function pickGeometryFor(
   faces: FaceRef[],
   what: string,
 ): Promise<"face" | "edge"> {
-  if (!(await faceLookup(page)).hasRimElements) return "face";
+  const { elementTypes } = await faceLookup(page);
+  if (!elementTypes.includes("CTRIA3") && !elementTypes.includes("CPLANE3"))
+    return "face";
   const snap = await snapshot(page);
   const rim = snapshotRim(snap);
   const onRim = faces.map((f) =>
@@ -1211,8 +1207,6 @@ async function checkShellThickness(
   }
 }
 
-// The model's materials. Read on their own: a snapshot would serialise the
-// whole mesh to read them.
 function storeMaterials(page: Page): Promise<Snapshot["materials"]> {
   return page.evaluate(
     () =>
