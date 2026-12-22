@@ -56,18 +56,29 @@
 //! the residual is within tolerance. The first set closes the nodes that
 //! touch at the start (gⱼ ≤ 0).
 //!
-//! An open node is never pushed through its master surface: a correction
-//! that would push one through stops where the first open node meets it,
-//! and the nodes it stops at close, as the primal active-set method for a
-//! convex quadratic programme limits its step at the first blocking
-//! constraint (Forsgren, Gill & Wong 2016, §3). Frictionless small-sliding
-//! contact on a linear material is such a programme: the strain energy less
-//! the load's work, least under gⱼ ≥ 0. A shortened correction ends out of
-//! balance, so its pressures say nothing, and no node opens until a
-//! correction has gone its whole way. Without this the update may cycle: on
-//! a body held by a few nodes, a set that leaves it nearly free swings it
-//! far through the other surface, every node it passed closes, most of
-//! them pull, they open together, and the swing returns.
+//! An open node is never pushed through its master surface. A correction
+//! that would push some through slides them along it instead: the fraction α
+//! of the correction is taken, each node it carries through is moved back
+//! onto the surface on its own along its normal, and those nodes close. This
+//! is the projected Newton step of Bertsekas (1982) for the convex quadratic
+//! programme that frictionless small-sliding contact on a linear material
+//! is: the strain energy less the load's work, least under gⱼ ≥ 0. Along that
+//! path the energy falls at first (his Proposition 1), and of α = 1, ½, ¼, …
+//! the one that lowers it most is taken. So many nodes close in one solve
+//! where moving them back costs little, as on a bracket peeling off a wall,
+//! whose nodes pass it by microns. Where a body held by a few nodes swings
+//! far through the other surface, moving its nodes back would tear them out
+//! of it, and the energy refuses.
+//!
+//! Then, and before the supports' motion and the overlaps at the start are
+//! made in full, when energies do not compare, the correction stops where
+//! the first open node meets the other surface, and the nodes it stops at
+//! close, as the primal active-set method limits its step at the first
+//! blocking constraint (Forsgren, Gill & Wong 2016, §3). Such a step may
+//! have no length, so it may not have lowered the energy, and no node opens
+//! until a correction has gone its whole way or slid: two nodes that touch
+//! could otherwise take turns closing and opening for good. Every other
+//! step lowers the energy, so no set of closed nodes comes back.
 //!
 //! A body its supports and ties leave loose may still be held by contact,
 //! but not before its gap has closed, and frictionless contact never holds
@@ -77,7 +88,7 @@
 //! tangent diagonal, as weak springs in commercial codes do: the system
 //! stays positive definite, and a motion nothing holds is held at zero
 //! rather than left to drift on round-off. Such a body moves across its gap
-//! as far as the first node that meets the other surface, not far along the
+//! as far as the nodes that meet the other surface let it, not far along the
 //! springs.
 //!
 //! While the set changes, the springs' force is part of the balance. Once a
@@ -165,7 +176,10 @@
 //! preprint (2019), <https://arxiv.org/abs/1912.09056> (§2.2, the strategy as a
 //! semi-smooth Newton method); A. Forsgren, P. E. Gill, E. Wong, "Primal and
 //! dual active-set methods for convex quadratic programming", Math. Program.
-//! 159 (2016) 469–508, <https://arxiv.org/abs/1503.08349>.
+//! 159 (2016) 469–508, <https://arxiv.org/abs/1503.08349>; D. P. Bertsekas,
+//! "Projected Newton methods for optimization problems with simple
+//! constraints", SIAM J. Control Optim. 20 (1982) 221–246,
+//! <https://web.mit.edu/dimitrib/www/ProjectedNewton.pdf>.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -206,6 +220,15 @@ const FACING: f64 = -0.5;
 /// A point this far outside an edge of a face, as a fraction of the edge's
 /// length, still lies over the face.
 const EDGE_TOLERANCE: f64 = 1e-6;
+
+/// How many fractions 1, ½, ¼, … of a correction are tried with the nodes
+/// it carries through the other surface slid along it. A smaller fraction
+/// gains next to nothing over stopping at the first of them.
+const SLID_FRACTIONS: usize = 12;
+
+/// How often the nodes slid back onto the other surface are moved again
+/// where they share nodes, before the fraction is given up.
+const SLIDE_SWEEPS: usize = 8;
 
 /// How far from the other body, in face sizes, a contact grows over a
 /// surface that faces it.
@@ -950,11 +973,6 @@ struct ActiveNode {
     /// The gap at zero displacement.
     initial_gap: f64,
     closed: bool,
-    /// Whether the node is closed in the set the last settle left, which the
-    /// next correction is solved with and its line search measures with
-    /// ([`TangentSolver::imbalance`]); a shortened correction closes nodes
-    /// beyond it.
-    held: bool,
     gap: f64,
     pressure: f64,
 }
@@ -988,10 +1006,62 @@ struct Setup {
     /// The largest displacement at the last settled iterate, which scales
     /// the tolerance on a gap.
     reach: f64,
-    /// Whether the last correction stopped where an open node met its
-    /// master surface ([`Setup::shorten`]): its iterate is not balanced,
-    /// so its pressures say nothing about which nodes pull.
-    shortened: bool,
+    /// How the last correction was taken.
+    step: Step,
+}
+
+/// How far a correction went (see the module notes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// Its whole way: no open node was in it.
+    Whole,
+    /// The nodes it would have carried through the other surface were slid
+    /// along it, and closed.
+    Slid,
+    /// To where the first open node met the other surface, which may be
+    /// nowhere.
+    Stopped,
+}
+
+/// A correction with nodes slid along the other surface.
+struct Slid {
+    correction: Vec<f64>,
+    /// The nodes slid (indices into the set-up's nodes).
+    nodes: BTreeSet<usize>,
+}
+
+/// The strain energy less the load's work, as the correction solve takes
+/// it: with the loose bodies' springs in the stiffness.
+struct Energy {
+    /// The tangent with the loose bodies' springs; `None` where it is the
+    /// tangent itself.
+    stabilised: Option<CsrMatrix>,
+    /// The out-of-balance force of the iterate, 3 per node.
+    force: Vec<f64>,
+    /// The DOFs the supports hold.
+    supported: Vec<bool>,
+    /// Whether the iterate has the supports' motion and the overlaps at the
+    /// start behind it. Before that a correction has them to make at any
+    /// energy, and two fractions of it do not compare.
+    comparable: bool,
+}
+
+impl Energy {
+    /// ½ c·K·c − r·c, the change of the energy over the correction c from an
+    /// iterate with the out-of-balance force r.
+    fn change(&self, tangent: &CsrMatrix, correction: &[f64]) -> f64 {
+        let stiffness = self.stabilised.as_ref().unwrap_or(tangent);
+        let mut elastic = vec![0.0; correction.len()];
+        stiffness.mul_vec(correction, &mut elastic);
+        correction
+            .iter()
+            .zip(&elastic)
+            .zip(&self.force)
+            .zip(&self.supported)
+            .filter(|(_, &supported)| !supported)
+            .map(|(((moved, elastic), force), _)| moved * (0.5 * elastic - force))
+            .sum()
+    }
 }
 
 /// What [`check_held`] judges a loose body's hold with, besides the
@@ -1019,8 +1089,9 @@ struct ActiveSolve {
     reduction: CoupledReduction,
     tangent: CsrMatrix,
     /// A stability check's probe solve, whose result no iterate takes: it
-    /// is not shortened ([`Setup::shorten`]) and closes no node.
+    /// is not limited ([`Setup::limit`]) and closes no node.
     probe: bool,
+    energy: Energy,
 }
 
 /// The correction solve of a Newton run with contact (see the module notes):
@@ -1047,7 +1118,7 @@ pub struct ContactCg {
     /// Whether the last settle took the pairing anew: the gaps it moved are
     /// the same set's on surfaces that moved, not a change of the set.
     followed: bool,
-    /// The fraction of the last correction applied ([`Setup::shorten`]).
+    /// The fraction of the last correction applied ([`Setup::limit`]).
     applied: f64,
 }
 
@@ -1659,7 +1730,7 @@ impl ContactCg {
             spring_force: vec![0.0; self.mesh.dof_count()],
             released: false,
             reach: 0.0,
-            shortened: false,
+            step: Step::Whole,
         })
     }
 
@@ -2098,10 +2169,10 @@ impl Setup {
             .nodes
             .iter()
             .any(|active| active.closed && active.gap.abs() > gap_tolerance);
-        // After a shortened correction only the nodes it stopped at changed,
-        // closed by [`Setup::shorten`]; none opens before a balanced iterate.
-        let mut flipped = std::mem::take(&mut self.shortened);
-        let opening = !flipped;
+        // [`Setup::limit`] closed nodes where the step was not whole.
+        let step = std::mem::replace(&mut self.step, Step::Whole);
+        let mut flipped = step != Step::Whole;
+        let opening = step != Step::Stopped;
         for active in &mut self.nodes {
             let flip = if active.closed {
                 opening && active.pressure < -pressure_tolerance
@@ -2117,27 +2188,32 @@ impl Setup {
         Update { flipped, overlap }
     }
 
-    /// Shorten `correction` (3 per node) to where the first open node meets
-    /// its master surface, to nothing where one touches it already
-    /// ([`allowed_step`]), and close the nodes that stop it (see the module
-    /// notes); returns the fraction kept. Beyond `tolerance` times the
-    /// displacement, a node crosses.
-    fn shorten(&mut self, correction: &mut [f64], tolerance: f64) -> f64 {
-        let largest = correction
-            .iter()
-            .map(|value| value.abs())
-            .fold(0.0, f64::max);
-        let gap_tolerance = tolerance * (self.reach + largest);
+    /// Keep `correction` (3 per node) from carrying an open node through its
+    /// master surface, and close the nodes that would be (see the module
+    /// notes): slide them along it where that lowers the `energy` more than
+    /// stopping at the first, else stop there. Returns the fraction of the
+    /// supports' motion made. Beyond `tolerance` times the displacement, a
+    /// node crosses.
+    fn limit(
+        &mut self,
+        correction: &mut Vec<f64>,
+        tangent: &CsrMatrix,
+        energy: &Energy,
+        tolerance: f64,
+    ) -> f64 {
+        let largest = largest_entry(correction);
         let changes: Vec<Option<f64>> = self
             .nodes
             .iter()
             .map(|active| {
                 let change = self.slaves[active.index].gap_change(active.normal, correction);
-                (!active.closed && change < 0.0 && active.gap + change < -gap_tolerance)
-                    .then_some(change)
+                let crosses = !active.closed
+                    && change < 0.0
+                    && active.gap + change < -tolerance * (self.reach + largest);
+                crosses.then_some(change)
             })
             .collect();
-        let step = self
+        let first = self
             .nodes
             .iter()
             .zip(&changes)
@@ -2145,22 +2221,117 @@ impl Setup {
                 change.map(|change| allowed_step(active.gap, change, tolerance * self.reach))
             })
             .fold(1.0, f64::min);
-        if step >= 1.0 {
+        if first >= 1.0 {
             return 1.0;
         }
-        for value in correction.iter_mut() {
-            *value *= step;
+        let stopped: Vec<f64> = correction.iter().map(|value| first * value).collect();
+        if energy.comparable {
+            if let Some(slid) =
+                self.slide(correction, (first, &stopped), tangent, energy, tolerance)
+            {
+                for index in slid.nodes {
+                    self.nodes[index].closed = true;
+                }
+                *correction = slid.correction;
+                self.step = Step::Slid;
+                // The supports have no motion left to make.
+                return 1.0;
+            }
         }
-        let reached = tolerance * (self.reach + step * largest);
+        *correction = stopped;
+        let reached = tolerance * (self.reach + first * largest);
         for (active, change) in self.nodes.iter_mut().zip(&changes) {
-            if let Some(change) = change {
-                if active.gap + step * change <= reached {
-                    active.closed = true;
+            if change.is_some_and(|change| active.gap + first * change <= reached) {
+                active.closed = true;
+            }
+        }
+        self.step = Step::Stopped;
+        first
+    }
+
+    /// The fraction of `correction`, its nodes slid along the other surface
+    /// ([`Setup::slid`]), that lowers the `energy` most; `None` where none
+    /// lowers it more than the correction `stopped` at the fraction `first`.
+    fn slide(
+        &self,
+        correction: &[f64],
+        (first, stopped): (f64, &[f64]),
+        tangent: &CsrMatrix,
+        energy: &Energy,
+        tolerance: f64,
+    ) -> Option<Slid> {
+        let mut lowest = energy.change(tangent, stopped);
+        let mut best = None;
+        let fractions = std::iter::successors(Some(1.0), |fraction| Some(0.5 * fraction));
+        for fraction in fractions
+            .take(SLID_FRACTIONS)
+            .take_while(|&fraction| fraction > first)
+        {
+            let part = correction.iter().map(|value| fraction * value).collect();
+            let Some(slid) = self.slid(part, &energy.supported, tolerance) else {
+                continue;
+            };
+            let change = energy.change(tangent, &slid.correction);
+            if change < lowest {
+                lowest = change;
+                best = Some(slid);
+            }
+        }
+        best
+    }
+
+    /// `correction` with every open node it carries through its master
+    /// surface moved back onto it along its normal, which moves no other
+    /// condition's gap but where they share nodes; the closed nodes stay on
+    /// theirs. `None` where the nodes cannot all be put there: shared nodes
+    /// that do not come to rest, a support that holds one, or a tie, whose
+    /// other nodes would have to follow.
+    fn slid(&self, mut correction: Vec<f64>, supported: &[bool], tolerance: f64) -> Option<Slid> {
+        let gap_tolerance = tolerance * (self.reach + largest_entry(&correction));
+        let tied: BTreeSet<usize> = self
+            .couplings
+            .iter()
+            .flat_map(|coupling| coupling.nodes.iter().chain([&coupling.reference]))
+            .copied()
+            .collect();
+        let mut nodes: BTreeSet<usize> = BTreeSet::new();
+        for _ in 0..SLIDE_SWEEPS {
+            let off: Vec<(usize, f64)> = self
+                .nodes
+                .iter()
+                .enumerate()
+                .map(|(index, active)| {
+                    let slave = &self.slaves[active.index];
+                    let gap = active.gap + slave.gap_change(active.normal, &correction);
+                    (index, gap)
+                })
+                .filter(|&(index, gap)| {
+                    let on_surface = self.nodes[index].closed || nodes.contains(&index);
+                    gap < -gap_tolerance || (on_surface && gap > gap_tolerance)
+                })
+                .collect();
+            if off.is_empty() {
+                return Some(Slid { correction, nodes });
+            }
+            for (index, gap) in off {
+                let active = &self.nodes[index];
+                if !active.closed {
+                    nodes.insert(index);
+                }
+                // Moving ũⱼ moves the nodes by column j of Q.
+                for &(node, coefficient) in &self.slaves[active.index].spread {
+                    if tied.contains(&node) {
+                        return None;
+                    }
+                    for axis in 0..3 {
+                        if !supported[3 * node + axis] {
+                            correction[3 * node + axis] += coefficient * active.normal[axis] * gap;
+                        }
+                    }
                 }
             }
         }
-        self.shortened = true;
-        step
+        None
     }
 
     /// The loose bodies' spring force at `displacements` (3 per node), zero
@@ -2313,7 +2484,7 @@ impl Setup {
 }
 
 impl ContactCg {
-    /// [`TangentSolver::settle`] up to the held set.
+    /// See [`TangentSolver::settle`].
     fn settle_set(
         &mut self,
         displacements: &[f64],
@@ -2450,62 +2621,19 @@ impl TangentSolver for ContactCg {
         tangent: &CsrMatrix,
         supports: &Dirichlet,
     ) -> Result<Settled, FemError> {
-        let settled = self.settle_set(displacements, &residual, tangent, supports)?;
-        if let Some(setup) = self.setup.as_mut() {
-            for active in &mut setup.nodes {
-                active.held = active.closed;
-            }
-        }
-        Ok(settled)
+        self.settle_set(displacements, &residual, tangent, supports)
     }
 
-    /// The residual less the closed nodes' and the ties' reactions, with
-    /// the closed set the last settle left, and each closed node's gap as
-    /// the motion its constraint prescribes on the node, times the node's
-    /// stiffness (the mean of the tangent's diagonal over its DOFs) to make
-    /// it a force: the correction closes the gap exactly, as it meets the
-    /// supports. The loose bodies' springs are in the balance until
-    /// released, as in the settle.
+    /// None: the energy measures each step ([`Setup::limit`]), and the
+    /// out-of-balance force of one whose nodes slid may well be larger.
     fn imbalance(
         &self,
-        displacements: &[f64],
-        residual: &[f64],
-        tangent: &CsrMatrix,
-        supports: &Dirichlet,
+        _displacements: &[f64],
+        _residual: &[f64],
+        _tangent: &CsrMatrix,
+        _supports: &Dirichlet,
     ) -> Result<Option<f64>, FemError> {
-        let Some(setup) = self.setup.as_ref() else {
-            return Err(FemError::NonlinearInput {
-                reason: String::from("the contact state was not settled before the line search"),
-            });
-        };
-        let balance: Vec<f64> = if setup.released || setup.loose.is_empty() {
-            residual.to_vec()
-        } else {
-            residual
-                .iter()
-                .zip(setup.springs_at(displacements, tangent, supports))
-                .map(|(force, spring)| force - spring)
-                .collect()
-        };
-        let (_, free) = setup.closed_reactions(&widen(&balance))?;
-        let unbalanced: f64 = free
-            .iter()
-            .enumerate()
-            .filter(|(dof, _)| supports.value(*dof).is_none())
-            .map(|(_, value)| value * value)
-            .sum();
-        let mut open_gaps = 0.0;
-        for active in setup.nodes.iter().filter(|active| active.held) {
-            let slave = &setup.slaves[active.index];
-            let gap = active.initial_gap + slave.gap_change(active.normal, displacements);
-            let own = slave.own_coefficient()?;
-            let stiffness = (0..3)
-                .map(|axis| tangent.diagonal(3 * slave.node + axis).abs())
-                .sum::<f64>()
-                / 3.0;
-            open_gaps += (stiffness * gap / own).powi(2);
-        }
-        Ok(Some(unbalanced + open_gaps))
+        Ok(None)
     }
 
     fn start(
@@ -2534,19 +2662,33 @@ impl TangentSolver for ContactCg {
             .prescribed()
             .map(|(dof, value)| (widen_dof(index_as_u32(dof)), value))
             .unzip();
-        let stabilised = setup.stabilised(&tangent);
+        let gap_tolerance = self.cg.relative_tolerance * setup.reach;
+        let overlaps = setup
+            .nodes
+            .iter()
+            .any(|active| active.closed && active.gap.abs() > gap_tolerance);
+        let mut supported = vec![false; residual.len()];
+        for (dof, _) in prescribed.prescribed() {
+            supported[dof] = true;
+        }
+        let energy = Energy {
+            stabilised: setup.stabilised(&tangent),
+            force: setup.balance(&residual),
+            supported,
+            comparable: !overlaps && values.iter().all(|&value| value == 0.0),
+        };
         let PreparedMixed {
             mut prepared,
             reduction,
             ..
         } = prepare_constrained_static(
             &self.mesh,
-            stabilised.as_ref().unwrap_or(&tangent),
+            energy.stabilised.as_ref().unwrap_or(&tangent),
             &setup.couplings,
             &constraints,
             &dofs,
             &values,
-            &widen(&setup.balance(&residual)),
+            &widen(&energy.force),
             self.preconditioner,
         )?;
         let run = PcgRun::start(
@@ -2561,6 +2703,7 @@ impl TangentSolver for ContactCg {
             reduction,
             tangent,
             probe: false,
+            energy,
         });
         Ok(())
     }
@@ -2599,6 +2742,7 @@ impl TangentSolver for ContactCg {
             reduction,
             tangent,
             probe,
+            energy,
             ..
         } = self.active.take().ok_or_else(|| FemError::NonlinearInput {
             reason: String::from("no tangent solve has been started"),
@@ -2613,7 +2757,8 @@ impl TangentSolver for ContactCg {
                     reason: String::from("the contact set-up is missing (internal error)"),
                 });
             };
-            self.applied = setup.shorten(&mut correction, self.cg.relative_tolerance);
+            let tolerance = self.cg.relative_tolerance;
+            self.applied = setup.limit(&mut correction, &tangent, &energy, tolerance);
         }
         Ok((correction, tangent))
     }
@@ -2623,10 +2768,15 @@ impl TangentSolver for ContactCg {
     }
 }
 
+/// The largest magnitude in `values`.
+fn largest_entry(values: &[f64]) -> f64 {
+    values.iter().map(|value| value.abs()).fold(0.0, f64::max)
+}
+
 /// The fraction of a correction an open node with gap `gap` allows, the
 /// correction changing it by `change` (negative: towards the other surface):
 /// none where the node touches already, its gap within `touching`, the
-/// tolerance [`Setup::shorten`] closes the nodes it stops at by. A step to
+/// tolerance [`Setup::limit`] closes the nodes it stops at by. A step to
 /// a gap that small moves nothing the solve can measure.
 fn allowed_step(gap: f64, change: f64, touching: f64) -> f64 {
     if gap <= touching {
@@ -2639,7 +2789,7 @@ fn allowed_step(gap: f64, change: f64, touching: f64) -> f64 {
 /// `gap`, or zero where it is within `round_off` of it: a node whose gap
 /// the coordinates cannot tell from zero touches (KOF-627). Taken as open, a
 /// touching node at a gap of an ulp stops each correction where it meets the
-/// other surface ([`Setup::shorten`]), and the surfaces close one node per
+/// other surface ([`Setup::limit`]), and the surfaces close one node per
 /// active-set iteration.
 fn touching_or(gap: f64, round_off: f64) -> f64 {
     if gap.abs() <= round_off {
@@ -2720,7 +2870,6 @@ fn active_nodes(
             normal,
             initial_gap,
             closed: initial_gap <= 0.0,
-            held: initial_gap <= 0.0,
             gap: initial_gap,
             pressure: 0.0,
         });
