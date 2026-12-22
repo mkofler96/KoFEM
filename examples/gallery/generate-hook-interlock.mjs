@@ -107,7 +107,7 @@ const contactsOf = (solved) => {
 const contacts = contactsOf(build);
 const index = new Map(nodes.map((node, i) => [node.id, i]));
 
-// The same model on the prototype's 0.4 mm mesh, over twice the solve time:
+// The same model on the prototype's 0.4 mm mesh, timed like the example:
 // the page shows how far its contact forces move from those of the mesh the
 // example opens with (recipes/hook-interlock.mjs).
 const FINE = { maxElementSize: 0.4, minElementSize: 0.04 };
