@@ -13,7 +13,7 @@ import {
   buildSmoothDensitySurface,
   nodalDensity,
 } from "../../src/lib/densityField.ts";
-import { planeSlab, planeDesignStl } from "../../src/lib/planeDesignStl.ts";
+import { bodySlab, planeDesignStl } from "../../src/lib/planeDesignStl.ts";
 import { loadFem } from "../support/wasm.mjs";
 
 beforeAll(async () => {
@@ -114,38 +114,83 @@ const zRange = (triangles) => {
   return [Math.min(...heights), Math.max(...heights)];
 };
 
-describe("planeSlab", () => {
-  test("a design on a CAD face fills the thickness behind the face, inside the body", () => {
-    expect(planeSlab(FACE_FRAME, "face", THICKNESS)).toEqual({
+// CAD face 1 faces +z (a top face), face 2 faces −z (a bottom face).
+const CAD_FACES = [
+  { kind: "plane", area: 400, normal: [0, 0, 1] },
+  { kind: "plane", area: 400, normal: [0, 0, -1] },
+  { kind: "cylinder", area: 10, axis: [0, 0, 1], radius: 1 },
+];
+const onFace = (id, face) => ({
+  id,
+  planeBasis: { basis: { kind: "face", face } },
+});
+
+describe("bodySlab", () => {
+  test("a body meshed on a CAD face fills the thickness behind the face, inside the body", () => {
+    expect(
+      bodySlab(FACE_FRAME, { kind: "face", face: 1 }, THICKNESS, CAD_FACES),
+    ).toEqual({
       normal: [0, 0, 1],
       from: -THICKNESS,
       to: 0,
     });
   });
 
-  test("a design on a cut plane is centred on it", () => {
-    expect(planeSlab(FACE_FRAME, "plane", 4)).toEqual({
+  test("a face pointing against the frame puts the body on the other side", () => {
+    expect(
+      bodySlab(FACE_FRAME, { kind: "face", face: 2 }, THICKNESS, CAD_FACES),
+    ).toEqual({
       normal: [0, 0, 1],
-      from: -2,
-      to: 2,
+      from: 0,
+      to: THICKNESS,
     });
   });
 
-  test("a thickness that is not positive is refused", () => {
-    expect(() => planeSlab(FACE_FRAME, "face", 0)).toThrow(/thickness/);
+  test("a body on a cut plane is centred on it", () => {
+    expect(
+      bodySlab(
+        FACE_FRAME,
+        { kind: "plane", origin: [0, 0, HEIGHT], normal: [0, 0, 1] },
+        4,
+        CAD_FACES,
+      ),
+    ).toEqual({ normal: [0, 0, 1], from: -2, to: 2 });
   });
+
+  test("a thickness that is not positive, or a face that is not a plane of the frame, is refused", () => {
+    expect(() =>
+      bodySlab(FACE_FRAME, { kind: "face", face: 1 }, 0, CAD_FACES),
+    ).toThrow(/thickness/);
+    expect(() =>
+      bodySlab(FACE_FRAME, { kind: "face", face: 3 }, THICKNESS, CAD_FACES),
+    ).toThrow(/face 3/);
+    expect(() =>
+      bodySlab(FACE_FRAME, { kind: "face", face: 9 }, THICKNESS, CAD_FACES),
+    ).toThrow(/face 9/);
+    expect(() =>
+      bodySlab(FACE_FRAME, { kind: "face", face: 1 }, THICKNESS, [
+        { kind: "plane", area: 1, normal: [1, 0, 0] },
+      ]),
+    ).toThrow(/face 1/);
+  });
+});
+
+const design = (overrides) => ({
+  nodes,
+  elements,
+  density,
+  threshold: 0.5,
+  field: null,
+  frame: FACE_FRAME,
+  bodies: [onFace(1, 1)],
+  thickness: THICKNESS,
+  cadFaces: CAD_FACES,
+  ...overrides,
 });
 
 describe("planeDesignStl", () => {
   test("the element view's design exports closed, through the thickness", () => {
-    const surface = buildDensitySurface(nodes, elements, density, 0.5);
-    const triangles = parseStl(
-      planeDesignStl(
-        surface,
-        planeSlab(FACE_FRAME, "face", THICKNESS),
-        "KoFEM test",
-      ),
-    );
+    const triangles = parseStl(planeDesignStl(design({}), "KoFEM test"));
     expect(openEdges(triangles)).toBe(0);
     expect(zRange(triangles)).toEqual([0, HEIGHT]);
     // The kept 10 × 20 mm column, 5 mm thick.
@@ -154,28 +199,58 @@ describe("planeDesignStl", () => {
 
   test("the smooth view's design exports closed too", () => {
     const field = nodalDensity(nodes, elements, density);
-    const surface = buildSmoothDensitySurface(nodes, elements, field, 0.5);
-    const triangles = parseStl(
-      planeDesignStl(
-        surface,
-        planeSlab(FACE_FRAME, "face", THICKNESS),
-        "KoFEM test",
-      ),
-    );
+    const triangles = parseStl(planeDesignStl(design({ field }), "KoFEM test"));
     expect(openEdges(triangles)).toBe(0);
     expect(zRange(triangles)).toEqual([0, HEIGHT]);
     expect(signedVolume(triangles)).toBeGreaterThan(0);
   });
 
+  test("each body is extruded behind its own face", () => {
+    // The right column is body 2, meshed on a bottom face in the same plane:
+    // its material lies above the plane.
+    const twoBodies = elements.map((el, k) =>
+      k % 4 >= 2 ? { ...el, propertyId: 2 } : el,
+    );
+    const triangles = parseStl(
+      planeDesignStl(
+        design({
+          elements: twoBodies,
+          density: new Float64Array(8).fill(1),
+          bodies: [onFace(1, 1), onFace(2, 2)],
+        }),
+        "KoFEM test",
+      ),
+    );
+    // Two closed solids that touch along the x = 10 edge at z = HEIGHT.
+    const left = triangles.filter((tri) =>
+      tri.every((p) => p[0] <= 10 && p[2] <= HEIGHT),
+    );
+    const right = triangles.filter((tri) =>
+      tri.every((p) => p[0] >= 10 && p[2] >= HEIGHT),
+    );
+    expect(left.length + right.length).toBe(triangles.length);
+    expect(openEdges(left)).toBe(0);
+    expect(openEdges(right)).toBe(0);
+    expect(zRange(left)).toEqual([0, HEIGHT]);
+    expect(zRange(right)).toEqual([HEIGHT, HEIGHT + THICKNESS]);
+    expect(signedVolume(triangles)).toBeCloseTo(2 * 10 * 20 * THICKNESS, 3);
+  });
+
+  test("nothing kept: no shape", () => {
+    expect(
+      planeDesignStl(design({ density: new Float64Array(8) }), "KoFEM test"),
+    ).toBeNull();
+  });
+
   test("a surface that is not in the plane is refused, naming the extrusion", () => {
-    const surface = buildDensitySurface(nodes, elements, density, 0.5);
-    const tilted = planeSlab(
-      { ...FACE_FRAME, normal: [1, 0, 0] },
-      "face",
-      THICKNESS,
-    );
-    expect(() => planeDesignStl(surface, tilted, "KoFEM test")).toThrow(
-      /planar extrusion/,
-    );
+    expect(() =>
+      planeDesignStl(
+        design({
+          frame: { ...FACE_FRAME, normal: [1, 0, 0] },
+          cadFaces: [{ kind: "plane", area: 1, normal: [1, 0, 0] }],
+        }),
+        "KoFEM test",
+      ),
+    ).toThrow(/planar extrusion/);
   });
 });

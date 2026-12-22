@@ -9,16 +9,15 @@ import { useTopOpt } from "../../hooks/useTopOpt";
 import { resultUnit } from "../../lib/resultField";
 import {
   buildDensityStl,
-  buildDensitySurface,
   buildSmoothDensityStl,
-  buildSmoothDensitySurface,
   densityStlFileName,
   facetedStlHeader,
   levelSetField,
   nodalDensity,
   smoothStlHeader,
 } from "../../lib/densityField";
-import { planeDesignStl, planeSlab } from "../../lib/planeDesignStl";
+import { planeDesignStl } from "../../lib/planeDesignStl";
+import type { CadFaceProperties } from "../../lib/cadFaceProperties";
 import { planeMeshTarget } from "../../lib/planeModel";
 import type { PlaneFrame } from "../../lib/planeBasis";
 import type { Element, Node, Property } from "../../store/modelStore";
@@ -280,7 +279,7 @@ function downloadDensityStl(
   smooth: boolean,
 ) {
   const { density, levelSet } = design;
-  const { nodes, elements, modelName, planeMesh, properties } =
+  const { nodes, elements, modelName, planeMesh, properties, cadFaces } =
     useModelStore.getState();
   const field = !smooth
     ? null
@@ -298,6 +297,7 @@ function downloadDensityStl(
           { nodes, elements, density, threshold, field, what },
           planeMesh.frame,
           properties,
+          cadFaces,
         );
   if (!stl)
     throw new Error(
@@ -311,8 +311,8 @@ function downloadDensityStl(
   URL.revokeObjectURL(url);
 }
 
-// The 2D design's shape, smooth when `field` is given, extruded across the
-// thickness the plane solve used; null when nothing is kept.
+// The 2D design's shape, smooth when `field` is given, each body extruded
+// across the thickness the plane solve used; null when nothing is kept.
 function planeShapeStl(
   shape: {
     nodes: Node[];
@@ -324,23 +324,28 @@ function planeShapeStl(
   },
   frame: PlaneFrame,
   properties: Property[],
+  cadFaces: CadFaceProperties[] | null,
 ): ArrayBuffer | null {
-  const { nodes, elements, density, threshold, field, what } = shape;
+  const { what, ...design } = shape;
   const target = planeMeshTarget(properties);
   if (target.kind !== "plane")
     throw new Error(
       `STL export: the 2D design has no thickness to extrude across${target.kind === "refused" ? ` (${target.message})` : ""}`,
     );
-  const basis = target.bodies[0].planeBasis?.basis.kind;
-  if (basis === undefined)
-    throw new Error("STL export: the 2D body has no basis to extrude from");
-  const surface = field
-    ? buildSmoothDensitySurface(nodes, elements, field, threshold)
-    : buildDensitySurface(nodes, elements, density, threshold);
-  if (!surface) return null;
+  if (cadFaces === null)
+    throw new Error(
+      "STL export: the geometry has no CAD faces to orient the 2D bodies by",
+    );
   return planeDesignStl(
-    surface,
-    planeSlab(frame, basis, target.thickness),
-    field ? smoothStlHeader(what, threshold) : facetedStlHeader(threshold),
+    {
+      ...design,
+      frame,
+      bodies: target.bodies,
+      thickness: target.thickness,
+      cadFaces,
+    },
+    design.field
+      ? smoothStlHeader(what, design.threshold)
+      : facetedStlHeader(design.threshold),
   );
 }
