@@ -15,7 +15,7 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking.ts";
-import { buildSolidEngineInputs } from "../../src/lib/solve/solid.ts";
+import { buildSolidEngineInputs } from "../support/solid-engine-inputs.ts";
 import { optimizeSolidInRust } from "../../src/lib/solve/topOptRust.ts";
 import { parseTopOptLogLine } from "../../src/lib/topOptProgress.ts";
 import { buildCantilever } from "../../../examples/validation/topopt/cases/cantilever-3d.mjs";
@@ -26,6 +26,8 @@ import {
   verticesWhere,
 } from "../../../examples/validation/topopt/lib/topopt.mjs";
 import { loadEngine, loadFem } from "../support/wasm.mjs";
+import { expectStreamedDesignsComplete } from "../support/streamed-designs.mjs";
+import { engineTopOptSettings } from "../support/engine-solves.mjs";
 
 const NODE_OFFSET = 101;
 
@@ -113,6 +115,8 @@ const MBB_SETTINGS = {
   moveLimit: 0.2,
   maxIterations: 80,
   tolerance: 0.01,
+  keepLoadsAndSupportsSolid: false,
+  projection: false,
 };
 
 // A 4×1×1 tetrahedral cantilever (Kuhn-split cubes, 16×4×4), clamped at
@@ -161,6 +165,15 @@ function tetCantilever() {
   );
 }
 
+// The settings as the engine's JSON took them, the form its stored results
+// were recorded in: a length the mesh sets ("auto") was written as 0.
+const recordedSettings = (settings) => {
+  const engine = engineTopOptSettings(settings);
+  return engine.filterRadius === "auto"
+    ? { ...engine, filterRadius: 0 }
+    : engine;
+};
+
 // Run the engine's optimize_topology on the model as the worker did, keeping
 // its log.
 async function optimizeInEngine(model, settings) {
@@ -175,7 +188,7 @@ async function optimizeInEngine(model, settings) {
     inputs.mesh,
     inputs.matJson,
     inputs.bcsJson,
-    JSON.stringify(settings),
+    JSON.stringify(recordedSettings(settings)),
     (iteration, density) =>
       streamed.push({ iteration, density: Array.from(density) }),
   );
@@ -202,7 +215,8 @@ function optimizeInRust(model, settings) {
     fem,
     { ...model, settings },
     (line) => logs.push(line),
-    (iteration, density) => streamed.push({ iteration, density }),
+    (iteration, density, design) =>
+      streamed.push({ iteration, density, design }),
   );
   return { ...result, logs, streamed };
 }
@@ -340,6 +354,7 @@ describe("solid topology optimization: Rust against the C++ engine", () => {
     expect(Array.from(rust.streamed.at(-1).density)).toEqual(
       Array.from(rust.density),
     );
+    expectStreamedDesignsComplete(rust);
     const points = rust.logs
       .map((line) => parseTopOptLogLine(line))
       .filter((point) => point !== null);
@@ -367,6 +382,33 @@ describe("solid topology optimization: Rust against the C++ engine", () => {
     expect(run({ ...MBB_SETTINGS, maxIterations: 0 })).toThrow(
       "maxIterations must be a positive integer",
     );
+    // KOF-644: off is `false`, never an absent field.
+    const { keepLoadsAndSupportsSolid: _keep, ...withoutKeep } = MBB_SETTINGS;
+    expect(run(withoutKeep)).toThrow(
+      "keepLoadsAndSupportsSolid must be true or false",
+    );
+    // KOF-249: likewise for the projection.
+    const { projection: _projection, ...withoutProjection } = MBB_SETTINGS;
+    expect(run(withoutProjection)).toThrow("projection must be true or false");
+    // A radius from the mesh is asked for as "auto", never as 0 (KOF-415).
+    for (const filterRadius of [0, -0.3])
+      expect(run({ ...MBB_SETTINGS, filterRadius })).toThrow(
+        "the filter radius must be finite and positive",
+      );
+    expect(
+      run({
+        ...MBB_SETTINGS,
+        objective: "min_volume",
+        constraints: { complianceLimit: 0 },
+      }),
+    ).toThrow("the compliance limit must be finite and positive");
+    expect(
+      optimizeInRust(model, {
+        ...MBB_SETTINGS,
+        filterRadius: "auto",
+        maxIterations: 2,
+      }).density,
+    ).toHaveLength(model.elements.length);
     const prescribed = {
       ...model,
       constraints: [
@@ -391,14 +433,117 @@ const LEVEL_SET_SETTINGS = {
   method: "level_set",
   objective: "min_compliance",
   constraints: { volumeFraction: 0.5 },
-  filterRadius: 0,
+  filterRadius: "auto",
   maxIterations: 60,
   tolerance: 0.01,
+  keepLoadsAndSupportsSolid: false,
+  projection: false,
 };
+
+// KOF-644: a solid run that keeps the elements at its loads and supports
+// solid keeps every tet with a corner on the clamped face or the pressed top.
+describe("solid topology optimization keeping the loads and supports solid", () => {
+  const model = tetCantilever();
+  const marked = new Set([
+    ...model.constraints.map(({ nodeId }) => nodeId),
+    ...model.surfaceLoads.flatMap(({ faces }) => faces.flat()),
+  ]);
+  const kept = model.elements.flatMap((element, index) =>
+    element.nodeIds.some((nodeId) => marked.has(nodeId)) ? [index] : [],
+  );
+
+  for (const [method, settings] of [
+    ["SIMP", { ...MBB_SETTINGS, filterRadius: "auto" }],
+    ["the level-set method", LEVEL_SET_SETTINGS],
+  ])
+    test(`${method} keeps them, and leaves them to the design when off`, () => {
+      const keeping = optimizeInRust(model, {
+        ...settings,
+        maxIterations: 15,
+        keepLoadsAndSupportsSolid: true,
+      });
+      expect(keeping.logs[0]).toContain("solid at loads and supports");
+      for (const element of kept) expect(keeping.density[element]).toBe(1);
+      const free = optimizeInRust(model, { ...settings, maxIterations: 15 });
+      expect(kept.some((element) => free.density[element] < 1)).toBe(true);
+    });
+});
 
 // Largest absolute difference of two equally long arrays.
 const largestDifference = (lhs, rhs) =>
   Math.max(...Array.from(lhs, (value, index) => Math.abs(value - rhs[index])));
+
+// KOF-412: a run that stops at its iteration cap says so, rather than
+// returning its design as if it were the optimum.
+describe("solid topology optimization reports whether it converged", () => {
+  test("a SIMP run capped before it settles is not converged", () => {
+    const rust = optimizeInRust(mbb(), { ...MBB_SETTINGS, maxIterations: 3 });
+    expect(rust.converged).toBe(false);
+    expect(rust.iterations).toBe(3);
+  });
+
+  test("a SIMP run that settles is converged, before its cap", () => {
+    const rust = optimizeInRust(mbb(), MBB_SETTINGS);
+    expect(rust.converged).toBe(true);
+    expect(rust.iterations).toBe(rust.history.length);
+    expect(rust.iterations).toBeLessThan(MBB_SETTINGS.maxIterations);
+  });
+
+  test("a level-set run capped before it settles is not converged", () => {
+    const rust = optimizeInRust(mbb(), {
+      ...LEVEL_SET_SETTINGS,
+      maxIterations: 3,
+    });
+    expect(rust.converged).toBe(false);
+    expect(rust.iterations).toBe(3);
+  });
+});
+
+// The MBB half-beam with its right half (x > 3) on a second body of Young's
+// modulus `young`, the left half keeping the unit material.
+function twoBodyMbb(young) {
+  const model = mbb();
+  const byId = new Map(model.nodes.map((node) => [node.id, node]));
+  const rightHalf = (element) =>
+    element.nodeIds.reduce((sum, id) => sum + byId.get(id).x, 0) /
+      element.nodeIds.length >
+    3;
+  return {
+    ...model,
+    materials: [
+      ...model.materials,
+      { id: 2, name: "Second", young, poisson: 0.3, density: 1 },
+    ],
+    properties: [...model.properties, { id: 2, materialId: 2 }],
+    elements: model.elements.map((element) =>
+      rightHalf(element) ? { ...element, propertyId: 2 } : element,
+    ),
+  };
+}
+
+// Topology optimization takes per-body materials (KOF-415): every element is
+// assembled with its own body's material, on SIMP and on the level-set method.
+describe("solid topology optimization keeps each body's material", () => {
+  const settingsOf = {
+    simp: { ...MBB_SETTINGS, maxIterations: 1 },
+    level_set: { ...MBB_SETTINGS, method: "level_set", maxIterations: 1 },
+  };
+  for (const [method, settings] of Object.entries(settingsOf)) {
+    const firstCompliance = (model) =>
+      optimizeInRust(model, settings).history[0].compliance;
+
+    test(`${method}: two bodies of one material give the one-body run`, () => {
+      expect(firstCompliance(twoBodyMbb(1))).toBe(firstCompliance(mbb()));
+    });
+
+    test(`${method}: a stiffer second body lowers the compliance, but less than a stiffer whole beam`, () => {
+      const unit = firstCompliance(mbb());
+      const mixed = firstCompliance(twoBodyMbb(4));
+      expect(mixed).toBeLessThan(unit * 0.99);
+      expect(mixed).toBeGreaterThan((unit / 4) * 1.01);
+    });
+  }
+});
 
 describe("level-set topology optimization: Rust against the C++ engine", () => {
   // Both paths reach the same design; the bisection on the volume can flip a
@@ -488,6 +633,7 @@ describe("level-set topology optimization: Rust against the C++ engine", () => {
     expect(Array.from(rust.streamed.at(-1).density)).toEqual(
       Array.from(rust.density),
     );
+    expectStreamedDesignsComplete(rust);
     const points = rust.logs
       .map((line) => parseTopOptLogLine(line))
       .filter((point) => point !== null);
@@ -536,8 +682,94 @@ describe("level-set topology optimization: Rust against the C++ engine", () => {
     expect(run({ ...LEVEL_SET_SETTINGS, maxIterations: 0 })).toThrow(
       "maxIterations must be a positive integer",
     );
+    expect(
+      run({ ...LEVEL_SET_SETTINGS, constraints: { volumeFraction: 1.5 } }),
+    ).toThrow("the volume fraction must be in (0, 1]");
+    // KOF-249: the density projection is SIMP's.
+    expect(run({ ...LEVEL_SET_SETTINGS, projection: true })).toThrow(
+      "the level-set method has no density projection",
+    );
+    expect(run({ ...LEVEL_SET_SETTINGS, tolerance: 0 })).toThrow(
+      "the tolerance must be finite and positive",
+    );
     expect(run({ ...LEVEL_SET_SETTINGS, method: "genetic" })).toThrow(
       'unknown topology-optimization method "genetic"',
     );
+  });
+
+  // A length from the mesh is asked for as "auto", never as 0 (KOF-415).
+  test("refuses a regularization length of zero or below", () => {
+    const model = mbb();
+    for (const filterRadius of [0, -0.3])
+      expect(() =>
+        optimizeInRust(model, { ...LEVEL_SET_SETTINGS, filterRadius }),
+      ).toThrow("the regularization length must be finite and positive");
+  });
+});
+
+// Mean of 4ρ(1 − ρ): 0 for a black-and-white design, 1 for one all at ρ = 0.5.
+const grayness = (density) =>
+  Array.from(density).reduce((sum, rho) => sum + 4 * rho * (1 - rho), 0) /
+  density.length;
+
+// KOF-249: a Heaviside-projected run raises β from 1 to 32 and returns a
+// black-and-white design where the plain run leaves gray elements.
+describe("solid topology optimization with the Heaviside projection", () => {
+  const settings = { ...MBB_SETTINGS, filterRadius: 0.25, maxIterations: 400 };
+
+  test("the MBB half-beam turns black and white at its volume", () => {
+    const plain = optimizeInRust(mbb(), settings);
+    const projected = optimizeInRust(mbb(), { ...settings, projection: true });
+    expect(grayness(plain.density)).toBeGreaterThan(0.1);
+    expect(grayness(projected.density)).toBeLessThan(0.05);
+    expect(projected.converged).toBe(true);
+    expect(projected.history.at(-1).volume).toBeLessThanOrEqual(0.505);
+    expect(projected.logs[0]).toContain("projection");
+  });
+
+  test("its log header states the β range the Rust settings hold", () => {
+    const rust = new fem.TopologySettings(
+      "min_compliance",
+      0.5,
+      undefined,
+      3,
+      undefined,
+      0.2,
+      10,
+      0.01,
+      1e-3,
+      1,
+    );
+    rust.setHeavisideProjection();
+    const range = [rust.projectionBetaStart, rust.projectionBetaMax];
+    rust.free();
+    expect(range).toEqual([1, 32]);
+    const projected = optimizeInRust(mbb(), {
+      ...settings,
+      projection: true,
+      maxIterations: 2,
+    });
+    expect(projected.logs[0]).toContain(
+      `projection beta ${range[0]} to ${range[1]}`,
+    );
+  });
+
+  test("its history and log lines carry β, which only rises to 32", () => {
+    const projected = optimizeInRust(mbb(), { ...settings, projection: true });
+    const betas = projected.history.map((entry) => entry.beta);
+    expect(betas[0]).toBe(1);
+    expect(betas.at(-1)).toBe(32);
+    for (let index = 1; index < betas.length; index++)
+      expect(betas[index]).toBeGreaterThanOrEqual(betas[index - 1]);
+    expect(projected.logs.some((line) => line.endsWith(" beta=32"))).toBe(true);
+    expect(loggedIterations(projected.logs).length).toBe(
+      projected.history.length,
+    );
+  });
+
+  test("a plain run has no β", () => {
+    const plain = optimizeInRust(mbb(), { ...settings, maxIterations: 3 });
+    for (const entry of plain.history) expect("beta" in entry).toBe(false);
+    expect(plain.logs.some((line) => line.includes("beta="))).toBe(false);
   });
 });

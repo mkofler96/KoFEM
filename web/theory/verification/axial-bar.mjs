@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, tex } from "../operators/math.mjs";
-import { evidence, source, number, publicCase } from "./evidence.mjs";
-import { codeSource } from "../numerical-methods/sources.mjs";
+import { evidence, number, publicCase } from "./evidence.mjs";
 import { figure } from "../figures/index.mjs";
 import { resultViewer } from "../viewers/index.mjs";
 
@@ -61,31 +61,31 @@ export default {
 
     <h2 id="pipeline">Trace the complete solve</h2>
     <ol>
-      <li>${source("examples/validation/axial-bar-study.mjs", 38, "The study’s model builder")}
+      <li>${sourceLink("examples/validation/axial-bar-study.mjs", "function axialBarModel(title,", "The study’s model builder")}
         takes the public case’s inputs and makes a structured hex volume mesh,
         material, support and end-force group.
         The baseline is order 1 on a 20 × 4 × 4 grid: 320 elements,
         525 vertices and 1575 displacement DOFs before elimination. (The public
         example is now built from its STEP file, meshed by Netgen with
         tetrahedra, as a user builds it in the app.)</li>
-      <li>${codeSource("examples/validation/lib/app-model.mjs", 96, "The app-model adapter")}
+      <li>${sourceLink("examples/validation/lib/app-model.mjs", "export function solverBcs(model)", "The app-model adapter")}
         selects the loaded boundary quads and sends a face-force group.
-        ${codeSource("crates/kofem-fem/src/surface.rs", 229, "Boundary assembly")}
+        ${sourceLink("crates/kofem-fem/src/surface.rs", "pub fn apply(", "Boundary assembly")}
         divides force by selected area and integrates
         ${tex("f_{ai} = \\int_{Γ_N} N_a t_i\\,dS")}.
         Thus the traction is 100 MPa and nodal contributions sum to 1000000 N.
         See <a href="/theory/numerical-methods/loads-and-constraints/">loads and constraints</a>.</li>
-      <li>${codeSource("web/src/lib/solve/amg.ts", 197, "The solid solve")}
+      <li>${sourceLink("web/src/lib/solve/amg.ts", "export async function solveSolidInRust(", "The solid solve")}
         builds the Rust model, assembles isotropic elasticity and eliminates
         the fixed end. The
         <a href="/theory/operators/integration-by-parts/#weak-form">weak form</a>
         and <a href="/theory/numerical-methods/assembly/">assembly page</a>
         explain these steps.</li>
-      <li>${codeSource("crates/kofem-fem/src/cg.rs", 129, "Conjugate gradients with AMG multigrid")},
+      <li>${sourceLink("crates/kofem-fem/src/cg.rs", "pub fn advance(", "Conjugate gradients with AMG multigrid")},
         the app’s default solver, stops when ${tex("|\\mathbf{r}|_2/|\\mathbf{b}|_2 ≤ 10^{-6}")},
         with an initial 5000-iteration budget. This small study does not request
         continuation. See <a href="/theory/numerical-methods/linear-solve/#residual">which residual is tested</a>.</li>
-      <li>${codeSource("crates/kofem-fem/src/stress.rs", 59, "Recovery")}
+      <li>${sourceLink("crates/kofem-fem/src/stress.rs", "pub fn von_mises(mesh:", "Recovery")}
         returns vertex translations and one von Mises sample per element centre.
         The study measures those arrays directly, before the app’s
         <a href="/theory/results/displacement-and-stress/#averaging">nodal averaging</a>.</li>
@@ -101,7 +101,7 @@ export default {
     <div class="table-wrap" tabindex="0" role="region" aria-label="Axial-bar mesh and order comparison; scroll horizontally if needed">
       <table><caption>Executed WebAssembly solves; stress error is the worst sample in the middle region</caption>
         <thead><tr><th scope="col">Grid</th><th scope="col">Order</th><th scope="col">DOFs</th><th scope="col">Extension<br />(mm)</th><th scope="col">Error<br />(%)</th><th scope="col">Mean von Mises<br />(MPa)</th><th scope="col">Worst stress<br />error (%)</th></tr></thead>
-        <tbody>${runs.map((run) => `<tr><th scope="row">${run.grid.join(" × ")}${run === baseline ? "<br /><small>baseline</small>" : ""}</th><td>${run.order}${run.order === 2 ? "<br /><small>diagnostic</small>" : ""}</td><td>${run.dofs}</td><td>${number(run.displacementMm, 7)}</td><td>${number(run.displacementErrorPct, 4)}</td><td>${number(run.stressMeanMpa, 8)}</td><td>${number(run.stressWorstErrorPct, 4)}</td></tr>`).join("")}</tbody>
+        <tbody>${runs.map((run) => `<tr><th scope="row">${run.grid.join(" × ")}${run === baseline ? "<br /><small>baseline</small>" : ""}</th><td>${run.order}${run.order === 2 ? "<br /><small>same clamp</small>" : ""}</td><td>${run.dofs}</td><td>${number(run.displacementMm, 7)}</td><td>${number(run.displacementErrorPct, 4)}</td><td>${number(run.stressMeanMpa, 8)}</td><td>${number(run.stressWorstErrorPct, 4)}</td></tr>`).join("")}</tbody>
       </table>
     </div>
     <p>Displacement error is ${tex("100(δ_h-δ)/δ")}; stress error is the largest
@@ -125,13 +125,11 @@ export default {
       contraction and differs from the analytical bar, so refinement alone
       need not remove the remaining discrepancy. These three levels do not
       establish an asymptotic rate or a continuum error bound.</p>
-    <p><strong>The order-2 hex row is diagnostic.</strong> Currently,
-      ${codeSource("crates/kofem-fem/src/static_solve.rs", 86, "Dirichlet extension")}
-      constrains vertices and edge nodes but leaves Q2 face-centre nodes free.
-      That support differs from a fully clamped face. Its extension therefore
-      cannot establish order convergence for the same boundary-value problem,
-      even though both readouts fall inside the stated bands. The app’s
-      tetrahedral meshes do not have Q2 face-centre DOFs.</p>
+    <p><strong>The order-2 hex row solves the same clamp.</strong> The
+      support holds every node of the fully fixed end face: its vertices,
+      edge nodes and Q2 face-centre nodes. Its extension on the coarsest grid lands next
+      to the finest order-1 mesh. One order-2 mesh still does not establish an
+      order of convergence.</p>
     <p>The middle-region agreement checks a uniform stress invariant. It does
       not verify stress sign, individual tensor components, clamp peaks,
       material interfaces, curved geometry, bending, shells or coupling.
@@ -155,9 +153,9 @@ export default {
     <h2 id="sources">Run record and sources</h2>
     <p><a href="/theory/axial-bar.json">Download inputs, solver settings and full-precision results</a>
       of the four solves.</p>
-    <p>${source("examples/validation/axial-bar-study.mjs", 1, "Study and measurement source")}
+    <p>${sourceLink("examples/validation/axial-bar-study.mjs", "// SPDX-FileCopyrightText:", "Study and measurement source")}
       reuses the public case’s inputs and the solver wrapper. See also
-      ${codeSource("web/src/lib/resultField.ts", 84, "app averaging and extrema")}
+      ${sourceLink("web/src/lib/resultField.ts", "export function averagedField(", "app averaging and extrema")}
       and the <a href="/theory/foundations/reading-a-study/">complete reading path</a>.</p>
     <ul class="refs"><li>Gere and Goodno, <cite>Mechanics of Materials</cite>, axially loaded members.</li>
       <li>Timoshenko and Goodier, <cite>Theory of Elasticity</cite>, third edition (1970), Saint-Venant’s principle and end effects.</li>

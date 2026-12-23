@@ -177,7 +177,9 @@ fn section_candidates(
 /// A section must span both wall faces; a shell lying above a solid surface is
 /// no section and keeps its search-ball tie. Shell nodes within `seam_reach` of
 /// an edge that got a footprint are reported so the seam tie skips them; a
-/// different seam elsewhere on the same wall keeps its own connection.
+/// different seam elsewhere on the same wall keeps its own connection. Only
+/// the `reachable` solid nodes, those the walls touch, take a footprint: a
+/// section on another part across an opened interface is not the wall's.
 ///
 /// # Errors
 /// A degenerate shell facet, or a footprint solid node that a tie connection
@@ -187,6 +189,7 @@ pub fn shell_footprint_couplings(
     tets: &[[usize; 4]],
     triangles: &[[usize; 3]],
     thicknesses: &[f64],
+    reachable: &HashSet<usize>,
     dependent_solid_refs: &HashSet<usize>,
     seam_reach: f64,
 ) -> Result<Footprint, ShellizeError> {
@@ -194,7 +197,10 @@ pub fn shell_footprint_couplings(
     if triangles.is_empty() || tets.is_empty() {
         return Ok(footprint);
     }
-    let boundary = unique_in_order(tet_mesh_boundary(tets).into_iter().flatten());
+    let boundary: Vec<usize> = unique_in_order(tet_mesh_boundary(tets).into_iter().flatten())
+        .into_iter()
+        .filter(|node| reachable.contains(node))
+        .collect();
     let edges = shell_boundary_edges(vertices, triangles, thicknesses)?;
     let tolerance = max_of(thicknesses).unwrap_or(0.0) * 1e-6;
     let shell_nodes = unique_in_order(triangles.iter().flatten().copied());

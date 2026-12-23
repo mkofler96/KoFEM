@@ -57,9 +57,10 @@ val tessellate_step(val bytes_val, const std::string& opts_json) {
     // overlap detection enabled (issue #214). Multibody assemblies finally get
     // their touching faces imprinted into shared faces (issue #353), so the
     // mesher produces conforming — bonded — meshes across body interfaces.
+    const CadRead read = read_cad_shape(bytes, format);
     TopoDS_Shape shape = imprint_touching_solids(
-        heal_shape(sew_faces_into_solid(read_cad_shape(bytes, format))));
-    set_cached_shape(shape);
+        heal_shape(sew_faces_into_solid(read.shape)));
+    set_cached_shape(shape, step_entities_of_faces(shape, read));
     const int n_bodies = count_solids(shape);
 
     // An empty or zero-extent bounding box means the file holds no tessellable

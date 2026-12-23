@@ -13,22 +13,18 @@
 // on the x = L face, solve, and read the twist of the end face in the Results
 // panel's hand check (mean (r × u)_x / r² about the face's node centroid).
 //
-// The app turns the moment into tangential nodal forces ∝ r about the face's
-// node centroid (momentToNodalForces), one point force per vertex of the
-// face's surface mesh.
+// The app spreads the moment over the face as the traction that carries it,
+// by the area each node carries (crates/kofem-fem/src/moment_load.rs,
+// KOF-626).
 //
 // Mesh: quadratic tetrahedra, 12.5 mm. Linear tetrahedra lock in torsion
-// (θ 27 % low at 25 mm, 8 % at 12.5 mm, 2.4 % at 6.25 mm). Quadratic ones are
-// within 1.5 % of the reference from 50 mm down and settle towards it from
-// above (25 mm +1.4 %, 12.5 mm +0.74 %, 10 mm +0.48 %, 8 mm +0.34 %).
-// Sections inside the bar rotate within a few tenths of a percent of
-// T·x / (G·K) on every quadratic mesh from 25 mm down; the excess sits on the
-// loaded face itself, which the vertex point forces deform locally, and it
-// shrinks with the mesh. The 5 % band covers that, Roark's fit for β (0.17 %
-// above the series value 0.1406, so the reference is that much low) and the
-// clamp, which holds the x = 0 section flat — a small effect, since a square
-// section warps little. 12.5 mm rather than 25 mm because it is nearer the
-// converged value and still solves in seconds.
+// (θ 27 % low at 25 mm, 7.7 % at 12.5 mm). Quadratic ones are within 2.2 %
+// of the reference at 50 mm and within 0.3 % from 25 mm down (50 mm −2.1 %,
+// 25 mm +0.14 %, 12.5 mm +0.30 %, 10 mm +0.13 %). The 5 % band covers that,
+// Roark's fit for β (0.17 % above the series value 0.1406, so the reference
+// is that much low) and the clamp, which holds the x = 0 section flat — a
+// small effect, since a square section warps little. 12.5 mm still solves in
+// seconds.
 //
 // Reference: Timoshenko & Goodier, "Theory of Elasticity"; Roark's Formulas.
 
@@ -95,7 +91,7 @@ export default {
       { name: "Torque", kind: "moment", faces: [freeEnd], axis: 0, value: T },
     ],
     readout: {
-      quantity: "Angle of twist",
+      quantityKey: "angleOfTwist",
       probe: { kind: "twist", axis: 0, faces: [freeEnd], unit: "rad" },
       formula: "θ = T·L / (G·K)",
       reference: (T * L) / (G * K),

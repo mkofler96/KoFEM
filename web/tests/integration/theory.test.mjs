@@ -17,8 +17,18 @@ const CHECKS = [
     [],
   ],
   [
+    "the plane stress and plane strain reductions add up",
+    "theory/solid-mechanics/plane-example.mjs",
+    [],
+  ],
+  [
     "the two-DOF linear-solve example adds up",
     "theory/numerical-methods/linear-solve-example.mjs",
+    [],
+  ],
+  [
+    "the multigrid example adds up and multigrid scales",
+    "theory/numerical-methods/multigrid-example.mjs",
     [],
   ],
   [
@@ -37,8 +47,18 @@ const CHECKS = [
     [],
   ],
   [
+    "the Kirsch and Lamé 2D solves still match their recorded evidence",
+    "theory/solid-mechanics/plane-evidence.mjs",
+    [],
+  ],
+  [
     "the topology-optimization benchmarks still match their recorded evidence",
     "theory/optimization/capture-evidence.mjs",
+    [],
+  ],
+  [
+    "the coupling comparisons still match their recorded evidence",
+    "theory/numerical-methods/coupling-evidence.mjs",
     [],
   ],
 ];

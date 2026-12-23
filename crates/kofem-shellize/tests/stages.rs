@@ -15,9 +15,11 @@ use kofem_shellize::ties::{TieCouplingDrop, TieCouplingReport, TieSide};
 use kofem_shellize::{
     build_coupled_model, build_explicit_coupled_model, build_shell_transition_model,
     extract_thin_wall_shells, shell_body_tets, shell_wall_tets, CouplingOptions, ExtractOptions,
-    ShellExtraction, ShellizeError, ShellizeMesh, TieSurfaces,
+    ShellExtraction, ShellizeError, ShellizeMesh, TieSurfaces, MAX_WALL,
 };
-use support::{boxes, boxes_labelled, BoxSpec};
+use std::collections::{HashMap, HashSet};
+
+use support::{boxes, boxes_labelled, boxes_with, side_label, BoxSpec};
 
 fn extract(mesh: &ShellizeMesh, max_wall: f64, ids: Option<Vec<i32>>) -> ShellExtraction {
     extract_thin_wall_shells(
@@ -45,7 +47,7 @@ fn plate(thickness: f64, body: i32, face_base: i32, origin: [f64; 3]) -> BoxSpec
 #[test]
 fn plate_is_one_wall_at_its_mid_plane() {
     let mesh = boxes(&[plate(2.0, 1, 0, [0.0; 3])]);
-    let shells = extract(&mesh, 15.0, None);
+    let shells = extract(&mesh, MAX_WALL, None);
     assert_eq!(shells.shell_body, Some(1));
     assert_eq!(shells.walls.len(), 1);
     assert!((shells.walls[0].thickness - 2.0).abs() < 1e-12);
@@ -92,10 +94,10 @@ fn shell_body_choice() {
             face_base: 10,
         },
     ]);
-    assert_eq!(extract(&mesh, 15.0, None).shell_body, Some(2));
-    assert_eq!(extract(&mesh, 15.0, Some(vec![1])).shell_body, Some(1));
-    assert_eq!(extract(&mesh, 15.0, Some(vec![])).shell_body, None);
-    let first = extract(&mesh, 15.0, Some(vec![1]));
+    assert_eq!(extract(&mesh, MAX_WALL, None).shell_body, Some(2));
+    assert_eq!(extract(&mesh, MAX_WALL, Some(vec![1])).shell_body, Some(1));
+    assert_eq!(extract(&mesh, MAX_WALL, Some(vec![])).shell_body, None);
+    let first = extract(&mesh, MAX_WALL, Some(vec![1]));
     assert!(first.walls.iter().all(|wall| wall.body == 1));
 }
 
@@ -145,7 +147,7 @@ fn junction_lands_on_both_mid_planes() {
         ],
         label,
     );
-    let shells = extract(&mesh, 15.0, None);
+    let shells = extract(&mesh, MAX_WALL, None);
     assert_eq!(shells.walls.len(), 2, "{:?}", shells.walls);
     let corner_nodes = shells
         .vertices
@@ -273,7 +275,7 @@ fn i_beam_flanges_pair_and_weld_at_t_junctions() {
         !mesh.surface_faces().contains(&0),
         "every boundary triangle labelled"
     );
-    let shells = extract(&mesh, 15.0, None);
+    let shells = extract(&mesh, MAX_WALL, None);
     let mut walls: Vec<(i32, f64)> = shells
         .walls
         .iter()
@@ -351,7 +353,7 @@ fn i_beam_flanges_pair_and_weld_at_t_junctions() {
 /// far longer than their distance to the flange edges) welds the same way.
 #[test]
 fn long_coarse_i_beam_still_welds() {
-    let shells = extract(&i_beam(6000.0), 15.0, None);
+    let shells = extract(&i_beam(6000.0), MAX_WALL, None);
     assert_eq!(shells.walls.len(), 3, "{:?}", shells.walls);
     let web_reach = shells
         .vertices
@@ -388,7 +390,7 @@ fn uncovered_shell_body_is_refused() {
             face_base: 10,
         },
     ]);
-    let shells = extract(&mesh, 15.0, Some(vec![1]));
+    let shells = extract(&mesh, MAX_WALL, Some(vec![1]));
     let error = shell_body_tets(&mesh, &shells).expect_err("block is not wall");
     assert!(matches!(
         error,
@@ -419,7 +421,7 @@ fn plate_on_block_couples_through_its_footprint() {
             face_base: 10,
         },
     ]);
-    let shells = extract(&mesh, 15.0, Some(vec![2]));
+    let shells = extract(&mesh, MAX_WALL, Some(vec![2]));
     assert_eq!(shells.shell_body, Some(2));
     let transition = build_shell_transition_model(&mesh, &shells).expect("transition");
     let cut = 10.0 + 3.0 * 2.0;
@@ -489,7 +491,7 @@ fn seam_and_tie_couplings() {
             face_base: 20,
         },
     ]);
-    let shells = extract(&mesh, 15.0, Some(vec![2]));
+    let shells = extract(&mesh, MAX_WALL, Some(vec![2]));
     let wall_tets = shell_body_tets(&mesh, &shells).expect("covered");
     let bottom_of_block: Vec<usize> = (0..mesh.vertices().len())
         .filter(|&vertex| mesh.vertices()[vertex][2] == 0.0)
@@ -541,6 +543,218 @@ fn seam_and_tie_couplings() {
     explicit_model_rebuilds_shell_solid_couplings(&model);
 }
 
+/// Where a body 3 lid sits over the wall's top edge.
+#[derive(Clone, Copy)]
+enum Lid {
+    /// On the edge, meshed onto it: the two share the edge's nodes.
+    Meshed,
+    /// On the edge, meshed on its own grid: it touches the wall, but no node
+    /// of either is a node of the other.
+    OwnGrid,
+    /// Meshed onto the edge, then the interface opened: the lid's nodes there
+    /// are copies of the wall's.
+    Opened,
+    /// Opened, and declared separate from the walls
+    /// (`CouplingOptions::separate_bodies`).
+    OpenedSeparate,
+    /// 0.5 mm clear of the edge: a separate part.
+    Clear,
+}
+
+/// A block with a 2 mm wall standing on it (both body 1, the wall shelled)
+/// and a body 3 lid over the wall's top edge.
+fn wall_under_lid(lid: Lid) -> kofem_shellize::CoupledModel {
+    // The own grid starts 0.3 mm early, so none of its nodes meets one of
+    // the wall's (x 19, 20, 21; y every 5 mm), and it is fine enough that
+    // its nodes on the wall's 2 mm top face span a surface.
+    let (base, shift, cells) = match lid {
+        Lid::Meshed | Lid::Opened | Lid::OpenedSeparate => (40.0, 0.0, [40, 4, 2]),
+        Lid::OwnGrid => (40.0, 0.3, [80, 8, 2]),
+        Lid::Clear => (40.5, 0.0, [40, 4, 2]),
+    };
+    let specs = [
+        BoxSpec {
+            min: [0.0, 0.0, 0.0],
+            max: [40.0, 20.0, 10.0],
+            cells: [40, 4, 2],
+            body: 1,
+            face_base: 0,
+        },
+        BoxSpec {
+            min: [19.0, 0.0, 10.0],
+            max: [21.0, 20.0, 40.0],
+            cells: [2, 4, 6],
+            body: 1,
+            face_base: 10,
+        },
+        BoxSpec {
+            min: [-shift, -shift, base],
+            max: [40.0, 20.0, base + 4.0],
+            cells,
+            body: 3,
+            face_base: 20,
+        },
+    ];
+    let mesh = match lid {
+        Lid::Opened | Lid::OpenedSeparate => boxes_with(&specs, side_label(&specs), Some(3)),
+        _ => boxes(&specs),
+    };
+    let shells = extract(&mesh, 5.0, Some(vec![1]));
+    assert_eq!(shells.shell_body, Some(1));
+    let wall_tets = shell_wall_tets(&mesh, &shells, 1.0).expect("grid");
+    let options = CouplingOptions {
+        separate_bodies: if matches!(lid, Lid::OpenedSeparate) {
+            vec![3]
+        } else {
+            Vec::new()
+        },
+        ..CouplingOptions::default()
+    };
+    let model = build_coupled_model(&mesh, &shells, &wall_tets, &options).expect("model");
+    model.coupling.validate().expect("well-formed");
+    model
+}
+
+/// Whether any coupling of `model` involves a node of a body-3 tet.
+fn couples_to_lid(model: &kofem_shellize::CoupledModel) -> bool {
+    let lid: HashSet<usize> = model
+        .tets
+        .iter()
+        .zip(&model.tet_body)
+        .filter(|&(_, &body)| body == 3)
+        .flat_map(|(tet, _)| tet.iter().copied())
+        .collect();
+    (0..model.coupling.len()).any(|k| {
+        lid.contains(&model.coupling.reference[k])
+            || model
+                .coupling
+                .partners(k)
+                .iter()
+                .any(|node| lid.contains(node))
+    })
+}
+
+/// A wall joins the material it touches: its own body's solid, a part
+/// meshed onto it, and a part on nodes of its own that lies on the wall,
+/// whether meshed on its own grid or opened from it. A separate part beside
+/// its edge is not joined by being near — that takes a declared tie — and a
+/// part declared separate is not joined at all, as a part bolted under a
+/// wall's base plate.
+#[test]
+fn a_wall_seam_joins_only_the_material_it_touches() {
+    assert!(
+        couples_to_lid(&wall_under_lid(Lid::Meshed)),
+        "meshed-on lid"
+    );
+    assert!(
+        couples_to_lid(&wall_under_lid(Lid::OwnGrid)),
+        "lid on its own grid"
+    );
+    assert!(!couples_to_lid(&wall_under_lid(Lid::Clear)), "separate lid");
+    assert!(
+        couples_to_lid(&wall_under_lid(Lid::Opened)),
+        "lid on copies of the wall's nodes"
+    );
+    assert!(
+        !couples_to_lid(&wall_under_lid(Lid::OpenedSeparate)),
+        "lid declared separate"
+    );
+}
+
+/// A body declared separate from the walls must be another body of the mesh.
+#[test]
+fn a_separate_body_must_be_another_body_of_the_mesh() {
+    let mesh = boxes(&[
+        BoxSpec {
+            min: [0.0, 0.0, 0.0],
+            max: [40.0, 20.0, 10.0],
+            cells: [40, 4, 2],
+            body: 1,
+            face_base: 0,
+        },
+        BoxSpec {
+            min: [19.0, 0.0, 10.0],
+            max: [21.0, 20.0, 40.0],
+            cells: [2, 4, 6],
+            body: 1,
+            face_base: 10,
+        },
+    ]);
+    let shells = extract(&mesh, 5.0, Some(vec![1]));
+    let wall_tets = shell_wall_tets(&mesh, &shells, 1.0).expect("grid");
+    for (body, said) in [(1, "shelled body"), (7, "no body 7")] {
+        let options = CouplingOptions {
+            separate_bodies: vec![body],
+            ..CouplingOptions::default()
+        };
+        let error = build_coupled_model(&mesh, &shells, &wall_tets, &options).expect_err("refused");
+        assert!(
+            matches!(error, ShellizeError::SeparateBody { body: refused, .. } if refused == body),
+            "{said}: {error}"
+        );
+    }
+}
+
+/// A tie surface picked partly on a wall that becomes a shell: the vertices
+/// left with no solid pool node are counted on the tie's report, not dropped
+/// silently, and the rest of the tie still couples.
+#[test]
+fn tie_vertices_without_a_pool_node_are_counted() {
+    let mesh = boxes(&[
+        BoxSpec {
+            min: [0.0, 0.0, 0.0],
+            max: [40.0, 20.0, 10.0],
+            cells: [40, 4, 2],
+            body: 1,
+            face_base: 0,
+        },
+        BoxSpec {
+            min: [19.0, 0.0, 10.0],
+            max: [21.0, 20.0, 40.0],
+            cells: [2, 4, 6],
+            body: 2,
+            face_base: 10,
+        },
+        BoxSpec {
+            min: [0.0, 0.0, -12.0],
+            max: [40.0, 20.0, -2.0],
+            cells: [8, 4, 2],
+            body: 3,
+            face_base: 20,
+        },
+    ]);
+    let shells = extract(&mesh, MAX_WALL, Some(vec![2]));
+    let wall_tets = shell_body_tets(&mesh, &shells).expect("covered");
+    let points = mesh.vertices();
+    let on_wall: Vec<usize> = (0..points.len())
+        .filter(|&vertex| points[vertex][2] > 10.0 + 1e-9)
+        .collect();
+    assert!(
+        !on_wall.is_empty(),
+        "the shelled wall has vertices above the block"
+    );
+    let mut vertices_a: Vec<usize> = (0..points.len())
+        .filter(|&vertex| points[vertex][2] == 0.0)
+        .collect();
+    vertices_a.extend(&on_wall);
+    let options = CouplingOptions {
+        ties: vec![TieSurfaces {
+            name: "gap".to_owned(),
+            vertices_a,
+            vertices_b: (0..points.len())
+                .filter(|&vertex| points[vertex][2] == -2.0)
+                .collect(),
+            max_separation: f64::INFINITY,
+        }],
+        ..CouplingOptions::default()
+    };
+    let model = build_coupled_model(&mesh, &shells, &wall_tets, &options).expect("model");
+    let report = &model.tie_reports[0];
+    assert!(report.coupled > 0);
+    assert_eq!(report.unmapped, on_wall.len());
+    assert!(report.problem().is_none());
+}
+
 /// The same model, stored as explicit elements, gets the same shell/solid
 /// couplings (no tie in this call, so only those remain).
 fn explicit_model_rebuilds_shell_solid_couplings(model: &kofem_shellize::CoupledModel) {
@@ -568,6 +782,20 @@ fn explicit_model_rebuilds_shell_solid_couplings(model: &kofem_shellize::Coupled
         &CouplingOptions::default(),
     )
     .expect("explicit model");
+    let refused = build_explicit_coupled_model(
+        &pool,
+        &tets,
+        &triangles,
+        &model.thicknesses,
+        &CouplingOptions {
+            separate_bodies: vec![3],
+            ..CouplingOptions::default()
+        },
+    );
+    assert!(
+        matches!(refused, Err(ShellizeError::SeparateBody { body: 3, .. })),
+        "an explicit model has no bodies to keep apart"
+    );
     let shell_solid: Vec<CouplingKind> = model
         .coupling
         .kind
@@ -613,6 +841,7 @@ fn tie_problem_sentences() {
         coupled: 0,
         partners: 0,
         shared: 0,
+        unmapped: 0,
         gap: 0.0,
         drop: Some(drop),
     };
@@ -654,4 +883,537 @@ fn malformed_meshes_are_refused() {
         ShellizeMesh::new(&[f64::NAN; 3], &[], &[], &[], &[]),
         Err(ShellizeError::NonFinite { .. })
     ));
+}
+
+// ── L-corners (KOF-452) ───────────────────────────────────────────────────────
+//
+// A Z-section and a C-section marked Shell collapse to one welded mid-surface:
+// at each corner the two walls meet on the line where their mid-planes cross,
+// and the corner block's tets are covered.
+
+/// Equal to fixture round-off.
+fn close(value: f64, at: f64) -> bool {
+    (value - at).abs() < 1e-9
+}
+
+/// Wall thickness, section height, flange width (beyond the web) and length.
+const THICK: f64 = 2.0;
+const HEIGHT: f64 = 30.0;
+const WIDTH: f64 = 12.0;
+const LENGTH: f64 = 20.0;
+
+fn section_piece(min: [f64; 3], max: [f64; 3], cells: [usize; 3]) -> BoxSpec {
+    BoxSpec {
+        min,
+        max,
+        cells,
+        body: 1,
+        face_base: 0,
+    }
+}
+
+/// Label each boundary triangle with its CAD face: one id per (plane, region),
+/// as the section's own WIDTH-rep has them. `faces` lists (axis, plane, region
+/// test on the triangle's corners).
+type FaceTest = (usize, f64, fn([[f64; 3]; 3]) -> bool);
+
+fn label_by(faces: &[FaceTest], corners: [[f64; 3]; 3]) -> i32 {
+    faces
+        .iter()
+        .position(|&(axis, at, region)| {
+            corners.iter().all(|point| close(point[axis], at)) && region(corners)
+        })
+        .map_or(0, |index| i32::try_from(index).expect("few faces") + 1)
+}
+
+fn anywhere(_: [[f64; 3]; 3]) -> bool {
+    true
+}
+
+/// A Z-section along y: the bottom flange runs to −x, the top flange to +x,
+/// the web x ∈ [0, THICK] between them. Whichever web face is kept lies on the
+/// inside of one corner.
+fn z_section() -> ShellizeMesh {
+    let faces: [FaceTest; 10] = [
+        (2, 0.0, anywhere),            // 1 bottom flange outer
+        (2, THICK, anywhere),          // 2 bottom flange inner
+        (0, -WIDTH, anywhere),         // 3 bottom flange end
+        (0, 0.0, anywhere),            // 4 web, left
+        (0, THICK, anywhere),          // 5 web, right
+        (2, HEIGHT - THICK, anywhere), // 6 top flange inner
+        (2, HEIGHT, anywhere),         // 7 top flange outer
+        (0, WIDTH + THICK, anywhere),  // 8 top flange end
+        (1, 0.0, anywhere),            // 9 section end
+        (1, LENGTH, anywhere),         // 10 section end
+    ];
+    boxes_labelled(
+        &[
+            section_piece([-WIDTH, 0.0, 0.0], [THICK, LENGTH, THICK], [14, 4, 2]),
+            section_piece(
+                [0.0, 0.0, THICK],
+                [THICK, LENGTH, HEIGHT - THICK],
+                [2, 4, 13],
+            ),
+            section_piece(
+                [0.0, 0.0, HEIGHT - THICK],
+                [WIDTH + THICK, LENGTH, HEIGHT],
+                [14, 4, 2],
+            ),
+        ],
+        |corners| label_by(&faces, corners),
+    )
+}
+
+/// A C-section along y: both flanges run to +x from the web x ∈ [0, THICK].
+fn c_section() -> ShellizeMesh {
+    fn low(corners: [[f64; 3]; 3]) -> bool {
+        corners.iter().all(|point| point[2] <= THICK + 1e-9)
+    }
+    fn high(corners: [[f64; 3]; 3]) -> bool {
+        corners
+            .iter()
+            .all(|point| point[2] >= HEIGHT - THICK - 1e-9)
+    }
+    let faces: [FaceTest; 10] = [
+        (2, 0.0, anywhere),            // 1 bottom flange outer
+        (2, THICK, anywhere),          // 2 bottom flange inner
+        (0, WIDTH + THICK, low),       // 3 bottom flange end
+        (0, 0.0, anywhere),            // 4 web outer
+        (0, THICK, anywhere),          // 5 web inner
+        (2, HEIGHT - THICK, anywhere), // 6 top flange inner
+        (2, HEIGHT, anywhere),         // 7 top flange outer
+        (0, WIDTH + THICK, high),      // 8 top flange end
+        (1, 0.0, anywhere),            // 9 section end
+        (1, LENGTH, anywhere),         // 10 section end
+    ];
+    boxes_labelled(
+        &[
+            section_piece([0.0, 0.0, 0.0], [WIDTH + THICK, LENGTH, THICK], [14, 4, 2]),
+            section_piece(
+                [0.0, 0.0, THICK],
+                [THICK, LENGTH, HEIGHT - THICK],
+                [2, 4, 13],
+            ),
+            section_piece(
+                [0.0, 0.0, HEIGHT - THICK],
+                [WIDTH + THICK, LENGTH, HEIGHT],
+                [14, 4, 2],
+            ),
+        ],
+        |corners| label_by(&faces, corners),
+    )
+}
+
+fn extract_section(mesh: &ShellizeMesh) -> ShellExtraction {
+    assert!(
+        !mesh.surface_faces().contains(&0),
+        "every boundary triangle labelled"
+    );
+    extract_thin_wall_shells(
+        mesh,
+        &ExtractOptions {
+            max_wall: MAX_WALL,
+            shell_body_ids: Some(vec![1]),
+        },
+    )
+    .expect("extraction")
+}
+
+/// The three walls' mid-planes: web x = t/2, flanges z = t/2 and h − t/2.
+/// Returns which of them a facet lies on: 0 bottom flange, 1 web, 2 top.
+fn wall_of_facet(shells: &ShellExtraction, facet: usize) -> Option<usize> {
+    let corners = shells.triangles[facet].map(|node| shells.vertices[node]);
+    let on = |axis: usize, at: f64| corners.iter().all(|point| close(point[axis], at));
+    [
+        (2, THICK / 2.0),
+        (0, THICK / 2.0),
+        (2, HEIGHT - THICK / 2.0),
+    ]
+    .iter()
+    .position(|&(axis, at)| on(axis, at))
+}
+
+/// The section's mid-surface, checked wall by wall: every facet on its wall's
+/// mid-plane, each flange ending at the web's mid-plane (no overhang past it,
+/// no gap before it), the web ending at both flanges' mid-planes, and each
+/// corner line a facet edge of exactly the web and that flange.
+fn assert_welded_section(shells: &ShellExtraction, flange_reach: [[f64; 2]; 2]) {
+    assert_eq!(
+        shells.walls.len(),
+        3,
+        "web and both flanges: {:?}",
+        shells.walls
+    );
+    let mut span: [[f64; 2]; 3] = [[f64::INFINITY, f64::NEG_INFINITY]; 3];
+    let mut nodes_of: [HashSet<usize>; 3] = [HashSet::new(), HashSet::new(), HashSet::new()];
+    for (facet, tri) in shells.triangles.iter().enumerate() {
+        let wall = wall_of_facet(shells, facet).expect("every facet on a wall mid-plane");
+        // Flanges measured along x, the web along z.
+        let axis = if wall == 1 { 2 } else { 0 };
+        for &node in tri {
+            let value = shells.vertices[node][axis];
+            span[wall] = [span[wall][0].min(value), span[wall][1].max(value)];
+            nodes_of[wall].insert(node);
+        }
+    }
+    for (flange, reach) in [0, 2].into_iter().zip(flange_reach) {
+        assert!(
+            close(span[flange][0], reach[0]) && close(span[flange][1], reach[1]),
+            "flange {flange} spans x {:?}, expected {reach:?}",
+            span[flange]
+        );
+    }
+    assert!(
+        close(span[1][0], THICK / 2.0) && close(span[1][1], HEIGHT - THICK / 2.0),
+        "web spans z {:?}, expected [THICK/2, HEIGHT − THICK/2]",
+        span[1]
+    );
+    // Each corner node lies on both walls' mid-planes.
+    for (flange, height) in [(0, THICK / 2.0), (2, HEIGHT - THICK / 2.0)] {
+        let corner: Vec<usize> = nodes_of[1]
+            .intersection(&nodes_of[flange])
+            .copied()
+            .collect();
+        assert!(!corner.is_empty(), "web and flange {flange} share no node");
+        for node in &corner {
+            let vertex = shells.vertices[*node];
+            assert!(
+                close(vertex[0], THICK / 2.0) && close(vertex[2], height),
+                "corner node {vertex:?} off the mid-plane crossing (x {}, z {height})",
+                THICK / 2.0
+            );
+        }
+        let reaches = |end: f64| {
+            corner
+                .iter()
+                .any(|&node| close(shells.vertices[node][1], end))
+        };
+        assert!(
+            reaches(0.0) && reaches(LENGTH),
+            "corner line runs the full length"
+        );
+    }
+    // Conforming corner lines: each edge along one is used by two facets.
+    let mut uses: HashMap<(usize, usize), usize> = HashMap::new();
+    for tri in &shells.triangles {
+        for corner in 0..3 {
+            let (first, second) = (tri[corner], tri[(corner + 1) % 3]);
+            *uses
+                .entry((first.min(second), first.max(second)))
+                .or_insert(0) += 1;
+        }
+    }
+    for (&(first, second), &count) in &uses {
+        let [start, end] = [first, second].map(|node| shells.vertices[node]);
+        let on_corner = close(start[0], THICK / 2.0)
+            && close(end[0], THICK / 2.0)
+            && close(start[2], end[2])
+            && (close(start[2], THICK / 2.0) || close(start[2], HEIGHT - THICK / 2.0));
+        if on_corner {
+            assert_eq!(
+                count, 2,
+                "corner edge {start:?}–{end:?} used by {count} facets"
+            );
+        }
+    }
+}
+
+/// The Z-section: the bottom flange runs from its end (x = −WIDTH) to the web's
+/// mid-plane, the top flange from the web's mid-plane to its end (x = WIDTH + THICK).
+#[test]
+fn z_section_welds_at_both_corners() {
+    let mesh = z_section();
+    let shells = extract_section(&mesh);
+    assert_welded_section(
+        &shells,
+        [[-WIDTH, THICK / 2.0], [THICK / 2.0, WIDTH + THICK]],
+    );
+}
+
+/// The Z-section's corner blocks are covered by the walls: no tet is lost.
+#[test]
+fn z_section_corner_tets_are_covered() {
+    let mesh = z_section();
+    let shells = extract_section(&mesh);
+    let tets = shell_body_tets(&mesh, &shells).expect("fully covered");
+    assert_eq!(tets.len(), mesh.tets().len());
+}
+
+/// The C-section: both flanges run from the web's mid-plane to their ends.
+#[test]
+fn c_section_welds_at_both_corners() {
+    let mesh = c_section();
+    let shells = extract_section(&mesh);
+    assert_welded_section(
+        &shells,
+        [[THICK / 2.0, WIDTH + THICK], [THICK / 2.0, WIDTH + THICK]],
+    );
+}
+
+/// The C-section's corner blocks are covered by the walls: no tet is lost.
+#[test]
+fn c_section_corner_tets_are_covered() {
+    let mesh = c_section();
+    let shells = extract_section(&mesh);
+    let tets = shell_body_tets(&mesh, &shells).expect("fully covered");
+    assert_eq!(tets.len(), mesh.tets().len());
+}
+
+/// A small tet of the shelled body centred at `centre`, 0.05 along each axis.
+fn small_tet(centre: [f64; 3]) -> ShellizeMesh {
+    let size = 0.05;
+    let vertices: Vec<f64> = [
+        [0.0, 0.0, 0.0],
+        [size, 0.0, 0.0],
+        [0.0, size, 0.0],
+        [0.0, 0.0, size],
+    ]
+    .iter()
+    .flat_map(|offset| (0..3).map(move |axis| centre[axis] + offset[axis] - size / 4.0))
+    .collect();
+    ShellizeMesh::new(&vertices, &[0, 1, 2, 3], &[1], &[], &[]).expect("one tet")
+}
+
+/// Two unit-thick walls meeting at an L along the y axis — mid-planes z = 0
+/// (running to +x) and x = 0 (running to +z) — as shell facets, with one small
+/// tet of the shelled body centred at `centre`.
+fn corner_with_tet(centre: [f64; 3]) -> (ShellizeMesh, ShellExtraction) {
+    // Facets: wall 1 in z = 0 over x ∈ [0, 2], wall 2 in x = 0 over z ∈ [0, 2],
+    // sharing the edge (0,0,0)–(0,1,0).
+    let shells = ShellExtraction::from_parts(
+        Some(1),
+        Vec::new(),
+        &[
+            0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0, 0.0, 0.0, 2.0, 1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 1.0,
+            2.0,
+        ],
+        &[0, 2, 1, 1, 2, 3, 0, 1, 4, 1, 5, 4],
+        &[1.0; 4],
+        &[1, 1, 1, 1, 2, 2],
+        &[1, 1, 2, 2],
+    )
+    .expect("facets");
+    (small_tet(centre), shells)
+}
+
+/// The outer corner block of an L — within half a thickness of both walls'
+/// mid-planes — is wall material, though up to √2·t/2 from the mid-surfaces.
+#[test]
+fn outer_corner_block_is_covered() {
+    let (mesh, shells) = corner_with_tet([-0.4, 0.5, -0.4]);
+    assert_eq!(shell_wall_tets(&mesh, &shells, 1.0).expect("grid").len(), 0);
+    shell_body_tets(&mesh, &shells).expect("the corner block is covered");
+}
+
+/// Material beside the corner but outside the corner block (a tab sticking
+/// out past one wall's mid-plane) is no wall's: the body is refused.
+#[test]
+fn material_beside_the_corner_block_is_refused() {
+    let (mesh, shells) = corner_with_tet([-0.6, 0.5, -0.1]);
+    let error = shell_body_tets(&mesh, &shells).expect_err("outside the corner block");
+    assert!(matches!(
+        error,
+        ShellizeError::UncoveredShellBody { lost: 1, .. }
+    ));
+}
+
+// ── Three-wall corner (KOF-559) ───────────────────────────────────────────────
+//
+// An open box corner: a base plate and two perpendicular side walls, all one
+// Shell body. A node on the edge between two kept faces, inside the corner
+// block of the third wall, reaches two L-corners with different walls: it
+// must take both other walls' mid-planes and join both corner lines' welds.
+
+/// Wall thickness, base plate side length and side wall height. Three cells
+/// through the thickness, so no grid plane lies on a mid-plane: the nodes in
+/// the corner block reach it only through the corner weld, as on a Netgen mesh.
+const BOX_THICK: f64 = 3.0;
+const BOX: f64 = 30.0;
+const BOX_HEIGHT: f64 = 30.0;
+
+/// Base plate z ∈ [0, t] over x, y ∈ [0, BOX]; wall X at x ∈ [0, t], wall Y
+/// at y ∈ [0, t] (from x = t on), both up to `BOX_HEIGHT`. One 1 mm grid, so the
+/// pieces share their interface nodes.
+fn open_box_corner() -> ShellizeMesh {
+    let faces: [FaceTest; 9] = [
+        (2, 0.0, anywhere),        // 1 base outer
+        (2, BOX_THICK, anywhere),  // 2 base inner
+        (0, 0.0, anywhere),        // 3 wall X outer
+        (0, BOX_THICK, anywhere),  // 4 wall X inner
+        (1, 0.0, anywhere),        // 5 wall Y outer
+        (1, BOX_THICK, anywhere),  // 6 wall Y inner
+        (0, BOX, anywhere),        // 7 end of base and wall Y
+        (1, BOX, anywhere),        // 8 end of base and wall X
+        (2, BOX_HEIGHT, anywhere), // 9 top of both side walls
+    ];
+    boxes_labelled(
+        &[
+            section_piece([0.0, 0.0, 0.0], [BOX, BOX, BOX_THICK], [30, 30, 3]),
+            section_piece(
+                [0.0, 0.0, BOX_THICK],
+                [BOX_THICK, BOX, BOX_HEIGHT],
+                [3, 30, 27],
+            ),
+            section_piece(
+                [BOX_THICK, 0.0, BOX_THICK],
+                [BOX, BOX_THICK, BOX_HEIGHT],
+                [27, 3, 27],
+            ),
+        ],
+        |corners| label_by(&faces, corners),
+    )
+}
+
+/// The three mid-planes: base z = t/2, wall X x = t/2, wall Y y = t/2.
+const BOX_MID_PLANES: [(usize, f64); 3] = [
+    (2, BOX_THICK / 2.0),
+    (0, BOX_THICK / 2.0),
+    (1, BOX_THICK / 2.0),
+];
+
+/// Which mid-plane a facet lies on: 0 base, 1 wall X, 2 wall Y.
+fn box_wall_of_facet(shells: &ShellExtraction, facet: usize) -> Option<usize> {
+    let corners = shells.triangles[facet].map(|node| shells.vertices[node]);
+    BOX_MID_PLANES
+        .iter()
+        .position(|&(axis, at)| corners.iter().all(|point| close(point[axis], at)))
+}
+
+/// The shared vertex lands where all three mid-planes meet and is a node of
+/// all three corner lines; every facet lies on its wall's mid-plane, no wall
+/// stops short of or overhangs another's mid-plane, and each corner line is
+/// conforming (each edge on it used by facets of exactly its two walls).
+#[test]
+fn open_box_corner_welds_at_the_three_wall_vertex() {
+    let mesh = open_box_corner();
+    let shells = extract_section(&mesh);
+    assert_eq!(
+        shells.walls.len(),
+        3,
+        "base and both side walls: {:?}",
+        shells.walls
+    );
+    let mut nodes_of: [HashSet<usize>; 3] = [HashSet::new(), HashSet::new(), HashSet::new()];
+    let mut walls_of_edge: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+    for (facet, tri) in shells.triangles.iter().enumerate() {
+        let corners = tri.map(|node| shells.vertices[node]);
+        let wall = box_wall_of_facet(&shells, facet)
+            .unwrap_or_else(|| panic!("facet {corners:?} on no wall mid-plane"));
+        nodes_of[wall].extend(tri);
+        for corner in 0..3 {
+            let (first, second) = (tri[corner], tri[(corner + 1) % 3]);
+            walls_of_edge
+                .entry((first.min(second), first.max(second)))
+                .or_default()
+                .push(wall);
+        }
+    }
+    for (wall, nodes) in nodes_of.iter().enumerate() {
+        for (other, &(axis, at)) in BOX_MID_PLANES.iter().enumerate() {
+            if other == wall {
+                continue;
+            }
+            let low = nodes
+                .iter()
+                .map(|&node| shells.vertices[node][axis])
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                close(low, at),
+                "wall {wall} ends at {low} along axis {axis}, not on wall {other}'s mid-plane {at}"
+            );
+        }
+    }
+    let at_vertex: Vec<usize> = (0..shells.vertices.len())
+        .filter(|&node| (0..3).all(|axis| close(shells.vertices[node][axis], BOX_THICK / 2.0)))
+        .collect();
+    assert_eq!(
+        at_vertex.len(),
+        1,
+        "one node where the three mid-planes meet, found {at_vertex:?}"
+    );
+    let shared = at_vertex[0];
+    for (first, second) in [(0, 1), (0, 2), (1, 2)] {
+        let line: Vec<usize> = nodes_of[first]
+            .intersection(&nodes_of[second])
+            .copied()
+            .collect();
+        assert!(
+            line.contains(&shared),
+            "corner line of walls {first} and {second} misses the shared vertex"
+        );
+        let [(axis_a, at_a), (axis_b, at_b)] = [BOX_MID_PLANES[first], BOX_MID_PLANES[second]];
+        for &node in &line {
+            let point = shells.vertices[node];
+            assert!(
+                close(point[axis_a], at_a) && close(point[axis_b], at_b),
+                "corner node {point:?} of walls {first} and {second} off their mid-plane crossing"
+            );
+        }
+    }
+    for (&(first, second), walls) in &walls_of_edge {
+        let [start, end] = [first, second].map(|node| shells.vertices[node]);
+        let on_walls: Vec<usize> = (0..3)
+            .filter(|&wall| {
+                let (axis, at) = BOX_MID_PLANES[wall];
+                close(start[axis], at) && close(end[axis], at)
+            })
+            .collect();
+        if on_walls.len() == 2 {
+            let mut used = walls.clone();
+            used.sort_unstable();
+            assert_eq!(
+                used, on_walls,
+                "corner edge {start:?}–{end:?} used by facets of walls {walls:?}"
+            );
+        }
+    }
+}
+
+/// Three unit-thick walls meeting at the origin — mid-planes z = 0, x = 0 and
+/// y = 0, each one facet in the positive octant — with one small tet of the
+/// shelled body centred at `centre`.
+fn vertex_with_tet(centre: [f64; 3]) -> (ShellizeMesh, ShellExtraction) {
+    let shells = ShellExtraction::from_parts(
+        Some(1),
+        Vec::new(),
+        &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        &[0, 2, 1, 0, 3, 2, 0, 1, 3],
+        &[1.0; 3],
+        &[1, 1, 2, 3],
+        &[1, 2, 3],
+    )
+    .expect("facets");
+    (small_tet(centre), shells)
+}
+
+/// The outer corner cube of a three-wall vertex — within half a thickness of
+/// all three mid-planes, beyond the end of every corner line — is wall
+/// material, though up to √3·t/2 from the mid-surfaces.
+#[test]
+fn outer_vertex_block_is_covered() {
+    let (mesh, shells) = vertex_with_tet([-0.4, -0.4, -0.4]);
+    assert_eq!(shell_wall_tets(&mesh, &shells, 1.0).expect("grid").len(), 0);
+    shell_body_tets(&mesh, &shells).expect("the vertex block is covered");
+}
+
+/// Material past one wall's mid-plane by more than half its thickness, though
+/// beside the vertex block, is no wall's: the body is refused.
+#[test]
+fn material_beside_the_vertex_block_is_refused() {
+    let (mesh, shells) = vertex_with_tet([-0.6, -0.4, -0.4]);
+    let error = shell_body_tets(&mesh, &shells).expect_err("outside the vertex block");
+    assert!(matches!(
+        error,
+        ShellizeError::UncoveredShellBody { lost: 1, .. }
+    ));
+}
+
+/// The corner blocks, including the cube where all three walls overlap, are
+/// covered by the walls: no tet is lost.
+#[test]
+fn open_box_corner_tets_are_covered() {
+    let mesh = open_box_corner();
+    let shells = extract_section(&mesh);
+    let tets = shell_body_tets(&mesh, &shells).expect("fully covered");
+    assert_eq!(tets.len(), mesh.tets().len());
 }

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The SIMP optimization loop, `min_compliance` or `min_volume`, optionally
-//! stress-constrained. Port of the C++ engine's `topology_optimize.cpp`.
+//! stress-constrained.
 //!
 //! One iteration:
 //! 1. SIMP-penalized solve → compliance c and dc/dρ;
@@ -19,17 +19,30 @@
 //! filter is a heuristic tuned for compliance; applied to the mixed-sign
 //! stress gradient it is no longer a derivative and MMA stalls.
 //!
+//! A projected run (KOF-249) filters densities too and projects ρ̃ to the
+//! analysed ρ̄ ([`super::projection`]), with every gradient, the volume's
+//! included, chained back through both. Its β rises in stages, and the run
+//! converges only at the last β.
+//!
 //! [`SimpOptimizer`] runs one iteration per [`SimpOptimizer::step`], so the
 //! caller can report progress and show the design between iterations.
 
 use crate::error::FemError;
+use crate::extremum::largest;
 
-use super::filter::{default_filter_radius, DensityFilter};
+use super::filter::{
+    mean_element_size, DensityFilter, FILTER_RADIUS_IN_ELEMENT_SIZES,
+    PROJECTED_FILTER_RADIUS_IN_ELEMENT_SIZES,
+};
 use super::formulation::{
     constraint_count, formulate, FormulationInputs, Objective, COMPLIANCE_LIMIT_SLACK,
     STRESS_LIMIT_SLACK, VOLUME_LIMIT_SLACK,
 };
+use super::load_path::{load_path_joined, ElementTopology};
 use super::mma::Mma;
+use super::projection::{
+    chain_projected_sensitivity, BetaContinuation, HeavisideProjection, ProjectionSettings,
+};
 use super::simp::{ComplianceEvaluation, SimpModel};
 use super::stress::StressConstraint;
 use super::topology_error;
@@ -45,6 +58,74 @@ pub trait DesignModel {
     fn centroids(&self) -> &[[f64; 3]];
     /// Unknowns of each solve.
     fn dof_count(&self) -> usize;
+    /// Nodes of the mesh the elements are numbered over.
+    fn node_count(&self) -> usize;
+    /// An element's nodes; a node may come more than once.
+    fn element_nodes(&self, element: usize) -> impl Iterator<Item = usize> + '_;
+    /// An element's corner nodes, each once: what its faces are made of.
+    fn element_corners(&self, element: usize) -> Vec<usize>;
+    /// Per node: whether an applied load acts there (a non-zero force), and
+    /// whether a support holds a DOF there.
+    fn loaded_and_held_nodes(&self) -> (Vec<bool>, Vec<bool>);
+    /// The node groups couplings tie together, each its reference node and
+    /// the nodes it grips; none unless the model has couplings.
+    fn coupled_node_groups(&self) -> Vec<Vec<usize>> {
+        Vec::new()
+    }
+    /// Whether each node carries a support or an applied load.
+    fn nodes_at_loads_and_supports(&self) -> Vec<bool> {
+        let (loaded, held) = self.loaded_and_held_nodes();
+        loaded
+            .iter()
+            .zip(&held)
+            .map(|(&loaded, &held)| loaded || held)
+            .collect()
+    }
+    /// The elements' corners, the couplings, and where loads and supports
+    /// act: what [`load_path_joined`] reads.
+    fn topology(&self) -> ElementTopology {
+        let (loaded, held) = self.loaded_and_held_nodes();
+        ElementTopology {
+            corners: (0..self.element_count())
+                .map(|element| self.element_corners(element))
+                .collect(),
+            links: self.coupled_node_groups(),
+            loaded,
+            held,
+        }
+    }
+    /// The elements with a node that carries a support or an applied load,
+    /// in ascending order: what [`KeepSolid::AtLoadsAndSupports`] keeps solid.
+    fn elements_at_loads_and_supports(&self) -> Vec<usize> {
+        let marked = self.nodes_at_loads_and_supports();
+        super::elements_touching(
+            self.element_count(),
+            |element| self.element_nodes(element),
+            |node| marked[node],
+        )
+    }
+    /// The elements with a node in `nodes`, in ascending order: what
+    /// [`KeepSolid::AtNodes`] keeps solid.
+    ///
+    /// # Errors
+    /// A node off the mesh.
+    fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError> {
+        let marked = super::node_mask(self.node_count(), nodes)?;
+        Ok(super::elements_touching(
+            self.element_count(),
+            |element| self.element_nodes(element),
+            |node| marked[node],
+        ))
+    }
+    /// The length the default filter radius is a multiple of: the cube root
+    /// of the mean element volume, unless the domain measures its elements
+    /// otherwise.
+    ///
+    /// # Errors
+    /// As [`mean_element_size`].
+    fn mean_element_size(&self) -> Result<f64, FemError> {
+        mean_element_size(self.volumes())
+    }
     /// Solve K(ρ)·u = f and return the compliance and its sensitivities.
     ///
     /// # Errors
@@ -55,6 +136,20 @@ pub trait DesignModel {
         penalty: f64,
         emin_rel: f64,
     ) -> Result<ComplianceEvaluation, FemError>;
+    /// [`DesignModel::evaluate_compliance`] of a design unrelated to the
+    /// run's, leaving the solver state the run carries between its designs
+    /// as it was. A model that carries none evaluates as usual.
+    ///
+    /// # Errors
+    /// As [`DesignModel::evaluate_compliance`].
+    fn evaluate_compliance_alone(
+        &mut self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+    ) -> Result<ComplianceEvaluation, FemError> {
+        self.evaluate_compliance(rho, penalty, emin_rel)
+    }
     /// The all-solid model that evaluates the stress constraint, or `None`
     /// where the constraint is not supported.
     fn stress_model(&mut self) -> Option<&mut SimpModel>;
@@ -77,6 +172,33 @@ impl DesignModel for SimpModel {
         self.mesh().dof_count()
     }
 
+    fn node_count(&self) -> usize {
+        self.mesh().node_count()
+    }
+
+    fn element_nodes(&self, element: usize) -> impl Iterator<Item = usize> + '_ {
+        self.mesh()
+            .element_nodes(element)
+            .iter()
+            .map(|&node| node as usize)
+    }
+
+    /// A quadratic tet lists 10 nodes and a quadratic hexahedron 20,
+    /// corners first.
+    fn element_corners(&self, element: usize) -> Vec<usize> {
+        let nodes = self.mesh().element_nodes(element);
+        let corners = match nodes.len() {
+            10 => 4,
+            20 => 8,
+            count => count,
+        };
+        nodes[..corners].iter().map(|&node| node as usize).collect()
+    }
+
+    fn loaded_and_held_nodes(&self) -> (Vec<bool>, Vec<bool>) {
+        Self::loaded_and_held_nodes(self)
+    }
+
     fn evaluate_compliance(
         &mut self,
         rho: &[f64],
@@ -86,9 +208,33 @@ impl DesignModel for SimpModel {
         Self::evaluate_compliance(self, rho, penalty, emin_rel)
     }
 
+    fn evaluate_compliance_alone(
+        &mut self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+    ) -> Result<ComplianceEvaluation, FemError> {
+        Self::evaluate_compliance_alone(self, rho, penalty, emin_rel)
+    }
+
     fn stress_model(&mut self) -> Option<&mut SimpModel> {
         Some(self)
     }
+}
+
+/// Which elements a run keeps solid where its loads and supports act
+/// (KOF-644).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeepSolid {
+    /// The elements with a node that carries a support or an applied load
+    /// ([`DesignModel::elements_at_loads_and_supports`]): every load is
+    /// introduced at its nodes, as on a solid or a 2D part.
+    AtLoadsAndSupports,
+    /// The elements with a node in the list
+    /// ([`DesignModel::elements_at_nodes`]), in the model's node numbering:
+    /// for a model where a load acts on the design itself, a pressure on a
+    /// shell, whose nodes the caller leaves out.
+    AtNodes(Vec<usize>),
 }
 
 /// The settings of one run; [`SimpSettings::default`] holds the ADR-0002
@@ -98,12 +244,15 @@ pub struct SimpSettings {
     pub objective: Objective,
     /// `min_compliance`: the target `Σρ_e·V_e` / `ΣV_e`, in (0, 1].
     pub volume_fraction: f64,
-    /// `min_volume`: `c_allow` (> 0); 0 means none, allowed only with a stress limit.
-    pub compliance_limit: f64,
+    /// `min_volume`: `c_allow` (> 0); `None` only together with a stress limit.
+    /// `min_compliance` has no compliance row and takes `None`.
+    pub compliance_limit: Option<f64>,
     /// SIMP penalty p.
     pub penalty: f64,
-    /// `r_min` in model length units; ≤ 0 → 1.5 mean element sizes.
-    pub filter_radius: f64,
+    /// `r_min` in model length units (> 0); `None` takes 1.5 mean element sizes
+    /// ([`default_filter_radius`]), or 2 on a projected run
+    /// ([`PROJECTED_FILTER_RADIUS_IN_ELEMENT_SIZES`]).
+    pub filter_radius: Option<f64>,
     pub move_limit: f64,
     pub max_iterations: usize,
     /// Convergence on max|Δρ|.
@@ -116,7 +265,15 @@ pub struct SimpSettings {
     /// variables but count toward the volume and take part in the filter.
     pub passive_solid: Vec<usize>,
     pub passive_void: Vec<usize>,
+    /// The elements kept solid where the loads and supports act, except
+    /// those the passive lists already pin. `None`: every element is left to
+    /// the design.
+    pub keep_solid: Option<KeepSolid>,
     pub stress: Option<StressConstraint>,
+    /// Project the density-filtered design toward void and solid; `None`
+    /// keeps Sigmund's sensitivity filter (or, with a stress limit, the
+    /// density filter alone).
+    pub projection: Option<ProjectionSettings>,
     /// Report the design for display every this many iterations (and always
     /// the last one).
     pub stream_every: usize,
@@ -127,9 +284,9 @@ impl Default for SimpSettings {
         Self {
             objective: Objective::MinCompliance,
             volume_fraction: 0.5,
-            compliance_limit: 0.0,
+            compliance_limit: None,
             penalty: 3.0,
-            filter_radius: 0.0,
+            filter_radius: None,
             move_limit: 0.2,
             max_iterations: 100,
             tolerance: 0.01,
@@ -137,14 +294,17 @@ impl Default for SimpSettings {
             rho_min: 0.0,
             passive_solid: Vec::new(),
             passive_void: Vec::new(),
+            keep_solid: None,
             stress: None,
+            projection: None,
             stream_every: 1,
         }
     }
 }
 
 /// One analysed design in the history. `compliance` is c(ρ), `volume` the
-/// volume fraction, `max_change` max|Δρ| of the step that followed. A
+/// volume fraction, `max_change` max|Δρ| of the step that followed (of the
+/// analysed density ρ̄ in a projected run, else of the design variable). A
 /// stress-constrained run also records the normalized aggregate the
 /// constraint bounds (`stress`) and the true max relaxed von Mises stress
 /// (`max_stress`), both in stress units.
@@ -156,6 +316,9 @@ pub struct HistoryEntry {
     pub max_change: f64,
     pub stress: Option<f64>,
     pub max_stress: Option<f64>,
+    /// The projection sharpness β the design was analysed at, in a projected
+    /// run.
+    pub beta: Option<f64>,
 }
 
 /// What one [`SimpOptimizer::step`] did.
@@ -185,7 +348,17 @@ pub struct SimpResult {
     pub iterations: usize,
     /// Stopped on the tolerance, not the cap.
     pub converged: bool,
+    /// On a converged projected run: the returned design does not carry
+    /// every load to a support through shared faces ([`load_path_joined`] at
+    /// ρ ≥ 0.5). `None` on a run without projection, whose gray band the
+    /// check cannot read, and on a run that stopped short of convergence,
+    /// still gray at a lower β.
+    pub load_path_broken: Option<bool>,
 }
+
+/// The density the load-path check counts as material: the app's default
+/// display threshold, so the check reads the design the user sees.
+pub const LOAD_PATH_DENSITY: f64 = 0.5;
 
 /// Run a whole optimization, handing the design to `on_density` as
 /// [`SimpSettings::stream_every`] asks.
@@ -240,11 +413,16 @@ pub struct SimpOptimizer<M: DesignModel = SimpModel> {
     xfull: Vec<f64>,
     /// The design the last step analysed (before the first: the start).
     rho: Vec<f64>,
+    /// Its density-filtered field ρ̃, in a projected run.
+    filtered: Vec<f64>,
+    /// The β schedule of a projected run.
+    continuation: Option<BetaContinuation>,
     /// The MMA step the last step took, applied when the next one starts.
     next_design: Option<Vec<f64>>,
     total_volume: f64,
     volume_cap: f64,
-    has_compliance_limit: bool,
+    /// `c_allow` of a `min_volume` run that has one.
+    compliance_limit: Option<f64>,
     stress_excluded: Vec<bool>,
     /// Adaptive normalization `c_k` (Le et al. eq. 17); unset before the first.
     stress_norm: Option<f64>,
@@ -257,6 +435,7 @@ pub struct SimpOptimizer<M: DesignModel = SimpModel> {
     best_feasible: Option<Feasible>,
     finished: bool,
     converged: bool,
+    load_path_broken: Option<bool>,
 }
 
 impl<M: DesignModel> SimpOptimizer<M> {
@@ -270,7 +449,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
     /// volume fraction, or no design variables.
     #[allow(
         clippy::too_many_lines,
-        reason = "the setting checks of the C++ loop, one after the other"
+        reason = "the setting checks, one after the other"
     )]
     pub fn new(mut model: M, settings: &SimpSettings) -> Result<Self, FemError> {
         let settings = settings.clone();
@@ -283,15 +462,22 @@ impl<M: DesignModel> SimpOptimizer<M> {
                 settings.volume_fraction
             )));
         }
-        let has_compliance_limit = min_volume && settings.compliance_limit > 0.0;
-        if min_volume
-            && (!settings.compliance_limit.is_finite()
-                || settings.compliance_limit < 0.0
-                || (settings.compliance_limit == 0.0 && settings.stress.is_none()))
-        {
+        let compliance_limit = settings.compliance_limit;
+        if let Some(limit) = compliance_limit {
+            if !min_volume {
+                return Err(topology_error(
+                    "the min_compliance objective takes no compliance limit — it minimizes \
+                     compliance; a limit bounds the min_volume objective",
+                ));
+            }
+            if !(limit.is_finite() && limit > 0.0) {
+                return Err(topology_error(format!(
+                    "the compliance limit must be finite and positive, got {limit}"
+                )));
+            }
+        } else if min_volume && settings.stress.is_none() {
             return Err(topology_error(
-                "the min_volume objective needs a finite, positive compliance limit (or none \
-                 together with a stress limit)",
+                "the min_volume objective needs a compliance limit, a stress limit, or both",
             ));
         }
         if !(settings.rho_min >= 0.0 && settings.rho_min < 1.0) {
@@ -309,8 +495,13 @@ impl<M: DesignModel> SimpOptimizer<M> {
                 "the SIMP penalty must be finite and positive",
             ));
         }
-        if !settings.filter_radius.is_finite() {
-            return Err(topology_error("the filter radius must be finite"));
+        if let Some(radius) = settings.filter_radius {
+            if !positive(radius) {
+                return Err(topology_error(format!(
+                    "the filter radius must be finite and positive, got {radius}; leave it \
+                     unset for 1.5 mean element sizes"
+                )));
+            }
         }
         if !positive(settings.move_limit) {
             return Err(topology_error("the move limit must be finite and positive"));
@@ -326,7 +517,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
         if settings.stress.is_some() && model.stress_model().is_none() {
             return Err(topology_error(
                 "the maximum-stress constraint (constraints.maxStress) is supported for \
-                 all-solid models only — shell and coupled shell/solid models cannot be \
+                 all-solid models only — shell, coupled shell/solid and 2D models cannot be \
                  stress-constrained yet. Remove the stress limit, or optimize an all-solid model",
             ));
         }
@@ -363,6 +554,18 @@ impl<M: DesignModel> SimpOptimizer<M> {
             }
         }
 
+        let continuation = match &settings.projection {
+            None => None,
+            Some(projection) => {
+                HeavisideProjection::new(projection.threshold, projection.beta_start)?;
+                Some(BetaContinuation::new(
+                    projection.beta_start,
+                    projection.beta_max,
+                    projection.stage_iterations,
+                )?)
+            }
+        };
+
         let mut pins = vec![Pin::Active; count];
         for (list, pin, which) in [
             (&settings.passive_solid, Pin::Solid, "solid"),
@@ -382,13 +585,28 @@ impl<M: DesignModel> SimpOptimizer<M> {
                 *slot = pin;
             }
         }
+        let keep = settings.keep_solid.is_some();
+        let kept = match &settings.keep_solid {
+            None => Vec::new(),
+            Some(KeepSolid::AtLoadsAndSupports) => model.elements_at_loads_and_supports(),
+            Some(KeepSolid::AtNodes(nodes)) => model.elements_at_nodes(nodes)?,
+        };
+        for element in kept {
+            if pins[element] == Pin::Active {
+                pins[element] = Pin::Solid;
+            }
+        }
         let active: Vec<usize> = (0..count)
             .filter(|&element| pins[element] == Pin::Active)
             .collect();
         if active.is_empty() {
-            return Err(topology_error(
-                "every element is pinned — no design variables",
-            ));
+            return Err(topology_error(if keep {
+                "every element is pinned — no design variables: every element the regions \
+                 leave to the design touches a support or a load. Stop keeping the elements at \
+                 loads and supports solid"
+            } else {
+                "every element is pinned — no design variables"
+            }));
         }
 
         let volumes = model.volumes();
@@ -404,18 +622,25 @@ impl<M: DesignModel> SimpOptimizer<M> {
             .sum();
         let least = solid_volume + settings.rho_min * (total_volume - solid_volume);
         if !min_volume && least > volume_cap * (1.0 + 1e-9) {
+            let pinned = if keep {
+                "the pinned-solid volume, which includes the elements at loads and supports"
+            } else {
+                "the pinned-solid volume"
+            };
             return Err(topology_error(format!(
                 "volume fraction {} is infeasible — the minimum reachable volume fraction is \
-                 {} given rho_min and the pinned-solid volume",
+                 {} given rho_min and {pinned}",
                 settings.volume_fraction,
                 least / total_volume
             )));
         }
 
-        let filter_radius = if settings.filter_radius > 0.0 {
-            settings.filter_radius
-        } else {
-            default_filter_radius(volumes)?
+        let filter_radius = match settings.filter_radius {
+            Some(radius) => radius,
+            None if settings.projection.is_some() => {
+                PROJECTED_FILTER_RADIUS_IN_ELEMENT_SIZES * model.mean_element_size()?
+            }
+            None => FILTER_RADIUS_IN_ELEMENT_SIZES * model.mean_element_size()?,
         };
         let filter = DensityFilter::new(model.centroids(), filter_radius)?;
 
@@ -435,7 +660,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
         let design: Vec<f64> = active.iter().map(|&element| xfull[element]).collect();
         let rows = constraint_count(
             settings.objective,
-            has_compliance_limit,
+            compliance_limit.is_some(),
             settings.stress.is_some(),
         )?;
         let mma = Mma::new(
@@ -455,10 +680,12 @@ impl<M: DesignModel> SimpOptimizer<M> {
             mma,
             design,
             rho: Vec::new(),
+            filtered: Vec::new(),
+            continuation,
             xfull,
             total_volume,
             volume_cap,
-            has_compliance_limit,
+            compliance_limit,
             stress_excluded,
             stress_norm: None,
             lowest_stress: None,
@@ -469,25 +696,75 @@ impl<M: DesignModel> SimpOptimizer<M> {
             finished: false,
             next_design: None,
             converged: false,
+            load_path_broken: None,
             settings,
         };
-        optimizer.rho = optimizer.physical(&optimizer.xfull)?;
+        (optimizer.filtered, optimizer.rho) = optimizer.physical(&optimizer.xfull)?;
         Ok(optimizer)
     }
 
-    /// The analysed density of a design field: the field itself, or with a
-    /// stress limit its density-filtered form with the passives re-pinned.
-    fn physical(&self, xfull: &[f64]) -> Result<Vec<f64>, FemError> {
-        if self.settings.stress.is_none() {
-            return Ok(xfull.to_vec());
+    /// The projection at the current β of a projected run.
+    fn projection(&self) -> Result<Option<HeavisideProjection>, FemError> {
+        match (&self.settings.projection, &self.continuation) {
+            (Some(projection), Some(continuation)) => Ok(Some(HeavisideProjection::new(
+                projection.threshold,
+                continuation.beta(),
+            )?)),
+            _ => Ok(None),
         }
-        let mut rho = self.filter.filter_density(xfull)?;
+    }
+
+    /// Whether the run filters densities, and chains every gradient back
+    /// through the filter, instead of filtering sensitivities.
+    fn filters_density(&self) -> bool {
+        self.settings.stress.is_some() || self.settings.projection.is_some()
+    }
+
+    /// The filtered field ρ̃ of a design field (empty without the density
+    /// filter) and its analysed density: the field itself, or its
+    /// density-filtered form, projected in a projected run, with the
+    /// passives re-pinned.
+    fn physical(&self, xfull: &[f64]) -> Result<(Vec<f64>, Vec<f64>), FemError> {
+        if !self.filters_density() {
+            return Ok((Vec::new(), xfull.to_vec()));
+        }
+        let (filtered, mut rho) = match self.projection()? {
+            None => {
+                let filtered = self.filter.filter_density(xfull)?;
+                (filtered.clone(), filtered)
+            }
+            Some(projection) => super::projected_density(&self.filter, &projection, xfull)?,
+        };
         for (element, value) in rho.iter_mut().enumerate() {
             if self.pins[element] != Pin::Active {
                 *value = xfull[element];
             }
         }
-        Ok(rho)
+        Ok((filtered, rho))
+    }
+
+    /// The compliance of the full part: every design element solid, the
+    /// passive regions as pinned (KOF-629). A minimum-volume run starts from
+    /// it; a limit is chosen against it. It is the part itself, so it is not
+    /// passed through the run's density filter or projection, which would
+    /// lower the elements beside a void region.
+    ///
+    /// # Errors
+    /// A failed solve.
+    pub fn full_compliance(&mut self) -> Result<f64, FemError> {
+        let rho: Vec<f64> = self
+            .pins
+            .iter()
+            .map(|pin| match pin {
+                Pin::Active | Pin::Solid => 1.0,
+                Pin::Void => self.settings.rho_min,
+            })
+            .collect();
+        let (penalty, emin) = (self.settings.penalty, self.settings.emin_rel);
+        Ok(self
+            .model
+            .evaluate_compliance_alone(&rho, penalty, emin)?
+            .compliance)
     }
 
     /// The filter radius in use (the default when the settings name none).
@@ -528,9 +805,30 @@ impl<M: DesignModel> SimpOptimizer<M> {
         self.converged
     }
 
+    /// On a converged projected run: whether the returned design leaves a
+    /// load without material joined to a support (see
+    /// [`SimpResult::load_path_broken`]). `None` before the run ends, on a
+    /// run without projection and on a run that did not converge.
+    #[must_use]
+    pub fn load_path_broken(&self) -> Option<bool> {
+        self.load_path_broken
+    }
+
+    /// Record the load-path check of the returned design, on a converged
+    /// projected run: convergence needs β at its maximum, so the design is
+    /// crisp.
+    fn check_load_path(&mut self) {
+        if self.converged && self.settings.projection.is_some() {
+            let topology = self.model.topology();
+            self.load_path_broken =
+                Some(!load_path_joined(&topology, &self.rho, LOAD_PATH_DENSITY));
+        }
+    }
+
     #[must_use]
     pub fn into_result(self) -> SimpResult {
         SimpResult {
+            load_path_broken: self.load_path_broken,
             iterations: self.history.len(),
             density: self.rho,
             displacements: self.displacements,
@@ -548,7 +846,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
     /// by the cap.
     #[allow(
         clippy::too_many_lines,
-        reason = "one iteration of the C++ loop, kept whole so the two stay comparable"
+        reason = "one iteration, kept whole so its stages read in order"
     )]
     pub fn step(&mut self) -> Result<StepReport, FemError> {
         if self.finished {
@@ -559,7 +857,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
                 self.xfull[element] = value;
             }
             self.design = next;
-            self.rho = self.physical(&self.xfull)?;
+            (self.filtered, self.rho) = self.physical(&self.xfull)?;
         }
         let iteration = self.history.len() + 1;
         let settings = &self.settings;
@@ -577,15 +875,13 @@ impl<M: DesignModel> SimpOptimizer<M> {
         });
         // Compliance falls with every ρ_e, so full material (iteration 1 of
         // min_volume) is the least any design reaches.
-        if self.has_compliance_limit
-            && iteration == 1
-            && compliance > settings.compliance_limit * (1.0 + 1e-9)
-        {
-            return Err(topology_error(format!(
-                "compliance limit {} is infeasible — even the full-material design has \
-                 compliance {compliance}; raise the limit above that value",
-                settings.compliance_limit
-            )));
+        if let Some(limit) = self.compliance_limit {
+            if iteration == 1 && compliance > limit * (1.0 + 1e-9) {
+                return Err(topology_error(format!(
+                    "compliance limit {limit} is infeasible — even the full-material design \
+                     has compliance {compliance}; raise the limit above that value"
+                )));
+            }
         }
 
         // (1b) The relaxed stress, its aggregate and the adjoint sensitivity.
@@ -620,34 +916,49 @@ impl<M: DesignModel> SimpOptimizer<M> {
         };
 
         // (2) Sensitivities: the sensitivity filter on dc/dρ, or with a stress
-        // limit every gradient chained back through the density filter (the
-        // passives do not depend on x).
+        // limit or a projection every gradient chained back through the
+        // projection and the density filter (the passives do not depend on x).
         let volumes = self.model.volumes();
         let mut dcompliance = evaluation.dcompliance;
         let mut dvolume = Vec::new();
         let mut dstress = Vec::new();
-        match &stress_state {
-            None => self
-                .filter
-                .filter_sensitivity(&self.rho, &mut dcompliance)?,
-            Some((_, norm, evaluated)) => {
-                dvolume = volumes.to_vec();
+        let filters_density = self.filters_density();
+        if filters_density {
+            dvolume = volumes.to_vec();
+            if let Some((_, norm, evaluated)) = &stress_state {
                 dstress = evaluated
                     .daggregate
                     .iter()
                     .map(|value| value * norm)
                     .collect();
-                for element in 0..count {
-                    if self.pins[element] != Pin::Active {
-                        dcompliance[element] = 0.0;
-                        dvolume[element] = 0.0;
-                        dstress[element] = 0.0;
+            }
+            for element in 0..count {
+                if self.pins[element] != Pin::Active {
+                    dcompliance[element] = 0.0;
+                    dvolume[element] = 0.0;
+                    if let Some(value) = dstress.get_mut(element) {
+                        *value = 0.0;
                     }
                 }
-                self.filter.chain_density_sensitivity(&mut dcompliance)?;
-                self.filter.chain_density_sensitivity(&mut dvolume)?;
-                self.filter.chain_density_sensitivity(&mut dstress)?;
             }
+            let projection = self.projection()?;
+            for gradient in [&mut dcompliance, &mut dvolume, &mut dstress] {
+                if gradient.is_empty() {
+                    continue;
+                }
+                match &projection {
+                    None => self.filter.chain_density_sensitivity(gradient)?,
+                    Some(projection) => chain_projected_sensitivity(
+                        &self.filter,
+                        projection,
+                        &self.filtered,
+                        gradient,
+                    )?,
+                }
+            }
+        } else {
+            self.filter
+                .filter_sensitivity(&self.rho, &mut dcompliance)?;
         }
         let used_volume: f64 = self
             .rho
@@ -667,13 +978,9 @@ impl<M: DesignModel> SimpOptimizer<M> {
             used_volume,
             compliance,
             dcompliance: &dcompliance,
-            dvolume: stress_state.as_ref().map(|_| dvolume.as_slice()),
+            dvolume: filters_density.then_some(dvolume.as_slice()),
             volume_cap: self.volume_cap,
-            compliance_limit: if self.has_compliance_limit {
-                settings.compliance_limit
-            } else {
-                0.0
-            },
+            compliance_limit: self.compliance_limit,
             compliance_scale,
             stress: stress_measure.map(|measure| (measure, dstress.as_slice())),
         })?;
@@ -682,11 +989,31 @@ impl<M: DesignModel> SimpOptimizer<M> {
         let next = self
             .mma
             .update(&self.design, step.f0, &step.df0, &step.fval, &step.dfdx)?;
-        let max_change = next
-            .iter()
-            .zip(&self.design)
-            .map(|(new, old)| (new - old).abs())
-            .fold(0.0, f64::max);
+        let max_change = if self.settings.projection.is_some() {
+            // The density filter smooths away part of every step in x, so a
+            // projected run measures the step on the analysed density, as
+            // Ferrari & Sigmund (2020, section 3.3) take their residual on the
+            // physical field.
+            let mut stepped = self.xfull.clone();
+            for (&element, &value) in self.active.iter().zip(&next) {
+                stepped[element] = value;
+            }
+            let (_, analysed) = self.physical(&stepped)?;
+            largest(
+                0.0,
+                analysed
+                    .iter()
+                    .zip(&self.rho)
+                    .map(|(new, old)| (new - old).abs()),
+            )
+        } else {
+            largest(
+                0.0,
+                next.iter()
+                    .zip(&self.design)
+                    .map(|(new, old)| (new - old).abs()),
+            )
+        };
 
         // (4) Record the analysed design.
         let max_stress = stress_state
@@ -702,19 +1029,23 @@ impl<M: DesignModel> SimpOptimizer<M> {
                 .zip(stress_measure)
                 .map(|((stress, _, _), measure)| measure * stress.limit),
             max_stress,
+            beta: self.continuation.as_ref().map(BetaContinuation::beta),
         };
         self.history.push(entry);
         self.displacements = evaluation.displacements;
 
         // A constrained design converges only once it honours its limits.
-        let compliance_ok = !self.has_compliance_limit
-            || compliance <= settings.compliance_limit * (1.0 + COMPLIANCE_LIMIT_SLACK);
+        let compliance_ok = self
+            .compliance_limit
+            .is_none_or(|limit| compliance <= limit * (1.0 + COMPLIANCE_LIMIT_SLACK));
         let stress_ok = match (&settings.stress, max_stress) {
             (Some(stress), Some(peak)) => peak <= stress.limit * (1.0 + STRESS_LIMIT_SLACK),
             _ => true,
         };
+        // The volume is linear in the design variable only without the
+        // stress limit and the projection; then MMA keeps it exactly.
         let volume_ok = min_volume
-            || settings.stress.is_none()
+            || (settings.stress.is_none() && settings.projection.is_none())
             || used_volume <= self.volume_cap * (1.0 + VOLUME_LIMIT_SLACK);
         let feasible = compliance_ok && stress_ok && volume_ok;
         if let Some(peak) = max_stress {
@@ -722,17 +1053,25 @@ impl<M: DesignModel> SimpOptimizer<M> {
                 self.lowest_stress = Some((peak, iteration));
             }
         }
-        if (min_volume || settings.stress.is_some()) && feasible {
+        // A run with limits beyond the volume falls back to its last design
+        // that met them; a capped minimum-compliance run, projected or not,
+        // returns its last design as not converged.
+        let falls_back = min_volume || settings.stress.is_some();
+        if falls_back && feasible {
             self.best_feasible = Some(Feasible {
                 iteration,
                 rho: self.rho.clone(),
                 displacements: self.displacements.clone(),
             });
         }
-        let converged = max_change < settings.tolerance && feasible;
+        let sharpest = self
+            .continuation
+            .as_ref()
+            .is_none_or(BetaContinuation::at_max);
+        let converged = max_change < settings.tolerance && feasible && sharpest;
         let last = converged || iteration >= settings.max_iterations;
 
-        if last && !feasible {
+        if last && !feasible && falls_back {
             let Some(best) = self.best_feasible.take() else {
                 return Err(self.stress_infeasible(iteration));
             };
@@ -744,10 +1083,18 @@ impl<M: DesignModel> SimpOptimizer<M> {
                     best.iteration
                 )
             } else {
+                // Without a stress limit only the compliance limit can be
+                // broken, and `new` requires one for such a run.
+                let limit = self.compliance_limit.ok_or_else(|| {
+                    topology_error(
+                        "internal: an infeasible design without a stress limit, in a run \
+                         without a compliance limit",
+                    )
+                })?;
                 format!(
-                    "hit max_iterations with c={compliance} above c_allow={}; returning the \
-                     last design that met the limit (it {})",
-                    settings.compliance_limit, best.iteration
+                    "hit max_iterations with c={compliance} above c_allow={limit}; returning \
+                     the last design that met the limit (it {})",
+                    best.iteration
                 )
             };
             self.rho = best.rho;
@@ -768,10 +1115,19 @@ impl<M: DesignModel> SimpOptimizer<M> {
         if last {
             self.finished = true;
             self.converged = converged;
+            self.check_load_path();
         } else {
             // Applied by the next step, so `density` stays this step's design
             // for the caller to show alongside this step's metrics.
             self.next_design = Some(next);
+            // MMA keeps its asymptotes across a change of β: restarting them
+            // lets the first steps at a sharper projection move the design
+            // by a whole void-to-solid flip, which broke minimum-volume runs
+            // on the MBB beam apart (KOF-249).
+            let tolerance = settings.tolerance;
+            if let Some(continuation) = &mut self.continuation {
+                continuation.advance(max_change, tolerance);
+            }
         }
         Ok(StepReport {
             entry,
@@ -793,20 +1149,38 @@ impl<M: DesignModel> SimpOptimizer<M> {
             " within the volume budget"
         };
         let reached = match self.lowest_stress {
-            None => "no iterate even met the volume budget alongside it".to_owned(),
+            None => "no design even met the volume budget alongside it".to_owned(),
             Some((peak, at)) => format!(
-                "the lowest max von Mises stress reached{budget} was {peak} (iteration {at})"
+                "the lowest peak von Mises stress{budget} was {} (iteration {at})",
+                rounded(peak)
             ),
         };
-        let (loads, advice) = if min_volume {
-            ("", "")
+        let advice = if min_volume {
+            "Raise the limit, or allow more iterations."
         } else {
-            (" and this volume fraction", ", raise the volume fraction")
+            "Raise the limit or the volume fraction, or allow more iterations."
         };
+        // The limit as the user gave it; only computed stresses are rounded.
         topology_error(format!(
-            "maximum-stress limit {limit} was not met{budget} by any of the {iterations} \
-             iterations — {reached}. The limit looks infeasible for these loads{loads}: raise \
-             it{advice} or allow more iterations."
+            "The stress limit {limit} was not met in {iterations} iterations: {reached}. {advice}"
         ))
     }
+}
+
+/// A stress for a message: three significant digits, without a fraction
+/// once it reaches 100 (2037.92 → "2038", 1.23456 → "1.23").
+fn rounded(value: f64) -> String {
+    let magnitude = value.abs();
+    if !(magnitude.is_finite() && magnitude > 0.0) {
+        return format!("{value}");
+    }
+    let digits = 2.0 - magnitude.log10().floor();
+    // A whole number of decimals in 0..=15 for any finite non-zero value.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=15 first"
+    )]
+    let decimals = digits.clamp(0.0, 15.0) as usize;
+    format!("{value:.decimals$}")
 }

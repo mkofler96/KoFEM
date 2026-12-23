@@ -3,10 +3,12 @@
 
 // Shared reading layout, typography, MathML font and theme for Examples and Theory.
 import { readFileSync } from "node:fs";
+import { siteFooter, siteHeader } from "./site-layout.mjs";
 
 const SITE = "https://kofem.org";
 
-const esc = (s) =>
+/** `value` as HTML text or a double-quoted attribute value. */
+export const escapeHtml = (s) =>
   String(s)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -190,21 +192,6 @@ const FIGURE_SVG_STYLE = `
         font-size: 11px;
         font-family: var(--mono);
       }
-      svg.conv .tol {
-        stroke: var(--caution);
-        stroke-width: 1;
-        stroke-dasharray: 4 3;
-      }
-      svg.conv .tol-label {
-        fill: var(--muted);
-        font-size: 10.5px;
-        font-family: var(--sans);
-      }
-      svg.conv .ci-ring {
-        fill: none;
-        stroke: var(--text);
-        stroke-width: 1.2;
-      }
       svg.conv .line {
         fill: none;
         stroke-width: 2;
@@ -220,25 +207,27 @@ const FIGURE_SVG_STYLE = `
       svg.conv .mark {
         stroke-width: 2;
       }
-      svg.conv .mark.s1.under {
+      svg.conv .mark.s1 {
         fill: var(--s1);
         stroke: var(--bg);
       }
-      svg.conv .mark.s2.under {
+      svg.conv .mark.s2 {
         fill: var(--s2);
         stroke: var(--bg);
       }
-      svg.conv .mark.over {
-        fill: var(--bg);
-      }
-      svg.conv .mark.s1.over {
-        stroke: var(--s1);
-      }
-      svg.conv .mark.s2.over {
-        stroke: var(--s2);
-      }
       svg.conv .hit {
         fill: transparent;
+      }
+      svg.conv .slope {
+        stroke-width: 1.5;
+        stroke-dasharray: 5 4;
+        opacity: 0.8;
+      }
+      svg.conv .slope.s1 {
+        stroke: var(--s1);
+      }
+      svg.conv .slope.s2 {
+        stroke: var(--s2);
       }`;
 const FIGURE_SVG_DARK_STYLE = `
       svg.fig .body,
@@ -441,7 +430,7 @@ const STYLE = `
       .docs-group {
         margin: 14px 0 0;
       }
-      .docs-group summary {
+      .docs-group > summary {
         position: relative;
         list-style: none;
         cursor: pointer;
@@ -450,30 +439,36 @@ const STYLE = `
         font-weight: 600;
         color: var(--text);
       }
-      .docs-group summary::-webkit-details-marker {
+      .docs-group > summary::-webkit-details-marker {
         display: none;
       }
-      .docs-group summary::before {
+      .docs-group > summary::before {
         content: "";
         position: absolute;
         left: 10px;
-        top: 13px;
+        top: 50%;
         width: 6px;
         height: 6px;
         border-right: 1.5px solid var(--muted);
         border-bottom: 1.5px solid var(--muted);
-        transform: rotate(-45deg);
+        transform: translateY(-50%) rotate(-45deg);
         transition: transform 0.15s;
       }
-      .docs-group[open] summary::before {
-        transform: rotate(45deg);
-        top: 11px;
+      .docs-group[open] > summary::before {
+        transform: translateY(-50%) rotate(45deg);
       }
-      .docs-group summary:hover {
+      .docs-group > summary:hover {
         background: var(--panel);
       }
       .docs-group ul {
         margin: 2px 0 6px 16px;
+      }
+      .docs-group .docs-group {
+        margin: 0 0 0 16px;
+      }
+      .docs-group .docs-group > summary {
+        font-weight: 500;
+        color: var(--body);
       }
       .docs-toc {
         font-size: 13.5px;
@@ -495,7 +490,7 @@ const STYLE = `
         margin: 0 0 24px;
         font-size: 15px;
       }
-      .docs-menu summary {
+      .docs-menu > summary {
         padding: 9px 14px;
         color: var(--text);
         font-weight: 500;
@@ -804,14 +799,9 @@ const STYLE = `
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
+      .dash {
+        width: 16px;
+        border-top: 2px dashed var(--muted);
       }
       figure.chart picture.conv img {
         max-width: 560px;
@@ -874,15 +864,15 @@ const STYLE = `
         border-radius: 8px;
         margin-bottom: 10px;
       }
-      .examples h3 {
+      .examples :is(h3, h4) {
         font-size: 16.5px;
         margin: 0 0 4px;
       }
-      main .examples h3 a {
+      main .examples :is(h3, h4) a {
         color: var(--text);
         text-decoration: none;
       }
-      .examples h3 a:hover {
+      .examples :is(h3, h4) a:hover {
         color: var(--accent);
       }
       .examples p {
@@ -966,11 +956,7 @@ const STYLE = `
           color: var(--muted);
         }
         figure.diagram {
-          overflow-x: auto;
           padding: 10px 8px 8px;
-        }
-        figure.diagram > picture.fig img {
-          min-width: 540px;
         }
       }`;
 
@@ -1013,6 +999,16 @@ const THEME_SWITCH = `
         show();
       })();`;
 
+/**
+ * What a page with an interactive result viewer adds to its head: the
+ * viewer's styles, three.js from /vendor/three/ (see vite.config.ts) through an
+ * import map, and public/theory/viewer.js, which replaces each
+ * figure.result-viewer's static figure with the solved model in 3D.
+ */
+export const RESULT_VIEWER_HEAD = `<link href="/result-viewer.css" rel="stylesheet" />
+    <script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/controls/OrbitControls.js":"/vendor/three/OrbitControls.js"}}</script>
+    <script type="module" src="/theory/viewer.js"></script>`;
+
 /** A complete static page. */
 export function renderDocsPage({
   title,
@@ -1021,6 +1017,7 @@ export function renderDocsPage({
   image,
   jsonLd,
   body,
+  head = "",
   generatedBy = "examples/validation/run.mjs --report",
 }) {
   const url = `${SITE}${path}`;
@@ -1041,19 +1038,19 @@ export function renderDocsPage({
     <link rel="icon" type="image/svg+xml" href="/kofem_logo.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
-    <title>${esc(title)}</title>
-    <meta name="description" content="${esc(description)}" />
+    <title>${escapeHtml(title)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
     <link rel="canonical" href="${url}" />
     <meta name="robots" content="index, follow" />
 
     <meta property="og:type" content="article" />
-    <meta property="og:title" content="${esc(title)}" />
-    <meta property="og:description" content="${esc(description)}" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
     <meta property="og:url" content="${url}" />
     <meta property="og:image" content="${img}" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="${esc(title)}" />
-    <meta name="twitter:description" content="${esc(description)}" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
     <meta name="twitter:image" content="${img}" />
 
     <!-- Self-hosted fonts (SIL OFL) — see public/fonts/README.md -->
@@ -1077,7 +1074,7 @@ ${JSON.stringify(jsonLd, null, 2)
         if (localStorage.getItem("${THEME_KEY}") === "dark")
           document.documentElement.setAttribute("data-theme", "dark");
       } catch (e) {}
-    </script>
+    </script>${head ? `\n    ${head}` : ""}
   </head>
   <body>
     ${body}
@@ -1086,4 +1083,40 @@ ${JSON.stringify(jsonLd, null, 2)
   </body>
 </html>
 `;
+}
+
+/** Links to an article's headings, given as [id, title] pairs. */
+export const headingList = (toc) =>
+  `<ul>${toc.map(([id, title]) => `<li><a href="#${id}">${escapeHtml(title)}</a></li>`).join("")}</ul>`;
+
+/**
+ * The three-column reading frame of a site section: its contents on the left
+ * (a menu above the article on narrow screens), the article, and the article's
+ * headings on the right. `nav` is the contents list's HTML, `crumbs` the
+ * breadcrumb's, and `toc` the [id, title] pairs of the article's headings.
+ */
+export function docsFrame({
+  section,
+  className,
+  navLabel,
+  menuLabel,
+  nav,
+  crumbs,
+  body,
+  toc,
+}) {
+  return `<a class="skip-link" href="#main-content">Skip to content</a>
+    ${siteHeader(section, { themeSwitch: true })}
+    <div class="docs ${className}">
+      <nav class="docs-nav" aria-label="${navLabel}">${nav}</nav>
+      <main id="main-content" tabindex="-1">
+        <details class="docs-menu"><summary>${menuLabel}</summary><div>
+          <nav aria-label="${navLabel} (mobile)">${nav}</nav>
+          <button type="button" class="theme-toggle" hidden>Dark theme</button>
+        </div></details>
+        <nav class="crumbs" aria-label="Breadcrumb">${crumbs}</nav>
+        ${body}
+      </main>
+      <nav class="docs-toc" aria-label="On this page"><p>On this page</p>${headingList(toc)}</nav>
+    </div>${siteFooter()}`;
 }

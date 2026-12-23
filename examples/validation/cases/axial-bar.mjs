@@ -81,7 +81,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Tip extension",
+      quantityKey: "tipExtension",
       probe: {
         kind: "displacement",
         component: 0,

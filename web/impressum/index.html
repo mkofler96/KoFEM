@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/svg+xml" href="/kofem_logo.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <title>Impressum | KoFEM</title>
+    <meta
+      name="description"
+      content="Legal notice (Impressum) of this KoFEM site."
+    />
+    <meta name="robots" content="noindex" />
+
+    <!-- Self-hosted fonts (SIL OFL) — see public/fonts/README.md -->
+    <link href="/fonts/ibm-plex.css" rel="stylesheet" />
+    <link href="/site.css" rel="stylesheet" />
+    <style>
+      body {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .impressum {
+        flex: 1;
+        width: min(640px, 100% - 32px);
+        margin: 0 auto;
+        padding: 12vh 0 64px;
+        color: var(--body);
+        line-height: 1.6;
+      }
+
+      .impressum h1 {
+        margin: 0 0 24px;
+        color: var(--text);
+        font-size: clamp(28px, 5vw, 40px);
+        font-weight: 500;
+        letter-spacing: -0.01em;
+      }
+
+      .impressum h2 {
+        margin: 32px 0 8px;
+        color: var(--text);
+        font-size: 18px;
+        font-weight: 500;
+      }
+
+      .impressum p,
+      .impressum address {
+        margin: 0 0 12px;
+        font-style: normal;
+      }
+
+      .impressum a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- site-header -->
+    <main class="impressum">
+      <h1>Impressum</h1>
+      <!-- kofem-legal -->
+      <p>
+        This copy of KoFEM is run by someone other than the KoFEM project, and
+        its operator has not published a legal notice.
+      </p>
+      <p>
+        KoFEM is open-source software:
+        <a href="https://github.com/mkofler96/KoFEM">source on GitHub</a>.
+      </p>
+      <!-- /kofem-legal -->
+    </main>
+    <!-- site-footer -->
+  </body>
+</html>

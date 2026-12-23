@@ -5,10 +5,13 @@
 // (crates/kofem-wasm SolveRun) to convergence: log progress, hand control back
 // to the worker's event loop now and then, and when the iteration budget runs
 // out either ask the user to continue (residual still falling) or fail
-// (stalled) — the continuation policy of the former C++ solvers. Shared by
-// the solid (AMG) and shell solves.
+// (stalled). Shared by the solid (AMG) and shell solves.
 
 import type { CgLimitProgress } from "./contracts.js";
+import { tr } from "../../i18n/useLocale.js";
+import { solveMessages } from "../../i18n/messages/solve.js";
+import { ClassifiedError } from "../workerError.js";
+import { reportStage, type StageLog } from "../analysisProgress.js";
 
 // Asked when the iteration budget runs out while the residual is still
 // falling: resolves to the number of extra iterations, or 0 to stop. The
@@ -43,13 +46,14 @@ export async function iterateToConvergence(
   run: CgRun,
   { initialBudget, logEvery, tag, started }: CgRunOptions,
   askToContinue: ContinuationPrompt,
-  log: (line: string) => void,
+  log: StageLog,
 ): Promise<void> {
   if (!Number.isSafeInteger(initialBudget) || initialBudget <= 0)
     throw new Error(
       `The CG iteration limit must be a positive integer, got ${initialBudget}`,
     );
-  // The C++ engine's window: half the first budget, between 2 and 100.
+  // The stagnation window (inherited): half the first budget, between 2 and 100
+  // iterations.
   const window = Math.min(100, Math.max(2, Math.floor(initialBudget / 2)));
   let limit = initialBudget;
   let budget = initialBudget;
@@ -64,17 +68,27 @@ export async function iterateToConvergence(
     );
     const converged = run.advance(steps);
     if (converged) return;
-    if (run.iterations % logEvery === 0)
+    if (run.iterations % logEvery === 0) {
       log(
         `${tag} CG iteration ${String(run.iterations).padStart(4)}: relative residual ${run.relativeResidual.toExponential(3)}`,
       );
+      reportStage(log, {
+        stage: "iterating",
+        iteration: run.iterations,
+        relativeResidual: run.relativeResidual,
+        tolerance: run.tolerance,
+      });
+    }
     if (run.iterations >= limit) {
       if (!run.stillDescending(window))
-        throw new Error(
-          `CG did not converge: relative residual ${run.relativeResidual.toExponential(3)} ` +
-            `after ${run.iterations} iterations (target ${run.tolerance.toExponential(0)}) ` +
-            "and is no longer improving. The partial result was discarded — check that the " +
-            "model is fully constrained, or refine the mesh.",
+        throw new ClassifiedError(
+          tr(solveMessages).cgNotConverged(
+            run.relativeResidual.toExponential(3),
+            run.iterations,
+            run.tolerance.toExponential(0),
+          ),
+          // The class FemError::NotConverged has (failure_class.rs).
+          { category: "numerical", reason: "not_converged" },
         );
       const asked = performance.now();
       const extra = await askToContinue({
@@ -86,10 +100,7 @@ export async function iterateToConvergence(
       });
       waitedMs += performance.now() - asked;
       lastYield = performance.now();
-      if (extra === 0)
-        throw new Error(
-          "Solve stopped by user. The partial result was discarded.",
-        );
+      if (extra === 0) throw new Error(tr(solveMessages).stoppedByUser);
       if (!Number.isSafeInteger(extra) || extra < 0 || extra > 1_000_000)
         throw new Error(
           "Extra CG iterations must be an integer from 1 to 1000000",

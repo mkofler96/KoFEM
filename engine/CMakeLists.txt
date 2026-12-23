@@ -34,7 +34,13 @@ add_executable(kofem_wasm_emcc
     cpp/tessellate.cpp
     cpp/geometry_cache.cpp
     cpp/geometry_edit.cpp
+    cpp/face_properties.cpp
     cpp/mesh_netgen.cpp
+    cpp/mesh_sizes.cpp
+    cpp/mid_surface.cpp
+    cpp/plane_basis.cpp
+    cpp/beam_region.cpp
+    cpp/geometry_tolerance.cpp
     cpp/mesh_overlap.cpp
     cpp/json_util.cpp
     cpp/wasm_util.cpp

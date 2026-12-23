@@ -3,8 +3,8 @@
   flex-shrink: 0;
   display: flex;
   align-items: stretch;
-  background: #ffffff;
-  border-bottom: 1px solid #e2e5ea;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
   padding: 0 18px;
   font-family: "IBM Plex Sans", "Helvetica Neue", sans-serif;
   position: relative;
@@ -21,6 +21,13 @@
   flex-shrink: 0;
 }
 
+.home {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
 .mark {
   width: 24px;
   height: 24px;
@@ -33,8 +40,7 @@
 .name {
   font-weight: 600;
   font-size: 14px;
-  color: #0d1117;
-  letter-spacing: -0.01em;
+  color: var(--ink);
 }
 
 .crumb {
@@ -45,13 +51,13 @@
 }
 
 .crumbMuted {
-  color: #9aa1ad;
+  color: var(--muted);
 }
 .crumbSep {
-  color: #cdd2d9;
+  color: var(--muted);
 }
 .crumbPage {
-  color: #3a4150;
+  color: var(--ink-2);
   font-weight: 500;
 }
 
@@ -62,7 +68,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #6b7280;
+  color: var(--muted);
   font-size: 12.5px;
 }
 
@@ -74,7 +80,7 @@
   border-radius: 5px;
   background: none;
   border: none;
-  color: #6b7280;
+  color: var(--muted);
   cursor: pointer;
   transition:
     background 100ms ease,
@@ -82,30 +88,17 @@
 }
 
 .iconBtn:hover {
-  background: #f0f2f5;
-  color: #0d1117;
-}
-
-.avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #1f5fd0, #1750b3);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: 11px;
-  font-weight: 600;
+  background: var(--surface-3);
+  color: var(--ink);
 }
 
 /* Dev deployment marker (KOFEM_CHANNEL=dev). */
 .devBadge {
   padding: 1px 6px;
   border-radius: 4px;
-  background: #fde7d5;
-  color: #c2410c;
-  font-size: 10.5px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
 }

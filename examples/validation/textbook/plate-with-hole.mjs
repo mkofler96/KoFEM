@@ -4,6 +4,7 @@
 // Page text: Kirsch stress concentration at a hole, in a strip of finite width.
 
 import { plateFigure } from "../lib/figures.mjs";
+import { fallsFromAbove, seriesErrors } from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
 
 // Howland's Kt on the gross stress for a hole in a long strip, by 2a/W.
@@ -16,17 +17,10 @@ const HOWLAND = [
   [0.5, 4.32],
 ];
 
-/** The P2 series of the page's convergence study (errors in %). */
-function p2Errors(study) {
-  if (!study) throw new Error("plate-with-hole: the page needs its study");
-  const p2 = study.series.find((s) => s.order === 2);
-  if (!p2) throw new Error("plate-with-hole: the study has no P2 series");
-  return p2.points.map((p) => p.errPct);
-}
-
 export default {
+  searchTitle: "Plate with a hole: FEM vs Kirsch solution",
   description:
-    "Kirsch's plate with a hole: stress concentration Kt = 3, Howland's 3.14 for a strip of finite width, and KoFEM's peak stress as the Results panel shows it.",
+    "Stress concentration at a hole in a plate under tension: Kirsch's Kt = 3, Howland's 3.14 for a finite strip, and KoFEM's peak stress, solved in a browser.",
   figure: () => plateFigure({ model: "strip" }),
   intro: () => `
         <p>A small circular hole in a plate under tension raises the stress at
@@ -96,32 +90,38 @@ export default {
         of a millimetre, much finer than in the rest of the plate, where the
         stress hardly changes.</p>
         <p>The read-out is the one the Results panel shows. The solver gives
-        one von Mises stress per element, at its centre, and the app averages
-        these to the nodes. The hand check takes the largest nodal value on
+        the stress at each element corner, and the app averages the von Mises
+        value at each node over the corner values of the elements around it,
+        weighted by their volumes. The hand check takes the largest nodal value on
         the hole face and divides it by ${tex("σ")}. At A the surface is free
         and the only stress is ${tex("σ_{θθ}")}, so there the von Mises
         stress equals ${tex("σ_{θθ}")}.</p>`,
   discussion: ({ row, pct, pctAbs, tex, url, study }) => {
-    const errs = p2Errors(study);
+    const errs = seriesErrors("plate-with-hole", study, 2);
     const lo = Math.min(...errs.map(Math.abs)),
       hi = Math.max(...errs.map(Math.abs));
+    if (!fallsFromAbove(errs))
+      throw new Error(
+        "plate-with-hole: the page says the quadratic study comes down to 3.14 from above on every finer mesh; it does not",
+      );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} differs from Howland's 3.14 by
-        ${pct(row.errPct)}. The nodal average explains why it reads low. The
-        elements around A have their centres a fraction of an element inside
-        the plate, where the stress has already started to fall, and with
-        the steep drop ${tex("7 σ / a")} even a small distance counts. Finer
-        elements at A would move the centres closer to the edge.</p>
+        ${pct(row.errPct)}. The value at A is the average of the corner
+        stresses of the elements around it, on the edge, where the stress
+        falls steeply away from the hole, ${tex("7 σ / a")}: it reads high on
+        a coarse mesh and closes in as the elements at A shrink.</p>
         <p>The mesh convergence study above changes only the maximum element
-        size. With quadratic elements the result stays between
-        ${pctAbs(lo, 1)} and ${pctAbs(hi, 1)} below 3.14 on every mesh,
-        because the elements at A keep their size. That is why the band is
-        ±${row.tolPct}&nbsp;%. Linear elements read several percent high on
+        size. With quadratic elements the result comes down from
+        ${pctAbs(hi, 1)} to ${pctAbs(lo, 1)} above 3.14 as the mesh is
+        refined. That is why the band is ±${row.tolPct}&nbsp;%. Linear elements read several percent high on
         the same meshes: their constant stress per element is noisy where the
         stress changes fast. For a peak stress in a design, use quadratic
         elements and refine at the stress raiser until the peak stops
         changing. The <a href="${url("plate-with-hole-shell")}">shell
-        page</a> models the same strip with linear shell triangles.</p>`;
+        page</a> models the same strip with linear shell triangles, and
+        <a href="${url("plate-with-hole-symmetry")}">the full and quarter
+        model</a> solves it whole to show what the symmetry supports save,
+        and when they give a wrong answer.</p>`;
   },
   references: [REF.kirsch, REF.howland, REF.timoshenkoGoodier, REF.peterson],
 };

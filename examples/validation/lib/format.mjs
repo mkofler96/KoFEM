@@ -22,6 +22,16 @@ export function fmtErr(errPct) {
   return (errPct > 0 ? "+" : "") + errPct.toFixed(2);
 }
 
+/**
+ * fmtErr for a difference that may be far below 0.01 %, a check to solver
+ * precision: two significant digits in exponent notation there, e.g.
+ * "-6.2e-11".
+ */
+export function fmtSmallErr(errPct) {
+  if (errPct === 0 || Math.abs(errPct) >= 0.01) return fmtErr(errPct);
+  return (errPct > 0 ? "+" : "") + errPct.toExponential(1);
+}
+
 const pad = (s, n) => String(s).padEnd(n);
 const padl = (s, n) => String(s).padStart(n);
 

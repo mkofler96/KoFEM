@@ -53,16 +53,27 @@ messages over silent fall-throughs.** Concretely:
   string, object/array literal, or a `default`/`fallback`-named identifier)
   is an error.
 
+A running sum, count or maximum read back into its own map entry,
+`m.set(k, (m.get(k) ?? 0) + x)`, is allowed: the default is the identity of
+the reduction, not missing data.
+
 If a field is _genuinely_ optional — a display-only default, a documented
-protocol default, error-path message text — allow-list it explicitly and say
-why:
+protocol default, error-path message text — decide its meaning in **one**
+place and read it through that place everywhere else. Only that place carries
+the exemption, with the reason:
 
 ```ts
-// eslint-disable-next-line kofem/no-silent-fallback -- elementOrder is optional in the solve message; the documented default is linear elements
-const order = elementOrder ?? 1;
+// web/src/lib/solve/messageDefaults.ts
+export function elementOrderOf(
+  model: Pick<VolumeSolveModel, "elementOrder">,
+): number {
+  // eslint-disable-next-line kofem/no-silent-fallback -- a solve message without elementOrder asks for linear elements
+  return model.elementOrder ?? 1;
+}
 ```
 
 A disable comment without a `-- justification` is treated as a bug in review.
+The same exemption written twice means the default belongs in one place.
 
 ### Variable names
 
@@ -100,8 +111,9 @@ get the same rules through Clippy, configured in the root `Cargo.toml` and
 
 ## Issues live in Linear
 
-Work is tracked in Linear (team `KOF`), not in GitHub Issues. Pick up or file
-work there; GitHub is for the code, the pull request and CI.
+Work is tracked in Linear (team `KOF`). GitHub Issues are for user reports
+only, and only the maintainer creates, closes or reopens one. Pick up or file
+work in Linear; GitHub is for the code, the pull request and CI.
 
 ## Public site layout
 
@@ -119,14 +131,24 @@ in `web/docs-layout.mjs`, plus `web/public/theory.css`. Edit the sources in
 generated HTML and sitemap. `just test-web theory` checks that they match their
 sources and that the navigation follows `docs/theory/content-map.md`.
 
+Notes at `/notes/` (release notes and engineering articles, grouped by
+release) use the same reading layout and theme, plus `web/public/notes.css`.
+Write them as modules in `web/notes/releases/`, list each release in
+`web/notes/releases.mjs`, then run `cd web && bun run notes:generate` and
+commit the generated HTML and sitemap. `just test-web notes` checks that they
+match their sources. [docs/notes/README.md](docs/notes/README.md) has the
+details.
+
 ## Pull requests
 
 - The PR template asks you to confirm, per changed code path, that missing or
   mismatched data produces an error rather than a default. Answer it honestly
   — reviewers check this first.
 - Include `Fixes KOF-nn` in the PR description. Linear's GitHub integration
-  links the PR and closes the issue when it merges. (Older PRs use
-  `closes #<github-number>`; that convention is retired.)
+  links the PR and closes the issue when it merges. If the Linear issue is
+  synced with a GitHub issue, write `Refs KOF-nn` instead: closing it would
+  close the user's GitHub issue too. (Older PRs use `closes #<github-number>`;
+  that convention is retired.)
 - If the change has a visible result, attach the screenshot to the **Linear
   issue** — one comment, edited on each push rather than a new comment per push.
 - Before committing: `cargo fmt`, `cargo clippy`, and in `web/`:

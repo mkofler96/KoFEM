@@ -15,19 +15,26 @@
 //   geometry   its analysis file carries the imported geometry (stepSurface)
 //              and the CAD face of every boundary triangle (surfaceFaceIds),
 //              so the opened example shows its body, can be re-meshed and
-//              changed — not just a mesh;
+//              changed — not just a mesh. A 2D model (KOF-522) carries its
+//              section instead (planeMesh): every edge of it on a CAD face of
+//              the geometry; its triangles lie on the basis face, or on no
+//              face for a cut plane, which the app stores as no face ids;
 //   no hexes   its analysis file holds no hexahedra (Netgen meshes tetrahedra);
+//   mesh sizes its analysis file records the sizes its mesh was made with
+//              (meshSizes), as the app does after meshing;
 //   CAD faces  every support, load and tie face entry is a whole CAD face
 //              (cadFaceId), so it survives a re-mesh as in the app;
 //   handCheck  its analysis file carries a hand check in the probe shape the
-//              Results panel reads ({ quantity, formula, reference, unit,
-//              probe: { kind, … }, assumes }), whose assumptions name the
-//              material's E and ν (assumes.young, assumes.poisson), so editing
-//              either withholds the check. A topology optimisation (a
-//              recipe with `optimize`) has no closed form: its read-out is the
-//              final compliance the Results panel shows after the run, so its
-//              analysis file instead opens on the Optimize step with the
-//              recipe's settings, and its record publishes that value (fe).
+//              Results panel reads ({ quantityKey, quantity, formula,
+//              reference, unit, probe: { kind, … }, assumes }), whose
+//              assumptions name the material's E and ν (assumes.young,
+//              assumes.poisson), or every region's (assumes.regions) on a
+//              model of several materials, so editing either withholds the
+//              check. A topology optimisation (a recipe with `optimize`) has
+//              no closed form: its read-out is the final compliance the
+//              Results panel shows after the run, so its analysis file
+//              instead opens on the Optimize step with the recipe's
+//              settings, and its record publishes that value (fe).
 //
 //   bun examples/validation/rules.mjs
 //
@@ -38,13 +45,14 @@ import { join } from "node:path";
 import {
   ORDER,
   SHOWCASE_IDS,
-  SITE_DIR,
   showcaseRecipe,
   showcaseRecord,
+  siteDirOf,
 } from "./catalog.mjs";
 import cases from "./cases/index.mjs";
 import { readAnalysisSetup } from "./lib/app-model.mjs";
 import { modelStepPath, sameModelStep } from "./lib/model-step.mjs";
+import { minSizeOf } from "./lib/recipe.mjs";
 
 const VTK_HEXAHEDRON = 12;
 const VTK_QUADRATIC_HEXAHEDRON = 25;
@@ -77,6 +85,21 @@ function geometryFaceIds(id, setup, out) {
   const faces = new Set(faceIds);
   const meshTris = setup.surfaceTriangles;
   const meshFaces = setup.surfaceFaceIds;
+  if (setup.planeMesh) {
+    const edges = setup.planeMesh.edges;
+    if (!Array.isArray(edges) || edges.length === 0)
+      out.push(`${id}.vtu: the 2D section has no edges (planeMesh.edges)`);
+    else {
+      const stray = [...new Set(edges.map((e) => e.face))].filter(
+        (f) => !faces.has(f),
+      );
+      if (stray.length)
+        out.push(
+          `${id}.vtu: 2D section edges on faces [${stray.join(", ")}] that are not faces of its geometry`,
+        );
+    }
+    if (meshFaces === null) return faces;
+  }
   if (
     !Array.isArray(meshTris) ||
     !Array.isArray(meshFaces) ||
@@ -107,7 +130,8 @@ function violations(id) {
         ? "is a case without a recipe"
         : "is a showcase without a recipe (examples/gallery/recipes/)",
     );
-  const step = join(SITE_DIR, `${id}.step`);
+  const site = siteDirOf(id);
+  const step = join(site, `${id}.step`);
   if (!existsSync(step)) out.push(`has no ${id}.step`);
   else {
     const text = readFileSync(step, "utf8");
@@ -116,7 +140,7 @@ function violations(id) {
     else if (recipe && text !== recipe.step())
       out.push(`${id}.step is not the STEP file its recipe imports`);
   }
-  const model = modelStepPath(SITE_DIR, id);
+  const model = modelStepPath(site, id);
   if (!existsSync(model)) out.push(`has no ${id}.model.step`);
   else if (!readFileSync(model, "utf8").startsWith("ISO-10303-21"))
     out.push(`${id}.model.step is not a STEP file`);
@@ -129,7 +153,7 @@ function violations(id) {
     out.push(
       `${id}.model.step is not ${id}.step, though the recipe has no splits`,
     );
-  const vtuFile = join(SITE_DIR, `${id}.vtu`);
+  const vtuFile = join(site, `${id}.vtu`);
   if (!existsSync(vtuFile)) {
     out.push(`has no ${id}.vtu`);
     return out;
@@ -153,6 +177,7 @@ function violations(id) {
     out.push(`${id}.vtu has hexahedral cells`);
   if (setup.elementTypes.some((t) => t === "CHEXA"))
     out.push(`${id}.vtu lists CHEXA elements`);
+  if (recipe) out.push(...meshSizeViolations(id, recipe, setup));
   const geometryFaces = geometryFaceIds(id, setup, out);
   // A tie's two surfaces are face picks like a support's.
   const ties = (setup.tieGroups ?? []).flatMap((g) => [
@@ -178,12 +203,18 @@ function violations(id) {
   if (recipe?.optimize) out.push(...optimizationViolations(id, recipe, setup));
   else if (!hc) out.push(`${id}.vtu has no handCheck`);
   else {
-    const missing = ["quantity", "formula", "unit"].filter(
+    const missing = ["quantityKey", "quantity", "formula", "unit"].filter(
       (key) => typeof hc[key] !== "string",
     );
     if (!Number.isFinite(hc.reference)) missing.push("reference");
     if (typeof hc.probe?.kind !== "string") missing.push("probe.kind");
     if (!hc.assumes) missing.push("assumes");
+    else if (hc.assumes.regions !== undefined)
+      hc.assumes.regions.forEach((region, i) => {
+        for (const key of ["young", "poisson"])
+          if (!Number.isFinite(region[key]))
+            missing.push(`assumes.regions[${i}].${key}`);
+      });
     else
       for (const key of ["young", "poisson"])
         if (!Number.isFinite(hc.assumes[key])) missing.push(`assumes.${key}`);
@@ -192,6 +223,40 @@ function violations(id) {
         `${id}.vtu: handCheck is not in the probe shape (lacks ${missing.join(", ")})`,
       );
   }
+  return out;
+}
+
+function meshSizeViolations(id, recipe, setup) {
+  const sizes = setup.meshSizes;
+  if (!sizes) return [`${id}.vtu does not record its mesh sizes (meshSizes)`];
+  const out = [];
+  const max = recipe.mesh.maxElementSize;
+  const min = minSizeOf(recipe);
+  if (sizes.max !== max)
+    out.push(
+      `${id}.vtu: meshSizes.max is ${sizes.max} mm, the recipe meshes at ${max} mm`,
+    );
+  if (sizes.min !== min)
+    out.push(
+      `${id}.vtu: meshSizes.min is ${sizes.min} mm, the recipe's is ${min} mm`,
+    );
+  const faces = {};
+  for (const entry of setup.faceSizes ?? [])
+    for (const face of entry.faceIds) faces[face] = Number(entry.size);
+  if (JSON.stringify(sizes.faces) !== JSON.stringify(faces))
+    out.push(
+      `${id}.vtu: meshSizes.faces ${JSON.stringify(sizes.faces)} are not its face sizes ${JSON.stringify(faces)}`,
+    );
+  // A region's own size is the one on its body (properties), which the
+  // Mesh panel shows and meshes with.
+  const regions = {};
+  for (const p of setup.properties)
+    if (p.maxElementSize !== undefined)
+      regions[p.id] = Number(p.maxElementSize);
+  if (JSON.stringify(sizes.regions) !== JSON.stringify(regions))
+    out.push(
+      `${id}.vtu: meshSizes.regions ${JSON.stringify(sizes.regions)} are not its region sizes ${JSON.stringify(regions)}`,
+    );
   return out;
 }
 
@@ -215,6 +280,8 @@ function optimizationViolations(id, recipe, setup) {
     moveLimit: String(o.moveLimit),
     maxIterations: String(o.maxIterations),
     tolerance: String(o.tolerance),
+    projection: o.projection,
+    keepLoadsAndSupportsSolid: o.keepLoadsAndSupportsSolid,
   };
   for (const [key, value] of Object.entries(expected))
     if (setup.topOpt?.[key] !== value)

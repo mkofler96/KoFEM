@@ -12,7 +12,7 @@ import type {
   Material,
   Node,
   Property,
-  SolveModel,
+  VolumeSolveModel,
   TopOptPayload,
 } from "../../src/workers/solverTypes";
 import {
@@ -24,19 +24,14 @@ import {
   shellDirichlet,
   surfaceLoadsToVertices,
 } from "../../src/lib/solve/bcs";
-import {
-  maxFacetStressPerNode,
-  buildNearestVertexLocator,
-} from "../../src/lib/solve/shellMapping";
+import { maxFacetStressPerNode } from "../../src/lib/solve/shellMapping";
 import { buildShellEngineInputs } from "../../src/lib/solve/shell";
-import {
-  buildSolidEngineInputs,
-  expandTiedDisplacements,
-  weldTies,
-} from "../../src/lib/solve/solid";
+import { expandTiedDisplacements, weldTies } from "../../src/lib/solve/solid";
+import { buildSolidEngineInputs } from "../support/solid-engine-inputs";
 import {
   buildCoupledEngineInputs,
   mapMixedResult,
+  mapMixedStress,
 } from "../../src/lib/solve/coupled";
 import {
   routeSolve,
@@ -45,10 +40,7 @@ import {
 } from "../../src/lib/solve/route";
 import { topOptTieRefusal } from "../../src/lib/solve/refusals";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking";
-import {
-  amgFallbackPreconditioner,
-  amgUnavailableReason,
-} from "../../src/lib/solve/amg";
+import { amgUnavailableReason } from "../../src/lib/solve/amg";
 
 const steel: Material = {
   id: 1,
@@ -70,8 +62,9 @@ const shellElements: Element[] = [
   { id: 2, type: "CTRIA3", nodeIds: [11, 13, 14], propertyId: 5 },
 ];
 
-function payload(over: Partial<SolveModel>): SolveModel {
+function payload(over: Partial<VolumeSolveModel>): VolumeSolveModel {
   return {
+    kind: "volume",
     nodes: quadNodes,
     elements: shellElements,
     materials: [steel],
@@ -168,8 +161,9 @@ test("coupled-form BCs and loads fold into the shell solver's form", () => {
     fixed_dofs: [{ vertex: 1, dofs: [0, 1] }],
     prescribed_dofs: [{ vertex: 2, dof: 2, value: 0.25 }],
   });
+  // DOF 9 is vertex 1's Rx: a shell vertex takes the moment (KOF-411).
   expect(coupledToShellPointLoads([6, 8, 6, 9], [1, 2, 3, 99])).toEqual([
-    { vertex: 1, force: [4, 0, 2] },
+    { vertex: 1, force: [4, 0, 2], moment: [99, 0, 0] },
   ]);
 });
 
@@ -193,9 +187,6 @@ test("shell mapping recovers the worst adjacent-facet stress per node", () => {
     [2, 7],
     [3, 7],
   ]);
-  const nearest = buildNearestVertexLocator([0, 0, 0, 10, 0, 0, 0, 10, 0]);
-  expect(nearest([9, 1, 0])).toBe(1);
-  expect(nearest([0.2, 8, 0])).toBe(2);
 });
 
 test("shell builder packs remapped facets, thickness, material and BCs", () => {
@@ -437,6 +428,24 @@ test("mixed result mapping follows element type order", () => {
     },
   );
   expect([...mixed.vonMises]).toEqual([10, 100, 20]);
+  const stress = mapMixedStress(
+    { elements: [shellElements[0], tetElements[0], shellElements[1]] },
+    {
+      // Six values per corner: four corners per tet, three per facet.
+      stress_tets: new Float64Array(24).fill(1),
+      stress_tris: {
+        top: Float64Array.from([...Array(18).fill(2), ...Array(18).fill(3)]),
+        middle: new Float64Array(36),
+        bottom: Float64Array.from([...Array(18).fill(4), ...Array(18).fill(5)]),
+      },
+    },
+  );
+  // The stress tensors follow the same order, surface by surface.
+  // The first corner of each element: facet, tet, facet.
+  const tensorsOf = (a: Float64Array) => [0, 18, 42].map((at) => a[at]);
+  expect(tensorsOf(stress.top)).toEqual([2, 1, 3]);
+  expect(tensorsOf(stress.middle)).toEqual([0, 1, 0]);
+  expect(tensorsOf(stress.bottom)).toEqual([4, 1, 5]);
   expect([...mixed.displacements]).toEqual([
     4, 5, 6, 0, 0, 0, 1, 2, 3, 0, 0, 0,
   ]);
@@ -515,6 +524,7 @@ test("coupled loads push a pressure into the solid whatever the face winding", (
       () => false,
       nodes,
       vid,
+      [],
     );
     // Resultant of the nodal loads on the bottom (z = 0) and top (z = 1).
     const resultant = (level: number) => {
@@ -538,7 +548,7 @@ test("solve routing follows the element mix, couplings and Shell choice", () => 
     kind: "kinematic",
     referencePoint: 99,
     nodes: [11],
-  } as unknown as NonNullable<SolveModel["couplings"]>[number];
+  } as unknown as NonNullable<VolumeSolveModel["couplings"]>[number];
   expect(routeSolve(payload({}))).toEqual({ path: "shell" });
   expect(() => routeSolve(payload({ couplings: [coupling] }))).toThrow(
     /all shell elements and declares 1/,
@@ -664,6 +674,8 @@ test("topology optimization routing refuses models it would optimize wrongly", (
     filterRadius: 1,
     maxIterations: 20,
     tolerance: 0.01,
+    keepLoadsAndSupportsSolid: false,
+    projection: false,
   };
   const solid: TopOptPayload = {
     nodes: tetNodes,
@@ -719,7 +731,9 @@ test("topology optimization routing refuses models it would optimize wrongly", (
 
 // KOF-353: a path that cannot apply a tie or element order 2 refuses the model
 // and names what it cannot apply, rather than solve a different model.
-const tie = (name: string): NonNullable<SolveModel["tieGroups"]>[number] => ({
+const tie = (
+  name: string,
+): NonNullable<VolumeSolveModel["tieGroups"]>[number] => ({
   name,
   facesA: [{ nodeIds: [2, 3, 4] }],
   facesB: [{ nodeIds: [5, 6, 7] }],
@@ -735,6 +749,8 @@ test("topology optimization refuses tied models in every design domain", () => {
     filterRadius: 1,
     maxIterations: 20,
     tolerance: 0.01,
+    keepLoadsAndSupportsSolid: false,
+    projection: false,
   };
   const solid: TopOptPayload = {
     nodes: tetNodes,
@@ -836,7 +852,7 @@ test("routing refuses an all-solid model the Rust solver does not take", () => {
     kind: "kinematic",
     referencePoint: 99,
     nodes: [tetNodes[0].id],
-  } as unknown as NonNullable<SolveModel["couplings"]>[number];
+  } as unknown as NonNullable<VolumeSolveModel["couplings"]>[number];
   const solid = payload({
     nodes: tetNodes,
     elements: tetElements,
@@ -860,16 +876,4 @@ test("routing refuses an all-solid model the Rust solver does not take", () => {
   ).toThrow(
     "The solver cannot solve this model: it supports surface-to-point couplings on tetrahedral meshes only.",
   );
-});
-
-test("the fallback preconditioner follows the solve route", () => {
-  // Only the all-solid path solves with Gauss–Seidel; the shell, coupled and
-  // auto-shell paths use incomplete Cholesky.
-  expect(amgFallbackPreconditioner({ path: "solid" })).toBe("gauss-seidel");
-  for (const route of [
-    { path: "shell" as const },
-    { path: "coupled" as const },
-    { path: "auto-shell" as const, shellBodyIds: new Set([1]) },
-  ])
-    expect(amgFallbackPreconditioner(route)).toBe("incomplete-cholesky");
 });

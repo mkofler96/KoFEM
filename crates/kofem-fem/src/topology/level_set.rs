@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Level-set topology optimization (minimum compliance, solid design domain).
-//! Port of the C++ engine's `topology_levelset.cpp`, step for step.
 //!
 //! The design is a nodal level-set function φ ∈ [−1, 1] (φ > 0 material,
 //! φ < 0 void, φ = 0 the boundary), updated with the reaction–diffusion
@@ -33,31 +32,32 @@
 //! the convergence plot and live streaming work as for SIMP.
 
 use crate::amg::SymmetricGaussSeidel;
-use crate::assembly::node_neighbours;
+use crate::assembly::neighbours_of;
 use crate::cg::{solve_pcg_with, CgSettings, StoppingRule};
+use crate::count::count_as_f64;
 use crate::element::{
     cube_rule, hex8_reference_gradients, hex_gradients, tet4_gradients, HEX_CORNERS,
 };
 use crate::error::FemError;
+use crate::extremum::{largest, smallest};
 use crate::mesh::{ElementShape, TetMesh};
 use crate::sparse::CsrMatrix;
 
 use super::filter::mean_element_size;
-use super::optimize::{HistoryEntry, StepReport};
+use super::optimize::{DesignModel, HistoryEntry, StepReport};
 use super::simp::{simp_scale, SimpModel};
-use super::topology_error;
+use super::{check_sensitivity, topology_error};
 
-/// The settings of one run; [`LevelSetSettings::default`] holds the engine's
-/// defaults.
+/// The settings of one run; [`LevelSetSettings::default`] holds the defaults.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LevelSetSettings {
     /// The target `Σρ_e·V_e` / `ΣV_e`, in (0, 1].
     pub volume_fraction: f64,
     /// Regularization length ℓ in model length units, τ = ℓ²: members and
-    /// boundary curvature finer than about ℓ diffuse away. ≤ 0 takes the mean
-    /// element size. Keep it near the element size: at SIMP's 1.5–3× filter
-    /// radii the diffusion erases the thin diagonals of an MBB truss.
-    pub regularization_length: f64,
+    /// boundary curvature finer than about ℓ diffuse away. `None` takes the
+    /// mean element size. Keep it near the element size: at SIMP's 1.5–3×
+    /// filter radii the diffusion erases the thin diagonals of an MBB truss.
+    pub regularization_length: Option<f64>,
     /// Pseudo-time step of the update. The converged design does not depend
     /// on it; it sets how far φ moves per iteration.
     pub time_step: f64,
@@ -72,6 +72,10 @@ pub struct LevelSetSettings {
     /// Elements kept solid and void: their vertices are pinned to φ = +1 / −1.
     pub passive_solid: Vec<usize>,
     pub passive_void: Vec<usize>,
+    /// Keep the elements at the supports and loads solid
+    /// ([`DesignModel::elements_at_loads_and_supports`]): their vertices are
+    /// pinned to φ = +1, except where a passive-void element pins one to −1.
+    pub keep_loads_and_supports_solid: bool,
     /// Report the design every this many iterations, and always the last.
     pub stream_every: usize,
 }
@@ -80,7 +84,7 @@ impl Default for LevelSetSettings {
     fn default() -> Self {
         Self {
             volume_fraction: 0.5,
-            regularization_length: 0.0,
+            regularization_length: None,
             time_step: 0.5,
             volume_step: 0.03,
             max_iterations: 100,
@@ -88,6 +92,7 @@ impl Default for LevelSetSettings {
             emin_rel: 1e-3,
             passive_solid: Vec::new(),
             passive_void: Vec::new(),
+            keep_loads_and_supports_solid: false,
             stream_every: 1,
         }
     }
@@ -105,7 +110,19 @@ pub struct LevelSetResult {
     pub history: Vec<HistoryEntry>,
     pub iterations: usize,
     pub converged: bool,
+    /// The share of the returned design's strain energy stored in the
+    /// ersatz stiffness of its void, see [`LevelSetOptimizer::void_work_share`].
+    pub void_work_share: f64,
+    /// More than half of that energy is in the void: the material no longer
+    /// joins the load to the supports (KOF-629).
+    pub load_path_broken: bool,
 }
+
+/// The ersatz void does more than this share of the work: the load is no
+/// longer carried by material. Half splits "mostly material" from "mostly
+/// void"; a connected design stores about `E_min/E₀` of its energy there, a
+/// cut one nearly all of it.
+const BROKEN_LOAD_PATH_SHARE: f64 = 0.5;
 
 /// Volume fraction of {φ > 0} inside a linear tetrahedron with nodal values
 /// `phi`. Exact for linear φ and invariant under the affine map, so it depends
@@ -174,8 +191,8 @@ fn corner_fraction(vertex: usize, phi: [f64; 4]) -> f64 {
         .product()
 }
 
-/// Kuhn split of a hexahedron into six tets around its 0–6 diagonal, in
-/// CHEXA / MFEM vertex order. Every tet has a sixth of the reference volume.
+/// Kuhn split of a hexahedron into six tets around its 0–6 diagonal, in CHEXA
+/// vertex order. Every tet has a sixth of the reference volume.
 const KUHN_TETS: [[usize; 4]; 6] = [
     [0, 1, 2, 6],
     [0, 1, 5, 6],
@@ -204,7 +221,7 @@ pub fn level_set_density(mesh: &TetMesh, phi: &[f64]) -> Result<Vec<f64>, FemErr
 fn density_of(mesh: &TetMesh, phi: &[f64]) -> Vec<f64> {
     (0..mesh.element_count())
         .map(|element| {
-            let nodes = mesh.element_nodes(element);
+            let nodes = mesh.element_corners(element);
             let at = |local: usize| phi[nodes[local] as usize];
             match mesh.shape(element) {
                 ElementShape::Tetrahedron => tet_positive_fraction([at(0), at(1), at(2), at(3)]),
@@ -254,6 +271,8 @@ pub struct LevelSetOptimizer {
     next: Option<(Vec<f64>, Vec<f64>)>,
     displacements: Vec<f64>,
     history: Vec<HistoryEntry>,
+    /// See [`LevelSetOptimizer::void_work_share`].
+    void_work_share: f64,
     finished: bool,
     converged: bool,
 }
@@ -281,7 +300,7 @@ impl LevelSetOptimizer {
                         "passive {which} element index {element} is out of range [0, {count})"
                     )));
                 }
-                for &vertex in mesh.element_nodes(element) {
+                for &vertex in mesh.element_corners(element) {
                     let slot = &mut pins[vertex as usize];
                     if *slot != Pin::Free && *slot != pin {
                         return Err(topology_error(format!(
@@ -290,6 +309,23 @@ impl LevelSetOptimizer {
                         )));
                     }
                     *slot = pin;
+                }
+            }
+        }
+        if settings.keep_loads_and_supports_solid {
+            let mut passive = vec![false; count];
+            for &element in settings.passive_solid.iter().chain(&settings.passive_void) {
+                passive[element] = true;
+            }
+            for element in model.elements_at_loads_and_supports() {
+                if passive[element] {
+                    continue;
+                }
+                for &vertex in mesh.element_corners(element) {
+                    let slot = &mut pins[vertex as usize];
+                    if *slot == Pin::Free {
+                        *slot = Pin::Solid;
+                    }
                 }
             }
         }
@@ -316,6 +352,7 @@ impl LevelSetOptimizer {
             next: None,
             displacements: Vec::new(),
             history: Vec::new(),
+            void_work_share: 0.0,
             finished: false,
             converged: false,
             volumes,
@@ -330,15 +367,19 @@ impl LevelSetOptimizer {
         let target = optimizer.settings.volume_fraction;
         if target < least - 1e-9 || target > most + 1e-9 {
             return Err(topology_error(format!(
-                "volume fraction {target} is infeasible — with the passive solid/void regions \
-                 the design can only reach volume fractions in [{least}, {most}]"
+                "volume fraction {target} is infeasible — with the passive solid/void regions{} \
+                 the design can only reach volume fractions in [{least}, {most}]",
+                if optimizer.settings.keep_loads_and_supports_solid {
+                    " and the solid elements at loads and supports"
+                } else {
+                    ""
+                }
             )));
         }
 
-        optimizer.regularization_length = if optimizer.settings.regularization_length > 0.0 {
-            optimizer.settings.regularization_length
-        } else {
-            mean_element_size(&optimizer.volumes)?
+        optimizer.regularization_length = match optimizer.settings.regularization_length {
+            Some(length) => length,
+            None => mean_element_size(&optimizer.volumes)?,
         };
         let tau = optimizer.regularization_length.powi(2);
         let (mass, operator) =
@@ -383,7 +424,7 @@ impl LevelSetOptimizer {
     /// The run has finished, a solve fails, or the load does no work.
     #[allow(
         clippy::too_many_lines,
-        reason = "the four stages of one C++ iteration, kept in their order"
+        reason = "the four stages of one iteration, kept in their order"
     )]
     pub fn step(&mut self) -> Result<StepReport, FemError> {
         if self.finished {
@@ -410,7 +451,18 @@ impl LevelSetOptimizer {
             .zip(&evaluation.strain_energy)
             .map(|(&density, &strain)| simp_scale(density, 1.0, settings.emin_rel) * strain)
             .collect();
-        let mean_density = energy.iter().sum::<f64>() / self.total_volume;
+        check_sensitivity(iteration, "strain energy", "element", &energy)?;
+        // The part of that energy the void's ersatz stiffness E_min·(1 − ρ_e)
+        // stores: about E_min/E₀ while material carries the load, nearly all
+        // of it once a cut leaves only the void to bridge (KOF-629).
+        let void_energy: f64 = self
+            .rho
+            .iter()
+            .zip(&evaluation.strain_energy)
+            .map(|(&density, &strain)| settings.emin_rel * (1.0 - density) * strain)
+            .sum();
+        let total_energy: f64 = energy.iter().sum();
+        let mean_density = total_energy / self.total_volume;
         if mean_density.is_nan() || mean_density <= 0.0 {
             return Err(topology_error(
                 "the strain energy is zero everywhere — the load does no work on the structure",
@@ -419,12 +471,8 @@ impl LevelSetOptimizer {
         let mesh = self.model.mesh();
         let mut forcing = vec![0.0; self.phi.len()];
         for (element, &element_energy) in energy.iter().enumerate() {
-            let nodes = mesh.element_nodes(element);
-            #[allow(
-                clippy::cast_precision_loss,
-                reason = "4 or 8 nodes, exactly representable"
-            )]
-            let share = element_energy / mean_density / nodes.len() as f64;
+            let nodes = mesh.element_corners(element);
+            let share = element_energy / mean_density / count_as_f64(nodes.len());
             for &node in nodes {
                 forcing[node as usize] += share;
             }
@@ -460,11 +508,8 @@ impl LevelSetOptimizer {
             let fraction = self.fraction_of(&rho);
             (phi, rho, fraction)
         };
-        let (low_psi, high_psi) = psi
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), &value| {
-                (low.min(value), high.max(value))
-            });
+        let low_psi = smallest(f64::INFINITY, psi.iter().copied());
+        let high_psi = largest(f64::NEG_INFINITY, psi.iter().copied());
         let mut low = low_psi - 1.0; // every vertex clamps to +1: full material
         let mut high = high_psi + 1.0; // every vertex clamps to −1: empty
         for _ in 0..60 {
@@ -486,11 +531,13 @@ impl LevelSetOptimizer {
         }
         let (phi_next, rho_next, _) = trial(f64::midpoint(low, high));
 
-        let max_change = rho_next
-            .iter()
-            .zip(&self.rho)
-            .map(|(next, current)| (next - current).abs())
-            .fold(0.0, f64::max);
+        let max_change = largest(
+            0.0,
+            rho_next
+                .iter()
+                .zip(&self.rho)
+                .map(|(next, current)| (next - current).abs()),
+        );
         let compliance = evaluation.compliance;
         let entry = HistoryEntry {
             iteration,
@@ -499,9 +546,11 @@ impl LevelSetOptimizer {
             max_change,
             stress: None,
             max_stress: None,
+            beta: None,
         };
         self.history.push(entry);
         self.displacements = evaluation.displacements;
+        self.void_work_share = void_energy / total_energy;
 
         // Converged once the analysed design meets the volume target and
         // either the densities stop moving or the compliance has flattened out
@@ -509,11 +558,8 @@ impl LevelSetOptimizer {
         let volume_met = (volume - settings.volume_fraction).abs() < 5e-3;
         let flat = self.history.len() >= 6 && {
             let recent = &self.history[self.history.len() - 6..];
-            let (low, high) = recent
-                .iter()
-                .fold((compliance, compliance), |(low, high), entry| {
-                    (low.min(entry.compliance), high.max(entry.compliance))
-                });
+            let low = smallest(compliance, recent.iter().map(|entry| entry.compliance));
+            let high = largest(compliance, recent.iter().map(|entry| entry.compliance));
             high - low < 0.1 * settings.tolerance * compliance
         };
         let converged = volume_met && (max_change < settings.tolerance || flat);
@@ -562,6 +608,41 @@ impl LevelSetOptimizer {
         self.model.mesh().dof_count()
     }
 
+    /// The compliance of the full part: every free vertex at φ = +1, the
+    /// passive regions as pinned (KOF-629). The run starts from it, so it is
+    /// its first step's compliance.
+    ///
+    /// # Errors
+    /// A failed solve.
+    pub fn full_compliance(&mut self) -> Result<f64, FemError> {
+        if let Some(first) = self.history.first() {
+            return Ok(first.compliance);
+        }
+        let mut phi = vec![1.0; self.pins.len()];
+        self.apply_pins(&mut phi);
+        let rho = density_of(self.model.mesh(), &phi);
+        Ok(self
+            .model
+            .evaluate_compliance_alone(&rho, 1.0, self.settings.emin_rel)?
+            .compliance)
+    }
+
+    /// The share of the analysed design's strain energy stored in the ersatz
+    /// stiffness of its void, in [0, 1]. Near `E_min/E₀` while material
+    /// carries the load; near 1 when the design is cut between the load and
+    /// the supports and the void bridges the gap.
+    #[must_use]
+    pub fn void_work_share(&self) -> f64 {
+        self.void_work_share
+    }
+
+    /// The void does most of the work: the design no longer joins the load
+    /// to the supports.
+    #[must_use]
+    pub fn load_path_broken(&self) -> bool {
+        self.void_work_share > BROKEN_LOAD_PATH_SHARE
+    }
+
     /// ℓ in use (the mean element size when the settings name none).
     #[must_use]
     pub fn regularization_length(&self) -> f64 {
@@ -576,6 +657,8 @@ impl LevelSetOptimizer {
     #[must_use]
     pub fn into_result(self) -> LevelSetResult {
         LevelSetResult {
+            load_path_broken: self.load_path_broken(),
+            void_work_share: self.void_work_share,
             iterations: self.history.len(),
             density: self.rho,
             level_set: self.phi,
@@ -594,8 +677,13 @@ fn check_settings(settings: &LevelSetSettings) -> Result<(), FemError> {
             settings.volume_fraction
         )));
     }
-    if !settings.regularization_length.is_finite() {
-        return Err(topology_error("the regularization length must be finite"));
+    if let Some(length) = settings.regularization_length {
+        if !positive(length) {
+            return Err(topology_error(format!(
+                "the regularization length must be finite and positive, got {length}; leave \
+                 it unset for the mean element size"
+            )));
+        }
     }
     if !positive(settings.time_step) {
         return Err(topology_error("the time step must be finite and positive"));
@@ -624,13 +712,16 @@ fn check_settings(settings: &LevelSetSettings) -> Result<(), FemError> {
 /// linear H1 space of `mesh`, one row per vertex. A vertex no element uses
 /// gets an identity row in both, so it keeps its value.
 fn scalar_operators(mesh: &TetMesh, diffusion: f64) -> (CsrMatrix, CsrMatrix) {
-    let neighbours = node_neighbours(mesh);
+    // The level set lives on the vertices, on each element's corners.
+    let neighbours = neighbours_of(mesh.vertex_count(), mesh.element_count(), |element| {
+        mesh.element_corners(element)
+    });
     let mut mass = CsrMatrix::from_node_blocks(&neighbours, 1);
     let mut laplacian = mass.clone();
     let tet_count = mesh.tets().len();
     let rule = cube_rule(3);
     for element in 0..mesh.element_count() {
-        let nodes = mesh.element_nodes(element);
+        let nodes = mesh.element_corners(element);
         let (element_mass, element_laplacian) = match mesh.shape(element) {
             ElementShape::Tetrahedron => tet_matrices(&mesh.corners(element)),
             ElementShape::Hexahedron => hex_matrices(&mesh.hex_corners(element - tet_count), &rule),

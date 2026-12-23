@@ -23,5 +23,8 @@
   "include": [
     "src",
     "src/wasm"
+  ],
+  "exclude": [
+    "src/serviceWorker/sw.ts"
   ]
 }

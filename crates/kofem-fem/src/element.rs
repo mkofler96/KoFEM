@@ -9,20 +9,20 @@
 //! K_ab[i][j] = ∫ ( λ·g_a[i]·g_b[j] + μ·g_a[j]·g_b[i] + μ·δ_ij·(g_a · g_b) ) dV
 //! ```
 //!
-//! where `g_a` is the physical gradient of shape function `a`. A linear tet
-//! has constant gradients, so one evaluation times the volume is exact. A
-//! quadratic tet (straight-sided, so its Jacobian is constant) has linear
-//! gradients and a quadratic integrand, which the 4-point degree-2 rule
-//! integrates exactly — the same rule order MFEM picks (2·order − 2).
+//! where `g_a` is the physical gradient of shape function `a`. A linear tet has
+//! constant gradients, so one evaluation times the volume is exact. A quadratic
+//! tet (straight-sided, so its Jacobian is constant) has linear gradients and a
+//! quadratic integrand, which the 4-point degree-2 rule integrates exactly
+//! (order 2·order − 2).
 //!
 //! A hex maps the unit cube [0, 1]³ trilinearly onto its eight corners (the
 //! extra nodes of a 27-node hex sit where that map puts the edge midpoints,
 //! face centres and centre, so its geometry stays trilinear). Its Lagrange
-//! shape functions are tensor products of 1D ones on {0, 1} or {0, ½, 1}.
-//! The Jacobian varies over a distorted hex, so the integrand is rational
-//! and no rule is exact; the stiffness uses MFEM's choice, the tensor
-//! Gauss–Legendre rule of order 2·(order + 1): 3³ points for an 8-node hex,
-//! 4³ for a 27-node one.
+//! shape functions are tensor products of 1D ones on {0, 1} or {0, ½, 1}. The
+//! Jacobian varies over a distorted hex, so the integrand is rational and no
+//! rule is exact; the stiffness uses the tensor Gauss–Legendre rule of order
+//! 2·(order + 1), the order `ElasticityIntegrator` takes (reference below): 3³
+//! points for an 8-node hex, 4³ for a 27-node one.
 //!
 //! MFEM reference: `ElasticityIntegrator::AssembleElementMatrix` in
 //! `fem/bilininteg.cpp` (MFEM v4.7), with its integration order
@@ -52,7 +52,7 @@ pub const CENTROID: [f64; 4] = [0.25; 4];
 
 /// Barycentric points of the symmetric 4-point rule, exact for quadratics;
 /// each carries a quarter of the volume.
-fn degree_two_points() -> [[f64; 4]; 4] {
+pub(crate) fn degree_two_points() -> [[f64; 4]; 4] {
     let near = (5.0 - 5.0_f64.sqrt()) / 20.0;
     let far = 1.0 - 3.0 * near;
     let mut points = [[near; 4]; 4];
@@ -60,6 +60,19 @@ fn degree_two_points() -> [[f64; 4]; 4] {
         point[corner] = far;
     }
     points
+}
+
+/// Barycentric points and volume fractions of Stroud's 5-point rule T3:3-1,
+/// exact for cubics: the centroid with −4/5 of the volume and the four points
+/// (1/2, 1/6, 1/6, 1/6) with 9/20 each.
+pub(crate) fn degree_three_points() -> [([f64; 4], f64); 5] {
+    let mut rule = [([0.25; 4], -0.8); 5];
+    for (corner, entry) in rule.iter_mut().skip(1).enumerate() {
+        let mut point = [1.0 / 6.0; 4];
+        point[corner] = 0.5;
+        *entry = (point, 0.45);
+    }
+    rule
 }
 
 /// Physical gradients of the four shape functions, and the element volume.
@@ -104,15 +117,30 @@ pub fn tet10_gradients(corner_gradients: &[[f64; 3]; 4], point: [f64; 4]) -> [[f
     gradients
 }
 
-/// Add `weight` × the isotropic-elasticity integrand at one point to a
-/// stiffness of `N` nodes, given that point's shape-function gradients.
-fn add_point<const N: usize, const DOFS: usize>(
+/// Values of the ten quadratic shape functions at the barycentric point
+/// `point`, in the node order of [`tet10_gradients`]: `L_a·(2·L_a − 1)` at the
+/// corners, `4·L_a·L_b` on the edges.
+#[must_use]
+pub fn tet10_shape(point: [f64; 4]) -> [f64; 10] {
+    let mut values = [0.0; 10];
+    for (corner, value) in values.iter_mut().take(4).enumerate() {
+        *value = point[corner] * (2.0 * point[corner] - 1.0);
+    }
+    for (edge, [first, second]) in EDGES_OF_TET.into_iter().enumerate() {
+        values[4 + edge] = 4.0 * point[first] * point[second];
+    }
+    values
+}
+
+/// Add `weight` × the isotropic-elasticity integrand with Lamé constants
+/// (`lambda`, `mu`) at one point to a stiffness of `N` nodes, given that
+/// point's shape-function gradients.
+pub(crate) fn add_isotropic_point<const N: usize, const DOFS: usize>(
     stiffness: &mut [[f64; DOFS]; DOFS],
     gradients: &[[f64; 3]; N],
     weight: f64,
-    material: &Isotropic,
+    (lambda, mu): (f64, f64),
 ) {
-    let (lambda, mu) = material.lame();
     for (node_a, grad_a) in gradients.iter().enumerate() {
         for (node_b, grad_b) in gradients.iter().enumerate() {
             let shared = mu * dot(*grad_a, *grad_b);
@@ -133,7 +161,7 @@ fn add_point<const N: usize, const DOFS: usize>(
 pub fn tet4_stiffness(corners: &[[f64; 3]; 4], material: &Isotropic) -> Tet4Stiffness {
     let (grads, volume) = tet4_gradients(corners);
     let mut stiffness = [[0.0; 12]; 12];
-    add_point(&mut stiffness, &grads, volume, material);
+    add_isotropic_point(&mut stiffness, &grads, volume, material.lame());
     stiffness
 }
 
@@ -144,7 +172,7 @@ pub fn tet10_stiffness(corners: &[[f64; 3]; 4], material: &Isotropic) -> Tet10St
     let mut stiffness = [[0.0; 30]; 30];
     for point in degree_two_points() {
         let gradients = tet10_gradients(&corner_gradients, point);
-        add_point(&mut stiffness, &gradients, 0.25 * volume, material);
+        add_isotropic_point(&mut stiffness, &gradients, 0.25 * volume, material.lame());
     }
     stiffness
 }
@@ -158,8 +186,7 @@ pub type Hex8Stiffness = [[f64; 24]; 24];
 /// order, centre.
 pub type Hex27Stiffness = [[f64; 81]; 81];
 
-/// Reference coordinates (in the unit cube) of the hex corners, in MFEM /
-/// CHEXA order.
+/// Reference coordinates (in the unit cube) of the hex corners, in CHEXA order.
 pub const HEX_CORNERS: [[u8; 3]; 8] = [
     [0, 0, 0],
     [1, 0, 0],
@@ -262,6 +289,19 @@ pub fn hex27_reference_gradients(point: [f64; 3]) -> [[f64; 3]; 27] {
     tensor_shape(&hex27_half_positions(), quadratic_basis, point).1
 }
 
+/// Values of the eight trilinear shape functions at reference point `point`.
+#[must_use]
+pub fn hex8_shape(point: [f64; 3]) -> [f64; 8] {
+    tensor_shape(&HEX_CORNERS, linear_basis, point).0
+}
+
+/// Values of the 27 triquadratic shape functions at reference point `point`,
+/// in 27-node order.
+#[must_use]
+pub fn hex27_shape(point: [f64; 3]) -> [f64; 27] {
+    tensor_shape(&hex27_half_positions(), quadratic_basis, point).0
+}
+
 /// Jacobian `∂x_i/∂ξ_j` of the trilinear map of a hex with corners `corners`,
 /// given the trilinear reference gradients at the point.
 #[must_use]
@@ -306,7 +346,7 @@ pub fn hex_gradients<const N: usize>(
 }
 
 /// Gauss–Legendre points and weights on [0, 1], for 2, 3 or 4 points.
-fn gauss_legendre(count: usize) -> Vec<(f64, f64)> {
+pub(crate) fn gauss_legendre(count: usize) -> Vec<(f64, f64)> {
     let symmetric: Vec<(f64, f64)> = match count {
         2 => vec![(1.0 / 3.0_f64.sqrt(), 1.0)],
         3 => vec![(0.0, 8.0 / 9.0), ((3.0_f64 / 5.0).sqrt(), 5.0 / 9.0)],
@@ -368,15 +408,17 @@ fn hex_stiffness<const N: usize, const DOFS: usize>(
     let mut stiffness = [[0.0; DOFS]; DOFS];
     for (point, weight) in cube_rule(points_per_axis) {
         let (gradients, scale) = hex_gradients(corners, &reference_gradients(point), point);
-        add_point(&mut stiffness, &gradients, weight * scale, material);
+        add_isotropic_point(&mut stiffness, &gradients, weight * scale, material.lame());
     }
     stiffness
 }
 
-/// Gauss points per axis of the 8-node hex stiffness rule (MFEM's order 4).
+/// Gauss points per axis of the 8-node hex stiffness rule (Gauss–Legendre order
+/// 4).
 pub const HEX8_RULE_POINTS: usize = 3;
 
-/// Gauss points per axis of the 27-node hex stiffness rule (MFEM's order 6).
+/// Gauss points per axis of the 27-node hex stiffness rule (Gauss–Legendre
+/// order 6).
 pub const HEX27_RULE_POINTS: usize = 4;
 
 /// Stiffness of an 8-node hex with corners `corners` (3³-point rule).

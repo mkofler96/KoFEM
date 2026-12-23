@@ -73,7 +73,33 @@ test("unknown addresses return 404 with the Page not found page", async ({
     expect(html, path).toContain("<h1>Page not found</h1>");
     expect(html, path).toContain('<meta name="robots" content="noindex" />');
   }
-  for (const path of ["/", "/examples/", "/theory/", "/privacy/", "/app/"]) {
+  for (const path of [
+    "/",
+    "/examples/",
+    "/theory/",
+    "/privacy/",
+    "/impressum/",
+    "/terms/",
+    "/app/",
+  ]) {
     expect((await request.get(path)).status(), path).toBe(200);
   }
+});
+
+// KOF-642
+test("the production build offers no feature flags, even with one stored @production", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("kofem.featureFlags", JSON.stringify(["netgenRs"])),
+  );
+  await page.goto("/app/", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(page.getByRole("group", { name: "Feature flags" })).toHaveCount(
+    0,
+  );
 });

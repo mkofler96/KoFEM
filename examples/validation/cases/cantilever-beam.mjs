@@ -98,7 +98,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Tip deflection",
+      quantityKey: "tipDeflection",
       probe: {
         kind: "displacement",
         component: 1,

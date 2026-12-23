@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Incomplete Cholesky with zero fill, IC(0): A ≈ L·Lᵀ with L restricted to
-//! the sparsity of A's lower triangle. The C++ engine's shell and coupled
-//! solves precondition with it (`sparse_cg.cpp`); it roughly halves the
-//! iteration count of symmetric Gauss–Seidel on those systems.
+//! Incomplete Cholesky with zero fill, IC(0): A ≈ L·Lᵀ with L restricted to the
+//! sparsity of A's lower triangle. The shell and coupled solves precondition
+//! with it: it roughly halves the iteration count of symmetric Gauss–Seidel on
+//! those systems.
 //!
 //! Elasticity matrices are positive definite without being M-matrices, so
 //! plain IC(0) can meet a non-positive pivot. The standard remedy is used:
@@ -14,8 +14,8 @@
 use crate::amg::Preconditioner;
 use crate::sparse::CsrMatrix;
 
-/// Diagonal shifts α tried in order: 0, then 1e-3·4ᵏ up to 0.256 — the C++
-/// engine's sequence.
+/// Diagonal shifts α tried in order: 0, then 1e-3·4ᵏ up to 0.256 (the inherited
+/// sequence).
 const SHIFTS: [f64; 6] = [0.0, 1e-3, 4e-3, 1.6e-2, 6.4e-2, 0.256];
 
 pub struct IncompleteCholesky {
@@ -100,6 +100,10 @@ fn factor(matrix: &CsrMatrix, shift: f64, lower: &mut [f64], diagonal: &mut [f64
 impl Preconditioner for IncompleteCholesky {
     fn matrix(&self) -> &CsrMatrix {
         &self.matrix
+    }
+
+    fn into_matrix(self: Box<Self>) -> CsrMatrix {
+        self.matrix
     }
 
     /// z = (L·Lᵀ)⁻¹ r: forward solve L·y = r, backward solve Lᵀ·z = y.

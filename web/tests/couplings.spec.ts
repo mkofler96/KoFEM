@@ -17,9 +17,14 @@
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
-import { boxHexMesh } from "../../examples/validation/lib/mesh.mjs";
 import { addBoundary } from "./fixtures/tree";
-import { clickModelAt } from "./fixtures/viewport";
+import { hexBox, openInConstraints, pickFace } from "./fixtures/injectedModel";
+import {
+  clickModelAt,
+  drawnScreenRadii,
+  projectPoint,
+  wheelViewportAt,
+} from "./fixtures/viewport";
 
 interface CouplingGroupState {
   id: number;
@@ -34,7 +39,12 @@ interface CouplingGroupState {
 type Store = {
   getState(): {
     couplingGroups: CouplingGroupState[];
-    bcGroups: { id: number; faces: { nodeIds: number[] }[] }[];
+    bcGroups: {
+      id: number;
+      name: string;
+      dofs: number[];
+      faces: { nodeIds: number[] }[];
+    }[];
     loadGroups: {
       id: number;
       faces: { nodeIds: number[]; geometry?: string }[];
@@ -51,69 +61,13 @@ type Store = {
       dofs: number[],
       point: [number, number, number],
     ): void;
-    setSelectedFace(face: {
-      nodeIds: number[];
-      label: string;
-      axis: "X" | "Y" | "Z";
-      isMax: boolean;
-    }): void;
   };
-  setState(s: object): void;
 };
 
-// One hex box, 10 × 4 × 4 mm. Its x = 10 face is the surface a coupling grips.
-function box() {
-  const mesh = boxHexMesh(10, 4, 4, 5, 2, 2);
-  const nodes = mesh.vertices.map((v: number[], i: number) => ({
-    id: i,
-    x: v[0],
-    y: v[1],
-    z: v[2],
-  }));
-  const elements = mesh.hexahedra.map((h: number[], i: number) => ({
-    id: i,
-    type: "CHEXA",
-    nodeIds: [...h],
-    propertyId: 1,
-  }));
-  const endFace = nodes
-    .filter((node) => Math.abs(node.x - 10) < 1e-9)
-    .map((node) => node.id);
-  return { nodes, elements, endFace };
-}
-
 async function openConstraintsMode(page: Page) {
-  const model = box();
-  await page.goto("/app/");
-  await page.waitForFunction(() =>
-    Boolean((window as unknown as { __kofemStore?: unknown }).__kofemStore),
-  );
-  await page.evaluate((injected) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
-      nodes: injected.nodes,
-      elements: injected.elements,
-      properties: [{ id: 1, materialId: 1 }],
-      modelName: "Box",
-      hasStarted: true,
-      viewRepr: "surface",
-      mode: "constraints",
-    });
-  }, model);
+  const model = hexBox();
+  await openInConstraints(page, model);
   return model;
-}
-
-// Write a picked face into the live pick session, the way a viewport click does.
-async function pickFace(page: Page, nodeIds: number[]) {
-  await page.evaluate((ids) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore
-      .getState()
-      .setSelectedFace({
-        nodeIds: ids,
-        label: `Face (${ids.length} nodes)`,
-        axis: "X",
-        isMax: true,
-      });
-  }, nodeIds);
 }
 
 const state = (page: Page) =>
@@ -143,7 +97,7 @@ test("a coupling idealises a picked surface to a reference point", async ({
 
   const { couplingGroups, nodes } = await state(page);
   expect(couplingGroups).toHaveLength(1);
-  expect(couplingGroups[0].name).toBe("Coupling1");
+  expect(couplingGroups[0].name).toBe("Coupling 1");
   expect(couplingGroups[0].kind).toBe("kinematic");
   expect(couplingGroups[0].dofs).toEqual([0, 1, 2]);
   expect(couplingGroups[0].point).toEqual([10, 2, 2]);
@@ -155,10 +109,38 @@ test("a coupling idealises a picked surface to a reference point", async ({
   expect([refNode?.x, refNode?.y, refNode?.z]).toEqual([10, 2, 2]);
   expect(nodes).toHaveLength(model.nodes.length + 1);
 
-  await expect(page.getByTestId("tree-coupling-1")).toHaveText("Coupling1");
+  await expect(page.getByTestId("tree-coupling-1")).toHaveText("Coupling 1");
   await expect(
     page.getByText(/kinematic · Ux, Uy, Uz · 9 nodes/),
   ).toBeVisible();
+});
+
+test("the reference point keeps its size on screen when the view zooms in", async ({
+  page,
+}) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.endFace);
+  await page.getByTestId("apply-coupling").click();
+  await expect(page.getByTestId("tree-coupling-1")).toBeVisible();
+
+  const [before] = await drawnScreenRadii(page, "coupling-point");
+  expect(before).toBeGreaterThan(2);
+  const point = await projectPoint(page, [10, 2, 2]);
+  const root = await projectPoint(page, [0, 2, 2]);
+  if (!point || !root) throw new Error("the box is behind the camera");
+  for (let notch = 0; notch < 8; notch++)
+    await wheelViewportAt(page, point, -100);
+  const zoomedPoint = await projectPoint(page, [10, 2, 2]);
+  const zoomedRoot = await projectPoint(page, [0, 2, 2]);
+  if (!zoomedPoint || !zoomedRoot) throw new Error("the box left the view");
+  const span = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.hypot(a.x - b.x, a.y - b.y);
+  expect(span(zoomedPoint, zoomedRoot)).toBeGreaterThan(
+    1.3 * span(point, root),
+  );
+  const [after] = await drawnScreenRadii(page, "coupling-point");
+  expect(after).toBeCloseTo(before, 0);
 });
 
 test("a coupling's kind, DOFs and point are editable, and deleting it removes the reference point", async ({
@@ -197,6 +179,10 @@ test("a coupling's kind, DOFs and point are editable, and deleting it removes th
   expect(moved?.x).toBe(14);
 
   await page.getByTitle("Delete coupling").click();
+  await page
+    .getByRole("dialog", { name: /^Delete / })
+    .getByRole("button", { name: "Delete" })
+    .click();
   const after = await state(page);
   expect(after.couplingGroups).toHaveLength(0);
   expect(after.nodes).toHaveLength(model.nodes.length);
@@ -227,7 +213,7 @@ test("a BC can act on a coupling's reference point, and goes when the coupling d
   await expect(
     page.getByRole("checkbox", { name: "Rx", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 
   const withBc = await state(page);
   expect(withBc.bcGroups).toHaveLength(1);
@@ -235,12 +221,77 @@ test("a BC can act on a coupling's reference point, and goes when the coupling d
 
   // Deleting the coupling takes the reference point with it, so the BC that
   // named it must go too rather than constrain a node that no longer exists.
+  // The question names it (KOF-627).
   await page.locator('[data-testid^="tree-coupling-"]').click();
   await page.getByTitle("Delete coupling").click();
+  const dialog = page.getByRole("dialog", { name: /^Delete / });
+  await expect(dialog.getByTestId("confirm-delete-also")).toHaveText(
+    `This also deletes ${withBc.bcGroups[0].name}.`,
+  );
+  await dialog.getByRole("button", { name: "Delete" }).click();
   const after = await state(page);
   expect(after.couplingGroups).toHaveLength(0);
   expect(after.bcGroups).toHaveLength(0);
   expect(after.nodes).toHaveLength(model.nodes.length);
+});
+
+test("a rotation ticked for a reference point is not held on the face picked instead", async ({
+  page,
+}) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.endFace);
+  await page.getByTestId("coupling-kind").selectOption("kinematic");
+  await page.getByTestId("apply-coupling").click();
+  const { refNodeId } = (await state(page)).couplingGroups[0];
+
+  const direction = (name: string) =>
+    page.getByRole("checkbox", { name, exact: true });
+  await addBoundary(page, "bc");
+  await pickFace(page, [refNodeId]);
+  await direction("Rx").check();
+  for (const name of ["Ux", "Uy", "Uz"]) await direction(name).uncheck();
+
+  // A solid's face has no rotations, so the form no longer shows Rx.
+  await pickFace(page, model.endFace);
+  await expect(direction("Rx")).toHaveCount(0);
+  await page.getByRole("button", { name: "Apply support" }).click();
+  await expect(page.getByTestId("constraints-error")).toContainText(
+    "Constrain at least one DOF",
+  );
+  expect((await state(page)).bcGroups).toHaveLength(0);
+
+  // The tick went with the boxes: the reference point offers Rx again, unticked.
+  await pickFace(page, [refNodeId]);
+  await expect(direction("Rx")).not.toBeChecked();
+});
+
+test("the rotations a reference point is held in can be edited", async ({
+  page,
+}) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.endFace);
+  await page.getByTestId("coupling-kind").selectOption("kinematic");
+  await page.getByTestId("apply-coupling").click();
+  const { refNodeId } = (await state(page)).couplingGroups[0];
+
+  await addBoundary(page, "bc");
+  await pickFace(page, [refNodeId]);
+  await page.getByRole("checkbox", { name: "Rx", exact: true }).check();
+  await page.getByRole("button", { name: "Apply support" }).click();
+  expect((await state(page)).bcGroups[0].dofs).toEqual([0, 1, 2, 3]);
+
+  await page.locator('[data-testid^="tree-bc-"]').click();
+  const form = page.getByTestId("bc-edit-form");
+  await expect(
+    form.getByRole("checkbox", { name: "Rx", exact: true }),
+  ).toBeChecked();
+  await form.getByRole("checkbox", { name: "Rx", exact: true }).uncheck();
+  await form.getByRole("checkbox", { name: "Ry", exact: true }).check();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).not.toBeVisible();
+  expect((await state(page)).bcGroups[0].dofs).toEqual([0, 1, 2, 4]);
 });
 
 test("the reference point being placed is previewed in the viewport", async ({
@@ -293,7 +344,9 @@ test("a load can be applied at a single picked node", async ({ page }) => {
   await page.getByTestId("pick-geometry-point").click();
   await pickFace(page, [model.endFace[0]]);
   await expect(
-    page.getByText("applied at the picked node as a concentrated force"),
+    page.getByRole("img", {
+      name: "Acts at the picked node alone, as a concentrated force.",
+    }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Apply Load" }).click();
 
@@ -387,3 +440,51 @@ for (const scenario of [
     expect(loadGroups[0].faces[0].geometry).toBe("point");
   });
 }
+
+// The "Place at" options are built once per surface; a language switch while
+// the editor is open relabels them too (KOF-468).
+test("an open coupling editor relabels its point options on a language switch", async ({
+  page,
+}) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.endFace);
+  await page.getByTestId("apply-coupling").click();
+  await page.getByTitle("Edit coupling").click();
+  const placeAt = page
+    .getByTestId("coupling-edit-form")
+    .getByTestId("coupling-place-at");
+  await expect(placeAt).toContainText("Selection centre");
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Language").selectOption("de");
+
+  await expect(placeAt).toContainText("Mittelpunkt der Auswahl");
+  await expect(placeAt).not.toContainText("Selection centre");
+});
+
+// "Place at" shows where the point is (KOF-627): the selection centre the
+// boxes were filled from, shown rounded, and custom coordinates once one is
+// typed over.
+test("Place at shows the position the point sits at", async ({ page }) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.endFace);
+  const placeAt = page.getByTestId("coupling-place-at");
+  await expect(placeAt.locator("option:checked")).toHaveText(
+    "Selection centre",
+  );
+  await expect(page.getByTestId("coupling-point-x")).toHaveValue("10");
+  await expect(page.getByTestId("coupling-point-y")).toHaveValue("2");
+  await expect(page.getByTestId("coupling-point-z")).toHaveValue("2");
+
+  await page.getByTestId("coupling-point-y").fill("3");
+  await expect(placeAt.locator("option:checked")).toHaveText(
+    "Custom coordinates",
+  );
+  await placeAt.selectOption({ label: "Selection centre" });
+  await expect(placeAt.locator("option:checked")).toHaveText(
+    "Selection centre",
+  );
+  await expect(page.getByTestId("coupling-point-y")).toHaveValue("2");
+});

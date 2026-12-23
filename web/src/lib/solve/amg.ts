@@ -10,25 +10,30 @@
 // quadrilateral faces, surface-to-point couplings on linear and quadratic
 // tetrahedra, and constraint (MPC) ties on all of these (KOF-318; only Rust
 // solves them). Shells mixed with tets take the Rust mixed solve
-// (coupledRust.ts, linear tets only) with AMG too. Pure-shell models take the
+// (coupledRust.ts, linear tets only; beams with solids take linear or
+// quadratic tets there) with AMG too. Pure-shell models take the
 // Rust shell solve (shellRust.ts), and bodies solved as shells and couplings
 // AMG cannot take go to the coupled solver, both preconditioned with
 // incomplete Cholesky.
 //
-// The inputs are built by the same helpers as the C++ engine's solve payload
-// was, so the stored C++ results still compare to them
-// (packSolveMesh, resolveMaterials, groupDirichlet, groupPointLoads,
-// surfaceLoadsToVertices for the solid solve; buildCoupledEngineInputs for a
-// model with couplings), so both solvers see an identical model.
+// The inputs are built by the helpers the stored reference results were
+// recorded through (packSolveMesh, resolveMaterials, groupDirichlet,
+// groupPointLoads, surfaceLoadsToVertices for the solid solve;
+// buildCoupledEngineInputs for a model with couplings), so the Rust-vs-stored
+// tests (web/tests/integration/amg-solid.test.mjs, amg-coupling.test.mjs)
+// compare the same model.
 
 import type {
   Constraint,
   Element,
+  LargeDeformation,
   Load,
   Material,
   Node,
   Property,
+  SolveModel,
   SurfaceLoad,
+  TemperatureLoad,
 } from "../../workers/solverTypes.js";
 import type {
   Couplings,
@@ -36,9 +41,16 @@ import type {
   ElasticSolution,
   SolveOptions,
   SolveRun,
+  MasterFaces,
   Ties,
 } from "../../wasm/fem/kofem_wasm.js";
-import type { TieConstraint } from "../tieConstraints.js";
+import type { ConstraintTies } from "../tieConstraints.js";
+import type {
+  ContactDefinition,
+  ContactResult,
+  GeneralContactReport,
+  GeneralContactSetting,
+} from "../contact.js";
 import type { SolveRoute } from "./route.js";
 import {
   groupDirichlet,
@@ -50,23 +62,57 @@ import {
 import { surfaceLoadsToVertices } from "./bcs.js";
 import { rustTieTables } from "./solid.js";
 import { shellMarkedBodies } from "./autoShell.js";
+import { elementOrderOf } from "./messageDefaults.js";
 import type { EngineCoupledBcs, EngineCoupling } from "./coupled.js";
 import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
+import { reportStage, type StageLog } from "../analysisProgress.js";
+import { uniformStress, type ElementStress } from "../stressFields.js";
+import { thermalInputs, type EvaluateField } from "./thermal.js";
+import {
+  readReactions,
+  supportOwners,
+  type ReactionSummary,
+  type SupportOwners,
+} from "./reactions.js";
+import { release } from "./rustFailure.js";
+import { surfaceLoadValues } from "./surfaceLoadValues.js";
+import {
+  ContactTravelError,
+  ContactUnheldError,
+  contactPairRefusal,
+  contactPairs,
+  readContact,
+  runContactSolve,
+  type ContactFemModule,
+} from "./contactRun.js";
+import {
+  bodyOfNode,
+  contactTravelMessage,
+  contactUnheldMessage,
+} from "./rigidBody.js";
+import {
+  largeDeformationLawNames,
+  runLargeDeformationSolve,
+} from "./largeDeformation.js";
+import type { MaterialLaw } from "../materialLaw.js";
+import { tr } from "../../i18n/useLocale.js";
+import { solveMessages } from "../../i18n/messages/solve.js";
 
 export type { ContinuationPrompt } from "./cgRun.js";
 
+// The methods of the Rust solid solve.
 export type SolverMethod = "amg" | "gauss-seidel";
 
-// The options the Solve panel offers, AMG first as the recommended default.
-export const SOLVER_METHODS: readonly {
-  value: SolverMethod;
-  label: string;
-}[] = [
-  { value: "amg", label: "AMG multigrid (recommended)" },
-  { value: "gauss-seidel", label: "Gauss–Seidel" },
-];
+// The method a Solve panel choice names: the solid solve's two, or the
+// incomplete Cholesky IC(0) preconditioner of the shell, mixed and plane solves.
+export type Preconditioner = SolverMethod | "incomplete-cholesky";
 
-export const DEFAULT_SOLVER_METHOD: SolverMethod = "amg";
+// The options the Solve panel offers, AMG first as the recommended one.
+const PANEL_METHODS: readonly Preconditioner[] = [
+  "amg",
+  "gauss-seidel",
+  "incomplete-cholesky",
+];
 
 // The method in words for the solve log.
 const METHOD_LABEL: Record<SolverMethod, string> = {
@@ -76,6 +122,10 @@ const METHOD_LABEL: Record<SolverMethod, string> = {
 
 export function isSolverMethod(value: unknown): value is SolverMethod {
   return value === "amg" || value === "gauss-seidel";
+}
+
+export function isPreconditioner(value: unknown): value is Preconditioner {
+  return isSolverMethod(value) || value === "incomplete-cholesky";
 }
 
 // Why the AMG solver cannot take this model, in words for the user, or null
@@ -88,12 +138,12 @@ export function amgUnavailableReason(model: {
   couplingCount: number;
 }): string | null {
   if (model.elementOrder !== 1 && model.elementOrder !== 2)
-    return "it supports linear and quadratic elements only";
+    return tr(solveMessages).amgOrder;
   const shellCount = model.elements.filter(
     (element) => element.type === "CTRIA3",
   ).length;
   if (shellCount > 0 && shellCount === model.elements.length)
-    return "it does not support shell-only models";
+    return tr(solveMessages).amgShellOnly;
   if (
     model.elements.some(
       (element) =>
@@ -102,13 +152,13 @@ export function amgUnavailableReason(model: {
         element.type !== "CTRIA3",
     )
   )
-    return "it supports tetrahedral and hexahedral meshes only";
-  // Shells mixed with tets take the Rust mixed solve (coupledRust.ts), which
-  // is linear tets + DKT facets with every coupling (as the engine's
-  // solve_coupled); routeSolve refuses element order 2 on these models.
+    return tr(solveMessages).amgElementTypes;
+  // Shells mixed with tets take the Rust mixed solve (coupledRust.ts), which is
+  // linear tets + shell facets with every coupling; routeSolve refuses element
+  // order 2 on these models.
   if (shellCount > 0)
     return model.elements.some((element) => element.type === "CHEXA")
-      ? "it supports shells mixed with tetrahedra only"
+      ? tr(solveMessages).amgShellsWithHexes
       : null;
   // The coupled model is built by the coupled solver's input builder, which
   // takes tetrahedra only.
@@ -116,33 +166,141 @@ export function amgUnavailableReason(model: {
     model.couplingCount > 0 &&
     model.elements.some((element) => element.type === "CHEXA")
   )
-    return "it supports surface-to-point couplings on tetrahedral meshes only";
+    return tr(solveMessages).amgCouplings;
   if (shellMarkedBodies(model.properties).length > 0)
-    return "it does not support bodies solved as shells";
+    return tr(solveMessages).amgShellBodies;
   return null;
 }
 
-// The preconditioner a solve uses when AMG is not chosen or cannot take the
-// model, decided by the route the model takes (routeSolve), so the two cannot
-// drift apart. The shell, coupled and auto-shell paths use incomplete
-// Cholesky IC(0) (SSOR only if the factorisation breaks down); the all-solid
-// path solves with Gauss–Seidel CG.
-export type FallbackPreconditioner = "incomplete-cholesky" | "gauss-seidel";
-
-export function amgFallbackPreconditioner(
-  route: SolveRoute,
-): FallbackPreconditioner {
-  return route.path === "solid" ? "gauss-seidel" : "incomplete-cholesky";
+// amgUnavailableReason on a solve model of either kind. A 2D model's
+// multigrid would need 2D rigid modes.
+export function modelAmgReason(model: SolveModel): string | null {
+  if (model.kind === "plane") return tr(solveMessages).plane2dUnsupported;
+  return amgUnavailableReason({
+    elements: model.elements,
+    properties: model.properties,
+    elementOrder: elementOrderOf(model),
+    couplingCount: (model.couplings ?? []).length,
+  });
 }
 
-// The fallback preconditioner in words for the user.
-export const FALLBACK_PRECONDITIONER_LABEL: Record<
-  FallbackPreconditioner,
-  string
-> = {
-  "incomplete-cholesky": "an incomplete Cholesky preconditioner",
-  "gauss-seidel": "Gauss–Seidel",
-};
+// Whether the route solves shell facets or a 2D model: the solves that
+// precondition with incomplete Cholesky, and have no Gauss–Seidel.
+function icRoute(route: SolveRoute, elements: readonly Element[]): boolean {
+  return (
+    route.path === "plane" ||
+    route.path === "shell" ||
+    route.path === "auto-shell" ||
+    elements.some((element) => element.type === "CTRIA3")
+  );
+}
+
+// Why the route cannot solve with the method, in words for the user, or null
+// when it can. AMG takes a model when amgReason is null; the solid solve also
+// takes Gauss–Seidel, the shell, mixed and plane solves incomplete Cholesky.
+function methodUnavailableReason(
+  method: Preconditioner,
+  route: SolveRoute,
+  amgReason: string | null,
+  elements: readonly Element[],
+): string | null {
+  const text = tr(solveMessages);
+  switch (method) {
+    case "amg":
+      return amgReason;
+    case "gauss-seidel":
+      if (route.path === "plane") return text.plane2dUnsupported;
+      return icRoute(route, elements) ? text.gaussSeidelShells : null;
+    case "incomplete-cholesky":
+      return icRoute(route, elements) ? null : text.incompleteCholeskySolids;
+    default: {
+      const unknown: never = method;
+      throw new Error(`solver method ${JSON.stringify(unknown)} is unknown`);
+    }
+  }
+}
+
+export interface SolverOption {
+  method: Preconditioner;
+  // Why the model cannot solve with it, or null when it can.
+  unavailable: string | null;
+  // AMG where the model runs it: far fewer iterations on large, thin models.
+  recommended: boolean;
+}
+
+// The Solve panel's methods for a routed model, each with why the model
+// cannot run it, and the selected one: the choice, else the first it runs.
+export function solverChoice(
+  chosen: Preconditioner | null,
+  route: SolveRoute,
+  amgReason: string | null,
+  elements: readonly Element[],
+): { options: SolverOption[]; selected: SolverOption } {
+  const options = PANEL_METHODS.filter(
+    (method) =>
+      method !== "incomplete-cholesky" ||
+      chosen === method ||
+      icRoute(route, elements),
+  ).map((method): SolverOption => {
+    const unavailable = methodUnavailableReason(
+      method,
+      route,
+      amgReason,
+      elements,
+    );
+    return {
+      method,
+      unavailable,
+      recommended: method === "amg" && unavailable === null,
+    };
+  });
+  const selected =
+    chosen === null
+      ? options.find((option) => option.unavailable === null)
+      : options.find((option) => option.method === chosen);
+  if (selected === undefined)
+    throw new Error(
+      `solverChoice: no method on the ${route.path} route for ${JSON.stringify(chosen)}`,
+    );
+  return { options, selected };
+}
+
+// The requested method, or the panel's refusal when the route cannot run it.
+export function solvePreconditioner(
+  requested: Preconditioner,
+  route: SolveRoute,
+  amgReason: string | null,
+  elements: readonly Element[],
+): Preconditioner {
+  const reason = methodUnavailableReason(requested, route, amgReason, elements);
+  if (reason === null) return requested;
+  throw new Error(
+    tr(solveMessages).methodNotAvailable(preconditionerName(requested), reason),
+  );
+}
+
+// The method's name in the Solve panel's list.
+export function preconditionerName(method: Preconditioner): string {
+  const text = tr(solveMessages);
+  switch (method) {
+    case "amg":
+      return text.methodAmg;
+    case "gauss-seidel":
+      return text.methodGaussSeidel;
+    case "incomplete-cholesky":
+      return text.methodIncompleteCholesky;
+    default: {
+      const unknown: never = method;
+      throw new Error(`solver method ${JSON.stringify(unknown)} is unknown`);
+    }
+  }
+}
+
+export function preconditionerLabel(preconditioner: Preconditioner): string {
+  return preconditioner === "incomplete-cholesky"
+    ? tr(solveMessages).incompleteCholesky
+    : METHOD_LABEL[preconditioner];
+}
 
 // The classes of the Rust module the solve needs, passed in so the worker and
 // the node-side tests can each load the module their own way.
@@ -151,9 +309,12 @@ export interface FemModule {
   SolveOptions: typeof SolveOptions;
 }
 
-// The solid solve needs the tie tables too, for constraint ties.
-export interface SolidFemModule extends FemModule {
+// The solid solve needs the tie tables too, for constraint ties, the
+// formula evaluator for a temperature change, and the contact pairs.
+export interface SolidFemModule extends FemModule, ContactFemModule {
   Ties: typeof Ties;
+  MasterFaces: typeof MasterFaces;
+  evaluateFieldExpression: EvaluateField;
 }
 
 // The coupled solve needs the coupling set too.
@@ -169,32 +330,52 @@ export interface AmgSolidModel {
   constraints: Constraint[];
   loads: Load[];
   surfaceLoads?: SurfaceLoad[];
-  // The constraint-tie equations of the model's "mpc" connections
-  // (weldTies), in original node ids; absent or empty when it has none.
-  constraintTies?: TieConstraint[];
+  // A temperature change over the model; absent or null: none.
+  temperature?: TemperatureLoad | null;
+  // The constraint ties of the model's "mpc" connections and their master
+  // faces (weldTies), in original node ids; absent when it has none.
+  constraintTies?: ConstraintTies;
+  // Frictionless contacts; absent or empty when it has none.
+  contacts?: ContactDefinition[];
+  // Absent or null: off.
+  generalContact?: GeneralContactSetting | null;
+  // Large deformation; absent or null: the linear solve.
+  largeDeformation?: LargeDeformation | null;
 }
 
-// The CG budget when the solve request names none (the former MFEM path's
-// cap). AMG converges in tens to a few hundred iterations, so reaching it is
-// rare; when it happens the user is asked whether to go on.
+// The CG budget when the solve request names none. AMG converges in tens to a
+// few hundred iterations, so reaching it is rare; when it happens the user is
+// asked whether to go on.
 const DEFAULT_ITERATION_LIMIT = 5000;
+
+// The CG budget of a solve whose request names `iterationLimit` or none. The
+// solve entries call this once and hand the number down.
+function cgBudget(iterationLimit: number | undefined): number {
+  // eslint-disable-next-line kofem/no-silent-fallback -- cgIterationLimit is optional in the solve message; absent means the solver's own budget
+  return iterationLimit ?? DEFAULT_ITERATION_LIMIT;
+}
 // Progress is logged every this many iterations.
 const LOG_EVERY = 10;
 // Stop on the force residual ‖f − K·u‖ / ‖f‖, which means the same accuracy
 // whatever the preconditioner (see StoppingRule in crates/kofem-fem/src/cg.rs).
 const RELATIVE_TOLERANCE = 1e-6;
 
-// Solve one all-solid model of tetrahedra and hexahedra in Rust, with
-// elements of `elementOrder` (1 linear, 2 quadratic) and CG preconditioned by
-// `method`. `vid` indexes element
-// connectivity; `refVid` resolves constraint, load and surface-face node
-// references (a tie maps them to their representative first). Returns one
-// displacement triple per node of `model.nodes` and one von Mises stress per
-// element, tets first, then hexes. Quadratic elements add edge (and hex face
-// and centre) nodes inside the Rust module, as MFEM's order-2 space does;
-// their displacements stay there.
-// Constraint ties (`model.constraintTies`) are eliminated in the same solve;
-// on quadratic elements their tied surface's edge and face nodes come along.
+// Solve one all-solid model of tetrahedra and hexahedra in Rust, with elements
+// of `elementOrder` (1 linear, 2 quadratic) and CG preconditioned by `method`.
+// `vid` indexes element connectivity; `refVid` resolves constraint, load and
+// surface-face node references (a tie maps them to their representative first).
+// Returns one displacement triple per node of `model.nodes` and one von Mises
+// stress per element, tets first, then hexes. Quadratic elements add edge
+// (and hex face and centre) nodes inside the Rust module (10-node tetrahedra,
+// 27-node hexahedra: crates/kofem-fem/src/element.rs); their displacements stay
+// there. Constraint ties (`model.constraintTies`) are eliminated in the same
+// solve; on quadratic elements their tied surface's edge and face nodes come
+// along. Contacts (`model.contacts`, linear elements) make it a contact solve,
+// which also returns the contact pressure and status of every slave node.
+// `model.largeDeformation` makes it a total-Lagrangian solve over load
+// increments, each material under its own law, whose stresses are Cauchy
+// stresses, its contacts taken on the deformed geometry (linear tetrahedra);
+// routeSolve has refused it with a constraint tie or a temperature change.
 export async function solveSolidInRust(
   fem: SolidFemModule,
   model: AmgSolidModel,
@@ -205,7 +386,13 @@ export async function solveSolidInRust(
   iterationLimit: number | undefined,
   askToContinue: ContinuationPrompt,
   log: (line: string) => void,
-): Promise<{ displacements: Float64Array; vonMises: Float64Array }> {
+): Promise<{
+  displacements: Float64Array;
+  vonMises: Float64Array;
+  stress: ElementStress;
+  reactions: ReactionSummary | null;
+  contact: ContactResult | null;
+}> {
   const reason = amgUnavailableReason({
     elements: model.elements,
     properties: model.properties,
@@ -227,32 +414,131 @@ export async function solveSolidInRust(
         `The AMG solver received ${elastic.vertexCount} vertices for ${model.nodes.length} nodes`,
       );
     const started = performance.now();
-    const nonzeros = elastic.assemble();
-    log(
-      `${METHOD_LABEL[method]} solve: ${model.nodes.length} nodes, ${describeSolidElements(tetCount, hexCount)} (order ${elementOrder}), ` +
-        `${elastic.dofCount} unknowns, ${nonzeros} stiffness entries assembled`,
-    );
+    const largeDeformation = model.largeDeformation ?? null;
+    if (largeDeformation !== null) {
+      const unsupported = [
+        ...(model.generalContact ? ["contact between all bodies"] : []),
+        ...((model.constraintTies?.ties ?? []).length > 0
+          ? ["constraint ties"]
+          : []),
+        ...(model.temperature ? ["a temperature change"] : []),
+      ];
+      if (unsupported.length > 0)
+        throw new Error(
+          `The large-deformation solve does not take ${unsupported.join(", ")}.`,
+        );
+      // The Newton solve assembles its own tangent each iteration.
+      const contactCount = (model.contacts ?? []).length;
+      const contactNote =
+        contactCount > 0
+          ? `, ${contactCount} contact pair(s) on the deformed geometry, each correction solved by GMRES`
+          : "";
+      log(
+        `${METHOD_LABEL[method]} large-deformation solve: ${model.nodes.length} nodes, ${describeSolidElements(tetCount, hexCount)} (order ${elementOrder}), ` +
+          `${elastic.dofCount} unknowns, ${largeDeformationLawNames(bodyLaws(model))} over ${largeDeformation.increments} load increments${contactNote}`,
+      );
+    } else {
+      const nonzeros = elastic.assemble();
+      log(
+        `${METHOD_LABEL[method]} solve: ${model.nodes.length} nodes, ${describeSolidElements(tetCount, hexCount)} (order ${elementOrder}), ` +
+          `${elastic.dofCount} unknowns, ${nonzeros} stiffness entries assembled`,
+      );
+    }
+    const transitions = transitionNote(elastic);
+    if (transitions !== null) log(transitions);
     const { fixedDofs, fixedValues, forces } = rustSolidBoundaryConditions(
       elastic,
       model,
       refVid,
-      log,
+    );
+    // A temperature change adds its thermal load to the forces.
+    const thermal = model.temperature
+      ? thermalInputs(
+          fem.evaluateFieldExpression,
+          model.temperature,
+          [
+            ...model.elements.filter((e) => e.type === "CTETRA"),
+            ...model.elements.filter((e) => e.type === "CHEXA"),
+          ],
+          model.materials,
+          model.properties,
+          elastic.nodeCoordinates,
+        )
+      : null;
+    if (thermal) {
+      const thermalForces = elastic.thermalLoad(thermal.alpha, thermal.deltaT);
+      for (let i = 0; i < forces.length; i++) forces[i] += thermalForces[i];
+      log(
+        `Temperature change ${model.temperature?.formula} °C applied as a thermal load`,
+      );
+    }
+    const supports = supportOwners(
+      model.constraints,
+      elastic.vertexCount,
+      (nodeId) => refVid(nodeId, "support reaction"),
     );
 
-    const constraintTies = model.constraintTies ?? [];
+    const constraintTies = model.constraintTies;
+    // One triple per node: the vertices first, then any edge nodes.
+    const readSolution = (solution: ElasticSolution) => {
+      const nodal = solution.displacements;
+      return {
+        displacements: nodal.slice(0, 3 * elastic.vertexCount),
+        vonMises: elastic.vonMises(nodal),
+        stress: uniformStress(
+          thermal
+            ? elastic.stressTensorsThermal(nodal, thermal.alpha, thermal.deltaT)
+            : elastic.stressTensors(nodal),
+        ),
+        reactions: readReactions(elastic, solution, forces, supports),
+      };
+    };
+    if (largeDeformation !== null) {
+      // One law per material, in the order createRustSolidModel numbers
+      // them; only the large-deformation solve reads them.
+      elastic.setMaterialLaws(model.materials.map((material) => material.law));
+      return await solveLargeDeformation(
+        fem,
+        elastic,
+        { fixedDofs, fixedValues, forces },
+        { increments: largeDeformation.increments, method },
+        { contacts: model.contacts ?? [], model, refVid },
+        cgBudget(iterationLimit),
+        started,
+        log,
+        (solution) => {
+          const nodal = solution.displacements;
+          return {
+            displacements: nodal.slice(0, 3 * elastic.vertexCount),
+            vonMises: elastic.cauchyVonMises(nodal),
+            stress: uniformStress(elastic.cauchyStressTensors(nodal)),
+            reactions: readReactions(elastic, solution, forces, supports),
+          };
+        },
+      );
+    }
+    const contacts = model.contacts ?? [];
+    const general = model.generalContact ?? null;
+    if (contacts.length > 0 || general !== null)
+      return await solveWithContact(
+        fem,
+        elastic,
+        model,
+        { contacts, general },
+        refVid,
+        { fixedDofs, fixedValues, forces },
+        method,
+        cgBudget(iterationLimit),
+        started,
+        log,
+        readSolution,
+      );
     const start =
-      constraintTies.length === 0
+      constraintTies === undefined || constraintTies.ties.length === 0
         ? (options: SolveOptions) =>
             elastic.startSolve(fixedDofs, fixedValues, forces, options)
         : (options: SolveOptions) => {
-            const tables = rustTieTables(constraintTies, refVid);
-            const ties = new fem.Ties(
-              tables.slaves,
-              tables.offsets,
-              tables.masters,
-              tables.weights,
-              tables.interfaces,
-            );
+            const ties = rustTies(fem, constraintTies, refVid);
             try {
               const run = elastic.startTiedSolve(
                 ties,
@@ -270,35 +556,348 @@ export async function solveSolidInRust(
               );
               return run;
             } finally {
-              ties.free();
+              release(ties);
             }
           };
     return await runRustSolve(
       fem,
       method,
-      iterationLimit,
+      cgBudget(iterationLimit),
       start,
       started,
       askToContinue,
       log,
-      (solution) => {
-        // One triple per node: the vertices first, then any edge nodes.
-        const nodal = solution.displacements;
-        return {
-          displacements: nodal.slice(0, 3 * elastic.vertexCount),
-          vonMises: elastic.vonMises(nodal),
-        };
-      },
+      (solution) => ({ ...readSolution(solution), contact: null }),
     );
   } finally {
-    elastic.free();
+    release(elastic);
   }
 }
 
-// The solid model of tetrahedra and hexahedra (tets first, then hexes, as
-// buildSolidEngineInputs packs them) as a Rust ElasticModel with
-// elements of `elementOrder`. `vid` indexes element connectivity. The caller
-// frees the model.
+// The model's constraint ties for the Rust solve (rustTieTables).
+function rustTies(
+  fem: SolidFemModule,
+  constraintTies: ConstraintTies,
+  refVid: VertexIndexer,
+): Ties {
+  const tables = rustTieTables(constraintTies, refVid);
+  const masterFaces = new fem.MasterFaces(
+    tables.masterFaceSizes,
+    tables.masterFaceCorners,
+    tables.masterFaceInterfaces,
+  );
+  try {
+    return new fem.Ties(
+      tables.slaves,
+      tables.offsets,
+      tables.masters,
+      tables.weights,
+      tables.interfaces,
+      masterFaces,
+    );
+  } finally {
+    release(masterFaces);
+  }
+}
+
+// The contact solve of an assembled solid model (see solveSolidInRust): the
+// constraint ties, if any, eliminated with it; each correction solved by CG
+// with `method` to the solid solve's tolerance.
+async function solveWithContact<T>(
+  fem: SolidFemModule,
+  elastic: ElasticModel,
+  model: AmgSolidModel,
+  {
+    contacts,
+    general,
+  }: { contacts: ContactDefinition[]; general: GeneralContactSetting | null },
+  refVid: VertexIndexer,
+  conditions: {
+    fixedDofs: Uint32Array;
+    fixedValues: Float64Array;
+    forces: Float64Array;
+  },
+  method: SolverMethod,
+  budget: number,
+  started: number,
+  log: (line: string) => void,
+  read: (solution: ElasticSolution) => T,
+): Promise<T & { contact: ContactResult }> {
+  const ties = rustTies(
+    fem,
+    // eslint-disable-next-line kofem/no-silent-fallback -- optional by design: a contact model without constraint ties eliminates none
+    model.constraintTies ?? { ties: [], masterFaces: [] },
+    refVid,
+  );
+  const pairs = contactPairs(fem, contacts, refVid);
+  const options = new fem.SolveOptions(
+    RELATIVE_TOLERANCE,
+    budget,
+    method,
+    "residual",
+  );
+  const finite = contacts.filter((contact) => contact.finiteSliding).length;
+  log(
+    (general === null
+      ? `${METHOD_LABEL[method]} contact solve: ${contacts.length} contact pair(s), each touching node found by the active set`
+      : `${METHOD_LABEL[method]} contact solve with contact between all bodies: ${contacts.length} picked contact pair(s), the rest found from the surfaces`) +
+      (finite > 0
+        ? `, ${finite} paired anew on the displaced surfaces (finite sliding)`
+        : "") +
+      (general?.finiteSliding === true
+        ? ", the pairs found paired anew on the displaced surfaces (finite sliding)"
+        : ""),
+  );
+  try {
+    const solution = await runContactSolve(
+      elastic,
+      pairs,
+      ties,
+      conditions.fixedDofs,
+      conditions.fixedValues,
+      conditions.forces,
+      options,
+      Uint8Array.from(contacts, (contact) => (contact.finiteSliding ? 1 : 0)),
+      // The solve takes this over and frees it.
+      general === null
+        ? null
+        : new fem.GeneralContactOptions(general.limit, general.finiteSliding),
+      log,
+    ).catch(refuseUnheld(model));
+    try {
+      const contact = readContact(solution, model.nodes);
+      const elasticSolution = solution.elastic;
+      try {
+        const result = read(elasticSolution);
+        const touching = contact.closed.reduce(
+          (sum, closed) => sum + closed,
+          0,
+        );
+        const seconds = (performance.now() - started) / 1000;
+        log(
+          `Contact converged: ${contact.iterations} active-set iterations, ${elasticSolution.iterations} CG iterations, ` +
+            `${touching} of ${contact.nodeIds.length} contact conditions touching, contact force ${contact.force.toExponential(3)}, ${seconds.toFixed(2)} s`,
+        );
+        if (solution.heldNodes > 0)
+          log(
+            `${solution.heldNodes} slave node(s) held by a support along their normal — the support applies there`,
+          );
+        if (solution.grownFaces > 0)
+          log(
+            `Contact grew over ${solution.grownFaces} face(s) where the bodies overlapped outside the picked surfaces`,
+          );
+        if (solution.sharedNodes > 0)
+          log(
+            `${solution.sharedNodes} node(s) on an edge two contacts share — each keeps one contact role there`,
+          );
+        if (contact.general !== null)
+          for (const line of generalContactLog(contact.general, model))
+            log(line);
+        return { ...result, contact };
+      } finally {
+        release(elasticSolution);
+      }
+    } finally {
+      release(solution);
+    }
+  } finally {
+    release(options);
+    release(pairs);
+    release(ties);
+  }
+}
+
+// What contact between all bodies found, for the solve log, in numbers: the
+// panel words it (GeneralContactSummary).
+function generalContactLog(
+  general: GeneralContactReport,
+  model: Pick<AmgSolidModel, "elements" | "properties">,
+): string[] {
+  const body = (nodeId: number) =>
+    bodyOfNode(nodeId, model.elements, model.properties);
+  const mm = (value: number) => `${value.toPrecision(3)} mm`;
+  return [
+    `Contact between all bodies: limit ${mm(general.limit)}, ${general.candidatePairs} candidate pairs, ` +
+      `${general.touchingInterfaces} of ${general.interfaces} interfaces touching, ${general.rounds} rounds after a solve, ` +
+      `${general.leftOut} pairs left out`,
+    ...general.overlaps.map(({ nodeIds: [first, second], depth }) => {
+      const [low, high] = [body(first), body(second)].sort((a, b) => a - b);
+      return `Overlap before loading: Body ${low} / Body ${high}, ${mm(depth)}`;
+    }),
+    ...general.narrowGaps.map(
+      ({ point, width, elementSize }) =>
+        `Narrow gap: ${mm(width)} at (${point.map((value) => value.toPrecision(4)).join(", ")}), elements ${mm(elementSize)}`,
+    ),
+  ];
+}
+
+// A ContactUnheldError or ContactTravelError as the refusal the app words for
+// it, naming the body of `model` and the motion its load drives it in or how
+// far it would move; any other error with its contacts named as the user
+// names them.
+function refuseUnheld(
+  model: Pick<AmgSolidModel, "nodes" | "elements" | "properties" | "contacts">,
+): (err: unknown) => never {
+  return (err) => {
+    if (err instanceof ContactTravelError)
+      throw new Error(
+        contactTravelMessage(
+          {
+            nodeId: model.nodes[err.vertex].id,
+            travel: err.travel,
+            size: err.size,
+          },
+          model.elements,
+          model.properties,
+        ),
+        { cause: err },
+      );
+    if (!(err instanceof ContactUnheldError)) {
+      const refusal = contactPairRefusal(
+        err,
+        (model.contacts ?? []).map((contact) => contact.name),
+      );
+      if (refusal === null) throw err;
+      throw new Error(refusal, { cause: err });
+    }
+    throw new Error(
+      contactUnheldMessage(
+        {
+          nodeId: model.nodes[err.vertex].id,
+          direction: err.direction,
+          turns: err.turns,
+          stabilised: err.stabilised,
+        },
+        model.elements,
+        model.properties,
+      ),
+      { cause: err },
+    );
+  };
+}
+
+// The large-deformation solve of a solid model (see solveSolidInRust): each
+// Newton correction solved with `method` to the solid solve's tolerance,
+// which also bounds the out-of-balance force — by CG, or with contacts by
+// GMRES, the mortar integrals taken on the deformed geometry.
+async function solveLargeDeformation<T>(
+  fem: SolidFemModule,
+  elastic: ElasticModel,
+  conditions: {
+    fixedDofs: Uint32Array;
+    fixedValues: Float64Array;
+    forces: Float64Array;
+  },
+  { increments, method }: { increments: number; method: SolverMethod },
+  {
+    contacts,
+    model,
+    refVid,
+  }: {
+    contacts: readonly ContactDefinition[];
+    model: Pick<
+      AmgSolidModel,
+      "nodes" | "elements" | "properties" | "contacts"
+    >;
+    refVid: VertexIndexer;
+  },
+  budget: number,
+  started: number,
+  log: (line: string) => void,
+  read: (solution: ElasticSolution) => T,
+): Promise<T & { contact: ContactResult | null }> {
+  const options = new fem.SolveOptions(
+    RELATIVE_TOLERANCE,
+    budget,
+    method,
+    "residual",
+  );
+  const pairs =
+    contacts.length > 0 ? contactPairs(fem, contacts, refVid) : null;
+  try {
+    const solution = await runLargeDeformationSolve(
+      elastic,
+      conditions.fixedDofs,
+      conditions.fixedValues,
+      conditions.forces,
+      options,
+      increments,
+      pairs,
+      log,
+    ).catch(refuseUnheld(model));
+    try {
+      const contactSolution = solution.contact;
+      const contact =
+        contactSolution === undefined
+          ? null
+          : (() => {
+              try {
+                return readContact(contactSolution, model.nodes);
+              } finally {
+                release(contactSolution);
+              }
+            })();
+      const elasticSolution = solution.elastic;
+      try {
+        const result = read(elasticSolution);
+        const seconds = (performance.now() - started) / 1000;
+        const solver = contact === null ? "CG" : "GMRES";
+        log(
+          `Large deformation converged: ${increments} load increments, ${solution.iterations} Newton iterations, ` +
+            `${elasticSolution.iterations} ${solver} iterations, each increment checked stable, ${seconds.toFixed(2)} s`,
+        );
+        if (solution.roundingFloorSolves > 0)
+          log(
+            `${solution.roundingFloorSolves} contact correction(s) solved only to the rounding floor, ` +
+              `relative residual up to ${solution.roundingFloorResidual.toExponential(2)} (GMRES tolerance not reached)`,
+          );
+        if (contact !== null) {
+          const touching = contact.closed.reduce(
+            (sum, closed) => sum + closed,
+            0,
+          );
+          log(
+            `Contact on the deformed geometry: ${touching} of ${contact.nodeIds.length} slave nodes touching, contact force ${contact.force.toExponential(3)}`,
+          );
+          const held = contact.stabilisation;
+          if (held !== null)
+            log(
+              `Stabilising springs carry ${(100 * held.share).toPrecision(2)} % of the load of body ${bodyOfNode(held.nodeId, model.elements, model.properties)}, ` +
+                `the most of any body only contact holds (at most ${100 * held.limit} % allowed)`,
+            );
+        }
+        return { ...result, contact };
+      } finally {
+        release(elasticSolution);
+      }
+    } finally {
+      release(solution);
+    }
+  } finally {
+    release(options);
+    if (pairs !== null) release(pairs);
+  }
+}
+
+// The law of each body's material, for the solve log.
+function bodyLaws(
+  model: Pick<AmgSolidModel, "materials" | "properties">,
+): MaterialLaw[] {
+  return model.properties.map((property) => {
+    const material = model.materials.find(
+      (candidate) => candidate.id === property.materialId,
+    );
+    if (!material)
+      throw new Error(
+        `solve: body ${property.id} is assigned material id ${property.materialId}, which does not exist`,
+      );
+    return material.law;
+  });
+}
+
+// The solid model of tetrahedra and hexahedra (tets first, then hexes) as a
+// Rust ElasticModel with elements of `elementOrder`. `vid` indexes element
+// connectivity. The caller frees the model.
 export function createRustSolidModel(
   fem: Pick<FemModule, "ElasticModel">,
   model: Pick<AmgSolidModel, "nodes" | "elements" | "materials" | "properties">,
@@ -313,7 +912,7 @@ export function createRustSolidModel(
     model.materials,
     model.properties,
   );
-  // resolveMaterials numbers materials from 1 (the engine-input contract);
+  // resolveMaterials numbers materials from 1 (the mesh.attributes contract);
   // the Rust module indexes them from 0.
   const materialOfElement = Uint32Array.from(attributes, (index) => index - 1);
   const elastic = new fem.ElasticModel(
@@ -336,6 +935,15 @@ export function createRustSolidModel(
   };
 }
 
+export function transitionNote(
+  elastic: Pick<ElasticModel, "transitionElements">,
+): string | null {
+  const count = elastic.transitionElements;
+  return count === 0
+    ? null
+    : `${count} hexahedra joined to tetrahedra by transition elements`;
+}
+
 // The element kinds a model has, e.g. "24 tetrahedra and 4 hexahedra".
 export function describeSolidElements(
   tetCount: number,
@@ -355,7 +963,6 @@ export function rustSolidBoundaryConditions(
   elastic: ElasticModel,
   model: Pick<AmgSolidModel, "constraints" | "loads" | "surfaceLoads">,
   refVid: VertexIndexer,
-  log: (line: string) => void,
 ): { fixedDofs: Uint32Array; fixedValues: Float64Array; forces: Float64Array } {
   const { fixed_vertices, fixed_dofs, prescribed_dofs } = groupDirichlet(
     model.constraints,
@@ -386,7 +993,6 @@ export function rustSolidBoundaryConditions(
     elastic,
     forces,
     surfaceLoadsToVertices(model.surfaceLoads, refVid),
-    log,
   );
   return {
     fixedDofs: Uint32Array.from(fixedDofList),
@@ -397,7 +1003,7 @@ export function rustSolidBoundaryConditions(
 
 // What the Rust coupled solve reads: the coupled assembler's inputs
 // (CoupledEngineInputs, from buildCoupledEngineInputs) without the shell
-// fields, as the engine's solve_coupled took them.
+// fields.
 export interface AmgCoupledInputs {
   mesh: {
     vertices: Float64Array;
@@ -415,16 +1021,15 @@ export interface AmgCoupledInputs {
   solidMaterials: { young_modulus: number; poisson_ratio: number }[];
 }
 
-// Solve an all-solid model with surface-to-point couplings in Rust — what
-// the engine's solve_coupled did for it, with elements of `elementOrder` (1
-// linear, 2 quadratic) and CG preconditioned by `method`. Returns the same fields: three translations per pool
-// node and one von Mises stress per tet (no shell facets).
+// Solve an all-solid model with surface-to-point couplings in Rust, with
+// elements of `elementOrder` (1 linear, 2 quadratic) and CG preconditioned by
+// `method`. Returns the same fields: three translations per pool node and one
+// von Mises stress per tet (no shell facets).
 //
 // At order 1 the forces are the coupled inputs' nodal loads, surface loads
-// lumped onto the corners, as the engine's linear-only coupled solve took
-// them. At order 2 a surface load must reach the edge nodes, so Rust
-// integrates it over the 6-node faces, as the solid solve does;
-// the couplings and supports name vertices, and the Rust module
+// lumped onto the corners. At order 2 a surface load must reach the edge nodes,
+// so Rust integrates it over the 6-node faces, as the solid solve does; the
+// couplings and supports name vertices, and the Rust module
 // (crates/kofem-fem/src/coupled_static.rs) extends kinematic couplings and
 // supports to the edge nodes; a distributing coupling keeps its corner nodes,
 // as at order 1.
@@ -436,10 +1041,16 @@ export async function solveCoupledSolidInRust(
   iterationLimit: number | undefined,
   askToContinue: ContinuationPrompt,
   log: (line: string) => void,
+  // Which support holds each pool DOF; callers that report no reactions (the
+  // stored-reference tests) leave it out.
+  supports?: SupportOwners,
 ): Promise<{
   displacements: Float64Array;
   von_mises_tets: Float64Array;
   von_mises_tris: Float64Array;
+  stress_tets: Float64Array;
+  stress_tris: ElementStress;
+  reactions: ReactionSummary | null;
 }> {
   const { mesh, coupling, bcs, solidMaterials } = input;
   if (mesh.triangles.length > 0)
@@ -481,7 +1092,7 @@ export async function solveCoupledSolidInRust(
       Uint32Array.from(coupling.solid),
       Int32Array.from(coupling.mpc),
       Uint32Array.from(coupling.dof_mask),
-      // eslint-disable-next-line kofem/no-silent-fallback -- weights are optional in the coupling set; absent means equal weights, as for solve_coupled
+      // Weights are optional in the coupling set; empty means equal weights.
       coupling.weights ?? new Float64Array(0),
       coupling.relaxation,
     );
@@ -510,7 +1121,7 @@ export async function solveCoupledSolidInRust(
       else {
         addLoads(input.pointLoads);
         const translations = new Float64Array(elastic.dofCount);
-        addSurfaceLoads(elastic, translations, input.poolSurfaceLoads, log);
+        addSurfaceLoads(elastic, translations, input.poolSurfaceLoads);
         for (let node = 0; node < nodeCount; node++)
           for (let component = 0; component < 3; component++)
             forces[perVertex * node + component] +=
@@ -519,7 +1130,7 @@ export async function solveCoupledSolidInRust(
       return await runRustSolve(
         fem,
         method,
-        iterationLimit,
+        cgBudget(iterationLimit),
         (options) =>
           elastic.startCoupledSolve(
             couplings,
@@ -538,14 +1149,20 @@ export async function solveCoupledSolidInRust(
             displacements: nodal.slice(0, 3 * pointCount),
             von_mises_tets: elastic.vonMises(nodal),
             von_mises_tris: new Float64Array(0),
+            stress_tets: elastic.stressTensors(nodal),
+            stress_tris: uniformStress(new Float64Array(0)),
+            reactions:
+              supports === undefined
+                ? null
+                : readReactions(elastic, solution, forces, supports),
           };
         },
       );
     } finally {
-      couplings.free();
+      release(couplings);
     }
   } finally {
-    elastic.free();
+    release(elastic);
   }
 }
 
@@ -555,15 +1172,13 @@ export async function solveCoupledSolidInRust(
 async function runRustSolve<T>(
   fem: FemModule,
   method: SolverMethod,
-  iterationLimit: number | undefined,
+  budget: number,
   start: (options: SolveOptions) => SolveRun,
   started: number,
   askToContinue: ContinuationPrompt,
-  log: (line: string) => void,
+  log: StageLog,
   read: (solution: ElasticSolution) => T,
 ): Promise<T> {
-  // eslint-disable-next-line kofem/no-silent-fallback -- cgIterationLimit is optional in the solve message; absent means the solver's own budget
-  const budget = iterationLimit ?? DEFAULT_ITERATION_LIMIT;
   const options = new fem.SolveOptions(
     RELATIVE_TOLERANCE,
     budget,
@@ -572,12 +1187,15 @@ async function runRustSolve<T>(
   );
   // The hierarchy is built in one call; on large models that takes seconds,
   // so say what is happening before it starts.
-  if (method === "amg") log("Building the AMG preconditioner…");
+  if (method === "amg") {
+    log("Building the AMG preconditioner…");
+    reportStage(log, { stage: "preconditioner" });
+  }
   let run: SolveRun;
   try {
     run = start(options);
   } finally {
-    options.free();
+    release(options);
   }
   if (method === "amg")
     log(
@@ -607,21 +1225,22 @@ async function runRustSolve<T>(
       );
       return result;
     } finally {
-      solution.free();
+      release(solution);
     }
   } finally {
     // finish() consumes the run; free it only when it was not reached.
-    if (!finished) run.free();
+    if (!finished) release(run);
   }
 }
 
 // Add the work-equivalent nodal forces of `surfaceLoads` (faces as vertex
-// indices) to `forces` (3 per node), warning about faces off the boundary.
+// indices) to `forces` (3 per node). Rust refuses a load with a face off the
+// boundary, which would put the total on a smaller area (KOF-411);
+// surfaceLoadRefusal names it before the solve gets here.
 function addSurfaceLoads(
   elastic: ElasticModel,
   forces: Float64Array,
   surfaceLoads: SurfaceLoad[],
-  log: (line: string) => void,
 ): void {
   surfaceLoads.forEach((surfaceLoad, index) => {
     // Tet faces are triangles, hex faces quadrilaterals.
@@ -637,7 +1256,7 @@ function addSurfaceLoads(
             "(hexahedron) faces only",
         );
     });
-    const unmatched = elastic.addSurfaceLoad(
+    elastic.addSurfaceLoad(
       forces,
       index,
       Uint32Array.from(triangles),
@@ -645,38 +1264,5 @@ function addSurfaceLoads(
       surfaceLoad.type,
       surfaceLoadValues(surfaceLoad, index),
     );
-    if (unmatched > 0)
-      log(
-        `WARNING: surface load ${index}: ${unmatched} of ${surfaceLoad.faces.length} ` +
-          "selected face(s) are not on the mesh boundary and carry no load — " +
-          "check for stale or interior face selections",
-      );
   });
-}
-
-function surfaceLoadValues(
-  surfaceLoad: SurfaceLoad,
-  index: number,
-): Float64Array {
-  if (surfaceLoad.type === "pressure") {
-    if (surfaceLoad.pressure === undefined)
-      throw new Error(`Surface load ${index} (pressure) has no pressure value`);
-    return Float64Array.of(surfaceLoad.pressure);
-  }
-  const force: unknown = surfaceLoad.force;
-  if (force === undefined)
-    throw new Error(
-      `Surface load ${index} (${surfaceLoad.type}) has no force vector`,
-    );
-  // Exactly three finite numbers: Float64Array.from would read the string
-  // "123" as [1, 2, 3] and an object with a length as NaNs.
-  if (
-    !Array.isArray(force) ||
-    force.length !== 3 ||
-    !force.every((value) => typeof value === "number" && Number.isFinite(value))
-  )
-    throw new Error(
-      `Surface load ${index} (${surfaceLoad.type}): the force vector must be three finite numbers, got ${JSON.stringify(force)}`,
-    );
-  return Float64Array.from(force as number[]);
 }

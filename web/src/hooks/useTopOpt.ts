@@ -1,172 +1,67 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useEffect, useRef, useState } from "react";
+import { useMeshNodeCount } from "./useMeshStatistics";
+import { useEffect } from "react";
+import type { Check } from "../lib/preflight";
+import { requireTerms } from "../store/termsGate";
 import { useModelStore } from "../store/modelStore";
-import type {
-  TopOptNumericField,
-  TopOptSettingsState,
-} from "../store/modelStore";
+import { selectRunning } from "../store/runSlice";
 import type {
   TopOptHistoryEntry,
   TopOptSettings,
 } from "../lib/solve/contracts.js";
-import { fmt, loadsSummary } from "../lib/modelDisplay";
-import { resultUnit } from "../lib/resultField";
 import {
-  resetWorker,
-  sendToWorker,
-  setProgressCallback,
-} from "../workers/sharedWorker";
+  loadCounts,
+  loadsSummary,
+  materialCheckLabel,
+  meshCheckLabel,
+} from "../lib/modelDisplay";
+import { sendToWorker, setProgressCallback } from "../workers/sharedWorker";
+import { cancelRun } from "../workers/cancelRun";
+import { WorkerResetError } from "../lib/workerError";
 import { useWorkerLogs } from "./useWorkerLogs";
 import {
-  categorizeError,
-  currentWorkflow,
+  classifyFailure,
   startTimer,
   track,
+  trackSolveCompleted,
+  workflowParams,
 } from "../lib/analytics";
 import {
   isCadBody,
-  suppressionMismatch,
-  suppressionMismatchMessage,
+  meshStaleMessage,
+  unconfirmedMaterialBodies,
+  unconfirmedMaterialMessage,
 } from "../store/geometrySlice";
 import { passiveElements, roleOf } from "../lib/regions";
-import { topOptTieRefusal } from "../lib/solve/refusals";
+import {
+  topOptContactRefusal,
+  topOptGeneralContactRefusal,
+  topOptLargeDeformationRefusal,
+  topOptTieRefusal,
+} from "../lib/solve/refusals";
+import { prescribedValueOf } from "../lib/solve/messageDefaults";
+import { failureNotice, plainNotice } from "../lib/solve/failureAdvice";
+import { largeDeformationSetting } from "../lib/solve/largeDeformation";
+import { tr, useT } from "../i18n/useLocale";
+import { optimizeMessages } from "../i18n/messages/optimize";
+import { planeMessages } from "../i18n/messages/plane";
+import { usePlaneSolveInput } from "./usePlaneSolveInput";
+import { fullPartSettings, parseTopOptSettings } from "../lib/topOptSettings";
+import type { TopOptPayload } from "../workers/solverTypes";
+import { solveMessages } from "../i18n/messages/solve";
+import { finishedOutcome } from "../lib/topOptConvergence";
 
-export type FieldErrors = Partial<Record<TopOptNumericField, string>>;
-
-// Parse and validate the raw setting strings into the engine's TopOptSettings
-// block. Only the fields relevant to the chosen objective are checked — the
-// constraint field switches with the objective — and the ranges match the
-// engine's own validation (topology_optimize.cpp) so a run never reaches the
-// solver only to be rejected there. Returns the engine settings when every
-// relevant field is valid, plus a per-field error map for inline messages.
-// House rule (no silent fallbacks): an unparseable or out-of-range field is an
-// explicit error and blocks the run, never a quietly substituted default.
-function parseSettings(state: TopOptSettingsState): {
-  settings: TopOptSettings | null;
-  errors: FieldErrors;
-} {
-  const errors: FieldErrors = {};
-
-  // Validate one numeric field: parse it, apply the predicate, and record a
-  // clear message on failure. Returns the parsed value regardless so callers
-  // can build the settings object once `errors` is known to be empty.
-  const num = (
-    field: TopOptNumericField,
-    raw: string,
-    ok: (value: number) => boolean,
-    requirement: string,
-  ): number => {
-    const parsed = Number(raw.trim());
-    if (raw.trim() === "" || !Number.isFinite(parsed) || !ok(parsed))
-      errors[field] = `${requirement} — got "${raw}"`;
-    return parsed;
-  };
-
-  // The level set has no SIMP penalty and no MMA move limit; those fields are
-  // hidden in its panel, so they are neither validated nor sent.
-  const simp = state.method === "simp";
-  // The max-stress constraint is SIMP-only too (KOF-236): hidden in the
-  // level-set panel, so neither validated nor sent there.
-  const stressOn = simp && state.stressConstraint;
-  const penalty = simp
-    ? num("penalty", state.penalty, (value) => value >= 1, "penalty p ≥ 1")
-    : undefined;
-  const filterRadius = num(
-    "filterRadius",
-    state.filterRadius,
-    (value) => value > 0,
-    simp ? "filter radius r_min > 0" : "length scale ℓ > 0",
-  );
-  const moveLimit = simp
-    ? num(
-        "moveLimit",
-        state.moveLimit,
-        (value) => value > 0 && value <= 1,
-        "move limit in (0, 1]",
-      )
-    : undefined;
-  const maxIterations = num(
-    "maxIterations",
-    state.maxIterations,
-    (value) => Number.isInteger(value) && value > 0,
-    "max iterations must be a whole number > 0",
-  );
-  const tolerance = num(
-    "tolerance",
-    state.tolerance,
-    (value) => value > 0,
-    "tolerance > 0",
-  );
-
-  const constraints: TopOptSettings["constraints"] = {};
-  if (state.objective === "min_compliance") {
-    const volfrac = num(
-      "volumeFraction",
-      state.volumeFraction,
-      (value) => value > 0 && value < 1,
-      "volume fraction in (0, 1)",
-    );
-    constraints.volumeFraction = volfrac;
-  } else if (stressOn && state.complianceLimit.trim() === "") {
-    // A stress-bounded min_volume run needs no compliance limit (KOF-236): a
-    // blank field means "none", which the engine accepts with maxStress present.
-  } else {
-    const limit = num(
-      "complianceLimit",
-      state.complianceLimit,
-      (value) => value > 0,
-      stressOn
-        ? "compliance limit > 0, or blank for none"
-        : "compliance limit > 0",
-    );
-    constraints.complianceLimit = limit;
-  }
-
-  let stress: TopOptSettings["stress"];
-  if (stressOn) {
-    constraints.maxStress = num(
-      "maxStress",
-      state.maxStress,
-      (value) => value > 0,
-      "max stress σ_allow > 0",
-    );
-    const aggregationP = num(
-      "stressP",
-      state.stressP,
-      (value) => value >= 1,
-      "aggregation P ≥ 1",
-    );
-    stress = { aggregation: state.stressAggregation, p: aggregationP };
-  }
-
-  if (Object.keys(errors).length > 0) return { settings: null, errors };
-  return {
-    settings: {
-      method: state.method,
-      objective: state.objective,
-      constraints,
-      ...(stress ? { stress } : {}),
-      penalty,
-      filterRadius,
-      moveLimit,
-      maxIterations,
-      tolerance,
-    },
-    errors,
-  };
-}
+export type { FieldErrors } from "../lib/topOptSettings";
 
 // Topology optimization: the run hook mirroring useSolver (KOF-232). Owns the
 // pre-flight readiness checks, the setting validation, the worker's
 // optimize_topology protocol (KOF-231) and its live iteration log stream, and
 // the hand-off to Results with the density field. While the run is active each
 // streamed iteration density lands in `liveDensity` for the viewport (KOF-240).
-// Cancellation, like meshing's, is owned by the worker lifecycle:
-// optimize_topology is one blocking WASM call, so a running optimization is
-// cancelled by terminating the worker (resetWorker), which discards the
-// in-flight run and its live density — no best-so-far is kept.
+// Cancelling stops the worker (cancelRun) and keeps the last streamed design,
+// marked "Cancelled at iteration N — not converged" (KOF-629).
 export function useTopOpt() {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
@@ -175,68 +70,74 @@ export function useTopOpt() {
   const constraints = useModelStore((s) => s.constraints);
   const loads = useModelStore((s) => s.loads);
   const surfaceLoads = useModelStore((s) => s.surfaceLoads);
+  const temperature = useModelStore((s) => s.temperature);
   const topOpt = useModelStore((s) => s.topOpt);
+  const text = useT(optimizeMessages);
+  const solveText = useT(solveMessages);
   // Couplings join solid bodies and idealised shells in the coupled TO path
   // (KOF-237), exactly as the static solve consumes them. No optimizer applies
   // a tie yet, so a tied model is refused (KOF-353).
   const tieGroups = useModelStore((s) => s.tieGroups);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
-  const isOptimizing = useModelStore((s) => s.isOptimizing);
-  const setOptimizing = useModelStore((s) => s.setOptimizing);
+  // No optimizer solves contact either (KOF-485).
+  const contactGroups = useModelStore((s) => s.contactGroups);
+  const generalContact = useModelStore((s) => s.generalContact);
+  const largeDeformation = useModelStore((s) => s.largeDeformation);
+  const loadIncrements = useModelStore((s) => s.loadIncrements);
+  const largeDeformationRun = largeDeformationSetting(
+    largeDeformation,
+    loadIncrements,
+  );
+  const isOptimizing = useModelStore(selectRunning("optimize"));
   const setDensityResult = useModelStore((s) => s.setDensityResult);
   const setLiveDensity = useModelStore((s) => s.setLiveDensity);
-  const setMode = useModelStore((s) => s.setMode);
-  const [error, setError] = useState<string | null>(null);
+  // In the store, not the component: the run hands off to Results as it
+  // starts, so the panel that started it is gone by the time it fails.
+  const error = useModelStore((s) => s.topOptError);
+  const setError = useModelStore((s) => s.setTopOptError);
   const { logs, clearLogs } = useWorkerLogs("optimize");
-  // Distinguishes a user cancel (terminate the worker) from a genuine failure:
-  // the terminate rejects the in-flight promise, and that rejection must not
-  // surface as an error banner.
-  const cancelledRef = useRef(false);
 
-  // A body suppressed or restored after meshing makes the mesh a different
-  // assembly from the model — solving it would analyse the wrong one.
-  const meshSuppressedIds = useModelStore((s) => s.meshSuppressedIds);
-  const suppressionStale = suppressionMismatchMessage(
-    suppressionMismatch(properties, meshSuppressedIds, nodes.length > 0),
-    properties,
-  );
-  const meshOk = nodes.length > 0 && suppressionStale === null;
+  // A mesh made before a body was suppressed or restored, or an interface
+  // removed, is another assembly than the model.
+  const meshStale = useModelStore(meshStaleMessage);
+  const solveNodes = useMeshNodeCount();
+  const meshOk = nodes.length > 0 && meshStale === null;
   // Every body must resolve to an existing material — same rule as the solve.
-  const matOk =
+  const materialsExist =
     materials.length > 0 &&
     properties.every((p) => materials.some((m) => m.id === p.materialId));
-  const bcOk = constraints.length > 0;
+  // A body the mesh added was offered a material nobody chose (KOF-413).
+  const unconfirmedMaterial = unconfirmedMaterialMessage(
+    unconfirmedMaterialBodies(properties),
+  );
+  const matOk = materialsExist && unconfirmedMaterial === null;
+  // A 2D model is optimized on its plane solve input (KOF-611), with the
+  // supports and loads the 2D solve applies to the section's edges.
+  const planeMesh = useModelStore((s) => s.planeMesh);
+  const bcGroups = useModelStore((s) => s.bcGroups);
+  const loadGroups = useModelStore((s) => s.loadGroups);
+  const plane = usePlaneSolveInput();
+  const is2D = planeMesh !== null;
+  const bcOk = is2D ? bcGroups.length > 0 : constraints.length > 0;
   // Minimum-compliance TO needs external work to minimize, so an applied load
   // is required (a prescribed-displacement-only model is degenerate here) —
   // unlike the static solve, which a non-zero prescribed displacement drives.
-  const loadOk = loads.length > 0 || surfaceLoads.length > 0;
+  const loadOk = is2D
+    ? loadGroups.length > 0
+    : loads.length > 0 || surfaceLoads.length > 0;
 
-  // TO optimizes ONE design material per sub-domain, as the engine's entries
-  // read a single (E, ν) for the solid tets and one for the shell facets
-  // (topology_simp.cpp / topology_shell_entry.cpp), so each sub-domain must
-  // resolve to one material — otherwise the per-body assignments would be
-  // silently discarded. Count the solid and shell domains separately, the way
-  // the shell/coupled solvers do (a coupled model legitimately carries one solid
-  // material and one shell material).
-  const propById = new Map(properties.map((p) => [p.id, p]));
-  const materialIdsOf = (els: typeof elements) =>
-    new Set(
-      els
-        .map((e) => propById.get(e.propertyId)?.materialId)
-        .filter((id): id is number => id !== undefined),
-    );
-  const solidElements = elements.filter((e) => e.type !== "CTRIA3");
   const shellElements = elements.filter((e) => e.type === "CTRIA3");
-  const solidMaterialIds = materialIdsOf(solidElements);
-  const shellMaterialIds = materialIdsOf(shellElements);
-  const singleMaterialOk =
-    solidMaterialIds.size <= 1 && shellMaterialIds.size <= 1;
 
-  // The engine's compliance sensitivity assumes homogeneous supports, so it
-  // rejects any non-zero prescribed displacement (topology_simp.cpp). Catch it
-  // in pre-flight and explain, rather than enable a run that predictably fails.
-  // eslint-disable-next-line kofem/no-silent-fallback -- a constraint without prescribedValue is a homogeneous fixed BC, i.e. u = 0 by definition
-  const hasPrescribed = constraints.some((c) => (c.prescribedValue ?? 0) !== 0);
+  // The optimizer refuses a non-zero prescribed displacement. Catch it in
+  // pre-flight and explain, rather than enable a run that predictably fails.
+  const hasPrescribed =
+    plane.input !== null
+      ? plane.input.supports.some((support) =>
+          [support.ux, support.uy].some(
+            (value) => value !== undefined && value !== 0,
+          ),
+        )
+      : constraints.some((c) => prescribedValueOf(c) !== 0);
 
   // The stress constraint is implemented for the all-solid SIMP path only.
   // Shells, and any coupling (which routes even an all-solid model to the
@@ -246,14 +147,18 @@ export function useTopOpt() {
   const stressOnShell =
     topOpt.method === "simp" &&
     topOpt.stressConstraint &&
+    !is2D &&
     (shellElements.length > 0 || couplingGroups.length > 0);
+  const stressOn2D =
+    topOpt.method === "simp" && topOpt.stressConstraint && is2D;
 
-  const { settings, errors } = parseSettings(topOpt);
+  const { settings, errors } = parseTopOptSettings(topOpt);
   const settingsOk = settings !== null;
-  // The level-set optimizer (engine/cpp/topology_levelset.h) runs on solid
-  // meshes and minimizes compliance only; SIMP covers the rest.
+  // The level-set optimizer (crates/kofem-fem/src/topology/level_set.rs) runs
+  // on solid meshes and minimizes compliance only; SIMP covers the rest.
   const levelSet = topOpt.method === "level_set";
   const levelSetShellBlock = levelSet && shellElements.length > 0;
+  const levelSetPlaneBlock = levelSet && is2D;
   // A coupling routes even an all-solid model to the coupled optimizer, which
   // runs SIMP only (solver.worker.ts handleTopOpt).
   const levelSetCouplingBlock = levelSet && couplingGroups.length > 0;
@@ -267,44 +172,37 @@ export function useTopOpt() {
   // No optimizer applies a tie: the worker refuses a tied model (routeTopOpt)
   // with the same words, so say so before the run.
   const tieRefusal = topOptTieRefusal(tieGroups);
-  const allOk =
+  const contactRefusal =
+    topOptContactRefusal(contactGroups) ??
+    topOptGeneralContactRefusal(generalContact);
+  const largeDeformationRefusal =
+    topOptLargeDeformationRefusal(largeDeformationRun);
+  // What the model must be for the optimizer to take it, whatever the
+  // settings: the full-part solve for a minimum-volume limit waits for it too.
+  const modelOk =
+    plane.refusal === null &&
     tieRefusal === null &&
+    contactRefusal === null &&
+    largeDeformationRefusal === null &&
     !noDesignRegion &&
+    meshOk &&
+    matOk &&
+    bcOk &&
+    loadOk &&
+    !hasPrescribed;
+  const allOk =
+    modelOk &&
+    !levelSetPlaneBlock &&
+    !stressOn2D &&
     !levelSetShellBlock &&
     !levelSetCouplingBlock &&
     !levelSetObjectiveBlock &&
-    meshOk &&
-    matOk &&
-    singleMaterialOk &&
-    bcOk &&
-    loadOk &&
-    !hasPrescribed &&
     !stressOnShell &&
     settingsOk;
 
-  function optimize() {
-    // __kofemTriggerOptimize (E2E) can reach this without the button's gate, so
-    // re-check the settings here rather than trust the caller.
-    if (!settings) {
-      setError(
-        `Optimization settings are invalid: ${Object.values(errors).join("; ")}`,
-      );
-      return;
-    }
-    setError(null);
-    cancelledRef.current = false;
-    setOptimizing(true);
-    clearLogs();
-    setLiveDensity(null);
-    setProgressCallback(({ it, density }) => setLiveDensity({ it, density }));
-    const workflow = currentWorkflow();
-    const elapsed = startTimer();
-    track("solve_started", { workflow, analysis_type: "topology" });
-    sendToWorker<{
-      density: Float64Array;
-      levelSet?: Float64Array;
-      history: TopOptHistoryEntry[];
-    }>("optimize_topology", {
+  // What the worker optimizes, or measures the full part of.
+  function payload(runSettings: TopOptSettings): TopOptPayload {
+    return {
       nodes,
       elements,
       materials,
@@ -312,47 +210,100 @@ export function useTopOpt() {
       constraints,
       loads,
       surfaceLoads,
+      temperature,
       tieGroups,
       couplings: couplingGroups,
-      settings: { ...settings, passive: passiveElements(elements, properties) },
-    })
-      .then(({ density, levelSet, history }) => {
-        setDensityResult({ density, levelSet, history });
-        track("solve_completed", {
-          workflow,
+      contacts: contactGroups,
+      generalContact,
+      largeDeformation: largeDeformationRun,
+      ...(plane.input === null ? {} : { plane: plane.input }),
+      settings: runSettings,
+    };
+  }
+
+  function optimize() {
+    requireTerms(optimizeNow);
+  }
+
+  function optimizeNow() {
+    // __kofemTriggerOptimize (E2E) can reach this without the button's gate, so
+    // re-check the settings here rather than trust the caller.
+    if (!settings) {
+      setError(
+        plainNotice(
+          tr(optimizeMessages).settingsInvalid(
+            Object.values(errors).join("; "),
+          ),
+        ),
+      );
+      return;
+    }
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const run = beginRun("optimize");
+    if (run === null) return;
+    setError(null);
+    // Straight to Results → Density, as the mesh refinement study goes to its
+    // chart: the density streams there live, and the panel switches to the
+    // convergence chart.
+    useModelStore.getState().startTopOptRun();
+    clearLogs();
+    setProgressCallback((progress) =>
+      useModelStore.getState().streamLiveDesign(progress, settings),
+    );
+    const workflow = workflowParams();
+    const elapsed = startTimer();
+    track("solve_started", { ...workflow, analysis_type: "topology" });
+    sendToWorker<{
+      density: Float64Array;
+      levelSet?: Float64Array;
+      history: TopOptHistoryEntry[];
+      converged: boolean;
+      iterations: number;
+      lengthScale: number;
+      fullCompliance: number;
+      loadPathBroken?: boolean;
+    }>(
+      "optimize_topology",
+      payload({ ...settings, passive: passiveElements(elements, properties) }),
+      "optimize",
+    )
+      .then((result) => {
+        if (!runIsActive(run)) throw new WorkerResetError();
+        const { converged, ...design } = result;
+        setDensityResult({
+          ...design,
+          outcome: finishedOutcome(converged),
+          run: settings,
+        });
+        trackSolveCompleted({
+          ...workflow,
           analysis_type: "topology",
           duration_bucket: elapsed(),
         });
-        setMode("results");
       })
       .catch((err) => {
-        // A cancel terminated the worker; the resulting rejection is expected.
-        if (cancelledRef.current) return;
+        // Cancelled, or the model was replaced: nothing failed.
+        if (!runIsActive(run)) return;
         console.error("[topopt] optimization failed:", err.message);
-        setError(`Optimization error: ${err.message}`);
+        const failure = classifyFailure(err);
+        setError(
+          failureNotice(
+            failure,
+            tr(optimizeMessages).optimizationError(err.message),
+          ),
+        );
         track("solve_failed", {
-          workflow,
+          ...workflow,
           analysis_type: "topology",
           duration_bucket: elapsed(),
-          error_category: categorizeError(err),
+          ...failure,
         });
       })
       .finally(() => {
         setProgressCallback(null);
         setLiveDensity(null);
-        setOptimizing(false);
+        endRun(run);
       });
-  }
-
-  function cancel() {
-    cancelledRef.current = true;
-    // Terminate the worker to abort the blocking optimize_topology call; the
-    // next run recreates it (the mesh travels in the payload, so nothing needs
-    // reloading into the fresh module).
-    resetWorker();
-    setProgressCallback(null);
-    setLiveDensity(null);
-    setOptimizing(false);
   }
 
   // Expose for Playwright E2E — bypass the button's disabled-state timing.
@@ -362,131 +313,141 @@ export function useTopOpt() {
     ).__kofemTriggerOptimize = optimize;
   });
 
-  const stressSummary = topOpt.stressConstraint
-    ? ` · σ_vm ≤ ${topOpt.maxStress} ${resultUnit("Von Mises stress")}`
-    : "";
-  const complianceSummary =
-    topOpt.complianceLimit.trim() === ""
-      ? ""
-      : ` · compliance ≤ ${topOpt.complianceLimit}`;
-  const settingsSummary = levelSet
-    ? `Level set · minimize compliance · volfrac ${topOpt.volumeFraction} · ℓ=${topOpt.filterRadius}`
-    : topOpt.objective === "min_compliance"
-      ? `Minimize compliance · volfrac ${topOpt.volumeFraction}${stressSummary} · p=${topOpt.penalty} · r_min=${topOpt.filterRadius}`
-      : `Minimize volume${complianceSummary}${stressSummary} · p=${topOpt.penalty} · r_min=${topOpt.filterRadius}`;
+  // A run asked for from a panel ("Run again with 2N iterations", KOF-412):
+  // start it here. The request is taken from the store, not from this render:
+  // StrictMode replays the effect with the same closure, and the Optimize
+  // panel and Results may both hold this hook — one run, not one per caller.
+  const runRequested = useModelStore((s) => s.topOptRunRequested);
+  useEffect(() => {
+    if (!runRequested) return;
+    const state = useModelStore.getState();
+    if (!state.topOptRunRequested) return;
+    state.clearTopOptRunRequest();
+    if (state.activeRun !== null) return;
+    if (allOk) optimize();
+    else setError(plainNotice(tr(optimizeMessages).rerunBlocked));
+  });
 
-  // What the optimizer treats as design variables (KOF-237): every solid tet and
-  // shell facet carries a density; the RBE3/coupling DOFs of a coupled model do
-  // not. The panel shows this so the design domain is never a surprise.
-  const nSolid = solidElements.length;
-  const nShell = shellElements.length;
-  const plural = (n: number, word: string) =>
-    `${n} ${word}${n === 1 ? "" : "s"}`;
-  const couplingNote =
-    couplingGroups.length > 0
-      ? ` (${plural(couplingGroups.length, "coupling")} held fixed)`
-      : "";
-  const designDomain =
-    nShell === 0
-      ? plural(nSolid, "solid element")
-      : nSolid === 0
-        ? plural(nShell, "shell facet")
-        : `${plural(nSolid, "solid element")} + ${plural(nShell, "shell facet")}${couplingNote}`;
+  // Minimum volume with no measured full part (KOF-629): solve it once while
+  // the worker is free, as a run of its own (KOF-617).
+  const fullPartWanted = useModelStore((s) => s.fullPartWanted);
+  const workerFree = useModelStore((s) => s.activeRun === null);
+  useEffect(() => {
+    if (!fullPartWanted || !workerFree || !modelOk) return;
+    // Not agreeing to the Terms (KOF-661) leaves the limit to the user, as
+    // cancelling the measurement does.
+    requireTerms(measureFullPart, {
+      declined: () => useModelStore.getState().abandonFullPart(),
+    });
+  });
+  function measureFullPart() {
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const run = beginRun("fullPart");
+    if (run === null) return;
+    sendToWorker<{ compliance: number }>(
+      "full_part_compliance",
+      payload(fullPartSettings(passiveElements(elements, properties))),
+      null,
+    )
+      .then(({ compliance }) => {
+        if (runIsActive(run))
+          useModelStore.getState().setFullPartCompliance(compliance);
+      })
+      .catch((err: Error) => {
+        // Cancelled, or the model changed and it is solved again.
+        if (!runIsActive(run)) return;
+        console.error("[topopt] the full-part solve failed:", err.message);
+        useModelStore.getState().abandonFullPart();
+        setError(
+          failureNotice(
+            classifyFailure(err),
+            tr(optimizeMessages).fullPartError(err.message),
+          ),
+        );
+      })
+      .finally(() => endRun(run));
+  }
+  const measuringFullPart = useModelStore(selectRunning("fullPart"));
 
-  const checks: [boolean, string][] = [
-    [
-      meshOk,
-      suppressionStale !== null
-        ? suppressionStale
-        : `Mesh ready · ${nodes.length} nodes · ${elements.length} elements`,
-    ],
-    [
-      matOk,
-      materials.length === 0
-        ? "No material assigned"
-        : !matOk
-          ? "A body references a deleted material — reassign body materials"
-          : `Material assigned · ${materials[0].name} · E=${fmt(materials[0].young, 3)} MPa`,
-    ],
-    [
-      bcOk,
-      bcOk
-        ? `BCs applied · ${new Set(constraints.map((c) => c.nodeId)).size} nodes fixed`
-        : "No boundary conditions",
-    ],
-    [
-      loadOk,
-      loadOk
-        ? loadsSummary(loads.length, surfaceLoads.length)
-        : "No loads — topology optimization needs an applied load",
-    ],
-    [
-      settingsOk,
-      settingsOk
-        ? settingsSummary
-        : `Fix the optimization settings: ${Object.values(errors).join("; ")}`,
-    ],
+  // What the static case checks: the Optimize panel folds it into the static
+  // case's row while it passes (lib/preflight).
+  const caseChecks: Check[] = [
+    {
+      ok: meshOk,
+      label: meshCheckLabel(
+        nodes.length > 0,
+        solveNodes,
+        elements.length,
+        meshStale,
+      ),
+    },
+    {
+      ok: matOk,
+      label:
+        materials.length === 0
+          ? solveText.noMaterial
+          : !materialsExist
+            ? solveText.deletedMaterial
+            : unconfirmedMaterial !== null
+              ? unconfirmedMaterial
+              : materialCheckLabel(materials, properties),
+    },
+    {
+      ok: bcOk,
+      label: bcOk
+        ? solveText.supportsApplied(
+            new Set(constraints.map((c) => c.nodeId)).size,
+          )
+        : solveText.noSupport,
+    },
+    {
+      ok: loadOk,
+      label: loadOk
+        ? loadsSummary(loadCounts(loadGroups, couplingGroups))
+        : text.noLoads,
+    },
   ];
 
-  // Blocker rows shown only when the condition applies, so the common case keeps
-  // the familiar five-row checklist rather than always carrying two green rows
-  // for constraints most models never hit.
-  if (matOk && !singleMaterialOk) {
-    // Pure-solid model: keep the original single-material wording. A shell or
-    // coupled model reports which sub-domain is over-assigned instead.
-    if (shellElements.length === 0)
-      checks.push([
-        false,
-        `Topology optimization uses one design material, but the model spans ${solidMaterialIds.size} — assign a single material to all bodies`,
-      ]);
-    else
-      checks.push([
-        false,
-        `Topology optimization uses one material per design domain — the solid domain spans ${solidMaterialIds.size} and the shell domain ${shellMaterialIds.size}; assign a single material to each`,
-      ]);
-  }
-  if (tieRefusal !== null) checks.push([false, tieRefusal]);
-  if (noDesignRegion)
-    checks.push([
-      false,
-      "Every region is set to Keep solid or Keep empty — set at least one to Design so the optimizer has material to shape",
-    ]);
-  if (levelSetShellBlock)
-    checks.push([
-      false,
-      "The level-set method supports solid models only — use SIMP for shell and coupled models",
-    ]);
-  if (levelSetCouplingBlock)
-    checks.push([
-      false,
-      "The level-set method does not support couplings yet — remove them, or use SIMP",
-    ]);
-  if (levelSetObjectiveBlock)
-    checks.push([
-      false,
-      "The level-set method minimizes compliance only — switch the objective, or use SIMP",
-    ]);
-  if (hasPrescribed)
-    checks.push([
-      false,
-      "Remove non-zero prescribed displacements — topology optimization supports fixed (zero) supports only",
-    ]);
-  if (stressOnShell)
-    checks.push([
-      false,
-      "The max-stress constraint supports all-solid models without couplings only — turn it off to optimize this shell/coupled model",
-    ]);
+  // The optimization's own rows, each only when it blocks the run: the
+  // settings show their values in their fields.
+  const blockers: (string | null)[] = [
+    settingsOk ? null : text.fixSettings(Object.values(errors).join("; ")),
+    tieRefusal,
+    contactRefusal,
+    largeDeformationRefusal,
+    noDesignRegion ? text.noDesignRegion : null,
+    levelSetShellBlock ? text.levelSetShells : null,
+    levelSetCouplingBlock ? text.levelSetCouplings : null,
+    levelSetObjectiveBlock ? text.levelSetObjective : null,
+    hasPrescribed ? text.prescribedDisplacements : null,
+    stressOnShell ? text.stressOnShells : null,
+    plane.refusal,
+    levelSetPlaneBlock ? tr(planeMessages).topOptLevelSetRefusal : null,
+    stressOn2D ? tr(planeMessages).topOptStressRefusal : null,
+  ];
+  const checks: Check[] = blockers
+    .filter((label): label is string => label !== null)
+    .map((label) => ({ ok: false, label }));
 
   return {
     optimize,
-    cancel,
+    cancel: () => {
+      useModelStore.getState().keepCancelledDesign();
+      cancelRun("optimize");
+    },
+    measuringFullPart,
+    // The limit is then left to the user.
+    cancelFullPart: () => {
+      useModelStore.getState().abandonFullPart();
+      cancelRun("fullPart");
+    },
     error,
     setError,
     isOptimizing,
     allOk,
+    caseChecks,
     checks,
     errors,
     logs,
-    designDomain,
   };
 }

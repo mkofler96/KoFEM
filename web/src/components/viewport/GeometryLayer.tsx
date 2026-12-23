@@ -9,14 +9,16 @@
 // being assigned, or hidden entirely via the eye control in the Bodies panel.
 //
 // The CAD face boundaries are drawn over it, so the faces — and every line the
-// split tool adds — are visible. While the split tool is picking, a click
-// toggles the CAD face under the cursor; the picked faces and the cutting plane
-// are drawn on top.
+// split tool adds — are visible. While the split tool or the Mesh step's face
+// sizes are picking, a click toggles the CAD face under the cursor; the picked
+// faces (and the cutting plane, or the faces that already have a size) are
+// drawn on top.
 
 import { useMemo } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { useModelStore } from "../../store/modelStore";
+import { bodyOfTriangle } from "../../store/geometrySlice";
 import type { BodyInterface } from "../../lib/interfaces";
 import { FaceOverlay } from "./FaceOverlay";
 import {
@@ -25,6 +27,8 @@ import {
   planePreview,
   tessellationBounds,
 } from "../../lib/cadFaces";
+import { planeRectangle, sectionOutline } from "../../lib/planeSection";
+import { useFemModule } from "../../hooks/useFemModule";
 
 interface GeometryLayerProps {
   wireframe: boolean;
@@ -36,6 +40,17 @@ interface GeometryLayerProps {
   // Body-to-body interface to show: its shared faces are drawn on top (they lie
   // inside the assembly) and every body outside the pair is dimmed.
   highlightInterface: BodyInterface | null;
+  // The CAD faces of the face refinement whose tree row is hovered (KOF-574),
+  // drawn on top in the tree's accent; null: none.
+  highlightFaceIds: readonly number[] | null;
+  // Over the mesh: only these bodies, drawn transparent, their CAD faces
+  // picked through onFacePick and the picked ones highlighted (the Shell
+  // bodies on the CAD mid-surface path, KOF-498).
+  ghost?: {
+    bodies: readonly number[];
+    onFacePick?: (cadFaceId: number, e: ThreeEvent<MouseEvent>) => void;
+    pickedFaceIds: number[];
+  };
 }
 
 // Fallback body colour when a body has no material assignment yet (or an
@@ -43,6 +58,8 @@ interface GeometryLayerProps {
 const DEFAULT_BODY_COLOR = "#7a9bbf";
 // Opacity applied to the bodies that are NOT the one currently being assigned.
 const DIMMED_OPACITY = 0.15;
+// A Shell body's CAD geometry over its mid-surface: there to be seen through.
+const GHOST_OPACITY = 0.22;
 // Face outlines contrast with the body they are drawn on: dark lines on a light
 // material, light lines on a dark one (the default steel blue shades dark).
 const OUTLINE_ON_LIGHT = "#1f2937";
@@ -53,6 +70,10 @@ const SPLIT_PICK_COLOR = "#e05533";
 const SPLIT_PLANE_COLOR = "#2563eb";
 // An interface's shared faces — the interface marker colour of the model tree.
 const INTERFACE_COLOR = "#0891b2";
+// The model tree's accent (--accent), as on the mesh (TreeHoverHighlight).
+const TREE_HOVER_COLOR = "#1f5fd0";
+// Faces that already have an element size of their own, while picking more.
+const FACE_SIZE_COLOR = "#7c3aed";
 
 function outlineColor(bodyColor: string): string {
   const hsl = { h: 0, s: 0, l: 0 };
@@ -76,6 +97,8 @@ export function GeometryLayer({
   wireframe,
   highlightBodyId,
   highlightInterface,
+  highlightFaceIds,
+  ghost,
 }: GeometryLayerProps) {
   const stepSurface = useModelStore((s) => s.stepSurface);
   const properties = useModelStore((s) => s.properties);
@@ -87,12 +110,11 @@ export function GeometryLayer({
   // props applied at render time, so they never trigger a geometry rebuild.
   const bodyGeometries = useMemo<BodyGeometry[]>(() => {
     if (!stepSurface || stepSurface.triangles.length === 0) return [];
-    const { points, triangles, bodyIds, faceIds } = stepSurface;
+    const { points, triangles, faceIds } = stepSurface;
 
     const triIndicesByBody = new Map<number, number[]>();
     for (let t = 0; t < triangles.length; t++) {
-      // eslint-disable-next-line kofem/no-silent-fallback -- bodyIds is absent on analyses saved before per-body colours; StepTessellation documents body 1 for the whole tessellation in that case
-      const body = bodyIds?.[t] ?? 1;
+      const body = bodyOfTriangle(stepSurface, t);
       let list = triIndicesByBody.get(body);
       if (!list) {
         list = [];
@@ -153,6 +175,16 @@ export function GeometryLayer({
   const splitFaceIds = useModelStore((s) => s.splitFaceIds);
   const toggleSplitFace = useModelStore((s) => s.toggleSplitFace);
   const splitDraft = useModelStore((s) => s.splitDraft);
+  const faceSizePicking = useModelStore((s) => s.faceSizePicking);
+  const faceSizePickIds = useModelStore((s) => s.faceSizePickIds);
+  const toggleFaceSizePick = useModelStore((s) => s.toggleFaceSizePick);
+  const faceSizes = useModelStore((s) => s.faceSizes);
+  const bodySizePicking = useModelStore((s) => s.bodySizePicking);
+  const pickBodySize = useModelStore((s) => s.pickBodySize);
+  const planeBasisPicking = useModelStore((s) => s.planeBasisPick !== null);
+  const choosePlaneBasisFace = useModelStore((s) => s.choosePlaneBasisFace);
+  const planeCutDraft = useModelStore((s) => s.planeCutDraft);
+  const { ready: femReady } = useFemModule();
 
   // A tessellation saved before CAD face ids existed has none: it draws, but
   // has no faces to outline or pick.
@@ -167,19 +199,34 @@ export function GeometryLayer({
         : null,
     [stepSurface],
   );
+  const pickedIds = ghost
+    ? ghost.pickedFaceIds
+    : faceSizePicking
+      ? faceSizePickIds
+      : splitFaceIds;
   const pickedFaces = useMemo(
     () =>
-      faced && splitFaceIds.length > 0
-        ? cadFaceTriangles(faced, splitFaceIds)
-        : null,
-    [faced, splitFaceIds],
+      faced && pickedIds.length > 0 ? cadFaceTriangles(faced, pickedIds) : null,
+    [faced, pickedIds],
   );
+  const sizedFaces = useMemo(() => {
+    if (!faced || !faceSizePicking) return null;
+    const ids = faceSizes.flatMap((e) => e.faceIds);
+    return ids.length > 0 ? cadFaceTriangles(faced, ids) : null;
+  }, [faced, faceSizePicking, faceSizes]);
   const interfaceFaces = useMemo(
     () =>
       faced && highlightInterface
         ? cadFaceTriangles(faced, highlightInterface.faceIds)
         : null,
     [faced, highlightInterface],
+  );
+  const hoveredFaces = useMemo(
+    () =>
+      faced && highlightFaceIds
+        ? cadFaceTriangles(faced, [...highlightFaceIds])
+        : null,
+    [faced, highlightFaceIds],
   );
   const bounds = useMemo(
     () => (stepSurface ? tessellationBounds(stepSurface.points) : null),
@@ -193,14 +240,48 @@ export function GeometryLayer({
     [bounds, splitDraft],
   );
 
-  // Split-tool picking: the clicked triangle's CAD face joins (or leaves) the
-  // faces the next split cuts.
+  // A 2D body's cut plane (KOF-522): the plane across the part and the
+  // outline of the body's section in it.
+  const planeCut = useMemo(() => {
+    if (!stepSurface || !planeCutDraft) return null;
+    const { bodyId, origin, normal } = planeCutDraft;
+    const offset =
+      origin[0] * normal[0] + origin[1] * normal[1] + origin[2] * normal[2];
+    const triangles = stepSurface.triangles.filter(
+      (_, t) => bodyOfTriangle(stepSurface, t) === bodyId,
+    );
+    return {
+      rectangle: planeRectangle(stepSurface.points, normal, offset),
+      outline: femReady
+        ? sectionOutline(stepSurface.points, triangles, normal, offset)
+        : null,
+    };
+  }, [stepSurface, planeCutDraft, femReady]);
+
+  // Picking: the clicked triangle's CAD face joins (or leaves) the faces the
+  // next split cuts, or the faces the next face size applies to, or becomes a
+  // 2D body's basis.
+  const picking = ghost
+    ? ghost.onFacePick !== undefined
+    : faceSizePicking || splitPicking || planeBasisPicking;
+  // A body refinement picks the clicked body whole; it needs no CAD faces.
+  const bodyPicking = !ghost && bodySizePicking;
+  const pickBody = (bodyId: number) => (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    pickBodySize(bodyId);
+  };
   const pickFace = (triIndices: number[]) => (e: ThreeEvent<MouseEvent>) => {
     if (e.faceIndex == null || !faced) return;
-    e.stopPropagation();
     const tri = triIndices[e.faceIndex];
     if (tri === undefined) return;
-    toggleSplitFace(faced.faceIds[tri]);
+    const face = faced.faceIds[tri];
+    // The ghost's handler decides whether the click is its own, so one it
+    // leaves alone reaches the mesh behind.
+    if (ghost?.onFacePick) return ghost.onFacePick(face, e);
+    e.stopPropagation();
+    if (planeBasisPicking) choosePlaneBasisFace(face);
+    else if (faceSizePicking) toggleFaceSizePick(face);
+    else toggleSplitFace(face);
   };
 
   // body id → its assigned material's colour (via the body's property).
@@ -223,7 +304,8 @@ export function GeometryLayer({
           // Hidden (the eye) or suppressed (as good as deleted): not drawn.
           if (
             hiddenBodyIds.includes(bodyId) ||
-            properties.some((p) => p.id === bodyId && p.suppressed)
+            properties.some((p) => p.id === bodyId && p.suppressed) ||
+            (ghost && !ghost.bodies.includes(bodyId))
           )
             return null;
           // When a body is being assigned (highlightBodyId set), every other body
@@ -233,11 +315,17 @@ export function GeometryLayer({
             (highlightInterface !== null &&
               bodyId !== highlightInterface.bodyA &&
               bodyId !== highlightInterface.bodyB);
+          const see = ghost ? GHOST_OPACITY : dimmed ? DIMMED_OPACITY : 1;
           return (
             <group key={bodyId}>
               <mesh
+                name={ghost ? "cad-shell-ghost" : undefined}
                 onClick={
-                  splitPicking && faced ? pickFace(triIndices) : undefined
+                  bodyPicking
+                    ? pickBody(bodyId)
+                    : picking && faced
+                      ? pickFace(triIndices)
+                      : undefined
                 }
               >
                 <bufferGeometry>
@@ -254,9 +342,9 @@ export function GeometryLayer({
                   color={bodyColor(bodyId)}
                   side={THREE.DoubleSide}
                   wireframe={wireframe}
-                  transparent={dimmed}
-                  opacity={dimmed ? DIMMED_OPACITY : 1}
-                  depthWrite={!dimmed}
+                  transparent={see < 1}
+                  opacity={see}
+                  depthWrite={see === 1}
                   // Push the faces back a little so the outlines drawn on them
                   // win the depth test instead of flickering in and out.
                   polygonOffset
@@ -300,6 +388,23 @@ export function GeometryLayer({
           />
         </mesh>
       )}
+      {sizedFaces && (
+        <FaceOverlay
+          positions={sizedFaces}
+          color={FACE_SIZE_COLOR}
+          opacity={0.35}
+          renderOrder={1}
+        />
+      )}
+      {hoveredFaces && (
+        <FaceOverlay
+          name="tree-hover-cad-face"
+          positions={hoveredFaces}
+          color={TREE_HOVER_COLOR}
+          opacity={0.6}
+          renderOrder={1}
+        />
+      )}
       {interfaceFaces && (
         <FaceOverlay
           positions={interfaceFaces}
@@ -307,6 +412,38 @@ export function GeometryLayer({
           opacity={0.6}
           renderOrder={1}
         />
+      )}
+      {planeCut && (
+        <mesh renderOrder={2}>
+          <bufferGeometry>
+            <bufferAttribute
+              attach="attributes-position"
+              args={[planeCut.rectangle, 3]}
+            />
+          </bufferGeometry>
+          <meshBasicMaterial
+            color={SPLIT_PLANE_COLOR}
+            transparent
+            opacity={0.18}
+            depthWrite={false}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      )}
+      {planeCut?.outline && planeCut.outline.length > 0 && (
+        <lineSegments
+          name="plane-cut-outline"
+          renderOrder={3}
+          userData={{ segments: planeCut.outline.length / 6 }}
+        >
+          <bufferGeometry>
+            <bufferAttribute
+              attach="attributes-position"
+              args={[planeCut.outline, 3]}
+            />
+          </bufferGeometry>
+          <lineBasicMaterial color={SPLIT_PICK_COLOR} depthTest={false} />
+        </lineSegments>
       )}
       {plane && (
         <mesh renderOrder={2}>

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { parseDecimal } from "../../i18n/numbers";
 import { useEffect, useMemo, useState } from "react";
 import { useModelStore, referencePointOptions } from "../../store/modelStore";
 import type {
@@ -16,9 +17,13 @@ import {
   PickedFaceList,
   PickGeometryToggle,
   ReferencePointInputs,
+  referencePointCoords,
+  referencePointToApply,
 } from "./BcLoadFormControls";
 import { CouplingValueForm } from "./GroupValueForms";
 import { GroupCard } from "./GroupCard";
+import { couplingDependents } from "../../store/couplingSlice";
+import { sharedBeamPoint } from "../../lib/beamReference";
 import {
   focusedId,
   showsItem,
@@ -27,36 +32,41 @@ import {
   type SectionFocus,
 } from "./sectionFocus";
 import { fmt } from "../../lib/modelDisplay";
+import { intlTag, tr, useLocale, useT } from "../../i18n/useLocale";
+import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
 
 // One-line summary of a coupling: how it ties, and — for a kinematic one — the
 // DOFs it ties. A distributing coupling always ties all six, so listing them
 // would say nothing.
 export function couplingGroupMeta(group: CouplingGroup): string {
+  const text = tr(boundaryMessages);
   const nNodes = new Set(group.faces.flatMap((face) => face.nodeIds)).size;
-  const kind = group.kind === "kinematic" ? "kinematic" : "distributing";
+  const kind =
+    group.kind === "kinematic"
+      ? text.couplingMetaKinematic
+      : text.couplingMetaDistributing;
   const dofs =
     group.kind === "kinematic"
       ? ` · ${group.dofs.map((dof) => DOF_LABELS[dof]).join(", ")}`
       : "";
-  return `${kind}${dofs} · ${nNodes} node${nNodes === 1 ? "" : "s"} → (${group.point
+  return `${kind}${dofs} · ${text.couplingMetaNodes(nNodes)} → (${group.point
     .map((c) => fmt(c))
     .join(", ")})`;
 }
 
-// Parse the reference point's coordinate boxes. A point at the origin is
-// perfectly valid, so only non-finite input is rejected — never coerced to 0,
-// which would silently move the coupling somewhere the user did not ask for.
+// The reference point the form applies (referencePointToApply). A point at
+// the origin is perfectly valid, so only non-finite input is rejected — never
+// coerced to 0, which would silently move the coupling somewhere the user did
+// not ask for.
 function parsePoint(
   coords: [string, string, string],
+  picked: ReferencePointOption | null,
   onError: (msg: string) => void,
 ): [number, number, number] | null {
-  const parsed = coords.map((c) => parseFloat(c));
-  if (parsed.some((c) => !isFinite(c))) {
-    onError("Each reference point coordinate must be a finite number");
-    return null;
-  }
-  return [parsed[0], parsed[1], parsed[2]];
+  const point = referencePointToApply(coords, picked, intlTag());
+  if (point === null) onError(tr(boundaryMessages).refPointInvalid);
+  return point;
 }
 
 // Surface-to-point coupling section: pick the surface, choose how it ties to its
@@ -71,7 +81,10 @@ export function CouplingSection({
 }) {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
+  const bcGroups = useModelStore((s) => s.bcGroups);
+  const loadGroups = useModelStore((s) => s.loadGroups);
   const pickMode = useModelStore((s) => s.pickMode);
   const pickGeometry = useModelStore((s) => s.pickGeometry);
   const setPickGeometry = useModelStore((s) => s.setPickGeometry);
@@ -87,6 +100,7 @@ export function CouplingSection({
     (s) => s.removeFaceFromCouplingGroup,
   );
   const deleteCouplingGroup = useModelStore((s) => s.deleteCouplingGroup);
+  const renameCouplingGroup = useModelStore((s) => s.renameCouplingGroup);
   const setCouplingDraft = useModelStore((s) => s.setCouplingDraft);
   const {
     pickTargetGroupId,
@@ -96,6 +110,7 @@ export function CouplingSection({
     endPick,
     startPickForGroup,
   } = usePickedFaces(onError);
+  const text = useT(boundaryMessages);
 
   const [editingId, setEditingId] = useState<number | null>(focusedId(focus));
   const [kind, setKind] = useState<CouplingKind>("kinematic");
@@ -115,6 +130,9 @@ export function CouplingSection({
   // Which derived position the coordinates were last filled from, so the boxes
   // follow the pick until the user types their own numbers.
   const [placedLabel, setPlacedLabel] = useState<string | null>(null);
+  // The option the boxes were last filled from, applied as it is; null once
+  // the user types their own numbers.
+  const [picked, setPicked] = useState<ReferencePointOption | null>(null);
 
   const targetGroup =
     pickTargetGroupId !== null
@@ -123,9 +141,10 @@ export function CouplingSection({
 
   // Positions derived from the surface picked so far — its centre, plus the two
   // ends of its axis when it is a cylinder (KOF-208).
+  const locale = useLocale();
   const options = useMemo(
-    () => referencePointOptions(allPickedFaces, nodes, elements),
-    [allPickedFaces, nodes, elements],
+    () => referencePointOptions(allPickedFaces, nodes, elements, properties),
+    [allPickedFaces, nodes, elements, properties, locale],
   );
   // Default the point to the surface centre as soon as one is picked, and keep
   // following it while more faces are added — until the user picks another
@@ -135,11 +154,8 @@ export function CouplingSection({
   const [followedCentre, setFollowedCentre] = useState("");
   if (centre && placedLabel === null && centreKey !== followedCentre) {
     setFollowedCentre(centreKey);
-    setCoords([
-      String(centre.point[0]),
-      String(centre.point[1]),
-      String(centre.point[2]),
-    ]);
+    setPicked(centre);
+    setCoords(referencePointCoords(centre, intlTag()));
   }
 
   // Mirror the coupling being built into the store so the viewport can draw it:
@@ -160,7 +176,8 @@ export function CouplingSection({
       setCouplingDraft(null);
       return;
     }
-    const parsed = coords.map((coord) => parseFloat(coord));
+    const intl = intlTag();
+    const parsed = coords.map((coord) => parseDecimal(coord, intl));
     if (parsed.some((coord) => !isFinite(coord))) {
       // Half-typed coordinates are not a position — drop the preview rather than
       // park the marker at a number the user did not mean.
@@ -182,15 +199,13 @@ export function CouplingSection({
 
   function placeAt(option: ReferencePointOption) {
     setPlacedLabel(option.label);
-    setCoords([
-      String(option.point[0]),
-      String(option.point[1]),
-      String(option.point[2]),
-    ]);
+    setPicked(option);
+    setCoords(referencePointCoords(option, intlTag()));
   }
 
   function startCouplingPick(groupId: number | null) {
     setPlacedLabel(null);
+    setPicked(null);
     setFollowedCentre("");
     if (groupId === null) setPickMode("coupling", null);
     else startPickForGroup("coupling", groupId);
@@ -200,7 +215,7 @@ export function CouplingSection({
 
   function applyCoupling() {
     if (allPickedFaces.length === 0) {
-      onError("A coupling needs at least one picked face");
+      onError(text.couplingNeedsFace);
       return;
     }
     if (targetGroup) {
@@ -213,13 +228,18 @@ export function CouplingSection({
       endPick();
       return;
     }
-    const point = parsePoint(coords, onError);
+    const point = parsePoint(coords, picked, onError);
     if (point === null) return;
     const dofs = checkedDofs
       .map((checked, i) => (checked ? i : -1))
       .filter((i) => i >= 0);
     if (kind === "kinematic" && dofs.length === 0) {
-      onError("A kinematic coupling must tie at least one DOF");
+      onError(text.kinematicNeedsDof);
+      return;
+    }
+    const shared = sharedBeamPoint(point, null, couplingGroups, properties);
+    if (shared !== null) {
+      onError(text.beamPointShared(shared));
       return;
     }
     createCouplingGroup(
@@ -239,7 +259,7 @@ export function CouplingSection({
           data-testid="add-coupling"
           onClick={() => startCouplingPick(null)}
         >
-          + Add Coupling
+          {text.addCoupling}
         </button>
       )}
 
@@ -247,9 +267,15 @@ export function CouplingSection({
         <div className={styles.pickPanel}>
           <div className={styles.pickPanelHeader}>
             <span className={styles.pickPanelTitle}>
-              {targetGroup ? `Add face to ${targetGroup.name}` : "New Coupling"}
+              {targetGroup
+                ? text.addFaceTo(targetGroup.name)
+                : text.newCoupling}
             </span>
-            <button className={styles.iconBtn} onClick={endPick} title="Cancel">
+            <button
+              className={styles.iconBtn}
+              onClick={endPick}
+              title={text.cancel}
+            >
               ✕
             </button>
           </div>
@@ -294,6 +320,7 @@ export function CouplingSection({
                 coords={coords}
                 onCoordChange={(index, value) => {
                   setPlacedLabel("custom");
+                  setPicked(null);
                   setCoords((prev) => {
                     const next = [...prev] as [string, string, string];
                     next[index] = value;
@@ -310,7 +337,7 @@ export function CouplingSection({
             data-testid="apply-coupling"
             onClick={applyCoupling}
           >
-            {targetGroup ? "Add Face" : "Apply Coupling"}
+            {targetGroup ? text.addFaces(1) : text.applyCoupling}
           </button>
         </div>
       )}
@@ -322,9 +349,9 @@ export function CouplingSection({
             key={group.id}
             name={group.name}
             meta={couplingGroupMeta(group)}
-            dotClassName={styles.couplingDot}
-            editTitle="Edit coupling"
-            deleteTitle="Delete coupling"
+            symbol="coupling"
+            editTitle={text.editCoupling}
+            deleteTitle={text.deleteCoupling}
             faces={group.faces}
             editForm={
               editingId === group.id && (
@@ -348,6 +375,11 @@ export function CouplingSection({
               setEditingId(editingId === group.id ? null : group.id)
             }
             onDelete={() => deleteCouplingGroup(group.id)}
+            onRename={(name) => renameCouplingGroup(group.id, name)}
+            deleteAlso={couplingDependents(
+              { couplingGroups, bcGroups, loadGroups },
+              group.id,
+            )}
             onRemoveFace={(faceId) =>
               removeFaceFromCouplingGroup(group.id, faceId)
             }

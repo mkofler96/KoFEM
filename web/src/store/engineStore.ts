@@ -7,6 +7,10 @@
 // the engine outlives "New analysis", and a model reset must not touch it.
 
 import { create } from "zustand";
+import { tr } from "../i18n/useLocale";
+import { solveMessages } from "../i18n/messages/solve";
+import { offlineMessages } from "../i18n/messages/offline";
+import { offlineCapable } from "../lib/offlineCapable";
 
 export type EnginePhase =
   "idle" | "downloading" | "compiling" | "starting" | "ready" | "failed";
@@ -19,8 +23,8 @@ export interface EngineFailure {
   stage: EngineFailureStage;
   /** What failed, in the loader's or the browser's own words. */
   detail: string;
-  /** The likely cause and what the visitor can do about it. */
-  hint: string;
+  /** Whether the browser was online when it failed, for the hint. */
+  online: boolean;
 }
 
 export interface EngineStatus {
@@ -30,7 +34,7 @@ export interface EngineStatus {
   total: number;
   failure: EngineFailure | null;
   /** The engine was ready at least once on this page. A later start is the
-   *  restart every mesh triggers (sharedWorker.resetWorker), read from cache. */
+   *  restart every mesh triggers (sharedWorker.restartWorker), read from cache. */
   wasReady: boolean;
 }
 
@@ -42,26 +46,32 @@ export const useEngineStatus = create<EngineStatus>(() => ({
   wasReady: false,
 }));
 
-/** The likely cause of a failed engine start, in a few words. */
-export function failureHint(
-  stage: EngineFailureStage,
-  detail: string,
-  online: boolean,
-): string {
+/**
+ * The likely cause of a failed engine start, in a few words. Translated where
+ * it is shown, not when the failure is recorded: the engine can fail before
+ * the app's language has arrived (KOF-471).
+ */
+export function failureHint({ stage, detail, online }: EngineFailure): string {
+  const text = tr(solveMessages);
   if (stage === "download") {
-    if (!online) return "you are offline";
+    // Once stored, the engine loads from the service worker's cache with no
+    // connection (KOF-395); offline, a download fails only before that.
+    if (!online)
+      return offlineCapable()
+        ? tr(offlineMessages).hintOfflineNotStored
+        : text.hintOffline;
     const status = /HTTP (\d{3})/.exec(detail);
     if (status && (status[1] === "404" || status[1] === "410"))
-      return "engine file missing, reload the page";
-    if (status) return `server answered HTTP ${status[1]}`;
-    return "download blocked or interrupted";
+      return text.hintEngineMissing;
+    if (status) return text.hintHttp(status[1]);
+    return text.hintDownloadBlocked;
   }
-  if (stage === "compile") return "download corrupted, reload the page";
+  if (stage === "compile") return text.hintCorrupted;
   if (stage === "instantiate")
     return /memory|allocat/i.test(detail)
-      ? "not enough memory, close other tabs"
-      : "engine did not start";
-  return "worker did not start, reload the page";
+      ? text.hintMemory
+      : text.hintEngineDidNotStart;
+  return text.hintWorkerDidNotStart;
 }
 
 /**
@@ -78,14 +88,14 @@ export function engineGate(phase: EnginePhase): {
     return {
       blocked: true,
       waiting: false,
-      reason: "Solver engine failed to load. Retry in the status bar.",
+      reason: tr(solveMessages).engineFailed,
     };
   if (phase === "ready")
     return { blocked: false, waiting: false, reason: undefined };
   return {
     blocked: false,
     waiting: true,
-    reason: "Waits for the solver engine to finish loading.",
+    reason: tr(solveMessages).engineLoading,
   };
 }
 

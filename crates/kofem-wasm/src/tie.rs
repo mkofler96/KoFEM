@@ -4,7 +4,8 @@
 //! Browser bindings for constraint ties (`kofem_fem::tie`) and their dual
 //! mortar weights (`kofem_fem::mortar`).
 
-use kofem_fem::{mortar_weights, MortarFace, MortarRow};
+use kofem_fem::index_as_u32;
+use kofem_fem::{mortar_weights, FemError, MortarFace, MortarRow, VertexTies};
 use wasm_bindgen::prelude::*;
 
 use crate::to_js;
@@ -14,7 +15,8 @@ use crate::to_js;
 /// i ∈ [`offsets[k]`, `offsets[k + 1]`), as part of interface
 /// `interfaces[k]` (its tie connection: on quadratic elements a tie extends
 /// over the edges and faces of one interface only). Checked against the mesh
-/// when the solve starts.
+/// when the solve starts, with the master surfaces they follow
+/// ([`MasterFaces`]).
 #[wasm_bindgen]
 pub struct Ties {
     pub(crate) slaves: Vec<u32>,
@@ -22,6 +24,32 @@ pub struct Ties {
     pub(crate) masters: Vec<u32>,
     pub(crate) weights: Vec<f64>,
     pub(crate) interfaces: Vec<u32>,
+    pub(crate) master_faces: MasterFaces,
+}
+
+/// The master surfaces of constraint ties: face f has `sizes[f]` (3 or 4)
+/// corner vertices, in `corners`, and is the master side of interface
+/// `interfaces[f]` (see `VertexTies::with_master_faces`). Checked against the
+/// mesh when the solve starts.
+#[wasm_bindgen]
+#[derive(Clone)]
+pub struct MasterFaces {
+    sizes: Vec<u32>,
+    corners: Vec<u32>,
+    interfaces: Vec<u32>,
+}
+
+#[wasm_bindgen]
+impl MasterFaces {
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(sizes: &[u32], corners: &[u32], interfaces: &[u32]) -> MasterFaces {
+        MasterFaces {
+            sizes: sizes.to_vec(),
+            corners: corners.to_vec(),
+            interfaces: interfaces.to_vec(),
+        }
+    }
 }
 
 #[wasm_bindgen]
@@ -34,6 +62,7 @@ impl Ties {
         masters: &[u32],
         weights: &[f64],
         interfaces: &[u32],
+        master_faces: &MasterFaces,
     ) -> Ties {
         Ties {
             slaves: slaves.to_vec(),
@@ -41,6 +70,7 @@ impl Ties {
             masters: masters.to_vec(),
             weights: weights.to_vec(),
             interfaces: interfaces.to_vec(),
+            master_faces: master_faces.clone(),
         }
     }
 
@@ -49,6 +79,27 @@ impl Ties {
     #[must_use]
     pub fn count(&self) -> usize {
         self.slaves.len()
+    }
+}
+
+impl Ties {
+    /// The checked ties over a mesh of `vertex_count` vertices.
+    pub(crate) fn vertex_ties(&self, vertex_count: usize) -> Result<VertexTies, FemError> {
+        VertexTies::new(
+            vertex_count,
+            &self.slaves,
+            &self.offsets,
+            &self.masters,
+            &self.weights,
+        )
+        .and_then(|ties| ties.with_interfaces(&self.interfaces))
+        .and_then(|ties| {
+            ties.with_master_faces(
+                &self.master_faces.sizes,
+                &self.master_faces.corners,
+                &self.master_faces.interfaces,
+            )
+        })
     }
 }
 
@@ -122,6 +173,8 @@ impl MortarSurface {
                 nodes: face_nodes.iter().map(|&node| node as usize).collect(),
                 points: face_points,
                 element_centroid: centres[index],
+                second_order: Vec::new(),
+                second_order_points: Vec::new(),
             });
         }
         Ok(MortarSurface { faces })
@@ -142,7 +195,10 @@ impl MortarTies {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn slaves(&self) -> Vec<u32> {
-        self.rows.iter().map(|row| to_u32(row.slave)).collect()
+        self.rows
+            .iter()
+            .map(|row| index_as_u32(row.slave))
+            .collect()
     }
 
     #[wasm_bindgen(getter)]
@@ -153,7 +209,7 @@ impl MortarTies {
         offsets.push(0);
         for row in &self.rows {
             end += row.masters.len();
-            offsets.push(to_u32(end));
+            offsets.push(index_as_u32(end));
         }
         offsets
     }
@@ -163,7 +219,7 @@ impl MortarTies {
     pub fn masters(&self) -> Vec<u32> {
         self.rows
             .iter()
-            .flat_map(|row| row.masters.iter().map(|&master| to_u32(master)))
+            .flat_map(|row| row.masters.iter().map(|&master| index_as_u32(master)))
             .collect()
     }
 
@@ -197,13 +253,4 @@ pub fn tie_mortar_weights(
 ) -> Result<MortarTies, JsError> {
     let rows = mortar_weights(&slave.faces, &master.faces, limit).map_err(|error| to_js(&error))?;
     Ok(MortarTies { rows })
-}
-
-fn to_u32(index: usize) -> u32 {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "node indices come from u32 arrays"
-    )]
-    let narrow = index as u32;
-    narrow
 }

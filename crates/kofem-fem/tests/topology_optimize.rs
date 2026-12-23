@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The SIMP loop end to end on the MBB half-beam: both formulations, passive
-//! regions, streaming, determinism and the refusal of ill-posed settings —
-//! ported from the C++ engine's `engine/tests/topology_optimize_validation.cpp`.
+//! regions, streaming, determinism and the refusal of ill-posed settings.
 
 #![allow(
     clippy::expect_used,
@@ -15,16 +14,17 @@
 mod topology_support;
 
 use kofem_fem::topology::{
-    optimize, Objective, SimpResult, SimpSettings, SimpSolver, COMPLIANCE_LIMIT_SLACK,
+    default_filter_radius, optimize, DesignModel, KeepSolid, Objective, SimpOptimizer, SimpResult,
+    SimpSettings, SimpSolver, COMPLIANCE_LIMIT_SLACK,
 };
 use kofem_fem::FemError;
-use topology_support::{mbb, Problem};
+use topology_support::{cantilever, mbb, Problem, TOL};
 
 fn base_settings() -> SimpSettings {
     SimpSettings {
         volume_fraction: 0.5,
         penalty: 3.0,
-        filter_radius: 0.6,
+        filter_radius: Some(0.6),
         move_limit: 0.2,
         max_iterations: 60,
         tolerance: 0.01,
@@ -130,6 +130,114 @@ fn passive_elements_stay_pinned() {
     assert!(last.compliance.is_finite() && last.compliance < 1e6);
 }
 
+/// The elements of `problem` with a corner on the plane x = `plane`.
+fn elements_touching_x(problem: &Problem, plane: f64) -> Vec<usize> {
+    (0..problem.mesh.element_count())
+        .filter(|&element| {
+            problem
+                .mesh
+                .element_nodes(element)
+                .iter()
+                .any(|&node| (problem.vertices[node as usize][0] - plane).abs() < TOL)
+        })
+        .collect()
+}
+
+#[test]
+fn the_elements_at_loads_and_supports_touch_a_held_or_loaded_node() {
+    // Clamped at x = 0, loaded on the x = 6 face: the first and the last
+    // column of cubes.
+    let problem = cantilever();
+    let mut expected = elements_touching_x(&problem, 0.0);
+    expected.extend(elements_touching_x(&problem, 6.0));
+    expected.sort_unstable();
+    assert_eq!(expected.len(), problem.mesh.element_count() / 3);
+    let model = problem.model(SimpSolver::default());
+    assert_eq!(model.elements_at_loads_and_supports(), expected);
+}
+
+#[test]
+fn the_elements_at_given_nodes_touch_one_and_a_node_off_the_mesh_is_refused() {
+    let problem = cantilever();
+    let model = problem.model(SimpSolver::default());
+    let clamped: Vec<usize> = (0..problem.vertices.len())
+        .filter(|&vertex| problem.vertices[vertex][0] < TOL)
+        .collect();
+    assert_eq!(
+        model
+            .elements_at_nodes(&clamped)
+            .expect("nodes of the mesh"),
+        elements_touching_x(&problem, 0.0)
+    );
+    let off = problem.vertices.len();
+    let refused = model.elements_at_nodes(&[off]);
+    assert!(
+        matches!(&refused, Err(FemError::TopologyInput { reason }) if reason.contains(&off.to_string())),
+        "{refused:?}"
+    );
+}
+
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "a pinned density is copied, never computed, so it must be exact"
+)]
+fn keeping_loads_and_supports_solid_pins_them_and_leaves_region_roles() {
+    let problem = cantilever();
+    let mut kept = elements_touching_x(&problem, 0.0);
+    kept.extend(elements_touching_x(&problem, 6.0));
+    // A region the user keeps empty stays empty, even at the load.
+    let empty = kept.pop().expect("an element at the load");
+    let settings = SimpSettings {
+        rho_min: 1e-3,
+        passive_void: vec![empty],
+        keep_solid: Some(KeepSolid::AtLoadsAndSupports),
+        ..base_settings()
+    };
+    let result = run(&problem, &settings).expect("optimization");
+    assert!(result.converged);
+    for &element in &kept {
+        assert_eq!(result.density[element], 1.0, "element {element}");
+    }
+    assert_eq!(result.density[empty], 1e-3);
+    let last = result.history.last().expect("history");
+    assert!((last.volume - 0.5).abs() < 0.01, "volume {}", last.volume);
+
+    // Off, the same elements are design variables.
+    let free = run(&problem, &base_settings()).expect("optimization");
+    assert!(kept.iter().any(|&element| free.density[element] < 1.0));
+}
+
+#[test]
+fn a_layer_that_takes_every_element_or_the_volume_is_refused_by_name() {
+    // The MBB half-beam holds the out-of-plane motion of every vertex, so
+    // every element touches a support.
+    let everything = run(
+        &mbb(),
+        &SimpSettings {
+            keep_solid: Some(KeepSolid::AtLoadsAndSupports),
+            ..base_settings()
+        },
+    );
+    assert!(
+        matches!(&everything, Err(FemError::TopologyInput { reason }) if reason.contains("loads and supports")),
+        "{everything:?}"
+    );
+    // The cantilever's layer is a third of the part.
+    let too_little = run(
+        &cantilever(),
+        &SimpSettings {
+            volume_fraction: 0.2,
+            keep_solid: Some(KeepSolid::AtLoadsAndSupports),
+            ..base_settings()
+        },
+    );
+    assert!(
+        matches!(&too_little, Err(FemError::TopologyInput { reason }) if reason.contains("loads and supports")),
+        "{too_little:?}"
+    );
+}
+
 #[test]
 fn ill_posed_settings_are_refused() {
     let problem = mbb();
@@ -175,6 +283,26 @@ fn ill_posed_settings_are_refused() {
         volume_fraction: 1.5,
         ..base_settings()
     }));
+    // "Auto" and "none" are stated, never a zero (KOF-415): a radius or a limit
+    // of zero or below is refused, and so is a compliance limit on the
+    // objective that has no compliance row.
+    for filter_radius in [0.0, -0.6] {
+        assert!(refused(SimpSettings {
+            filter_radius: Some(filter_radius),
+            ..base_settings()
+        }));
+    }
+    for compliance_limit in [0.0, -1.0] {
+        assert!(refused(SimpSettings {
+            objective: Objective::MinVolume,
+            compliance_limit: Some(compliance_limit),
+            ..base_settings()
+        }));
+    }
+    assert!(refused(SimpSettings {
+        compliance_limit: Some(5.0),
+        ..base_settings()
+    }));
     // Repeating an index pins no more material.
     let duplicate = SimpSettings {
         max_iterations: 1,
@@ -182,6 +310,21 @@ fn ill_posed_settings_are_refused() {
         ..base_settings()
     };
     assert!(run(&problem, &duplicate).is_ok());
+}
+
+#[test]
+fn an_unset_filter_radius_takes_one_and_a_half_mean_element_sizes() {
+    let model = mbb().model(SimpSolver::default());
+    let expected = default_filter_radius(model.volumes()).expect("the default radius");
+    let optimizer = SimpOptimizer::new(
+        model,
+        &SimpSettings {
+            filter_radius: None,
+            ..base_settings()
+        },
+    )
+    .expect("the optimizer");
+    assert!((optimizer.filter_radius() - expected).abs() <= 1e-12 * expected);
 }
 
 #[test]
@@ -236,7 +379,7 @@ fn min_volume_meets_the_compliance_limit_and_agrees_with_min_compliance() {
     let optimum = baseline.history.last().expect("history");
     let settings = SimpSettings {
         objective: Objective::MinVolume,
-        compliance_limit: optimum.compliance,
+        compliance_limit: Some(optimum.compliance),
         max_iterations: 150,
         ..base_settings()
     };
@@ -269,7 +412,7 @@ fn min_volume_meets_the_compliance_limit_and_agrees_with_min_compliance() {
         if capped.iterations < cap && !capped.converged {
             fallbacks += 1;
         }
-        assert!(entry.compliance <= settings.compliance_limit * (1.0 + COMPLIANCE_LIMIT_SLACK));
+        assert!(entry.compliance <= optimum.compliance * (1.0 + COMPLIANCE_LIMIT_SLACK));
         assert_eq!(capped.history.len(), capped.iterations);
         let compliance = compliance_of(&problem, &capped.density, &settings);
         assert!((compliance - entry.compliance).abs() <= 1e-6 * entry.compliance);
@@ -280,7 +423,7 @@ fn min_volume_meets_the_compliance_limit_and_agrees_with_min_compliance() {
     let loose = run(
         &problem,
         &SimpSettings {
-            compliance_limit: 2.0 * optimum.compliance,
+            compliance_limit: Some(2.0 * optimum.compliance),
             ..settings.clone()
         },
     )
@@ -295,10 +438,70 @@ fn min_volume_meets_the_compliance_limit_and_agrees_with_min_compliance() {
         let refused = run(
             &problem,
             &SimpSettings {
-                compliance_limit: limit,
+                compliance_limit: Some(limit),
                 ..settings.clone()
             },
         );
         assert!(matches!(refused, Err(FemError::TopologyInput { .. })));
+    }
+}
+
+// KOF-629: the compliance of the full part, the reference a minimum-volume
+// limit is chosen against.
+#[test]
+fn the_full_part_compliance_is_the_solid_design_and_the_first_min_volume_step() {
+    let problem = mbb();
+    let full = vec![1.0; problem.mesh.element_count()];
+    let expected = compliance_of(&problem, &full, &base_settings());
+
+    let mut min_compliance =
+        SimpOptimizer::new(problem.model(SimpSolver::default()), &base_settings()).expect("a run");
+    min_compliance.step().expect("a step");
+    let measured = min_compliance.full_compliance().expect("the full part");
+    assert!(
+        (measured - expected).abs() <= 1e-9 * expected,
+        "{measured} vs {expected}"
+    );
+
+    let min_volume_settings = SimpSettings {
+        objective: Objective::MinVolume,
+        compliance_limit: Some(2.0 * expected),
+        ..base_settings()
+    };
+    let mut min_volume =
+        SimpOptimizer::new(problem.model(SimpSolver::default()), &min_volume_settings)
+            .expect("a run");
+    let first = min_volume.step().expect("a step").entry.compliance;
+    assert!(
+        (first - expected).abs() <= 1e-9 * expected,
+        "{first} vs {expected}"
+    );
+}
+
+// The full part during a run: the run reuses its multigrid hierarchy for up
+// to three designs (AMG_REBUILD_EVERY), and one built for a gray design does
+// not fit the solid part, so the full part is solved with a hierarchy of its
+// own and the run's is left as it was. The result is the fresh model's, to
+// the bit, whenever it is asked for.
+#[test]
+fn the_full_part_solves_alone_at_any_step() {
+    let problem = mbb();
+    let settings = base_settings();
+    let reference = SimpOptimizer::new(problem.model(SimpSolver::default()), &settings)
+        .expect("a run")
+        .full_compliance()
+        .expect("the full part before a step");
+    for steps in [1, 5] {
+        let mut optimizer =
+            SimpOptimizer::new(problem.model(SimpSolver::default()), &settings).expect("a run");
+        for _ in 0..steps {
+            optimizer.step().expect("a step");
+        }
+        let measured = optimizer.full_compliance().expect("the full part");
+        assert_eq!(
+            measured.to_bits(),
+            reference.to_bits(),
+            "after {steps} steps"
+        );
     }
 }

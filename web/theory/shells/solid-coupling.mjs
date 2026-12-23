@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, tex } from "../operators/math.mjs";
-import { evidence, number, percentError, source, table } from "./evidence.mjs";
-import { codeSource } from "../numerical-methods/sources.mjs";
+import { evidence, number, percentError, table } from "./evidence.mjs";
 import { figure } from "../figures/index.mjs";
 
 const comparisons = evidence.transition.filter((row) => row.collar_mm === 6);
@@ -61,7 +61,7 @@ export default {
       shell node’s translations and rotations. Rotations exist only on shell
       nodes and coupling reference points; a solid-only node has none. The
       app assembles the linear tetrahedral solid stiffness and the
-      <a href="/theory/shells/formulation/#stiffness">CST/DKT shells</a> in its
+      <a href="/theory/shells/formulation/#stiffness">OPT/DKT shells</a> in its
       Rust solver module and solves the reduced system there.</p>
     <p>A constraint expresses dependent coefficients as linear combinations of
       independent coefficients. Write the full vector as
@@ -122,8 +122,8 @@ export default {
         ],
         [
           "Distributing, RBE3 style (kind 0)",
-          "Reference translation is a weighted average of patch translations; reference rotation is computed from relative patch motion by the implemented least-squares map.",
-          "Allows patch deformation; the dependent reference can be loaded, but cannot be directly fixed or driven. Automatic partner sets use equal weights. Patch geometry, reach and eccentricity affect behavior.",
+          "The reference follows the patch’s weighted least-squares rigid motion, fitted about the patch centroid and carried to the reference point, rotation included.",
+          'Allows patch deformation; the dependent reference can be loaded, but cannot be directly fixed or driven. A picked surface weights its nodes by area; automatic partner sets use equal weights. See <a href="/theory/numerical-methods/couplings/">kinematic and distributing couplings</a>.',
         ],
         [
           "Kinematic, RBE2 style (kind 2)",
@@ -156,10 +156,11 @@ export default {
     <ul>
       <li><strong>Elements and materials:</strong> the explicit mixed path accepts
         CTRIA3 shells and CTETRA solids. Other solid element types are rejected.
-        Solid tetrahedra support distinct per-body materials through per-tet
-        attributes. The shell domain still requires one material ID, with
-        per-facet thickness. The legacy solve-time CAD idealisation requires
-        one material per domain; it does not share that per-tet capability.</li>
+        Solid tetrahedra and shell facets each take their own body's material
+        through per-element attributes; shells carry a per-facet thickness. The
+        solve-time idealisation of a body marked Shell selects materials the
+        same way, so each solid body around the shelled one keeps its own
+        material.</li>
       <li><strong>Loads:</strong> face force, traction and pressure become
         <a href="/theory/shells/formulation/#supported-models">nodal forces</a>.
         App moment groups normally become force couples. The coupled packer
@@ -274,24 +275,24 @@ export default {
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
-      <li>${source("crates/kofem-shellize/src/transition.rs", 79, "three-thickness retained section")},
-        ${source("crates/kofem-shellize/src/footprint.rs", 185, "physical footprint detection")},
-        ${codeSource("crates/kofem-fem/src/coupling.rs", 384, "footprint equations")},
-        ${codeSource("crates/kofem-fem/src/coupling.rs", 540, "chain resolution")} and
-        ${codeSource("crates/kofem-fem/src/coupled_static.rs", 851, "constraint reduction")}
+      <li>${sourceLink("crates/kofem-shellize/src/transition.rs", "pub fn build_shell_transition_model(", "three-thickness retained section")},
+        ${sourceLink("crates/kofem-shellize/src/footprint.rs", "pub fn shell_footprint_couplings(", "physical footprint detection")},
+        ${sourceLink("crates/kofem-fem/src/coupling.rs", "fn add_shell_footprint(", "footprint equations")},
+        ${sourceLink("crates/kofem-fem/src/coupling.rs", "pub fn resolve_chains(", "chain resolution")} and
+        ${sourceLink("crates/kofem-fem/src/coupled_static.rs", "let mut dof_of_slot:", "constraint reduction")}
         in the Rust mixed solve, driven by
-        ${codeSource("web/src/lib/solve/coupledRust.ts", 1, "coupledRust.ts")}.</li>
-      <li>${codeSource("crates/kofem-fem/src/coupling.rs", 292, "relaxed seam MPC")},
-        ${codeSource("crates/kofem-fem/src/coupling.rs", 226, "distributing equations")},
-        ${source("crates/kofem-shellize/src/ties.rs", 153, "coupled surface ties")},
-        ${source("web/src/lib/solve/solid.ts", 101, "solid tie welding")},
-        ${source("web/src/lib/solve/coupled.ts", 39, "app relaxation setting")},
-        ${source("web/src/lib/coupledMaterials.ts", 75, "mixed-model materials")},
-        ${source("web/src/lib/solve/bcs.ts", 114, "coupled support rules")} and
-        ${source("web/src/lib/solveLoads.ts", 156, "coupled loads")}.</li>
-      <li>${codeSource("crates/kofem-fem/tests/mixed.rs", 442, "footprint motion checks")},
-        ${codeSource("crates/kofem-fem/tests/mixed.rs", 334, "moment transfer checks")} and
-        ${source("web/tests/integration/shell-footprint.test.mjs", 1, "app-pipeline and WASM fixture")}.
+        ${sourceLink("web/src/lib/solve/coupledRust.ts", "// SPDX-FileCopyrightText:", "coupledRust.ts")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/coupling.rs", "fn add_relaxed_mpc(", "relaxed seam MPC")},
+        ${sourceLink("crates/kofem-fem/src/coupling.rs", "for (&node, &weight) in coupling.nodes.iter().zip(&weights)", "distributing equations")},
+        ${sourceLink("crates/kofem-shellize/src/ties.rs", "pub fn tie_couplings(", "coupled surface ties")},
+        ${sourceLink("web/src/lib/solve/solid.ts", "export function weldTies(", "solid tie welding")},
+        ${sourceLink("web/src/lib/solve/coupled.ts", "// \"A Relaxed MPC", "app relaxation setting")},
+        ${sourceLink("web/src/lib/coupledMaterials.ts", "export function mixedCoupledMaterials(", "mixed-model materials")},
+        ${sourceLink("web/src/lib/solve/bcs.ts", "export function coupledFixedDofs(", "coupled support rules")} and
+        ${sourceLink("web/src/lib/solveLoads.ts", "// A moment (DOF 3..5) is applied directly where the node has rotational DOFs", "coupled loads")}.</li>
+      <li>${sourceLink("crates/kofem-fem/tests/mixed.rs", "fn shell_footprint_follows_rigid_and_affine_motion()", "footprint motion checks")},
+        ${sourceLink("crates/kofem-fem/tests/mixed.rs", "fn distributing_coupling_transfers_the_root_moment()", "moment transfer checks")} and
+        ${sourceLink("web/tests/integration/shell-footprint.test.mjs", undefined, "app-pipeline and WASM fixture")}.
         The planar transition study ran on the former C++ core and has no
         Rust counterpart yet.</li>
       <li>Lu, Zhang and Yang (2023), <cite>A Relaxed MPC Method for Non-rigid Shell to Solid Coupling</cite>, Journal of Physics: Conference Series 2528, 012064. KoFEM’s centroid-weighted nonconforming seam is an implementation adaptation; it is not the paper’s coincident-node construction.</li>

@@ -20,6 +20,12 @@
 #include <StepData_StepModel.hxx>
 #include <StepShape_Face.hxx>
 #include <StepVisual_TessellatedItem.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <Transfer_TransientProcess.hxx>
+#include <TransferBRep.hxx>
+#include <XSControl_TransferReader.hxx>
+#include <XSControl_WorkSession.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
@@ -261,8 +267,48 @@ TopoDS_Shape imprint_touching_solids(const TopoDS_Shape& shape) {
 // TopoDS_Shape; everything downstream — tessellation for display and Netgen's
 // OCC volume meshing — operates on the shape alone, so only the reader differs.
 // `format` is "step" (default) or "iges".
-TopoDS_Shape read_cad_shape(const std::vector<uint8_t>& bytes,
-                            const std::string& format) {
+namespace {
+// A face located nowhere: the key the face entities are recorded under, so a
+// part its assembly places still finds its faces.
+TopoDS_Shape unlocated(const TopoDS_Shape& face) {
+    return face.Located(TopLoc_Location());
+}
+
+// The STEP face entity label of every face the reader transferred, from its
+// transfer process (after the reader's own shape processing, which updates
+// the results it bound).
+TopTools_DataMapOfShapeInteger read_face_entities(STEPControl_Reader& reader) {
+    TopTools_DataMapOfShapeInteger faces;
+    const Handle(Transfer_TransientProcess) process =
+        reader.WS()->TransferReader()->TransientProcess();
+    const Handle(StepData_StepModel) model = reader.StepModel();
+    for (Standard_Integer i = 1; i <= process->NbMapped(); ++i) {
+        const Handle(Standard_Transient)& entity = process->Mapped(i);
+        if (!entity->IsKind(STANDARD_TYPE(StepShape_Face)))
+            continue;
+        const TopoDS_Shape face = TransferBRep::ShapeResult(process, entity);
+        if (face.IsNull() || face.ShapeType() != TopAbs_FACE)
+            continue;
+        faces.Bind(unlocated(face), model->IdentLabel(entity));
+    }
+    return faces;
+}
+}  // namespace
+
+std::vector<int32_t> step_entities_of_faces(const TopoDS_Shape& shape, const CadRead& read) {
+    TopTools_IndexedMapOfShape faces;
+    TopExp::MapShapes(shape, TopAbs_FACE, faces);
+    std::vector<int32_t> entities;
+    entities.reserve(static_cast<size_t>(faces.Extent()));
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        const int32_t* entity = read.face_entities.Seek(unlocated(faces(i)));
+        entities.push_back(entity == nullptr ? 0 : *entity);
+    }
+    return entities;
+}
+
+CadRead read_cad_shape(const std::vector<uint8_t>& bytes,
+                       const std::string& format) {
     const bool is_iges = (format == "iges" || format == "igs");
 
     // OCCT's ReadFile requires a filesystem path; write to Emscripten's in-memory
@@ -290,7 +336,7 @@ TopoDS_Shape read_cad_shape(const std::vector<uint8_t>& bytes,
             throw std::runtime_error(
                 "IGES file contains no transferable shapes. IGES often stores only "
                 "free surfaces; a closed solid is required for volume meshing.");
-        return reader.OneShape();
+        return CadRead{reader.OneShape(), {}};
     }
 
     STEPControl_Reader reader;
@@ -316,5 +362,5 @@ TopoDS_Shape read_cad_shape(const std::vector<uint8_t>& bytes,
             "Re-export it with exact (BRep) geometry.");
     if (reader.TransferRoots() == 0 || reader.NbShapes() == 0)
         throw std::runtime_error("STEP file contains no transferable shapes");
-    return reader.OneShape();
+    return CadRead{reader.OneShape(), read_face_entities(reader)};
 }

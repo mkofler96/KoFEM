@@ -2,12 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The mixed solid + shell solve (solid tets and Kirchhoff shell facets in one
-//! system, joined by couplings) against the cases and tolerances of the C++
-//! engine's `engine/tests/shell_validation.cpp` (`solve_solid_shell_core`):
-//! moment transfer through distributing and relaxed-MPC couplings, the
-//! shell-footprint transition under rigid and affine motion, prescribed
-//! drives through a coupling, the seam-order independence of KOF-212, per-tet
-//! solid materials, and the conditions both solvers refuse.
+//! system, joined by couplings): moment transfer through distributing and
+//! relaxed-MPC couplings, the shell-footprint transition under rigid and affine
+//! motion, prescribed drives through a coupling, the seam-order independence of
+//! KOF-212, per-tet solid materials, and the conditions the solve refuses.
 
 #![allow(
     clippy::expect_used,
@@ -26,8 +24,8 @@ mod support;
 use kofem_fem::{
     assemble_shell_stiffness, assemble_stiffness, shell_von_mises, solve_mixed_static, von_mises,
     AmgSettings, CgSettings, CoupledSolution, Coupling, CouplingKind, CsrMatrix, ElementOrder,
-    FemError, Isotropic, MixedPreconditioner, PreconditionerChoice, ShellMesh, ShellPart,
-    StoppingRule, TetMesh, DOFS_PER_NODE,
+    FemError, Isotropic, MixedParts, MixedPreconditioner, PreconditionerChoice, ShellMesh,
+    ShellPart, StoppingRule, TetMesh, DOFS_PER_NODE,
 };
 use support::KUHN;
 
@@ -219,7 +217,10 @@ impl Mixed {
         let solution = solve_mixed_static(
             &solid,
             &solid_stiffness,
-            shell_part,
+            MixedParts {
+                shell: shell_part,
+                beam: None,
+            },
             &self.couplings,
             &self.fixed,
             &self.values,
@@ -240,10 +241,9 @@ impl Mixed {
     }
 }
 
-/// The C++ `coupled_moment_transfer` cantilever: a shell strip L × b in the
-/// z = 0 plane whose root nodes are each coupled to three fixed anchor nodes.
-/// The anchors are corners of one tet with a clamped apex (the C++ test
-/// gives them no element at all; here they carry the solid domain).
+/// A cantilevered shell strip L × b in the z = 0 plane whose root nodes are
+/// each coupled to three fixed anchor nodes. The anchors are corners of one tet
+/// with a clamped apex, which carries the solid domain.
 const STRIP_L: f64 = 2.0;
 const STRIP_B: f64 = 0.3;
 const STRIP_T: f64 = 0.01;
@@ -332,7 +332,8 @@ fn root_coupled_cantilever(kind: CouplingKind) -> Strip {
 
 #[test]
 fn distributing_coupling_transfers_the_root_moment() {
-    // A hinge would be off by an order of magnitude; the C++ test allows 6 %.
+    // A hinge would be off by an order of magnitude; the 6 % bound is
+    // inherited.
     let strip = root_coupled_cantilever(CouplingKind::Distributing);
     for preconditioner in preconditioners() {
         let solved = strip
@@ -367,8 +368,8 @@ fn relaxed_mpc_clamps_the_root_for_both_relaxations() {
 
 #[test]
 fn prescribed_anchor_drive_moves_the_shell_rigidly() {
-    // C++ coupled_prescribed_rigid_translation: no load, anchors driven
-    // uz = δ; the RBE3 root follows, and the whole strip rides along.
+    // No load, anchors driven uz = δ; the RBE3 root follows, and the whole
+    // strip rides along.
     let delta = 1.0e-3;
     let mut strip = strip_on_anchors([20, 4]);
     strip.couple_root(CouplingKind::Distributing);
@@ -434,10 +435,10 @@ fn footprint_motion(motion: usize, position: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (translation, theta)
 }
 
-/// The C++ `footprint_rigid_motion` model: shell facet (0, 1, 2) and solid
-/// node 3 at (1, 1, 0), whose translations follow the shell edge 0–1 at its
-/// midpoint with Kirchhoff section kinematics. Node 3 is a corner of a tet
-/// whose other corners are driven with the same motion.
+/// Shell facet (0, 1, 2) and solid node 3 at (1, 1, 0), whose translations
+/// follow the shell edge 0–1 at its midpoint with Kirchhoff section kinematics.
+/// Node 3 is a corner of a tet whose other corners are driven with the same
+/// motion.
 #[test]
 fn shell_footprint_follows_rigid_and_affine_motion() {
     let mut model = Mixed::default();
@@ -497,12 +498,11 @@ fn spaced(size: f64, cells: usize) -> Vec<f64> {
         .collect()
 }
 
-/// The C++ `mpc_seam_peak` model: a solid block [0, 60]×[0, 40]×[0, 6]
-/// cantilevered in its own plane, with a shell wall hanging below it on the
-/// mid-surface y = 20, tied by relaxed MPCs to solid footprint nodes at
-/// y = 19 and 21 — equidistant from the shell node. `order` lists the y − t/2
-/// node first (0), the y + t/2 node first (1), or alternates (2). Returns the
-/// peak shell von Mises.
+/// A solid block [0, 60]×[0, 40]×[0, 6] cantilevered in its own plane, with a
+/// shell wall hanging below it on the mid-surface y = 20, tied by relaxed MPCs
+/// to solid footprint nodes at y = 19 and 21 — equidistant from the shell node.
+/// `order` lists the y − t/2 node first (0), the y + t/2 node first (1), or
+/// alternates (2). Returns the peak shell von Mises.
 fn seam_peak(order: usize) -> f64 {
     const WIDTH: f64 = 40.0;
     const WALL_T: f64 = 2.0;
@@ -708,10 +708,13 @@ fn the_shell_mesh_must_share_the_solid_node_pool() {
         solve_mixed_static(
             &solid,
             &solid_stiffness,
-            Some(ShellPart {
-                mesh: &shell,
-                stiffness: &shell_stiffness,
-            }),
+            MixedParts {
+                shell: Some(ShellPart {
+                    mesh: &shell,
+                    stiffness: &shell_stiffness,
+                }),
+                beam: None,
+            },
             &[],
             &[],
             &[],
@@ -739,35 +742,113 @@ fn the_shell_mesh_must_share_the_solid_node_pool() {
     );
 }
 
-#[test]
-fn shells_over_a_quadratic_mesh_are_refused() {
-    // The engine's coupled solve joins shells to linear tets only; the
-    // all-solid coupled solve takes quadratic tets, the mixed one does not.
-    let strip = root_coupled_cantilever(CouplingKind::Distributing);
-    let model = &strip.model;
-    let (solid, shell) = model.meshes().expect("valid meshes");
-    let shell = shell.expect("the strip has shell facets");
-    let quadratic = solid
-        .with_order(ElementOrder::Quadratic)
-        .expect("quadratic mesh");
-    let solid_stiffness = assemble_stiffness(&quadratic);
+/// A cantilever of rectangular section WIDTH × DEPTH (DEPTH along z), ν = 0
+/// so that beam theory holds for the solid and the Kirchhoff shell alike: a
+/// solid root block x ∈ [0, ROOT], clamped at x = 0, and a shell strip on
+/// the mid-surface z = DEPTH/2 from x = ROOT to LENGTH, its root edge tied to
+/// the block's end face by relaxed MPCs, and a tip load along z. Returns the
+/// tip deflection over the beam's, LOAD·LENGTH³/(3·E·I). The root
+/// block, where the moment is largest, is one cell across the thickness:
+/// linear tets lock there, quadratic ones bend.
+fn shell_on_solid_root(order: ElementOrder) -> f64 {
+    const LENGTH: f64 = 100.0;
+    const ROOT: f64 = 20.0;
+    const WIDTH: f64 = 4.0;
+    const DEPTH: f64 = 2.0;
+    const YOUNG: f64 = 210_000.0;
+    const LOAD: f64 = 1.0;
+    let mut model = Mixed::default();
+    let block = model.add_block(
+        [&spaced(ROOT, 8), &spaced(WIDTH, 2), &spaced(DEPTH, 1)],
+        |_| 0,
+    );
+    model.solid_materials = vec![material(YOUNG, 0.0, 0)];
+    let cells = 32;
+    let strip = model.add_shell_grid(
+        [ROOT, 0.0, DEPTH / 2.0],
+        [
+            [(LENGTH - ROOT) / cells as f64, 0.0, 0.0],
+            [0.0, WIDTH / 2.0, 0.0],
+        ],
+        [cells, 2],
+        DEPTH,
+    );
+    model.shell_materials = vec![material(YOUNG, 0.0, 0)];
+    let [cells_x, rows, layers] = block.counts.map(|count| count - 1);
+    let end_face: Vec<usize> = (0..=rows)
+        .flat_map(|j| (0..=layers).map(move |k| (j, k)))
+        .map(|(j, k)| block.at(cells_x, j, k))
+        .collect();
+    for j in 0..=2 {
+        model.couplings.push(Coupling {
+            reference: strip(0, j),
+            nodes: end_face.clone(),
+            weights: Vec::new(),
+            kind: CouplingKind::RelaxedMpc { relaxation: 1.0 },
+        });
+    }
+    for j in 0..=rows {
+        for k in 0..=layers {
+            model.fix(block.at(0, j, k), &[0, 1, 2]);
+        }
+    }
+    for j in 0..=2 {
+        model.load(strip(cells, j), 2, LOAD / 3.0);
+    }
+    let (linear, _) = model.meshes().expect("valid meshes");
+    let solid = linear.with_order(order).expect("solid mesh of the order");
+    // The shell is built over the solid mesh's nodes: on a quadratic mesh
+    // its edge nodes follow the vertices, and no facet uses them.
+    let nodes: Vec<f64> = solid.node_coordinates().iter().flatten().copied().collect();
+    let shell = ShellMesh::new(
+        &nodes,
+        &model.triangles,
+        &model.thickness,
+        &model.material_of_triangle,
+        model.shell_materials.clone(),
+    )
+    .expect("valid shell mesh over the solid's nodes");
+    assert_eq!(shell.vertex_count(), solid.node_count());
+    let solid_stiffness = assemble_stiffness(&solid);
     let shell_stiffness = assemble_shell_stiffness(&shell);
-    let result = solve_mixed_static(
-        &quadratic,
+    let mut forces = vec![0.0; DOFS_PER_NODE * solid.node_count()];
+    for &(dof, value) in &model.loads {
+        forces[dof] += value;
+    }
+    let solution = solve_mixed_static(
+        &solid,
         &solid_stiffness,
-        Some(ShellPart {
-            mesh: &shell,
-            stiffness: &shell_stiffness,
-        }),
+        MixedParts {
+            shell: Some(ShellPart {
+                mesh: &shell,
+                stiffness: &shell_stiffness,
+            }),
+            beam: None,
+        },
         &model.couplings,
         &model.fixed,
         &model.values,
-        &vec![0.0; DOFS_PER_NODE * quadratic.node_count()],
+        &forces,
         SETTINGS,
         MixedPreconditioner::IncompleteCholesky,
-    );
+    )
+    .expect("the cantilever solves");
+    let tip = (0..=2)
+        .map(|j| solution.dofs[DOFS_PER_NODE * strip(cells, j) + 2])
+        .sum::<f64>()
+        / 3.0;
+    let inertia = WIDTH * DEPTH.powi(3) / 12.0;
+    tip / (LOAD * LENGTH.powi(3) / (3.0 * YOUNG * inertia))
+}
+
+#[test]
+fn shells_join_quadratic_tets_and_bend_with_them() {
+    let quadratic = shell_on_solid_root(ElementOrder::Quadratic);
     assert!(
-        matches!(result, Err(FemError::ShellOnQuadraticMesh)),
-        "{result:?}"
+        (quadratic - 1.0).abs() < 0.03,
+        "w/w_beam = {quadratic} on quadratic tets"
     );
+    // The same model on linear tets is stiffer: its locked root.
+    let linear = shell_on_solid_root(ElementOrder::Linear);
+    assert!(linear < quadratic, "linear {linear}, quadratic {quadratic}");
 }

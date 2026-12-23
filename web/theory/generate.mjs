@@ -1,17 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderDocsPage } from "../docs-layout.mjs";
-import { siteHeader, siteFooter } from "../site-layout.mjs";
+import {
+  RESULT_VIEWER_HEAD,
+  docsFrame,
+  escapeHtml,
+  headingList,
+  renderDocsPage,
+} from "../docs-layout.mjs";
 import { topics, topicAnchor, articleUrl } from "./content.mjs";
 import { figures, figureFiles, figureUrl } from "./figures/index.mjs";
 import {
   imageEntries,
-  sameFile,
   withImageNamespace,
+  withSitemapBlock,
+  writeOrCheck,
 } from "../figure-assets.mjs";
 import { viewerData, viewerIds, viewerUrl } from "./viewers/index.mjs";
 import whatIsFem from "./what-is-fem.mjs";
@@ -26,14 +32,21 @@ import integrationByParts from "./operators/integration-by-parts.mjs";
 import referenceMapping from "./operators/reference-mapping.mjs";
 import linearElasticity from "./solid-mechanics/linear-elasticity.mjs";
 import equilibriumAndWeakForm from "./solid-mechanics/equilibrium-and-weak-form.mjs";
+import planeStressAndPlaneStrain from "./solid-mechanics/plane-stress-and-plane-strain.mjs";
 import elementsAndQuadrature from "./numerical-methods/elements-and-quadrature.mjs";
 import assembly from "./numerical-methods/assembly.mjs";
 import loadsAndConstraints from "./numerical-methods/loads-and-constraints.mjs";
+import symmetry from "./numerical-methods/symmetry.mjs";
+import couplings from "./numerical-methods/couplings.mjs";
 import linearSolve from "./numerical-methods/linear-solve.mjs";
+import multigrid from "./numerical-methods/multigrid.mjs";
+import bodiesHeldByContact from "./numerical-methods/bodies-held-by-contact.mjs";
 import displacementAndStress from "./results/displacement-and-stress.mjs";
+import nodalAndElementResults from "./results/nodal-and-element-results.mjs";
 import interpretationAndConvergence from "./results/interpretation-and-convergence.mjs";
 import shellFormulation from "./shells/formulation.mjs";
 import solidCoupling from "./shells/solid-coupling.mjs";
+import beamFormulation from "./beams/formulation.mjs";
 import simp from "./optimization/simp.mjs";
 import constraintsAndConvergence from "./optimization/constraints-and-convergence.mjs";
 import interpretingDesigns from "./optimization/interpreting-designs.mjs";
@@ -50,16 +63,23 @@ const articles = [
   referenceMapping,
   linearElasticity,
   equilibriumAndWeakForm,
+  planeStressAndPlaneStrain,
   elementsAndQuadrature,
   assembly,
   loadsAndConstraints,
+  symmetry,
+  couplings,
   linearSolve,
+  multigrid,
+  bodiesHeldByContact,
   displacementAndStress,
+  nodalAndElementResults,
   interpretationAndConvergence,
   axialBar,
   verificationStrategy,
   shellFormulation,
   solidCoupling,
+  beamFormulation,
   simp,
   constraintsAndConvergence,
   interpretingDesigns,
@@ -91,11 +111,6 @@ const bindMathPunctuation = (html) =>
     /([([]?)(<math>(?:(?!<math>)[\s\S])*?<\/math>)([.,;:!?)\]]+)/g,
     '<span class="math-nowrap">$1$2$3</span>',
   );
-const escape = (value) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll('"', "&quot;");
 
 function navigation(slug) {
   return `<ul><li><a href="/theory/"${slug === null ? ' aria-current="page"' : ""}>Theory overview</a></li></ul>
@@ -104,11 +119,11 @@ function navigation(slug) {
         (
           section,
         ) => `<details class="docs-group"${slug === null || topics.some((topic) => topic.section === section && topic.slug === slug) ? " open" : ""}>
-      <summary>${escape(section)}</summary><ul>${topics
+      <summary>${escapeHtml(section)}</summary><ul>${topics
         .filter((topic) => topic.section === section)
         .map(
           (topic) =>
-            `<li><a href="${topicUrl(topic)}"${topic.slug === slug ? ' aria-current="page"' : ""}>${escape(topic.title)}${published(topic) ? "" : ' <small class="planned">(planned)</small>'}</a></li>`,
+            `<li><a href="${topicUrl(topic)}"${topic.slug === slug ? ' aria-current="page"' : ""}>${escapeHtml(topic.title)}${published(topic) ? "" : ' <small class="planned">(planned)</small>'}</a></li>`,
         )
         .join("")}</ul>
     </details>`,
@@ -116,38 +131,35 @@ function navigation(slug) {
       .join("")}`;
 }
 
-function contents(sectionList) {
-  return `<ul>${sectionList.map(([id, title]) => `<li><a href="#${id}">${escape(title)}</a></li>`).join("")}</ul>`;
-}
-
 function frame(slug, sectionList, body) {
-  const list = navigation(slug);
   const currentTopic = topics.find((topic) => topic.slug === slug);
-  return `<a class="skip-link" href="#main-content">Skip to content</a>
-    ${siteHeader("theory", { themeSwitch: true })}
-    <div class="docs theory-docs">
-      <nav class="docs-nav" aria-label="Theory topics">${list}</nav>
-      <main id="main-content" tabindex="-1">
-        <details class="docs-menu"><summary>Theory contents</summary><div>
-          <nav aria-label="Theory topics (mobile)">${list}</nav>
-          <button type="button" class="theme-toggle" hidden>Dark theme</button>
-        </div></details>
-        <nav class="crumbs" aria-label="Breadcrumb"><a href="/">KoFEM</a> / ${slug === null ? "Theory" : `<a href="/theory/">Theory</a> / ${escape(currentTopic.section)} / ${escape(currentTopic.title)}`}</nav>
-        ${body}
-      </main>
-      <nav class="docs-toc" aria-label="On this page"><p>On this page</p>${contents(sectionList)}</nav>
-    </div>${siteFooter()}`;
+  return docsFrame({
+    section: "theory",
+    className: "theory-docs",
+    navLabel: "Theory topics",
+    menuLabel: "Theory contents",
+    nav: navigation(slug),
+    crumbs: `<a href="/">KoFEM</a> / ${slug === null ? "Theory" : `<a href="/theory/">Theory</a> / ${escapeHtml(currentTopic.section)} / ${escapeHtml(currentTopic.title)}`}`,
+    body,
+    toc: sectionList,
+  });
 }
 
-// Pages with an interactive result viewer load three.js from /vendor/three/
-// (see vite.config.ts) through an import map, then public/theory/viewer.js.
-const viewerHead = `<script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/controls/OrbitControls.js":"/vendor/three/OrbitControls.js"}}</script>
-    <script type="module" src="/theory/viewer.js"></script>`;
-
-function page({ title, description, path, body, article = false }) {
-  const head = `<link href="/theory.css" rel="stylesheet" />${body.includes('class="result-viewer"') ? `\n    ${viewerHead}` : ""}`;
+// A search result shows the <title>; `searchTitle` leads it with the phrase
+// people search for (KOF-333) while the page keeps its short heading.
+function page({
+  title,
+  searchTitle,
+  description,
+  path,
+  body,
+  article = false,
+}) {
+  const head = `<link href="/theory.css" rel="stylesheet" />${body.includes('class="result-viewer"') ? `\n    ${RESULT_VIEWER_HEAD}` : ""}`;
   return renderDocsPage({
-    title: `${title} | KoFEM Theory Guide`,
+    title: searchTitle
+      ? `${searchTitle} | KoFEM`
+      : `${title} | KoFEM Theory Guide`,
     description,
     path,
     generatedBy: "web/theory/generate.mjs (cd web && bun run theory:generate)",
@@ -183,18 +195,18 @@ export function renderTheoryPages() {
       mathematics from displacement and strain to the linear system and its
       results. Worked examples make each concept concrete.</p>
     <p class="note">Follow the axial-bar path through the published articles below.
-      Planned topics remain visible in the contents. Shell formulations and coupling follow the solid path, then SIMP topology optimization.</p>
+${topics.some((topic) => !published(topic)) ? "      Planned topics remain visible in the contents.\n" : ""}      Shell formulations and coupling follow the solid path, then SIMP topology optimization.</p>
     <p><a class="button" href="/theory/foundations/what-is-fem/">Start reading: What is FEM? →</a></p>
     <p><a href="/theory/foundations/reading-a-study/">Follow one complete study</a> from assumptions to <a href="/theory/verification/axial-bar/">executed displacement and stress checks</a>.</p>
     ${sections
       .map(
         (section) => `<section aria-labelledby="${sectionId(section)}">
-      <h2 id="${sectionId(section)}">${escape(section)}</h2>
+      <h2 id="${sectionId(section)}">${escapeHtml(section)}</h2>
       <ul class="theory-topics">${topics
         .filter((topic) => topic.section === section)
         .map(
           (topic) =>
-            `<li id="${topicAnchor(topic)}">${published(topic) ? `<a href="${articleUrl(topic)}">${escape(topic.title)}</a>` : `<span>${escape(topic.title)}</span> <small class="planned">Planned</small>`}</li>`,
+            `<li id="${topicAnchor(topic)}">${published(topic) ? `<a href="${articleUrl(topic)}">${escapeHtml(topic.title)}</a>` : `<span>${escapeHtml(topic.title)}</span> <small class="planned">Planned</small>`}</li>`,
         )
         .join("")}</ul>
     </section>`,
@@ -206,8 +218,9 @@ export function renderTheoryPages() {
       "theory/index.html",
       page({
         title: "Theory Guide",
+        searchTitle: "FEM theory guide with worked examples",
         description:
-          "Connected articles explaining KoFEM’s physical assumptions, mathematics and numerical methods, from coherent units to verification of a static solid study.",
+          "How finite element analysis works, from units and linear elasticity to elements, assembly, solvers, shells and topology optimization, with worked examples.",
         path: "/theory/",
         body: frame(
           null,
@@ -226,25 +239,31 @@ export function renderTheoryPages() {
       throw new Error(
         `${article.slug}: a TeX \\; spacing command lost its backslash; write "\\\\;" in the source`,
       );
+    // The page heading comes from the topic title in content.mjs.
+    if (/<h1[\s>]/.test(article.body))
+      throw new Error(
+        `${article.slug}: the article body has its own <h1>; the generator writes the heading from content.mjs`,
+      );
     const topic = topics[index];
     // Keep the reading path continuous while planned topics remain in the contents.
     const previous = topics.slice(0, index).findLast(published);
     const next = topics.slice(index + 1).find(published);
     const pager = `<nav class="pager" aria-label="Reading order">
-      <a class="prev" rel="prev" href="${previous ? topicUrl(previous) : "/theory/"}"><small>Previous</small>← ${previous ? escape(previous.title) : "Theory overview"}</a>
-      ${next ? `<a class="next" rel="next" href="${topicUrl(next)}"><small>Next${published(next) ? "" : " · planned"}</small>${escape(next.title)} →</a>` : ""}</nav>`;
+      <a class="prev" rel="prev" href="${previous ? topicUrl(previous) : "/theory/"}"><small>Previous</small>← ${previous ? escapeHtml(previous.title) : "Theory overview"}</a>
+      ${next ? `<a class="next" rel="next" href="${topicUrl(next)}"><small>Next${published(next) ? "" : " · planned"}</small>${escapeHtml(next.title)} →</a>` : ""}</nav>`;
     pages.push([
       `theory/${topic.slug}/index.html`,
       page({
         title: topic.title,
+        searchTitle: article.searchTitle,
         description: article.description,
         path: articleUrl(topic),
         article: true,
         body: frame(
           topic.slug,
           article.sections,
-          `<h1>${escape(topic.title)}</h1>
-        <details class="article-contents"><summary>On this page</summary>${contents(article.sections)}</details>
+          `<h1>${escapeHtml(topic.title)}</h1>
+        <details class="article-contents"><summary>On this page</summary>${headingList(article.sections)}</details>
         ${bindMathPunctuation(resolveTopicLinks(article.body))}${pager}`,
         ),
       }),
@@ -291,10 +310,14 @@ if (
       ),
     ),
   ];
-  const block = `<!-- theory:start -->\n${pages.map(([path, html]) => `  <url><loc>https://kofem.org/${path.replace(/index.html$/, "")}</loc>${imageEntries(pageImages(html))}</url>`).join("\n")}\n  <!-- theory:end -->`;
-  const nextSitemap = sitemap.includes("<!-- theory:start -->")
-    ? sitemap.replace(/<!-- theory:start -->[\s\S]*?<!-- theory:end -->/, block)
-    : sitemap.replace("</urlset>", `  ${block}\n</urlset>`);
+  const nextSitemap = withSitemapBlock(
+    sitemap,
+    "theory",
+    pages.map(
+      ([path, html]) =>
+        `<url><loc>https://kofem.org/${path.replace(/index.html$/, "")}</loc>${imageEntries(pageImages(html))}</url>`,
+    ),
+  );
   const outputs = [
     ...pages.map(([path, html]) => [resolve(web, path), html]),
     ...(
@@ -314,17 +337,10 @@ if (
     ]),
     [sitemapPath, nextSitemap],
   ];
-  for (const [path, output] of outputs) {
-    if (process.argv.includes("--check")) {
-      if (!sameFile(path, output))
-        throw new Error(
-          `Stale generated page: ${path}; run bun run theory:generate`,
-        );
-    } else {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, output);
-    }
-  }
+  writeOrCheck(outputs, {
+    check: process.argv.includes("--check"),
+    command: "bun run theory:generate",
+  });
   console.log(
     `${process.argv.includes("--check") ? "Checked" : "Generated"} ${pages.length} theory pages, ${figures.size} figures, ${viewerIds().length} viewers and sitemap.`,
   );

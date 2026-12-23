@@ -16,17 +16,31 @@
 // per-interface choice; "bonded" is the only one for now — the conforming mesh
 // already models it, so the solver needs nothing extra. Further types
 // (frictional, adhesive) extend INTERFACE_TYPES without a redesign.
+//
+// The user can remove an interface (KOF-541): the bodies then stop being
+// joined across its faces, for good (undo comes with KOF-558). It leaves the
+// tree but stays in the list, marked removed, so the next mesh gives each body
+// its own nodes on those faces (lib/interfaceSplit) and the bodies interact
+// only through a tie or contact the user adds.
 
 import type { Property, StepTessellation } from "../store/geometrySlice";
 import { isCadBody } from "../store/geometrySlice";
 import { bodyOf, sameBody, solidName } from "./regions";
+import { tr } from "../i18n/useLocale";
+import { geometryMessages } from "../i18n/messages/geometry";
+import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
+import { meshMessages } from "../i18n/messages/mesh";
 
 export const INTERFACE_TYPES = ["bonded"] as const;
 export type InterfaceType = (typeof INTERFACE_TYPES)[number];
 
-export const INTERFACE_TYPE_LABELS: Record<InterfaceType, string> = {
-  bonded: "Bonded",
-};
+// The type's name in the current language, for display.
+export function interfaceTypeLabel(type: InterfaceType): string {
+  const labels: Record<InterfaceType, string> = {
+    bonded: tr(geometryMessages).bonded,
+  };
+  return labels[type];
+}
 
 export interface BodyInterface {
   // 1-based, in (bodyA, bodyB) order — stable for a given geometry.
@@ -38,6 +52,12 @@ export interface BodyInterface {
   // ascending.
   faceIds: number[];
   type: InterfaceType;
+  // Set when the user removed the interface; absent, it joins the bodies.
+  // Absent in every file saved before an interface could be removed.
+  removed?: true;
+  // The user's name for it (KOF-627), trimmed and never blank; absent, it is
+  // named by its two bodies.
+  name?: string;
 }
 
 // The interfaces of a tessellated geometry, or null when the tessellation
@@ -103,11 +123,19 @@ export function detectInterfaces(
     }));
 }
 
-export function interfaceLabel(
+export function interfaceBodies(
   i: { bodyA: number; bodyB: number },
   properties: Property[],
 ): string {
   return `${solidName(properties, i.bodyA)} ↔ ${solidName(properties, i.bodyB)}`;
+}
+
+// What the app calls an interface: the user's name, or its two bodies.
+export function interfaceLabel(
+  i: { bodyA: number; bodyB: number; name?: string },
+  properties: Property[],
+): string {
+  return i.name ?? interfaceBodies(i, properties);
 }
 
 // An interface between two regions of one body (KOF-257): the cut of a body
@@ -118,6 +146,18 @@ export function isInternalInterface(
   properties: Property[],
 ): boolean {
   return sameBody(properties, i.bodyA, i.bodyB);
+}
+
+// The interfaces the user sets up and sees: not removed (KOF-541), and not
+// the cut between two regions of one body (KOF-257), which joins them by
+// construction.
+export function listedInterfaces(
+  interfaces: BodyInterface[] | null,
+  properties: Property[],
+): BodyInterface[] {
+  return (interfaces ?? []).filter(
+    (i) => !i.removed && !isInternalInterface(i, properties),
+  );
 }
 
 function suppressedIds(properties: Property[]): Set<number> {
@@ -135,15 +175,47 @@ export function isInterfaceActive(
   return !off.has(i.bodyA) && !off.has(i.bodyB);
 }
 
-// The regions of the bodies that share no active interface with any other
-// body: nothing bonds them to the rest, so they float unless a support or tie
-// holds them. A body's own regions are connected at their cuts, but that does
+// The ids of the interfaces the user removed, ascending.
+export function removedInterfaceIds(
+  interfaces: BodyInterface[] | null,
+): number[] {
+  return (interfaces ?? []).filter((i) => i.removed).map((i) => i.id);
+}
+
+// The interfaces removed after the mesh was made: the mesh still joins their
+// bodies, so it is not the model and must be made again before a solve.
+export function removedAfterMesh(
+  interfaces: BodyInterface[] | null,
+  meshRemovedInterfaceIds: number[],
+  hasMesh: boolean,
+): BodyInterface[] {
+  if (!hasMesh || !interfaces) return [];
+  const atMesh = new Set(meshRemovedInterfaceIds);
+  return interfaces.filter((i) => i.removed && !atMesh.has(i.id));
+}
+
+// The pre-flight line for a mesh that still joins removed interfaces, or null.
+export function interfaceMismatchMessage(
+  removed: BodyInterface[],
+  properties: Property[],
+): string | null {
+  if (removed.length === 0) return null;
+  return tr(meshMessages).removedAfterMesh(
+    removed.map((i) => interfaceLabel(i, properties)).join(", "),
+  );
+}
+
+// The regions of the bodies that share no active, unremoved interface with any
+// other body and that no tie joins to one (`tied`: the regions each tie joins,
+// tiedBodies in lib/tie.ts): nothing bonds them to the rest, so they float
+// unless a support holds them. A body's own regions are connected at their cuts, but that does
 // not hold the body to anything else. Empty for a single-body model (nothing to
 // bond to), and when the interfaces are unknown (null) — a flag there would be
 // a guess.
 export function unconnectedBodies(
   interfaces: BodyInterface[] | null,
   properties: Property[],
+  tied: readonly (readonly number[])[],
 ): number[] {
   if (interfaces === null) return [];
   const active = properties.filter((p) => isCadBody(p) && !p.suppressed);
@@ -151,12 +223,22 @@ export function unconnectedBodies(
   const bodyOfSolid = new Map(active.map((p) => [p.id, bodyOf(p)]));
   const connected = new Set<number>();
   for (const i of interfaces) {
-    if (!isInterfaceActive(i, properties)) continue;
+    if (i.removed || !isInterfaceActive(i, properties)) continue;
     const bodyA = bodyOfSolid.get(i.bodyA);
     const bodyB = bodyOfSolid.get(i.bodyB);
     if (bodyA === undefined || bodyB === undefined || bodyA === bodyB) continue;
     connected.add(bodyA);
     connected.add(bodyB);
+  }
+  for (const regions of tied) {
+    const bodies = new Set(
+      regions.flatMap((id) => {
+        const body = bodyOfSolid.get(id);
+        return body === undefined ? [] : [body];
+      }),
+    );
+    if (bodies.size < 2) continue;
+    for (const body of bodies) connected.add(body);
   }
   return active
     .filter((p) => !connected.has(bodyOf(p)))
@@ -166,7 +248,7 @@ export function unconnectedBodies(
 
 // Restore the interfaces of a saved analysis: the list is re-detected from the
 // saved tessellation and must match what was saved — the user's per-interface
-// type is the only thing the file adds. A mismatch means the file was edited
+// type, its name and whether they removed it are all the file adds. A mismatch means the file was edited
 // or its geometry changed underneath it, so it is refused rather than guessed.
 // `saved` is undefined for files written before interfaces existed: they were
 // all bonded, which is what detection yields.
@@ -178,22 +260,18 @@ export function restoreInterfaces(
   if (saved === undefined) return detected;
   if (!Array.isArray(saved))
     throw new Error(
-      `Invalid analysis file: "interfaces" must be an array, got ${typeof saved}`,
+      tr(fileRefusalMessages).notArray("interfaces", typeof saved),
     );
   if (detected === null)
-    throw new Error(
-      "Invalid analysis file: it lists interfaces, but its geometry carries no CAD face ids to locate them",
-    );
+    throw new Error(tr(fileRefusalMessages).interfacesNoCadIds);
   if (saved.length !== detected.length)
     throw new Error(
-      `Invalid analysis file: it lists ${saved.length} interface(s), but its geometry has ${detected.length}`,
+      tr(fileRefusalMessages).interfaceCount(saved.length, detected.length),
     );
   return detected.map((d, k) => {
     const raw: unknown = saved[k];
     if (typeof raw !== "object" || raw === null)
-      throw new Error(
-        `Invalid analysis file: interface ${k + 1} is not an object`,
-      );
+      throw new Error(tr(fileRefusalMessages).interfaceNotObject(k + 1));
     const entry = raw as Record<string, unknown>;
     const faces = entry.faceIds;
     const sameFaces =
@@ -202,13 +280,59 @@ export function restoreInterfaces(
       faces.every((f, j) => f === d.faceIds[j]);
     if (entry.bodyA !== d.bodyA || entry.bodyB !== d.bodyB || !sameFaces)
       throw new Error(
-        `Invalid analysis file: interface ${k + 1} does not match the geometry ` +
-          `(expected solids ${d.bodyA} ↔ ${d.bodyB} on faces ${d.faceIds.join(", ")})`,
+        tr(fileRefusalMessages).interfaceMismatch(
+          k + 1,
+          d.bodyA,
+          d.bodyB,
+          d.faceIds.join(", "),
+        ),
       );
     if (!INTERFACE_TYPES.includes(entry.type as InterfaceType))
       throw new Error(
-        `Invalid analysis file: interface ${k + 1} has unknown type "${String(entry.type)}"`,
+        tr(fileRefusalMessages).interfaceType(k + 1, String(entry.type)),
       );
-    return { ...d, type: entry.type as InterfaceType };
+    if (entry.removed !== undefined && entry.removed !== true)
+      throw new Error(
+        tr(fileRefusalMessages).interfaceRemoved(k + 1, String(entry.removed)),
+      );
+    if (
+      entry.name !== undefined &&
+      (typeof entry.name !== "string" || entry.name.trim() === "")
+    )
+      throw new Error(
+        tr(fileRefusalMessages).interfaceName(
+          k + 1,
+          JSON.stringify(entry.name) ?? String(entry.name),
+        ),
+      );
+    return {
+      ...d,
+      type: entry.type as InterfaceType,
+      ...(entry.removed === true ? { removed: true as const } : {}),
+      ...(typeof entry.name === "string" ? { name: entry.name.trim() } : {}),
+    };
+  });
+}
+
+// Restore which interfaces a saved mesh has open. Every id must name one of
+// the file's removed interfaces: a removal is for good, so a mesh open where
+// the file joins the bodies means the file was edited. A file written before
+// interfaces could be removed (undefined) has a mesh that joins them all.
+export function restoreMeshRemovedInterfaces(
+  interfaces: BodyInterface[] | null,
+  saved: unknown,
+): number[] {
+  if (saved === undefined) return [];
+  if (!Array.isArray(saved))
+    throw new Error(
+      tr(fileRefusalMessages).notArray("meshRemovedInterfaceIds", typeof saved),
+    );
+  const ids = new Set(removedInterfaceIds(interfaces));
+  return saved.map((id: unknown) => {
+    if (typeof id !== "number" || !ids.has(id))
+      throw new Error(
+        tr(fileRefusalMessages).meshRemovedInterfaceUnknown(String(id)),
+      );
+    return id;
   });
 }

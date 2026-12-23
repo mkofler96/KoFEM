@@ -7,15 +7,18 @@ use crate::amg::{
     AmgSettings, LevelInfo, Preconditioner, SmoothedAggregation, SymmetricGaussSeidel,
 };
 use crate::cg::{solve_pcg_with, CgSettings};
-use crate::constraints::{apply_dirichlet, Dirichlet};
+use crate::constraints::{eliminate_dirichlet, Dirichlet, EliminatedEntries};
+use crate::count::{count_as_f64, index_as_u32};
 use crate::error::FemError;
-use crate::mesh::TetMesh;
+use crate::incomplete_cholesky::IncompleteCholesky;
+use crate::mesh::{ElementOrder, TetMesh};
 use crate::sparse::CsrMatrix;
+use crate::surface::BoundaryFaces;
 
 /// Which preconditioner the CG solve uses.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PreconditionerChoice {
-    /// One symmetric Gauss–Seidel sweep — the MFEM engine's method.
+    /// One symmetric Gauss–Seidel sweep.
     SymmetricGaussSeidel,
     /// Smoothed-aggregation algebraic multigrid, one V-cycle.
     SmoothedAggregation(AmgSettings),
@@ -37,7 +40,8 @@ pub struct StaticSolution {
 
 /// A load case ready for CG: the stiffness with its Dirichlet conditions
 /// eliminated, inside the chosen preconditioner, and the matching right-hand
-/// side. [`solve_static`] solves it in one go; the browser module advances a
+/// side. An uncoupled solve works on the assembled matrix itself, not a copy,
+/// and gives it back with [`PreparedStatic::into_stiffness`]. [`solve_static`] solves it in one go; the browser module advances a
 /// [`crate::cg::PcgRun`] on it in steps instead.
 pub struct PreparedStatic {
     pub system: Box<dyn Preconditioner>,
@@ -45,13 +49,39 @@ pub struct PreparedStatic {
     /// Multigrid levels, finest first; empty for Gauss–Seidel.
     pub levels: Vec<LevelInfo>,
     pub unused_vertices: usize,
+    /// What the supports overwrote in the assembled matrix, for
+    /// [`PreparedStatic::into_stiffness`]; `None` on a coupled, tied or mixed
+    /// solve, whose system is a reduction of it.
+    pub eliminated: Option<EliminatedEntries>,
+}
+
+impl PreparedStatic {
+    /// Entries kept of the assembled matrix (0 on a reduced system).
+    #[must_use]
+    pub fn eliminated_entries(&self) -> usize {
+        self.eliminated.as_ref().map_or(0, EliminatedEntries::len)
+    }
+
+    /// The assembled matrix the solve took, given back exactly as it was
+    /// handed in: the system's matrix with the supports' entries restored.
+    ///
+    /// # Errors
+    /// [`FemError::ReducedSystem`] on a coupled, tied or mixed solve, whose
+    /// system is a reduction, not the assembled matrix.
+    pub fn into_stiffness(self) -> Result<CsrMatrix, FemError> {
+        let eliminated = self.eliminated.ok_or(FemError::ReducedSystem)?;
+        let mut matrix = self.system.into_matrix();
+        eliminated.restore(&mut matrix);
+        Ok(matrix)
+    }
 }
 
 /// Solve K·u = f with the given DOFs (3·node + component) prescribed. On a
-/// quadratic mesh a condition on both ends of an edge extends to its edge
-/// node (see [`prepare_static`]).
+/// quadratic mesh a condition on every corner of a boundary face extends to
+/// the face's edge and face nodes (see [`prepare_static`]).
 /// `stiffness` is the matrix `assemble_stiffness` built for `mesh`; it is left
-/// unchanged, so it can serve further load cases.
+/// unchanged, so it can serve further load cases — at the price of a copy.
+/// To solve without one, hand the matrix to [`prepare_static`].
 ///
 /// # Errors
 /// As [`prepare_static`], plus a CG breakdown or non-convergence.
@@ -66,7 +96,7 @@ pub fn solve_static(
 ) -> Result<StaticSolution, FemError> {
     let mut prepared = prepare_static(
         mesh,
-        stiffness,
+        stiffness.clone(),
         fixed_dofs,
         fixed_values,
         forces,
@@ -83,17 +113,21 @@ pub fn solve_static(
     })
 }
 
-/// Check one load case and set it up for CG (see [`PreparedStatic`]).
+/// Check one load case and set it up for CG (see [`PreparedStatic`]). The
+/// solve takes `stiffness` and eliminates the supports in place, keeping the
+/// entries they overwrite so that [`PreparedStatic::into_stiffness`] can give
+/// the assembled matrix back.
 ///
-/// On a quadratic mesh, the MFEM engine's rule extends vertex conditions to
-/// the edge nodes: where both ends of an edge prescribe the same component,
-/// the edge node gets it too, at the mean of the two values — exact for a
-/// clamped face or a uniform or linear prescribed displacement. An edge with
-/// only one end constrained (the border of a support) stays free, and an edge
-/// node DOF the caller prescribes itself keeps the caller's value. The face
-/// and centre nodes of 27-node hexes get no condition: the MFEM engine leaves
-/// a hex face's centre DOF free as well, so a support on a hex face holds its
-/// corners and edge nodes only. Prescribe a face node explicitly to hold it.
+/// On a quadratic mesh, vertex conditions extend to the nodes of the
+/// supported boundary faces: where every corner of a boundary face (a tet
+/// triangle or a hex quadrilateral) prescribes the same component, its edge
+/// nodes get it too, at the mean of the edge's two ends, and a hex face node
+/// at the mean of the face's four corners — exact for a clamped face or a
+/// uniform or linear prescribed displacement. An edge through the interior
+/// stays free even when both its ends are held (where two supported faces
+/// meet, or across a wall supported on both sides), as does an edge with only
+/// one end constrained (the border of a support) and every hex centre node.
+/// A node DOF the caller prescribes itself keeps the caller's value.
 ///
 /// # Errors
 /// Malformed forces or constraints, a support or load on a vertex no element
@@ -101,12 +135,43 @@ pub fn solve_static(
 /// setup that finds the model under-constrained.
 pub fn prepare_static(
     mesh: &TetMesh,
-    stiffness: &CsrMatrix,
+    stiffness: CsrMatrix,
     fixed_dofs: &[u32],
     fixed_values: &[f64],
     forces: &[f64],
     preconditioner: PreconditionerChoice,
 ) -> Result<PreparedStatic, FemError> {
+    let constraints = static_constraints(mesh, fixed_dofs, fixed_values, forces)?;
+    let mut matrix = stiffness;
+    let mut rhs = forces.to_vec();
+    let eliminated = eliminate_dirichlet(&mut matrix, &mut rhs, &constraints);
+    let (system, levels) = precondition(
+        mesh.node_coordinates(),
+        matrix,
+        &constraints,
+        preconditioner,
+    )?;
+    Ok(PreparedStatic {
+        system,
+        rhs,
+        levels,
+        unused_vertices: mesh.unused_vertex_count(),
+        eliminated: Some(eliminated),
+    })
+}
+
+/// The checks of [`prepare_static`] and the full set of conditions it
+/// eliminates: the caller's, their extension to the edge and face nodes of
+/// supported boundary faces, and every unused vertex held at zero.
+///
+/// # Errors
+/// As [`prepare_static`], less the multigrid setup.
+pub(crate) fn static_constraints(
+    mesh: &TetMesh,
+    fixed_dofs: &[u32],
+    fixed_values: &[f64],
+    forces: &[f64],
+) -> Result<Dirichlet, FemError> {
     let dof_count = mesh.dof_count();
     if forces.len() != dof_count {
         return Err(FemError::ForceLength {
@@ -135,7 +200,7 @@ pub fn prepare_static(
 
     let mut dofs = fixed_dofs.to_vec();
     let mut values = fixed_values.to_vec();
-    extend_to_edge_nodes(mesh, fixed_dofs, fixed_values, &mut dofs, &mut values);
+    extend_to_boundary_nodes(mesh, 3, fixed_dofs, fixed_values, &mut dofs, &mut values);
     // Hold every unused vertex at zero, after checking nothing loads it.
     for vertex in (0..mesh.vertex_count()).filter(|&vertex| !mesh.is_used(vertex)) {
         if forces[3 * vertex..3 * vertex + 3]
@@ -149,76 +214,138 @@ pub fn prepare_static(
             values.push(0.0);
         }
     }
-    let constraints = Dirichlet::new(dof_count, &dofs, &values)?;
+    Dirichlet::new(dof_count, &dofs, &values)
+}
 
-    let mut matrix = stiffness.clone();
-    let mut rhs = forces.to_vec();
-    apply_dirichlet(&mut matrix, &mut rhs, &constraints);
-    let (system, levels): (Box<dyn Preconditioner>, Vec<LevelInfo>) = match preconditioner {
+/// Wrap a matrix whose `constraints` are already eliminated in the chosen
+/// preconditioner, with the multigrid levels (empty for Gauss–Seidel).
+/// Multigrid aggregates by `node_coordinates`, the mesh's nodes.
+///
+/// # Errors
+/// A multigrid setup that finds the model under-constrained.
+pub(crate) fn precondition(
+    node_coordinates: &[[f64; 3]],
+    matrix: CsrMatrix,
+    constraints: &Dirichlet,
+    preconditioner: PreconditionerChoice,
+) -> Result<(Box<dyn Preconditioner>, Vec<LevelInfo>), FemError> {
+    Ok(match preconditioner {
         PreconditionerChoice::SymmetricGaussSeidel => {
             (Box::new(SymmetricGaussSeidel::new(matrix)), Vec::new())
         }
         PreconditionerChoice::SmoothedAggregation(amg_settings) => {
-            let constrained: Vec<bool> = (0..dof_count)
+            let constrained: Vec<bool> = (0..matrix.rows())
                 .map(|dof| constraints.value(dof).is_some())
                 .collect();
-            let amg = SmoothedAggregation::new(
-                matrix,
-                mesh.node_coordinates(),
-                &constrained,
-                amg_settings,
-            )?;
+            let amg =
+                SmoothedAggregation::new(matrix, node_coordinates, &constrained, amg_settings)?;
             let levels = amg.levels();
             (Box::new(amg), levels)
         }
-    };
-    Ok(PreparedStatic {
-        system,
-        rhs,
-        levels,
-        unused_vertices: mesh.unused_vertex_count(),
     })
 }
 
 /// DOF number of `component` at `node`.
 fn dof_number(node: usize, component: usize) -> u32 {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "TetMesh caps the node count at MAX_NODES, so every DOF fits in u32"
-    )]
-    let dof = (3 * node + component) as u32;
-    dof
+    index_as_u32(3 * node + component)
 }
 
-/// Append to `dofs`/`values` the edge-node conditions implied by the given
-/// vertex conditions (see [`prepare_static`]). Nothing on a linear mesh.
-pub(crate) fn extend_to_edge_nodes(
+/// Append to `dofs`/`values` the conditions the given vertex conditions imply
+/// for the edge and face nodes of the supported boundary faces (see
+/// [`prepare_static`]). DOFs are numbered `node_dofs`·node + component, with
+/// the translations as components 0–2; other components and DOFs out of range
+/// are left for the caller to check. Nothing on a linear mesh.
+pub(crate) fn extend_to_boundary_nodes(
     mesh: &TetMesh,
+    node_dofs: usize,
     fixed_dofs: &[u32],
     fixed_values: &[f64],
     dofs: &mut Vec<u32>,
     values: &mut Vec<f64>,
 ) {
-    if mesh.edges().is_empty() {
+    if mesh.order() == ElementOrder::Linear {
         return;
     }
-    // First value per node component; a conflicting second value is refused
-    // later by `Dirichlet::new`, so which one is kept does not matter.
+    // First value per node translation; a conflicting second value is refused
+    // later by the caller's constraint check, so which one is kept does not
+    // matter. Conditions added here go in too, so a node on several supported
+    // faces is extended once.
     let mut prescribed = vec![[None::<f64>; 3]; mesh.node_count()];
     for (&dof, &value) in fixed_dofs.iter().zip(fixed_values) {
-        let (node, component) = (dof as usize / 3, dof as usize % 3);
-        if let Some(slot) = prescribed.get_mut(node) {
+        let (node, component) = (dof as usize / node_dofs, dof as usize % node_dofs);
+        if let Some(slot) = prescribed.get_mut(node).filter(|_| component < 3) {
             slot[component].get_or_insert(value);
         }
     }
-    for (edge, &[first, second]) in mesh.edges().iter().enumerate() {
-        let node = mesh.vertex_count() + edge;
-        let (lhs, rhs) = (prescribed[first as usize], prescribed[second as usize]);
-        for (component, own) in prescribed[node].iter().enumerate() {
-            if let (None, Some(lhs), Some(rhs)) = (own, lhs[component], rhs[component]) {
-                dofs.push(dof_number(node, component));
-                values.push(f64::midpoint(lhs, rhs));
+    BoundaryFaces::new(mesh).for_each_higher_order_node(mesh, |corners, node, between| {
+        let node = node as usize;
+        for component in 0..3 {
+            let held = |vertex: &u32| prescribed[*vertex as usize][component];
+            if prescribed[node][component].is_some()
+                || !corners.iter().all(|vertex| held(vertex).is_some())
+            {
+                continue;
             }
+            let sum: f64 = between.iter().filter_map(held).sum();
+            let value = sum / count_as_f64(between.len());
+            prescribed[node][component] = Some(value);
+            dofs.push(index_as_u32(node_dofs * node + component));
+            values.push(value);
         }
+    });
+}
+
+/// The preconditioner [`prepare_ic_static`] ended up with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum IcPreconditioner {
+    /// IC(0) of K + shift·diag(K).
+    IncompleteCholesky { shift: f64 },
+    /// Every IC(0) shift broke down; one symmetric Gauss–Seidel sweep instead.
+    SymmetricGaussSeidel,
+}
+
+/// A load case ready for CG with an IC(0) preconditioner, and the one used.
+pub struct PreparedIc {
+    pub prepared: PreparedStatic,
+    pub preconditioner: IcPreconditioner,
+}
+
+/// Eliminate `constraints` from `stiffness` and `forces` and precondition with
+/// IC(0), falling back to symmetric Gauss–Seidel when no diagonal shift lets it
+/// factor. It cannot fail, so a caller checks its load case before handing over
+/// the matrix, which the solve then works on in place.
+#[must_use]
+pub fn prepare_ic_static(
+    stiffness: CsrMatrix,
+    forces: &[f64],
+    constraints: &Dirichlet,
+    unused_vertices: usize,
+) -> PreparedIc {
+    let mut matrix = stiffness;
+    let mut rhs = forces.to_vec();
+    let eliminated = eliminate_dirichlet(&mut matrix, &mut rhs, constraints);
+    let (system, preconditioner): (Box<dyn Preconditioner>, IcPreconditioner) =
+        match IncompleteCholesky::new(matrix) {
+            Ok(factored) => {
+                let shift = factored.shift();
+                (
+                    Box::new(factored),
+                    IcPreconditioner::IncompleteCholesky { shift },
+                )
+            }
+            Err(matrix) => (
+                Box::new(SymmetricGaussSeidel::new(matrix)),
+                IcPreconditioner::SymmetricGaussSeidel,
+            ),
+        };
+    PreparedIc {
+        prepared: PreparedStatic {
+            system,
+            rhs,
+            levels: Vec::new(),
+            unused_vertices,
+            eliminated: Some(eliminated),
+        },
+        preconditioner,
     }
 }

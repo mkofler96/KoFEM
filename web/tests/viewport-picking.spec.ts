@@ -341,3 +341,33 @@ test("settled() draws nothing when the viewport is up to date, and waits for a f
     "settled() returned before the turned view was drawn",
   ).toBeGreaterThan(0);
 });
+
+// KOF-585
+test("settled() waits for the canvas to take its container's new size", async ({
+  page,
+}) => {
+  await openBox(page);
+  await settleViewport(page);
+
+  const sizes = await page.evaluate(async () => {
+    const hooks = (window as unknown as { __kofemViewport: ViewportHooks })
+      .__kofemViewport;
+    const canvas = document.querySelector("canvas");
+    const container = canvas?.parentElement?.parentElement;
+    if (!canvas || !container)
+      throw new Error("the viewport canvas is not mounted");
+    const box = (element: Element) => {
+      const { width, height } = element.getBoundingClientRect();
+      return { width, height };
+    };
+    const before = box(canvas);
+    container.style.height = `${before.height / 2}px`;
+    await hooks.settled();
+    return { before, canvas: box(canvas), container: box(container) };
+  });
+
+  expect(sizes.container.height).toBeCloseTo(sizes.before.height / 2, 0);
+  expect(sizes.canvas, "settled() returned before the canvas resized").toEqual(
+    sizes.container,
+  );
+});

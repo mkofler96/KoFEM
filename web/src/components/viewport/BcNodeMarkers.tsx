@@ -9,6 +9,8 @@
 import { useMemo } from "react";
 import { Quaternion, Vector3 } from "three";
 import { useModelStore } from "../../store/modelStore";
+import { rebuildConstraints } from "../../store/boundaryRebuild";
+import { useShownGroups } from "../../hooks/useShownGroups";
 import type { MeshTopology } from "./useMeshTopology";
 import { modelCentroid, nodePosition } from "./bcOverlayShared";
 
@@ -19,7 +21,11 @@ interface BcNodeMarkersProps {
 
 export function BcNodeMarkers({ topology, showResult }: BcNodeMarkersProps) {
   const nodes = useModelStore((s) => s.nodes);
-  const constraints = useModelStore((s) => s.constraints);
+  // The constraints of the supports on screen, built the way the store
+  // builds the solve's, so a node of a shown support keeps its cone even when
+  // a hidden one holds it too.
+  const bcGroups = useShownGroups("bc");
+  const constraints = useMemo(() => rebuildConstraints(bcGroups), [bcGroups]);
   const { nodeMap, modelSize, boundaryQuadFaceIds, boundaryTriFaceIds } =
     topology;
 
@@ -66,11 +72,8 @@ export function BcNodeMarkers({ topology, showResult }: BcNodeMarkersProps) {
       fc.divideScalar(corners.length);
       if (normal.dot(new Vector3().copy(centroid).sub(fc)) > 0) normal.negate();
 
-      for (const id of faceIds) {
-        // eslint-disable-next-line kofem/no-silent-fallback -- accumulating face normals; the zero vector is the identity for a node seen for the first time
-        const acc = outward.get(id) ?? new Vector3();
-        outward.set(id, acc.add(normal));
-      }
+      for (const id of faceIds)
+        outward.set(id, (outward.get(id) ?? new Vector3()).add(normal));
     };
     for (const tri of boundaryTriFaceIds) addFace(tri);
     for (const quad of boundaryQuadFaceIds) addFace(quad);
@@ -104,6 +107,7 @@ export function BcNodeMarkers({ topology, showResult }: BcNodeMarkersProps) {
       {bcNodeMarkers.map((m) => (
         <group
           key={`bc-node-${m.nodeId}`}
+          name="bc-marker"
           // skipcq: JS-0455 -- typed React Three Fiber property
           position={m.pos}
           // skipcq: JS-0455 -- typed React Three Fiber property

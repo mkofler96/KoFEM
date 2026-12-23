@@ -1,16 +1,27 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { autoLengthOf } from "../../store/topOptSlice";
 import type { Study, TopOptNumericField } from "../../store/modelStore";
 import { useTopOpt, type FieldErrors } from "../../hooks/useTopOpt";
 import { resultUnit } from "../../lib/resultField";
-import { convergenceFromLogs } from "../../lib/topOptProgress";
-import { ConvergencePlot } from "./ConvergencePlot";
-import { DensityThresholdControl } from "./DensityThresholdControl";
 import { LogSection } from "./LogSection";
+import { useRunGate } from "../../hooks/useRunGate";
+import { NotConvergedNotice } from "./NotConvergedNotice";
 import { PreflightChecks } from "./PreflightChecks";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatSignificant } from "../../i18n/numbers";
+import { planeBodies } from "../../lib/planeModel";
+import { COMPLIANCE_UNIT } from "../../lib/topOptSettings";
+import { optimizeMessages } from "../../i18n/messages/optimize";
+import { studiesMessages } from "../../i18n/messages/studies";
+import { studyName } from "../../store/studySlice";
+import { FailureBanner } from "./FailureBanner";
+import { HintIcon } from "./HintIcon";
+import { derivedStudyChecks } from "../../lib/preflight";
+import { useShownText } from "../../hooks/useShownText";
 import styles from "./Panel.module.css";
 
 // One labelled numeric setting bound to the store, with its inline validation
@@ -22,34 +33,43 @@ function SettingField({
   label,
   hint,
   errors,
+  unit,
+  placeholder,
 }: {
   field: TopOptNumericField;
   label: string;
   hint?: string;
   errors: FieldErrors;
+  unit?: string;
+  placeholder?: string;
 }) {
   const value = useModelStore((s) => s.topOpt[field]);
   const setTopOptSetting = useModelStore((s) => s.setTopOptSetting);
-  const err = errors[field];
+  // An empty field is not wrong, only unfinished: the pre-flight row asks for
+  // it, and the field shows no error before anything was typed (KOF-629).
+  const err = value.trim() === "" ? undefined : errors[field];
+  const text = useShownText(value, (typed) => setTopOptSetting(field, typed));
   return (
     <>
       <div className={styles.formRow}>
-        <label className={styles.formLabel}>{label}</label>
+        <label className={styles.formLabel}>
+          {label}
+          {hint && <HintIcon symbol="ⓘ" hint={hint} tone="hint" />}
+        </label>
         <input
           className={styles.formInput}
           type="text"
           inputMode="decimal"
-          value={value}
+          value={text.value}
+          placeholder={placeholder}
           aria-label={label}
           aria-invalid={err !== undefined}
-          onChange={(e) => setTopOptSetting(field, e.target.value)}
+          onChange={(e) => text.onChange(e.target.value)}
+          onBlur={text.onBlur}
         />
+        {unit && <span className={styles.unitSuffix}>{unit}</span>}
       </div>
-      {err ? (
-        <div className={styles.fieldError}>{err}</div>
-      ) : (
-        hint && <div className={styles.formNote}>{hint}</div>
-      )}
+      {err && <div className={styles.fieldError}>{err}</div>}
     </>
   );
 }
@@ -72,123 +92,143 @@ export function OptimizePanel({
   const setTopOptObjective = useModelStore((s) => s.setTopOptObjective);
   const stressConstraint = useModelStore((s) => s.topOpt.stressConstraint);
   const setStressConstraint = useModelStore((s) => s.setStressConstraint);
+  const keepLoadsAndSupportsSolid = useModelStore(
+    (s) => s.topOpt.keepLoadsAndSupportsSolid,
+  );
+  const setKeepLoadsAndSupportsSolid = useModelStore(
+    (s) => s.setKeepLoadsAndSupportsSolid,
+  );
+  const projection = useModelStore((s) => s.topOpt.projection);
+  const setTopOptProjection = useModelStore((s) => s.setTopOptProjection);
   const stressAggregation = useModelStore((s) => s.topOpt.stressAggregation);
   const setStressAggregation = useModelStore((s) => s.setStressAggregation);
-  const maxStressText = useModelStore((s) => s.topOpt.maxStress);
   const levelSet = method === "level_set";
+  // A 2D model is optimized with SIMP only (KOF-611): it is not offered the
+  // level set, unless a saved setup chose it and needs a way back.
+  const is2D = useModelStore((s) => planeBodies(s.properties).length > 0);
   // The max-stress constraint is SIMP-only (KOF-236): its controls are hidden in
   // level-set mode, and useTopOpt neither validates nor sends it there.
   const stressOn = !levelSet && stressConstraint;
+  const gate = useRunGate("optimize");
+  const text = useT(optimizeMessages);
+  const studyText = useT(studiesMessages);
   const {
     optimize,
     cancel,
     error,
     setError,
     isOptimizing,
+    measuringFullPart,
+    cancelFullPart,
     allOk: modelOk,
-    checks: modelChecks,
+    caseChecks,
+    checks: ownChecks,
     errors,
     logs,
-    designDomain,
   } = useTopOpt();
   // Without a static case there is nothing to optimize for.
-  const checks: [boolean, string][] = [
-    [
-      staticCase !== null,
-      staticCase
-        ? `Static case · ${staticCase.name}`
-        : "No static case — pick the static study to optimize for",
-    ],
-    ...modelChecks,
-  ];
+  const checks = derivedStudyChecks(
+    {
+      ok: staticCase !== null,
+      label: staticCase
+        ? text.staticCase(studyName(studyText, staticCase))
+        : text.noStaticCase,
+    },
+    caseChecks,
+    ownChecks,
+  );
   const allOk = modelOk && staticCase !== null;
-  const liveDensity = useModelStore((s) => s.liveDensity);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
-  // Live convergence curve, parsed from the streamed "[topopt] it N: …" log
-  // lines as they arrive. The density field streams separately (KOF-240) and is
-  // drawn in the viewport; its threshold slider is shown below during the run.
-  const livePoints = useMemo(() => convergenceFromLogs(logs), [logs]);
-  // The σ_allow line in the plot, when the entered limit is a usable number.
-  const stressLimit = stressOn ? Number(maxStressText) : NaN;
+  // A run that stopped at its iteration limit (KOF-412) offers to run again
+  // with a higher one; useTopOpt starts the requested run. The live density
+  // and the convergence chart are on Results → Density, where a run goes as
+  // it starts.
+  const densityResult = useModelStore((s) => s.densityResult);
+  const rerunTopOpt = useModelStore((s) => s.rerunTopOpt);
+  // An empty radius is sized from the mesh: once a run has done so with this
+  // method, the field shows that length (KOF-629).
+  const intl = useIntlTag();
+  const usedLength = useModelStore((s) =>
+    autoLengthOf(s.densityResult ?? s.parkedDesign, s.topOpt.method),
+  );
+  const autoLength =
+    usedLength === undefined
+      ? text.autoLength
+      : `${text.autoLength} · ${formatSignificant(usedLength, 3, intl)}`;
 
   return (
-    <div className={styles.panel}>
+    <div className={styles.panel} data-testid="optimize-panel">
       <div className={styles.tabContent}>
         {header}
         {error && (
-          <div className={styles.errorBanner}>
-            <span>{error}</span>
-            <button onClick={() => setError(null)}>×</button>
-          </div>
+          <FailureBanner
+            notice={error}
+            onClose={() => setError(null)}
+            testId="optimize-error"
+          />
         )}
 
         <PreflightChecks checks={checks} />
 
-        <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
-          Design domain
-        </div>
-        <div className={styles.formNote}>{designDomain}</div>
+        {(!is2D || levelSet) && (
+          <>
+            <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
+              {text.method}
+            </div>
+            <div className={styles.segToggle}>
+              <button
+                className={`${styles.segBtn} ${!levelSet ? styles.segBtnActive : ""}`}
+                title={text.simpNote}
+                onClick={() => setTopOptMethod("simp")}
+              >
+                SIMP
+              </button>
+              <button
+                className={`${styles.segBtn} ${levelSet ? styles.segBtnActive : ""}`}
+                title={text.levelSetNote}
+                onClick={() => setTopOptMethod("level_set")}
+              >
+                {text.levelSet}
+              </button>
+            </div>
+          </>
+        )}
 
         <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
-          Method
-        </div>
-        <div className={styles.segToggle}>
-          <button
-            className={`${styles.segBtn} ${!levelSet ? styles.segBtnActive : ""}`}
-            onClick={() => setTopOptMethod("simp")}
-          >
-            SIMP
-          </button>
-          <button
-            className={`${styles.segBtn} ${levelSet ? styles.segBtnActive : ""}`}
-            onClick={() => setTopOptMethod("level_set")}
-          >
-            Level set
-          </button>
-        </div>
-        <div className={styles.formNote}>
-          {levelSet
-            ? "Nodal level set (reaction–diffusion): a crisp, smooth boundary. Solid models, minimum compliance."
-            : "Density per element (SIMP + MMA). Supports every objective and shell models."}
-        </div>
-
-        <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
-          Objective
+          {text.objective}
         </div>
         <div className={styles.segToggle}>
           <button
             className={`${styles.segBtn} ${objective === "min_compliance" ? styles.segBtnActive : ""}`}
             onClick={() => setTopOptObjective("min_compliance")}
           >
-            Min compliance
+            {text.minCompliance}
           </button>
           <button
             className={`${styles.segBtn} ${objective === "min_volume" ? styles.segBtnActive : ""}`}
             onClick={() => setTopOptObjective("min_volume")}
           >
-            Min volume
+            {text.minVolume}
           </button>
         </div>
 
-        <div className={styles.sectionLabel}>Constraint</div>
+        <div className={styles.sectionLabel}>{text.constraint}</div>
         {objective === "min_compliance" ? (
           <SettingField
             field="volumeFraction"
-            label="Volume frac."
-            hint="Target fraction of material to keep, 0–1 (e.g. 0.5)"
+            label={text.volumeFraction}
+            hint={text.volumeFractionHint}
             errors={errors}
           />
         ) : (
           <SettingField
             field="complianceLimit"
-            label="Compliance ≤"
-            hint={
-              stressOn
-                ? "Upper bound on compliance, in the model's work units — leave blank to bound the volume by stress alone"
-                : "Upper bound on compliance, in the model's work units"
-            }
+            label={text.complianceLimit}
+            hint={stressOn ? text.complianceStressHint : text.complianceHint}
             errors={errors}
+            unit={COMPLIANCE_UNIT}
+            placeholder={measuringFullPart ? "…" : undefined}
           />
         )}
 
@@ -200,45 +240,80 @@ export function OptimizePanel({
               checked={stressConstraint}
               onChange={(e) => setStressConstraint(e.target.checked)}
             />
-            <span className={styles.bodyLabel}>Max von Mises stress</span>
+            <span className={styles.bodyLabel}>{text.maxStressConstraint}</span>
           </label>
         )}
         {stressOn && (
           <SettingField
             field="maxStress"
             label="σ_vm ≤"
-            hint={`Stress limit σ_allow in ${resultUnit("Von Mises stress")}, on the relaxed element von Mises stress (all-solid models)`}
+            hint={text.maxStressHint(resultUnit("Von Mises stress"))}
             errors={errors}
           />
         )}
 
         {levelSet ? (
           <>
-            <div className={styles.sectionLabel}>Level-set parameters</div>
+            <div className={styles.sectionLabel}>{text.levelSetParameters}</div>
             <SettingField
               field="filterRadius"
-              label="Length ℓ"
-              hint="Smallest member/curvature scale, in model length units — about one element size keeps thin members"
+              label={text.lengthScale}
+              hint={text.lengthScaleHint}
               errors={errors}
+              unit="mm"
+              placeholder={autoLength}
             />
           </>
         ) : (
           <>
-            <div className={styles.sectionLabel}>SIMP parameters</div>
+            <div className={styles.sectionLabel}>{text.simpParameters}</div>
             <SettingField
               field="penalty"
-              label="Penalty p"
-              hint="SIMP penalization exponent, ≥ 1 (typically 3)"
+              label={text.penalty}
+              hint={text.penaltyHint}
               errors={errors}
             />
             <SettingField
               field="filterRadius"
-              label="Filter r_min"
-              hint="Density filter radius, in model length units"
+              label={text.filterRadius}
+              hint={text.filterRadiusHint}
               errors={errors}
+              unit="mm"
+              placeholder={autoLength}
             />
+            <div className={styles.checkboxHintRow}>
+              <label className={styles.checkboxLabel}>
+                <input
+                  type="checkbox"
+                  data-testid="topopt-projection"
+                  checked={projection}
+                  onChange={(e) => setTopOptProjection(e.target.checked)}
+                />
+                <span className={styles.bodyLabel}>{text.projection}</span>
+              </label>
+              <HintIcon symbol="ⓘ" hint={text.projectionHint} tone="hint" />
+            </div>
           </>
         )}
+
+        <div className={styles.checkboxHintRow}>
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              data-testid="topopt-keep-loads-and-supports"
+              checked={keepLoadsAndSupportsSolid}
+              onChange={(e) => setKeepLoadsAndSupportsSolid(e.target.checked)}
+            />
+            <span className={styles.bodyLabel}>
+              {text.keepLoadsAndSupportsSolid}
+            </span>
+          </label>
+          <HintIcon
+            symbol="ⓘ"
+            hint={text.keepLoadsAndSupportsSolidHint}
+            tone="hint"
+          />
+        </div>
 
         <button
           className={styles.advancedToggle}
@@ -250,34 +325,34 @@ export function OptimizePanel({
           >
             ▶
           </span>
-          Advanced
+          {text.advanced}
         </button>
         {advancedOpen && (
           <>
             {!levelSet && (
               <SettingField
                 field="moveLimit"
-                label="Move limit"
-                hint="MMA step cap per iteration, (0, 1] (default 0.2)"
+                label={text.moveLimit}
+                hint={text.moveLimitHint}
                 errors={errors}
               />
             )}
             <SettingField
               field="maxIterations"
-              label="Max iters"
-              hint="Iteration cap (whole number > 0)"
+              label={text.maxIterations}
+              hint={text.maxIterationsHint}
               errors={errors}
             />
             <SettingField
               field="tolerance"
-              label="Tolerance"
-              hint="Stop when max |Δρ| falls below this (> 0)"
+              label={text.tolerance}
+              hint={text.toleranceHint}
               errors={errors}
             />
             {stressOn && (
               <>
                 <div className={styles.formRow}>
-                  <label className={styles.formLabel}>Aggregation</label>
+                  <label className={styles.formLabel}>{text.aggregation}</label>
                   <div className={styles.segToggle}>
                     <button
                       className={`${styles.segBtn} ${stressAggregation === "pnorm" ? styles.segBtnActive : ""}`}
@@ -295,11 +370,9 @@ export function OptimizePanel({
                 </div>
                 <SettingField
                   field="stressP"
-                  label="Aggregation P"
+                  label={text.aggregationP}
                   hint={
-                    stressAggregation === "pnorm"
-                      ? "P-norm exponent, ≥ 1 (default 8) — larger tracks the peak more tightly but converges less smoothly"
-                      : "KS parameter, ≥ 1 (default 40) — larger tracks the peak more tightly but converges less smoothly"
+                    stressAggregation === "pnorm" ? text.pNormHint : text.ksHint
                   }
                   errors={errors}
                 />
@@ -308,50 +381,29 @@ export function OptimizePanel({
           </>
         )}
 
+        {densityResult && !isOptimizing && (
+          <NotConvergedNotice run={densityResult} onRerun={rerunTopOpt} />
+        )}
+
         <button
           className={styles.solveBtn}
-          disabled={!allOk || isOptimizing}
+          disabled={!allOk || gate.blocked}
+          title={gate.reason}
           onClick={optimize}
         >
-          {isOptimizing ? "Optimizing…" : "▶  Run optimization"}
+          {isOptimizing ? text.optimizing : text.runOptimization}
         </button>
-        {isOptimizing && (
+        {(isOptimizing || measuringFullPart) && (
           <button
             className={styles.cancelBtn}
             style={{ width: "100%", marginTop: 8 }}
-            onClick={cancel}
+            onClick={isOptimizing ? cancel : cancelFullPart}
           >
-            Cancel
+            {text.cancel}
           </button>
         )}
 
-        {isOptimizing && liveDensity && (
-          <>
-            <div
-              className={styles.sectionLabel}
-              style={{ marginTop: 16 }}
-              data-testid="live-density-iteration"
-            >
-              Live density · iteration {liveDensity.it}
-            </div>
-            <DensityThresholdControl density={liveDensity.density} />
-          </>
-        )}
-
-        {livePoints.length > 0 && (
-          <>
-            <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
-              Convergence
-            </div>
-            <ConvergencePlot
-              points={livePoints}
-              live={isOptimizing}
-              stressLimit={stressLimit}
-            />
-          </>
-        )}
-
-        <LogSection logs={logs} busy={isOptimizing} />
+        <LogSection channel="optimize" logs={logs} busy={isOptimizing} />
         {footer}
       </div>
     </div>

@@ -7,9 +7,11 @@
 // and extracts the boundary surface of the retained (kept) material so the user
 // sees the emerged structure rather than a fuzzy volumetric gradient.
 
+import type { TopOptConvergence } from "./topOptConvergence";
 import * as THREE from "three";
 import type { Element, Node } from "../store/modelStore";
 import { orderedDesignElements } from "./designElements";
+import { downloadName } from "./downloadName";
 
 // Grayscale density ramp: low density → light, full density (1) → near-black.
 // A neutral gray map (rather than the blue→red result ramp) keeps the reading
@@ -70,7 +72,7 @@ interface SurfaceTriangle {
 }
 
 interface Face {
-  ids: number[]; // node ids, as listed by the element's local face table
+  pts: Node[]; // corners, as listed by the element's local face table
   color: THREE.Color;
   // Centroid of the owning element: the face is flipped if its normal points
   // towards it, so the surface is outward-oriented whatever the element's
@@ -88,6 +90,20 @@ function triangleNormal(a: Node, b: Node, c: Node): THREE.Vector3 {
   const ab = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z);
   const ac = new THREE.Vector3(c.x - a.x, c.y - a.y, c.z - a.z);
   return ab.cross(ac).normalize();
+}
+
+// Node positions of an element, in its node order. Throws on a node id the
+// model does not have — the mesh is inconsistent and nothing sensible can be
+// drawn from it.
+function elementPoints(el: Element, nodeMap: Map<number, Node>): Node[] {
+  return el.nodeIds.map((id) => {
+    const n = nodeMap.get(id);
+    if (!n)
+      throw new Error(
+        `density surface: element ${el.id} references unknown node ${id}`,
+      );
+    return n;
+  });
 }
 
 // Boundary triangles of the retained element set — the single definition of
@@ -108,56 +124,48 @@ function collectSurfaceTriangles(
   if (density.length !== ordered.length || ordered.length === 0) return null;
 
   const nodeMap = new Map<number, Node>(nodes.map((n) => [n.id, n]));
-  const lookup = (ids: number[]): Node[] | null => {
-    const pts = ids.map((id) => nodeMap.get(id));
-    return pts.some((p) => p === undefined) ? null : (pts as Node[]);
-  };
 
   // Collect every face of every kept element, keyed by its sorted node ids, and
   // count how many kept elements share it. Interior faces appear twice.
   const faceMap = new Map<string, { face: Face; count: number }>();
-  const addFace = (
-    ids: number[],
-    color: THREE.Color,
-    inside: THREE.Vector3,
-  ) => {
-    const key = [...ids].sort((a, b) => a - b).join(",");
+  const addFace = (pts: Node[], color: THREE.Color, inside: THREE.Vector3) => {
+    const key = pts
+      .map((p) => p.id)
+      .sort((a, b) => a - b)
+      .join(",");
     const entry = faceMap.get(key);
     if (entry) entry.count++;
-    else faceMap.set(key, { face: { ids, color, inside }, count: 1 });
+    else faceMap.set(key, { face: { pts, color, inside }, count: 1 });
   };
 
-  // Shell facets are themselves surfaces (not the boundary of a volume), so they
-  // are drawn directly rather than run through the shared-face dedup that finds a
-  // solid body's boundary — a kept CTRIA3 always shows its triangle.
+  // Shell facets and 2D triangles are themselves surfaces (not the boundary of a
+  // volume), so they are drawn directly rather than run through the shared-face
+  // dedup that finds a solid body's boundary — a kept CTRIA3 or CPLANE3 always
+  // shows its triangle.
   const triangles: SurfaceTriangle[] = [];
 
   for (let i = 0; i < ordered.length; i++) {
     if (density[i] < threshold) continue;
     const el = ordered[i];
     const color = densityColor(density[i]);
+    const pts = elementPoints(el, nodeMap);
     if (el.type === "CTETRA" || el.type === "CHEXA") {
-      const pts = lookup(el.nodeIds);
-      if (!pts) continue;
       const inside = centroid(pts);
       const table = el.type === "CTETRA" ? TET_FACES : HEX_FACES;
       for (const local of table)
         addFace(
-          local.map((k) => el.nodeIds[k]),
+          local.map((k) => pts[k]),
           color,
           inside,
         );
-    } else if (el.type === "CTRIA3") {
-      const pts = lookup(el.nodeIds.slice(0, 3));
-      if (!pts) continue;
+    } else if (el.type === "CTRIA3" || el.type === "CPLANE3") {
       triangles.push({ a: pts[0], b: pts[1], c: pts[2], color });
     }
   }
 
   for (const { face, count } of faceMap.values()) {
     if (count !== 1) continue; // interior face — not part of the surface
-    const pts = lookup(face.ids);
-    if (!pts) continue;
+    const pts = face.pts;
     const outward = new THREE.Vector3()
       .copy(centroid(pts))
       .sub(face.inside)
@@ -201,15 +209,22 @@ export function buildDensitySurface(
   return { positions, normals, colors, triangleCount: n };
 }
 
-// Binary STL of a density surface as the viewport draws it, in the model's own
-// length units (STL carries none). The facet normal is recomputed from each
-// triangle's winding (a smooth surface carries averaged vertex normals, which
-// are not facet normals).
+// Binary STL of a triangle soup (9 coordinates per triangle), in the model's
+// own length units (STL carries none). The facet normal is recomputed from
+// each triangle's winding (a smooth surface carries averaged vertex normals,
+// which are not facet normals).
 //
 // Layout: 80-byte header, uint32 triangle count, then per triangle 12 float32
 // (normal, three vertices) and a uint16 attribute word, all little-endian.
-function surfaceToStl(surface: DensitySurface, header: string): ArrayBuffer {
-  const count = surface.triangleCount;
+export function trianglesToStl(
+  positions: ArrayLike<number>,
+  header: string,
+): ArrayBuffer {
+  if (positions.length % 9 !== 0)
+    throw new Error(
+      `STL export: ${positions.length} coordinates are not whole triangles of 9`,
+    );
+  const count = positions.length / 9;
   const buffer = new ArrayBuffer(84 + count * 50);
   const view = new DataView(buffer);
   for (let i = 0; i < header.length && i < 80; i++)
@@ -221,12 +236,11 @@ function surfaceToStl(surface: DensitySurface, header: string): ArrayBuffer {
     view.setFloat32(offset, v, true);
     offset += 4;
   };
-  const pos = surface.positions;
   const vertex = (t: number, k: number): Node => ({
     id: -1,
-    x: pos[9 * t + 3 * k],
-    y: pos[9 * t + 3 * k + 1],
-    z: pos[9 * t + 3 * k + 2],
+    x: positions[9 * t + 3 * k],
+    y: positions[9 * t + 3 * k + 1],
+    z: positions[9 * t + 3 * k + 2],
   });
   for (let t = 0; t < count; t++) {
     const tri = [vertex(t, 0), vertex(t, 1), vertex(t, 2)];
@@ -245,11 +259,21 @@ function surfaceToStl(surface: DensitySurface, header: string): ArrayBuffer {
   return buffer;
 }
 
+// The STL headers of the element view's and the smooth view's shape.
+export function facetedStlHeader(threshold: number): string {
+  return `KoFEM topology optimization, density >= ${threshold.toFixed(2)}`;
+}
+
+export function smoothStlHeader(what: string, level: number): string {
+  return `KoFEM topology optimization, smooth ${what} >= ${level.toFixed(2)}`;
+}
+
 // Binary STL of the retained-material surface at `threshold` (KOF-239): exactly
 // the faceted shape the element view draws. Solid elements export as the
 // closed, outward-oriented boundary of the kept set; kept shell facets export
-// as zero-thickness mid-surface triangles. Returns null when nothing is kept —
-// there is no shape to export.
+// as zero-thickness mid-surface triangles. A 2D model's triangles export
+// through its thickness instead (planeDesignStl). Returns null when nothing
+// is kept — there is no shape to export.
 export function buildDensityStl(
   nodes: Node[],
   elements: Element[],
@@ -258,21 +282,24 @@ export function buildDensityStl(
 ): ArrayBuffer | null {
   const surface = buildDensitySurface(nodes, elements, density, threshold);
   if (!surface) return null;
-  return surfaceToStl(
-    surface,
-    `KoFEM topology optimization, density >= ${threshold.toFixed(2)}`,
-  );
+  return trianglesToStl(surface.positions, facetedStlHeader(threshold));
 }
 
 // Download filename for the exported shape; encodes the cutoff so exports at
-// different thresholds do not overwrite each other.
+// different thresholds do not overwrite each other, and marks a cancelled
+// run's design (KOF-629) so the file never passes for a finished one.
 export function densityStlFileName(
   modelName: string,
   threshold: number,
+  run: TopOptConvergence,
 ): string {
-  // eslint-disable-next-line kofem/no-silent-fallback -- download filename for an unnamed model; cosmetic, never fed back into the analysis
-  const base = (modelName || "model").replace(/[^\w-]+/g, "_");
-  return `${base}_topopt_t${threshold.toFixed(2)}.stl`;
+  const cancelled =
+    run.outcome === "cancelled" ? `_cancelled_it${run.iterations}` : "";
+  return downloadName(
+    modelName,
+    `_topopt_t${threshold.toFixed(2)}${cancelled}`,
+    "stl",
+  );
 }
 
 // ── Smooth boundary (isosurface) ──────────────────────────────────────────────
@@ -304,6 +331,26 @@ const HEX_KUHN_TETS: [number, number, number, number][] = [
   [0, 3, 7, 6],
   [0, 3, 2, 6],
 ];
+
+// The two triangles the Kuhn tets have on each HEX_FACES quad. A boundary
+// face's smooth cap is clipped as these, so it meets the marched isosurface
+// edge for edge (KOF-577).
+const HEX_FACE_TRIANGLES: [number, number, number][][] = HEX_FACES.map(
+  (quad) => {
+    const triangles = HEX_KUHN_TETS.flatMap((tet) =>
+      TET_FACES.map(([a, b, c]): [number, number, number] => [
+        tet[a],
+        tet[b],
+        tet[c],
+      ]),
+    ).filter((tri) => tri.every((node) => quad.includes(node)));
+    if (triangles.length !== 2)
+      throw new Error(
+        `Kuhn split puts ${triangles.length} triangles on hex face ${quad.join("-")}, expected 2`,
+      );
+    return triangles;
+  },
+);
 
 interface P3 {
   x: number;
@@ -341,20 +388,6 @@ function triArea(a: P3, b: P3, c: P3): number {
     cy = uz * vx - ux * vz,
     cz = ux * vy - uy * vx;
   return 0.5 * Math.sqrt(cx * cx + cy * cy + cz * cz);
-}
-
-// Node positions of an element, in its node order. Throws on a node id the
-// model does not have — the mesh is inconsistent and nothing sensible can be
-// drawn from it.
-function elementPoints(el: Element, nodeMap: Map<number, Node>): Node[] {
-  return el.nodeIds.map((id) => {
-    const n = nodeMap.get(id);
-    if (!n)
-      throw new Error(
-        `density surface: element ${el.id} references unknown node ${id}`,
-      );
-    return n;
-  });
 }
 
 // Per-node average of the element densities, weighted by element measure
@@ -413,6 +446,7 @@ export function buildSmoothDensitySurface(
   const nodeMap = new Map<number, Node>(nodes.map((n) => [n.id, n]));
   const nodeIndex = new Map<number, number>(nodes.map((n, i) => [n.id, i]));
   const valueAt = (id: number) => field[nodeIndex.get(id) as number];
+  // Every id read below comes from an element elementPoints resolved.
   const pos = (id: number): P3 => nodeMap.get(id) as Node;
   const inside = (id: number) => valueAt(id) >= level;
 
@@ -552,39 +586,50 @@ export function buildSmoothDensitySurface(
   };
 
   // Boundary faces of the solid design domain: faces owned by exactly one
-  // element (same dedup as buildDensitySurface, over ALL solid elements).
+  // element (same dedup as buildDensitySurface, over ALL solid elements),
+  // each capped as the triangles its element is marched with.
   const faceCount = new Map<
     string,
-    { ids: number[]; owner: THREE.Vector3; count: number }
+    { triangles: number[][]; owner: THREE.Vector3; count: number }
   >();
-  const addFace = (ids: number[], owner: THREE.Vector3) => {
+  const addFace = (
+    ids: number[],
+    triangles: number[][],
+    owner: THREE.Vector3,
+  ) => {
     const key = [...ids].sort((a, b) => a - b).join(",");
     const entry = faceCount.get(key);
     if (entry) entry.count++;
-    else faceCount.set(key, { ids, owner, count: 1 });
+    else faceCount.set(key, { triangles, owner, count: 1 });
   };
 
   for (const el of orderedDesignElements(elements)) {
     const ids = el.nodeIds;
+    const owner = centroid(elementPoints(el, nodeMap));
     if (el.type === "CTETRA") {
       marchTet([ids[0], ids[1], ids[2], ids[3]]);
-      const owner = centroid(ids.map((id) => nodeMap.get(id) as Node));
-      for (const [a, b, c] of TET_FACES)
-        addFace([ids[a], ids[b], ids[c]], owner);
+      for (const [a, b, c] of TET_FACES) {
+        const face = [ids[a], ids[b], ids[c]];
+        addFace(face, [face], owner);
+      }
     } else if (el.type === "CHEXA") {
       // Kuhn tets for the interior surface. Adjacent hexes may split a shared
       // face along different diagonals, which can leave hairline seams there.
       for (const [a, b, c, d] of HEX_KUHN_TETS)
         marchTet([ids[a], ids[b], ids[c], ids[d]]);
-      const owner = centroid(ids.map((id) => nodeMap.get(id) as Node));
-      for (const [a, b, c, d] of HEX_FACES)
-        addFace([ids[a], ids[b], ids[c], ids[d]], owner);
-    } else if (el.type === "CTRIA3") {
+      HEX_FACES.forEach((quad, face) =>
+        addFace(
+          quad.map((k) => ids[k]),
+          HEX_FACE_TRIANGLES[face].map((tri) => tri.map((k) => ids[k])),
+          owner,
+        ),
+      );
+    } else if (el.type === "CTRIA3" || el.type === "CPLANE3") {
       clipFace([ids[0], ids[1], ids[2]]);
     }
   }
-  for (const { ids, owner, count } of faceCount.values())
-    if (count === 1) clipFace(ids, owner);
+  for (const { triangles, owner, count } of faceCount.values())
+    if (count === 1) for (const ids of triangles) clipFace(ids, owner);
 
   const total = isoTris.length * 3 + flatPos.length;
   if (total === 0) return null;
@@ -631,8 +676,5 @@ export function buildSmoothDensityStl(
 ): ArrayBuffer | null {
   const surface = buildSmoothDensitySurface(nodes, elements, field, level);
   if (!surface) return null;
-  return surfaceToStl(
-    surface,
-    `KoFEM topology optimization, smooth ${what} >= ${level.toFixed(2)}`,
-  );
+  return trianglesToStl(surface.positions, smoothStlHeader(what, level));
 }

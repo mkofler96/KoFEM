@@ -1,8 +1,7 @@
-/* Top-bar Feedback entry: a quiet text button, its menu, and the report dialog
-   (email report first, the public GitHub issue folded below). */
+/* Top-bar "Report a problem": a quiet text button and the dialog it opens
+   (a choice of email or a public GitHub issue, then that path). */
 
 .wrap {
-  position: relative;
   display: flex;
   align-items: center;
 }
@@ -25,59 +24,13 @@
     color 100ms ease;
 }
 
-.trigger:hover,
-.trigger[aria-expanded="true"] {
-  background: #f0f2f5;
-  color: #0d1117;
-}
-
-/* ── Menu ──────────────────────────────────────────────────── */
-
-.menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 220px;
-  padding: 6px;
-  background: #ffffff;
-  border: 1px solid #e2e5ea;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(13, 17, 23, 0.12);
-  z-index: 30;
-}
-
-.item {
-  display: block;
-  width: 100%;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 6px;
-  background: none;
-  color: #0d1117;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.item:hover,
-.item:focus-visible {
-  background: #f0f2f5;
-  outline: none;
-}
-
-.menuNote {
-  margin: 4px 0 0;
-  padding: 8px 10px 4px;
-  border-top: 1px solid #eef0f4;
-  font-size: 11px;
-  color: #6b7280;
+.trigger:hover {
+  background: var(--surface-3);
+  color: var(--ink);
 }
 
 .text a {
-  color: #1f5fd0;
+  color: var(--accent);
 }
 
 /* ── Report dialog ─────────────────────────────────────────── */
@@ -86,10 +39,10 @@
   width: min(500px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: 0;
-  border: 1px solid #e2e5ea;
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: #ffffff;
-  color: #0d1117;
+  background: var(--surface);
+  color: var(--ink);
   box-shadow: 0 16px 48px rgba(13, 17, 23, 0.2);
   font-family: "IBM Plex Sans", "Helvetica Neue", sans-serif;
 }
@@ -113,7 +66,7 @@
   margin: 0 0 14px;
   font-size: 13px;
   line-height: 1.5;
-  color: #3a4150;
+  color: var(--ink-2);
 }
 
 .optIn {
@@ -129,7 +82,7 @@
   width: 15px;
   height: 15px;
   margin: 0;
-  accent-color: #1f5fd0;
+  accent-color: var(--accent);
 }
 
 .preview {
@@ -137,8 +90,8 @@
   padding: 10px 12px;
   max-height: 200px;
   overflow: auto;
-  background: #fafbfc;
-  border: 1px dashed #cdd2d9;
+  background: var(--surface-2);
+  border: 1px dashed var(--border-2);
   border-radius: 6px;
   color: #6b7280;
   font-family: "IBM Plex Mono", ui-monospace, monospace;
@@ -149,9 +102,9 @@
 }
 
 .previewOn {
-  border: 1px solid #1f5fd0;
+  border: 1px solid var(--accent);
   background: #f5f8fe;
-  color: #0d1117;
+  color: var(--ink);
 }
 
 .actions {
@@ -176,18 +129,18 @@
 }
 
 .secondary {
-  background: #ffffff;
-  border: 1px solid #e2e5ea;
-  color: #3a4150;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink-2);
 }
 
 .secondary:hover {
-  background: #f0f2f5;
+  background: var(--surface-3);
 }
 
 .primary {
-  background: #1f5fd0;
-  border: 1px solid #1f5fd0;
+  background: var(--accent);
+  border: 1px solid var(--accent);
   color: #ffffff;
 }
 
@@ -205,7 +158,7 @@
   margin: 0 0 4px;
   font-size: 12px;
   font-weight: 600;
-  color: #3a4150;
+  color: var(--ink-2);
 }
 
 .contents {
@@ -213,7 +166,7 @@
   padding-left: 18px;
   font-size: 12.5px;
   line-height: 1.55;
-  color: #3a4150;
+  color: var(--ink-2);
 }
 
 .error {
@@ -224,40 +177,84 @@
 
 .text strong {
   font-weight: 600;
-  color: #0d1117;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
-/* The public alternative, folded away below the email report. */
-.github {
+/* The two ways to send: email or a public GitHub issue. */
+.choices {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.choice:hover,
+.choice:focus-visible {
+  border-color: var(--accent);
+  background: #f5f8fe;
+  outline: none;
+}
+
+.choiceTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.choiceText {
+  font-size: 12.5px;
+  color: #6b7280;
+  overflow-wrap: anywhere;
+}
+
+/* The optional report ZIP, set apart from the email it goes with. */
+.section {
+  padding-top: 12px;
+  border-top: 1px solid #eef0f4;
+}
+
+.section .text {
+  margin-bottom: 6px;
+}
+
+.footer {
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid #eef0f4;
 }
 
-.github summary {
-  font-size: 12.5px;
-  color: #6b7280;
-  cursor: pointer;
+.kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: none;
 }
 
-.github[open] summary {
-  margin-bottom: 10px;
+.kind legend {
+  float: left;
+  margin: 0;
+  padding: 0;
 }
 
-.github .text {
-  margin-bottom: 10px;
-}
-
+/* On a phone the button shows its icon only; its aria-label keeps the name. */
 @media (max-width: 768px) {
   .triggerLabel {
     display: none;
-  }
-
-  /* The entry sits mid-bar on a phone; pin the menu to the screen edge. */
-  .menu {
-    position: fixed;
-    top: 50px;
-    right: 8px;
   }
 }

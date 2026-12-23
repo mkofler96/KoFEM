@@ -6,7 +6,7 @@
 // worker directly, so without this their coverage (describeError, the reload
 // guard) is never collected.
 import { test, expect } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, waitForStore } from "./fixtures/app";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { openTree } from "./fixtures/tree";
@@ -30,6 +30,7 @@ test("re-mesh succeeds after the worker is reset (issue #250)", async ({
   page,
 }) => {
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
+  await waitForStore(page);
   await page.waitForFunction(
     () => !!(window as Window & { __kofem?: unknown }).__kofem,
   );
@@ -45,7 +46,13 @@ test("re-mesh succeeds after the worker is reset (issue #250)", async ({
       }
     ).__kofem;
     const u8 = new Uint8Array(bytes);
-    const opts = { bytes: u8, maxElementSize: 20, minElementSize: 2 };
+    const opts = {
+      mesher: "netgen",
+      bytes: u8,
+      format: "step",
+      maxElementSize: 20,
+      minElementSize: 2,
+    };
 
     // Import + first mesh.
     await k.sendToWorker("parse_step", { bytes: u8 });
@@ -75,6 +82,7 @@ test("volume_mesh without STEP bytes fails with an actionable message", async ({
   page,
 }) => {
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
+  await waitForStore(page);
   await page.waitForFunction(
     () => !!(window as Window & { __kofem?: unknown }).__kofem,
   );
@@ -87,6 +95,7 @@ test("volume_mesh without STEP bytes fails with an actionable message", async ({
     ).__kofem;
     try {
       await k.sendToWorker("volume_mesh", {
+        mesher: "netgen",
         maxElementSize: 20,
         minElementSize: 2,
       });
@@ -103,14 +112,13 @@ test("volume_mesh without STEP bytes fails with an actionable message", async ({
 
 // A C++ engine error (here: feeding the OCCT reader invalid STEP bytes) used to
 // reach JS as a bare heap pointer, rendering as the meaningless "Error: 12190840"
-// from issue #250. describeError must now produce human-readable text. The
-// assertion holds whether or not the wasm exports getExceptionMessage: decoded
-// what() text and the "C++ exception (undecoded, ptr N)" fallback both contain
-// letters — a bare pointer number does not.
+// from issue #250. The engine's getExceptionMessage decodes it to readable
+// text, and a decoding failure is reported as one (KOF-567).
 test("a C++ engine error surfaces as readable text, not a bare pointer (issue #250)", async ({
   page,
 }) => {
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
+  await waitForStore(page);
   await page.waitForFunction(
     () => !!(window as Window & { __kofem?: unknown }).__kofem,
   );
@@ -133,6 +141,7 @@ test("a C++ engine error surfaces as readable text, not a bare pointer (issue #2
   expect(message).not.toBeNull();
   expect(message).toMatch(/[a-zA-Z]/);
   expect(message?.trim()).not.toMatch(/^\d+$/);
+  expect(message).not.toContain("could not be decoded");
 });
 
 // Main-thread guard (LeftPanel.handleVolMesh): a loaded analysis carries a mesh
@@ -153,6 +162,7 @@ test("re-meshing without the original STEP shows an actionable banner (issue #25
       }
     ).__kofemStore;
     store.setState({
+      hasStarted: true,
       mode: "geometry",
       nodes: [
         { id: 0, x: 0, y: 0, z: 0 },
@@ -170,4 +180,59 @@ test("re-meshing without the original STEP shows an actionable banner (issue #25
   await expect(page.getByTestId("meshing-error")).toContainText(
     "original STEP file is no longer available",
   );
+});
+
+// KOF-432: a mesh request missing its max element size, or STEP/IGES bytes
+// missing their format, is refused naming the field. It used to mesh at 20 mm
+// and read the bytes as STEP. A request without its mesher is refused too
+// (KOF-612), rather than meshed with C++ Netgen.
+test("volume_mesh without a max element size, a mesher or a format names what is missing", async ({
+  page,
+}) => {
+  await page.goto("/app/", { waitUntil: "domcontentloaded" });
+  await waitForStore(page);
+  await page.waitForFunction(
+    () => !!(window as Window & { __kofem?: unknown }).__kofem,
+  );
+
+  const stepBytes = Array.from(fs.readFileSync(STEP_FILE));
+  const messages = await page.evaluate(async (bytes) => {
+    const k = (
+      window as Window & {
+        __kofem: {
+          sendToWorker: (t: string, p: unknown) => Promise<unknown>;
+          resetWorker: () => void;
+        };
+      }
+    ).__kofem;
+    const u8 = new Uint8Array(bytes);
+    const failure = async (payload: unknown) => {
+      // A fresh worker has no geometry, so the bytes are read again.
+      k.resetWorker();
+      try {
+        await k.sendToWorker("volume_mesh", payload);
+        return null;
+      } catch (err) {
+        return err instanceof Error ? err.message : String(err);
+      }
+    };
+    return {
+      size: await failure({
+        mesher: "netgen",
+        bytes: u8,
+        format: "step",
+        minElementSize: 2,
+      }),
+      mesher: await failure({ bytes: u8, format: "step", maxElementSize: 20 }),
+      format: await failure({
+        mesher: "netgen",
+        bytes: u8,
+        maxElementSize: 20,
+      }),
+    };
+  }, stepBytes);
+
+  expect(messages.size).toMatch(/max_element_size/);
+  expect(messages.mesher).toMatch(/mesher/);
+  expect(messages.format).toMatch(/format/);
 });

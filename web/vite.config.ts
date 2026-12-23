@@ -12,21 +12,34 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import react from "@vitejs/plugin-react";
 import istanbul from "vite-plugin-istanbul";
 import { injectSiteLayout } from "./site-layout.mjs";
+import {
+  buildCommit,
+  readSourceLineIndex,
+  withBuildSource,
+} from "./source-links.mjs";
+import { llmsTxt } from "./src/lib/siteCapabilities";
 import {
   analyticsPlugin,
   analyticsSnippet,
   injectAnalytics,
 } from "./vite-analytics";
+import { featureFlagsBuilt, featureFlagsGuard } from "./vite-feature-flags";
+import { localeChunks } from "./vite-locales";
+import { serviceWorker } from "./vite-service-worker";
+import { siteFiles } from "./vite-site-files";
+import { startTiles } from "./vite-start-tiles";
 
 const htmlEntry = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
-// The static pages (index.html, 404.html, privacy/index.html, and examples/index.html
-// plus one examples/<id>/index.html per example, which
-// examples/validation/run.mjs --report generates) are fully static — Vite
+// The static pages (index.html, 404.html, privacy/index.html,
+// impressum/index.html, and examples/index.html plus one
+// examples/<id>/index.html per example, which
+// examples/validation/run.mjs --report generates, and the theory and notes
+// pages their generate.mjs writes) are fully static — Vite
 // emits them byte-for-byte, they import no hashed assets. Feeding them as extra
 // MPA rollup inputs is flaky (in some environments rollup crosses the
 // landing/app chunk names and drops the landing HTML entirely, leaving "/" on
@@ -40,6 +53,8 @@ const STATIC_PAGES = [
   "index.html",
   "404.html",
   "privacy/index.html",
+  "impressum/index.html",
+  "terms/index.html",
   "examples/index.html",
   ...readdirSync(htmlEntry("./examples/"), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -47,19 +62,15 @@ const STATIC_PAGES = [
   ...readdirSync(htmlEntry("./theory/"), { recursive: true })
     .filter((entry) => String(entry).endsWith("index.html"))
     .map((entry) => `theory/${entry}`),
+  ...readdirSync(htmlEntry("./notes/"), { recursive: true })
+    .filter((entry) => String(entry).endsWith("index.html"))
+    .map((entry) => `notes/${entry}`),
 ];
 
-// The files each example is opened and drawn from live outside web/, with
-// everything else example-related (examples/gallery/site/): the <id>.vtu (and
-// optional <id>.model.step) the app's `?example=` loader fetches, the <id>.step
-// its page offers for import and the <id>.png figure of its page. They are served at /examples/, next to the pages. The
-// Docker build receives the folder as the named build context "gallery"
-// (web/Dockerfile).
-const GALLERY_SITE = htmlEntry("../examples/gallery/site/");
-
-// three.js for the Theory Guide's result viewers (public/theory/viewer.js),
-// served from the installed package rather than a CDN: an import map on those
-// pages maps "three" to /vendor/three/. The app bundles its own copy.
+// three.js for the result viewers of the Theory Guide and the example pages
+// (public/theory/viewer.js), served from the installed package rather than a
+// CDN: an import map on those pages maps "three" to /vendor/three/. The app
+// bundles its own copy.
 const THREE_VENDOR: Record<string, string> = {
   "three.module.min.js": htmlEntry(
     "./node_modules/three/build/three.module.min.js",
@@ -69,19 +80,29 @@ const THREE_VENDOR: Record<string, string> = {
   ),
 };
 
-const copyStaticPages = (snippet: string): PluginOption => ({
+const copyStaticPages = (
+  snippet: string,
+  withSource: (html: string) => string,
+): PluginOption => ({
   name: "copy-static-pages",
   apply: "build",
   closeBundle() {
-    cpSync(GALLERY_SITE, htmlEntry("./dist/examples/"), { recursive: true });
+    for (const [path, file] of siteFiles()) {
+      const target = htmlEntry(`./dist/examples/${path}`);
+      mkdirSync(dirname(target), { recursive: true });
+      cpSync(file, target);
+    }
     mkdirSync(htmlEntry("./dist/vendor/three/"), { recursive: true });
     for (const [name, file] of Object.entries(THREE_VENDOR))
       cpSync(file, htmlEntry(`./dist/vendor/three/${name}`));
+    writeFileSync(htmlEntry("./dist/llms.txt"), llmsTxt());
     for (const page of STATIC_PAGES) {
       const html = injectAnalytics(
-        injectSiteLayout(
-          readFileSync(htmlEntry(`./${page}`), "utf8"),
-          `/${page}`,
+        withSource(
+          injectSiteLayout(
+            readFileSync(htmlEntry(`./${page}`), "utf8"),
+            `/${page}`,
+          ),
         ),
         snippet,
       );
@@ -96,6 +117,8 @@ const GALLERY_TYPES: Record<string, string> = {
   ".step": "application/octet-stream",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  // <id>.result.json, the page's interactive 3D view.
+  ".json": "application/json",
 };
 
 // Where an address of the retired /validation/ pages now lives, or null for
@@ -123,7 +146,7 @@ const slashRedirect = (path: string): string | null =>
   /^\/examples\/[\w-]+$/.test(path) ||
   STATIC_PAGES.some(
     (page) =>
-      page.startsWith("theory/") &&
+      (page.startsWith("theory/") || page.startsWith("notes/")) &&
       path === `/${page.replace(/\/index\.html$/, "")}`,
   )
     ? `${path}/`
@@ -168,6 +191,10 @@ const serveGallery = (): PluginOption => ({
   name: "serve-gallery",
   configureServer(server) {
     server.middlewares.use(redirects);
+    server.middlewares.use("/llms.txt", (_req, res) => {
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.end(llmsTxt());
+    });
     server.middlewares.use("/vendor/three", (req, res, next) => {
       const name = (req.url ?? "/").split("?")[0].slice(1);
       const file = THREE_VENDOR[name];
@@ -179,9 +206,8 @@ const serveGallery = (): PluginOption => ({
       const path = decodeURIComponent((req.url ?? "/").split("?")[0]);
       const type = GALLERY_TYPES[extname(path)];
       if (!type) return next();
-      const file = join(GALLERY_SITE, path.slice(1));
-      if (!file.startsWith(GALLERY_SITE) || !existsSync(file)) return next();
-      if (!statSync(file).isFile()) return next();
+      const file = siteFiles().get(path.slice(1));
+      if (!file) return next();
       res.setHeader("Content-Type", type);
       res.end(readFileSync(file));
     });
@@ -220,13 +246,23 @@ const coveragePlugins: PluginOption[] = process.env.COVERAGE
   : [];
 
 export default defineConfig(({ mode }) => {
+  const tiles = startTiles();
+  const env = loadEnv(mode, process.cwd(), "");
+  // The example and theory pages link KoFEM's source at this commit, each
+  // cited line numbered from the tree's line index (source-links.mjs).
+  const commit = buildCommit(env);
+  const sourceLines = readSourceLineIndex();
+  const withSource = (html: string) =>
+    withBuildSource(html, commit, sourceLines);
+  const flagsBuilt = featureFlagsBuilt({
+    mode,
+    value: env.VITE_FEATURE_FLAGS,
+  });
   // VITE_GA_ID (empty prefix loads it from .env files and the process env). When
   // set at build time it is baked in; when unset the snippet ships a placeholder
   // for runtime substitution by the Docker entrypoint (or stays inert on other
   // static hosts). See vite-analytics.ts.
-  const gaSnippet = analyticsSnippet(
-    loadEnv(mode, process.cwd(), "").VITE_GA_ID,
-  );
+  const gaSnippet = analyticsSnippet(env.VITE_GA_ID);
 
   return {
     // Multi-page: "/" serves the static marketing landing (index.html); the
@@ -239,18 +275,27 @@ export default defineConfig(({ mode }) => {
         name: "site-layout",
         transformIndexHtml: {
           order: "pre",
-          handler: (html, context) => injectSiteLayout(html, context.path),
+          handler: (html, context) =>
+            withSource(injectSiteLayout(html, context.path)),
         },
       },
+      localeChunks(),
       react(),
-      copyStaticPages(gaSnippet),
+      copyStaticPages(gaSnippet, withSource),
       serveGallery(),
       analyticsPlugin(gaSnippet),
+      tiles.plugin,
+      serviceWorker({ startScreenFiles: tiles.files }),
+      featureFlagsGuard(flagsBuilt),
       ...coveragePlugins,
     ],
     worker: {
       format: "es",
-      plugins: () => [...coveragePlugins],
+      plugins: () => [
+        localeChunks(),
+        featureFlagsGuard(flagsBuilt),
+        ...coveragePlugins,
+      ],
     },
     build: {
       target: "esnext",

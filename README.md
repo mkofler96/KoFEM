@@ -33,6 +33,42 @@ Option A — Pull the published image (recommended)
 docker run ghcr.io/mkofler96/kofem-web:latest
 ```
 
+Each [release](https://github.com/mkofler96/KoFEM/releases) `vX.Y.Z` has an
+image tag of the same name that never moves, so you can pin a version or roll
+back to one:
+
+```bash
+docker run ghcr.io/mkofler96/kofem-web:v0.7.0
+```
+
+The tag is the same image as `vX.Y.Z-<commit>`, built and tested from the
+commit the Git tag `vX.Y.Z` points to. To check which image you have and that
+CI built it:
+
+```bash
+git rev-list -n 1 v0.7.0   # the release commit; its first 7 characters are <commit>
+docker buildx imagetools inspect ghcr.io/mkofler96/kofem-web:v0.7.0   # Digest: sha256:...
+gh attestation verify oci://ghcr.io/mkofler96/kofem-web@sha256:<digest> \
+  --repo mkofler96/KoFEM --signer-workflow mkofler96/KoFEM/.github/workflows/ci.yml \
+  --source-ref refs/heads/main --deny-self-hosted-runners
+```
+
+`latest` follows `main` and `dev` follows `develop`.
+
+A public site may need a legal notice (Impressum), a privacy notice and its
+own part of the Terms of Use (liability, law and courts). Write them as HTML
+fragments, `impressum.html`, `privacy.html` and `terms.html`, in one folder and
+mount it. Without one, `/impressum/`, `/privacy/` and `/terms/` say that the
+site's operator has published none. The container refuses to start if
+`KOFEM_LEGAL` names a folder without all three files. Users accept the Terms
+once per version, and the version is built into the app (`TERMS_VERSION`): a
+changed `terms.html` asks users again only with a build that bumps it.
+
+```bash
+docker run -v ./legal:/etc/kofem/legal:ro \
+  -e KOFEM_LEGAL=/etc/kofem/legal ghcr.io/mkofler96/kofem-web:latest
+```
+
 Option B — Build it yourself
 
 ```bash
@@ -40,10 +76,14 @@ Option B — Build it yourself
 # finite-element module into web/src/wasm/fem/ (see Development below).
 bash scripts/fetch-wasm-engine.sh
 bash scripts/build-fem-wasm.sh
+# Fetch the example dataset, the examples too large for git, into examples/dataset/.
+just fetch-dataset
+# Index the source lines the example and theory pages cite.
+(cd web && bun run source:lines)
 
 # Build context is web/ (Dockerfile lives at web/Dockerfile), plus the /examples/
-# gallery as the named context "gallery". Run from the repository root.
-docker build -t kofem-web --build-context gallery=./examples/gallery/site ./web
+# files as the named contexts "gallery" and "dataset". Run from the repository root.
+docker build -t kofem-web --build-context gallery=./examples/gallery/site --build-context dataset=./examples/dataset/site --build-arg VITE_GIT_VERSION=local-$(git rev-parse --short HEAD) ./web
 docker run kofem-web
 ```
 
@@ -64,8 +104,8 @@ cd web && bun run dev
 [AGENTS.md](AGENTS.md) says which one covers what.
 
 `bun run dev` and `build` prepare both WebAssembly modules first. The
-compiled C++ engine (~28 MB) is a build output, so it is published as a GitHub
-Release rather than committed; they download the one matching your checkout via
+compiled C++ engine (~28 MB) is a build output, so it is published to the GitHub
+Container Registry rather than committed; they download the one matching your checkout via
 `scripts/fetch-wasm-engine.sh`. The Rust finite-element module (`crates/`) is
 built locally by `scripts/build-fem-wasm.sh` in a few seconds.
 

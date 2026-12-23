@@ -5,7 +5,7 @@
 // the body the user marked Shell, collapse them to a Kirchhoff shell
 // mid-surface (per-wall thickness), keep the other bodies as solid tets, and
 // build the inputs for the coupled solve — the Rust mixed solve
-// (lib/solve/coupledRust.ts), with the engine's solve_coupled as its oracle.
+// (lib/solve/coupledRust.ts).
 //
 // The geometry runs in Rust (crates/kofem-shellize, through the kofem-wasm
 // module; KOF-297). This file only converts between the app's arrays and that
@@ -18,13 +18,17 @@ import {
   buildShellTransitionModel as rustShellTransition,
   CouplingInput,
   detectCurvedWalls as rustCurvedWalls,
+  dropCouplingsOnFixedNodes as rustDropCouplingsOnFixedNodes,
+  detectPlanarWalls as rustPlanarWalls,
   extractThinWallShells as rustExtractShells,
   shellBodyTets as rustShellBodyTets,
+  shellThinWallRule as rustShellThinWallRule,
   ShellSet,
   shellWallTets as rustShellWallTets,
   ShellizeInput,
 } from "../wasm/fem/kofem_wasm.js";
-import { SpatialGrid } from "./spatialGrid.js";
+import type { ThinWallRule } from "../wasm/pkg/kofem_wasm.js";
+import { release, type Freeable } from "./solve/rustFailure.js";
 
 export type Vec3 = [number, number, number];
 
@@ -39,12 +43,16 @@ export interface ShellizeMesh {
 }
 
 // A detected thin wall: the CAD face kept as its mid-surface source (the outer
-// face of the pair), that face's unit normal, the thickness and the body.
+// face of the pair), that face's unit normal, the thickness and the body. A
+// curved wall (a cylinder, sphere, cone or bend) collapses along each node's
+// own normal; its `n` is the kept face's mean outward normal.
 export interface Wall {
   keep: number;
   n: Vec3;
   thk: number;
   body: number;
+  curved: boolean;
+  partner: number; // the face opposite `keep` (the first, for a split planar wall)
 }
 
 export interface ShellExtraction {
@@ -70,9 +78,12 @@ export interface CouplingSet {
   offsets: number[];
   solid: number[];
   mpc?: number[]; // per ref; length matches ref when present
-  weights?: number[]; // per partner; shell-footprint interpolation coefficients
+  weights?: number[]; // per partner; shell-footprint interpolation coefficients; absent ⇒ every partner weighs 1
   dofMask?: number[]; // per ref; length matches ref when present
 }
+
+// A coupling set as the Rust module hands it out: every array present.
+export type CompleteCouplingSet = Required<CouplingSet>;
 
 // One tie connection, as the coupled builders need it: the two surfaces the
 // user picked, as STORE VERTEX INDICES (the builder maps them to pool nodes),
@@ -99,6 +110,7 @@ export interface TieCouplingReport {
   nCoupled: number; // reference nodes that got a distributing coupling
   nPartners: number; // partner slots those references distribute onto
   nShared: number; // nodes the two surfaces already have in common
+  nUnmapped: number; // picked nodes with no node in the solved model, so not tied
   gap: number; // measured closest approach, 0 when never measured
   drop?: TieCouplingDrop;
   problem?: string;
@@ -110,7 +122,7 @@ export interface CoupledModel {
   tetBody: number[]; // body id per solid tet (for per-body PSOLID labelling)
   triangles: number[]; // 3·nShellTris over pool
   thicknesses: number[];
-  coupling: CouplingSet;
+  coupling: CompleteCouplingSet;
   solidPool: Map<number, number>; // original vertex index → pool index (solid)
   shellPool: number[]; // local shell index → pool index
   refPool: Map<number, number>; // reference-point vertex index → pool index
@@ -125,7 +137,7 @@ export interface ExplicitCoupledModel {
   tets: number[]; // 4·nSolidTets over pool
   triangles: number[]; // 3·nShellTris over pool
   thicknesses: number[]; // per shell triangle
-  coupling: CouplingSet;
+  coupling: CompleteCouplingSet;
   poolOfVertex: Map<number, number>; // store vertex index → pool index
   shellPoolIndex: Set<number>; // pool indices carrying shell stiffness
   tieReports: TieCouplingReport[]; // what each tie connection contributed
@@ -138,20 +150,20 @@ export interface CouplingOptions {
   // Vertex indices of the surface-to-point couplings' REFERENCE POINTS. They
   // belong to no element, so nothing else would put them in the pool.
   referencePoints?: number[];
+  // Bodies the shells must not join though they touch a wall: a part whose
+  // interface with the shelled body was opened. Its nodes there copy the
+  // wall body's, as a part meshed on its own that the walls do join.
+  separateBodies?: number[];
 }
 
 // ── Conversion to and from the Rust module ────────────────────────────────────
-
-interface Freeable {
-  free(): void;
-}
 
 // Run `use` on a WASM-side object and release its memory afterwards.
 function using<T extends Freeable, R>(value: T, use: (value: T) => R): R {
   try {
     return use(value);
   } finally {
-    value.free();
+    release(value);
   }
 }
 
@@ -182,6 +194,8 @@ function shellInput(shells: ShellExtraction): ShellSet {
     Float64Array.from(shells.walls.flatMap((wall) => wall.n)),
     Float64Array.from(shells.walls.map((wall) => wall.thk)),
     Int32Array.from(shells.walls.map((wall) => wall.body)),
+    Uint8Array.from(shells.walls.map((wall) => (wall.curved ? 1 : 0))),
+    Int32Array.from(shells.walls.map((wall) => wall.partner)),
     Float64Array.from(shells.shellVerts),
     Uint32Array.from(shells.shellTris),
     Float64Array.from(shells.shellThk),
@@ -194,12 +208,16 @@ function shellsFrom(set: ShellSet): ShellExtraction {
   const keep = set.wallKeep,
     normal = set.wallNormal,
     thickness = set.wallThickness,
-    body = set.wallBody;
+    body = set.wallBody,
+    curved = set.wallCurved,
+    partner = set.wallPartner;
   const walls: Wall[] = Array.from(keep, (face, index) => ({
     keep: face,
     n: [normal[3 * index], normal[3 * index + 1], normal[3 * index + 2]],
     thk: thickness[index],
     body: body[index],
+    curved: curved[index] === 1,
+    partner: partner[index],
   }));
   return {
     walls,
@@ -216,6 +234,7 @@ function shellsFrom(set: ShellSet): ShellExtraction {
 function couplingInput({
   ties = [],
   referencePoints = [],
+  separateBodies = [],
 }: CouplingOptions): CouplingInput {
   const offsets = (lists: number[][]): Uint32Array => {
     const out = [0];
@@ -230,21 +249,27 @@ function couplingInput({
     offsets(ties.map((tie) => tie.verticesB)),
     Float64Array.from(ties.map((tie) => tie.maxSeparation)),
     Uint32Array.from(referencePoints),
+    Int32Array.from(separateBodies),
   );
 }
 
-// The coupling and tie-report getters both Rust model results share.
-interface RustCoupledResult {
+// The coupling getters of every Rust result that carries a coupling set.
+interface RustCouplingArrays {
   readonly couplingRef: Uint32Array;
   readonly couplingOffsets: Uint32Array;
   readonly couplingSolid: Uint32Array;
   readonly couplingMpc: Int32Array;
   readonly couplingWeights: Float64Array;
   readonly couplingDofMask: Uint32Array;
+}
+
+// The coupling and tie-report getters both Rust model results share.
+interface RustCoupledResult extends RustCouplingArrays {
   readonly tieNames: string[];
   readonly tieCoupled: Uint32Array;
   readonly tiePartners: Uint32Array;
   readonly tieShared: Uint32Array;
+  readonly tieUnmapped: Uint32Array;
   readonly tieGap: Float64Array;
   readonly tieDropKind: string[];
   readonly tieDropSide: string[];
@@ -252,7 +277,7 @@ interface RustCoupledResult {
   readonly tieProblems: string[];
 }
 
-function couplingFrom(result: RustCoupledResult): CouplingSet {
+function couplingFrom(result: RustCouplingArrays): CompleteCouplingSet {
   return {
     ref: Array.from(result.couplingRef),
     offsets: Array.from(result.couplingOffsets),
@@ -297,6 +322,7 @@ function tieReportsFrom(result: RustCoupledResult): TieCouplingReport[] {
   const coupled = result.tieCoupled,
     partners = result.tiePartners,
     shared = result.tieShared,
+    unmapped = result.tieUnmapped,
     gaps = result.tieGap,
     problems = result.tieProblems;
   return result.tieNames.map((name, index) => {
@@ -305,6 +331,7 @@ function tieReportsFrom(result: RustCoupledResult): TieCouplingReport[] {
       nCoupled: coupled[index],
       nPartners: partners[index],
       nShared: shared[index],
+      nUnmapped: unmapped[index],
       gap: gaps[index],
     };
     const drop = tieDrop(result, index);
@@ -320,20 +347,31 @@ function pairMap(keys: Uint32Array, values: Uint32Array): Map<number, number> {
 
 // ── Stages ────────────────────────────────────────────────────────────────────
 
-// Detect thin walls (opposite planar CAD-face pairs) and collapse each to a
-// mid-surface facet with its wall thickness, welded at junctions. Returns an
-// empty extraction (shellBody = -1) when no thin wall is found.
+// The thin-wall rule for bodies marked Shell, in the engine's thin_wall form:
+// the thickest wall that is thin is max(max_wall, body_share × the body's
+// bounding-box diagonal) × (1 + slack). The engine's CAD mid-surface (KOF-498)
+// applies the same rule as the Rust extraction, from these numbers.
+export function shellThinWallRule(): ThinWallRule {
+  return using(rustShellThinWallRule(), (rule) => ({
+    max_wall: rule.maxWall,
+    body_share: rule.bodyShare,
+    slack: rule.slack,
+  }));
+}
+
+// Detect thin walls (opposite planar CAD-face pairs, and curved walls of steady
+// thickness) and collapse each to mid-surface facets with its wall thickness,
+// welded at junctions. Returns an empty extraction (shellBody = -1) when no
+// thin wall is found.
 // `shellBodyIds` names the bodies to idealise as shells (the app passes the
 // per-body Shell/Solid choice; omitted, the largest thin-walled body is used).
 // Only ONE body is shelled per solve — this extraction carries one shell body
 // and its material — so among the requested bodies the one with the largest
-// thin wall is used.
+// thin wall is used. `maxWall` is the thickest wall in mm; the app passes
+// shellThinWallRule().max_wall.
 export function extractThinWallShells(
   m: ShellizeMesh,
-  {
-    maxWall = 15,
-    shellBodyIds,
-  }: { maxWall?: number; shellBodyIds?: Set<number> } = {},
+  { maxWall, shellBodyIds }: { maxWall: number; shellBodyIds?: Set<number> },
 ): ShellExtraction {
   return using(meshInput(m), (mesh) =>
     using(
@@ -347,6 +385,39 @@ export function extractThinWallShells(
   );
 }
 
+export interface PlanarWall {
+  keep: number; // CAD face kept as the mid-surface source
+  partner: number; // the face opposite it
+  normal: [number, number, number]; // unit normal of `keep`
+  thk: number; // mm
+  body: number;
+}
+
+// Planar thin walls (opposite planar CAD-face pairs) of every body, as the
+// linear thin-wall check measures them. Detection only: unlike
+// extractThinWallShells it collapses nothing and refuses nothing. `maxWall`
+// as for extractThinWallShells.
+export function detectPlanarWalls(
+  m: ShellizeMesh,
+  { maxWall }: { maxWall: number },
+): PlanarWall[] {
+  return using(meshInput(m), (mesh) =>
+    using(rustPlanarWalls(mesh, maxWall), (set) => {
+      const thickness = set.thickness;
+      const body = set.body;
+      const partner = set.partner;
+      const normal = set.normal;
+      return Array.from(set.keep, (keep, i) => ({
+        keep,
+        partner: partner[i],
+        normal: [normal[3 * i], normal[3 * i + 1], normal[3 * i + 2]],
+        thk: thickness[i],
+        body: body[i],
+      }));
+    }),
+  );
+}
+
 export interface CurvedWall {
   face: number; // CAD face the wall was measured from
   partner: number; // CAD face opposite it
@@ -354,12 +425,12 @@ export interface CurvedWall {
   body: number;
 }
 
-// Curved thin walls (a tube, a sheet-metal bend) that the planar pairing of
-// extractThinWallShells cannot find. Measurement only: the shell idealisation
-// does not use them.
+// Curved thin walls (a tube, a sheet-metal bend) of every body, as the linear
+// thin-wall check measures them. extractThinWallShells collapses the Shell
+// body's curved walls itself. `maxWall` as for extractThinWallShells.
 export function detectCurvedWalls(
   m: ShellizeMesh,
-  { maxWall = 15 }: { maxWall?: number } = {},
+  { maxWall }: { maxWall: number },
 ): CurvedWall[] {
   return using(meshInput(m), (mesh) =>
     using(rustCurvedWalls(mesh, maxWall), (set) => {
@@ -382,6 +453,7 @@ export function detectCurvedWalls(
 export function shellWallTets(
   m: ShellizeMesh,
   shells: ShellExtraction,
+  // eslint-disable-next-line kofem/no-silent-fallback -- a documented option of the dev-script tet selection: 1 takes the wall's own thickness
   { margin = 1.0 }: { margin?: number } = {},
 ): Set<number> {
   return using(meshInput(m), (mesh) =>
@@ -393,8 +465,8 @@ export function shellWallTets(
 }
 
 // Every tet of the shelled body. A body some of whose tets lie in no detected
-// wall (a curved or small face, a thick block) is refused with the share of it
-// the shells would drop.
+// wall (a small face, a thick block, a curved face of unsteady thickness) is
+// refused with the share of it the shells would drop.
 export function shellBodyTets(
   m: ShellizeMesh,
   shells: ShellExtraction,
@@ -522,50 +594,34 @@ export function isShellPoolIndex(
   );
 }
 
-// Nearest shell-mid-surface pool node to a point — used to map the shelled
-// body's boundary conditions and its displacement result (the mid-surface is
-// offset ~t/2 from the original solid surface). Expanding ring search, so it
-// works regardless of the offset magnitude; throws when no shell node lies
-// within the searched radius rather than mapping onto an arbitrary one (#378).
-export function shellNodeLocator(model: CoupledModel): (p: Vec3) => number {
-  const cell = 15;
-  const point = (index: number): Vec3 => [
-    model.pool[3 * index],
-    model.pool[3 * index + 1],
-    model.pool[3 * index + 2],
-  ];
-  const grid = new SpatialGrid(model.shellPool, point, cell);
-  const maxRings = 6;
-  return (p) => {
-    let best = -1,
-      bestDistance = Infinity;
-    for (let ring = 0; ring <= maxRings && bestDistance === Infinity; ring++)
-      for (const index of grid.candidates(p, ring, ring)) {
-        const node = point(index);
-        const distance =
-          (p[0] - node[0]) ** 2 + (p[1] - node[1]) ** 2 + (p[2] - node[2]) ** 2;
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = index;
-        }
-      }
-    if (best < 0)
-      throw new Error(
-        `shellNodeLocator: no shell mid-surface node found within ${maxRings * cell} units of ` +
-          `query point (${p[0]}, ${p[1]}, ${p[2]}) — a boundary condition or load on the shelled ` +
-          "body could not be mapped onto the shell mesh. The node may lie farther from any thin " +
-          "wall than the search radius, or the model may be mis-scaled.",
-      );
-    return best;
-  };
-}
-
 // The sentence for a connection that coupled nothing, or undefined when it did
 // couple (nodes the two surfaces SHARE already join them).
 export function tieCouplingProblem(
   report: TieCouplingReport,
 ): string | undefined {
   return report.problem;
+}
+
+// The coupled model's couplings without those a fixed DOF (numbered
+// 6·node + component) conflicts with; the rule is
+// CouplingSet::drop_on_fixed_nodes in crates/kofem-shellize. It refuses a
+// fixed footprint node, which would cut the shell/solid transition.
+export function dropCouplingsOnFixedNodes(
+  coupling: CompleteCouplingSet,
+  fixedDofs: Iterable<number>,
+): CompleteCouplingSet {
+  return using(
+    rustDropCouplingsOnFixedNodes(
+      Uint32Array.from(coupling.ref),
+      Uint32Array.from(coupling.offsets),
+      Uint32Array.from(coupling.solid),
+      Int32Array.from(coupling.mpc),
+      Float64Array.from(coupling.weights),
+      Uint32Array.from(coupling.dofMask),
+      Uint32Array.from(fixedDofs),
+    ),
+    couplingFrom,
+  );
 }
 
 // ── Coupling-set plumbing ─────────────────────────────────────────────────────
@@ -604,41 +660,4 @@ export function concatCouplings(a: CouplingSet, b: CouplingSet): CouplingSet {
       ...(b.weights ?? b.solid.map(() => 1)),
     ],
   };
-}
-
-// Drop the dependent couplings whose reference node carries an essential BC.
-// A fixed node's motion is prescribed, so it cannot ALSO be the dependent of a
-// coupling — the engine refuses that conflict (#377). A KINEMATIC coupling's
-// reference is independent, so fixing it is no conflict; a fixed FOOTPRINT
-// node would cut the shell/solid transition and is refused.
-export function dropCouplingsOnFixedNodes(
-  coupling: CouplingSet,
-  fixedDofs: Iterable<number>,
-): CouplingSet {
-  const fixedNodes = new Set<number>();
-  for (const d of fixedDofs) fixedNodes.add(Math.floor(d / 6));
-  const kinds = couplingMpcCodes(coupling);
-  const masks = couplingDofMasks(coupling);
-  const weights: number[] = [];
-  const ref: number[] = [],
-    offsets = [0],
-    solid: number[] = [],
-    mpc: number[] = [],
-    dofMask: number[] = [];
-  for (let k = 0; k < coupling.ref.length; k++) {
-    if (kinds[k] === 3 && fixedNodes.has(coupling.ref[k]))
-      throw new Error(
-        "A shell/solid transition node is prescribed. Move the support away from the transition or keep the body Solid.",
-      );
-    if (kinds[k] !== 2 && fixedNodes.has(coupling.ref[k])) continue;
-    ref.push(coupling.ref[k]);
-    for (let i = coupling.offsets[k]; i < coupling.offsets[k + 1]; i++) {
-      solid.push(coupling.solid[i]);
-      weights.push(coupling.weights ? coupling.weights[i] : 1);
-    }
-    offsets.push(solid.length);
-    mpc.push(kinds[k]);
-    dofMask.push(masks[k]);
-  }
-  return { ref, offsets, solid, mpc, dofMask, weights };
 }

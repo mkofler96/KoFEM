@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { defineConfig } from "@playwright/test";
+import { termsAcceptedState } from "./tests/support/termsAccepted";
+
+const BASE_URL = process.env.SMOKE_BASE_URL ?? "http://localhost:10000";
 
 // Config for the production-image smoke test. It does NOT start its own server:
 // CI builds the Docker image, runs the container (nginx serving the production
@@ -14,7 +17,8 @@ export default defineConfig({
   outputDir: "./playwright-results",
   timeout: 120_000,
   use: {
-    baseURL: process.env.SMOKE_BASE_URL ?? "http://localhost:10000",
+    baseURL: BASE_URL,
+    storageState: termsAcceptedState(BASE_URL),
     headless: true,
   },
 });

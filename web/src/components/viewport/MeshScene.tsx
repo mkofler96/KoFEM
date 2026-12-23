@@ -10,33 +10,54 @@
 //   BoundaryConditionLayer — BC/load face highlights, markers and load arrows
 //   SampleGuideTargets     — the faces the sample guide asks to pick
 //   MeshOverlapLayer       — where the last mesh attempt found an overlap
+//   ProbeLayer             — result probes: markers and value labels
+//   ReactionArrows         — support reactions, per support or per node
+//   FitCamera              — Fit view, framing the scene as drawn
 
 import { useMemo } from "react";
+import type { ThreeEvent } from "@react-three/fiber";
 import { useModelStore } from "../../store/modelStore";
 import { resolveHighlightedBody } from "../../lib/bodyHighlight";
 import { isInterfaceActive } from "../../lib/interfaces";
+import { faceRefinementKey } from "../../lib/faceSizes";
 import { useMeshTopology } from "./useMeshTopology";
-import { useFacePick } from "./useFacePick";
+import { useCadFacePick, useFacePick } from "./useFacePick";
 import { GeometryLayer } from "./GeometryLayer";
+import { FitCamera } from "./FitCamera";
 import { FemMeshLayer } from "./FemMeshLayer";
 import { ResultsColormap } from "./ResultsColormap";
+import { BeamLayer } from "./BeamLayer";
+import { BeamPreviewLayer } from "./BeamPreviewLayer";
+import { SectionLayer } from "./SectionLayer";
+import { useResultSection } from "./useResultSection";
 import { DensityField } from "./DensityField";
 import { BoundaryConditionLayer } from "./BoundaryConditionLayer";
 import { SampleGuideTargets } from "./SampleGuideTargets";
 import { MeshOverlapLayer } from "./MeshOverlapLayer";
 import { useDisplayedDensity } from "./useDisplayedDensity";
-
-const TARGET_DEFORM_FRACTION = 0.2;
+import { ProbeLayer } from "./ProbeLayer";
+import { ReactionArrows } from "./ReactionArrows";
+import { undeformedPoint } from "../../lib/resultProbe";
+import { useDeformFactor } from "../../hooks/useDeformFactor";
 
 export function MeshScene() {
   const nodes = useModelStore((s) => s.nodes);
   const result = useModelStore((s) => s.result);
   const mode = useModelStore((s) => s.mode);
+  const reactionsShown = useModelStore((s) => s.reactionsShown);
   const stepSurface = useModelStore((s) => s.stepSurface);
-  const deformScaleFactor = useModelStore((s) => s.deformScale);
   const viewRepr = useModelStore((s) => s.viewRepr);
   const highlightBodyId = useModelStore((s) => s.highlightBodyId);
+  const faceSizePicking = useModelStore((s) => s.faceSizePicking);
+  const bodySizePicking = useModelStore((s) => s.bodySizePicking);
+  const bodySizePickId = useModelStore((s) => s.bodySizePickId);
   const properties = useModelStore((s) => s.properties);
+  const probing = useModelStore((s) => s.probing);
+  const shellRoutes = useModelStore((s) => s.shellRoutes);
+  const midSurfaceLinks = useModelStore((s) => s.midSurfaceLinks);
+  const selectedFace = useModelStore((s) => s.selectedFace);
+  const pendingFaces = useModelStore((s) => s.pendingFaces);
+  const addProbe = useModelStore((s) => s.addProbe);
   // The interface to show: the hovered row, else the one open in the panel —
   // unless one of its bodies is suppressed: its faces are then out of the
   // model, and drawing them would show geometry the analysis excludes.
@@ -50,6 +71,15 @@ export function MeshScene() {
     return found === undefined || !isInterfaceActive(found, s.properties)
       ? null
       : found;
+  });
+
+  // The CAD faces of the face refinement whose tree row is hovered (KOF-574).
+  const highlightFaceIds = useModelStore((s) => {
+    const item = s.highlightTreeItem;
+    if (item?.kind !== "faceRefinement") return null;
+    return (
+      s.faceSizes.find((e) => faceRefinementKey(e) === item.id)?.faceIds ?? null
+    );
   });
 
   const density = useDisplayedDensity();
@@ -75,24 +105,79 @@ export function MeshScene() {
     topology.shellRim,
   );
 
-  // Automatic fit-to-view scale (max displacement → TARGET_DEFORM_FRACTION of the
-  // model size) multiplied by the user-controlled deformScaleFactor. A factor of
-  // 0 yields the undeformed shape coloured by the result field.
-  const deformScale = useMemo(() => {
-    if (!result) return 1;
-    let maxDisp = 0;
-    for (let i = 0; i < result.displacements.length; i++) {
-      const mag = Math.abs(result.displacements[i]);
-      if (mag > maxDisp) maxDisp = mag;
-    }
-    if (maxDisp < 1e-30) return deformScaleFactor;
-    return ((TARGET_DEFORM_FRACTION * modelSize) / maxDisp) * deformScaleFactor;
-  }, [result, modelSize, deformScaleFactor]);
+  const onCadFacePick = useCadFacePick();
+  // The Shell bodies whose mid-surface came from their CAD faces (KOF-498):
+  // their CAD geometry is drawn see-through over the mesh, and supports and
+  // loads are picked on it.
+  const cadShellBodies = useMemo(
+    () => shellRoutes.filter((r) => r.path === "cad").map((r) => r.body),
+    [shellRoutes],
+  );
+  // A beam has no surface mesh: its end faces are picked on its CAD shape.
+  const beamBodies = useMemo(
+    () => properties.filter((p) => p.beamBody !== undefined).map((p) => p.id),
+    [properties],
+  );
+  const ghostBodies = useMemo(
+    () => [...(midSurfaceLinks !== null ? cadShellBodies : []), ...beamBodies],
+    [midSurfaceLinks, cadShellBodies, beamBodies],
+  );
+  const pickedCadFaces = useMemo(
+    () =>
+      [...pendingFaces, ...(selectedFace ? [selectedFace] : [])].flatMap((f) =>
+        f.cadFaceId === undefined ? [] : [f.cadFaceId],
+      ),
+    [pendingFaces, selectedFace],
+  );
 
-  const hasStepTessellation = !!stepSurface && stepSurface.triangles.length > 0;
-  if (nodes.length === 0 && !hasStepTessellation) {
-    return null;
-  }
+  // The factor the displacements are drawn at (KOF-383): the automatic one or
+  // the user's, the same number the Results panel shows. 0 yields the
+  // undeformed shape coloured by the result field.
+  const deformScale = useDeformFactor().factor;
+
+  // A click on the deformed result places a probe (KOF-389): at the point of
+  // the undeformed triangle the click stands for, on that triangle's CAD face
+  // when the mesh has one behind it, else on the triangle itself. The result
+  // surface draws the pickable boundary triangles in the same order, so the
+  // face index maps into them.
+  const onProbePick = (e: ThreeEvent<MouseEvent>) => {
+    const topo = topology.boundaryMeshTopo;
+    if (!result || e.faceIndex == null || !topo) return;
+    const tri = topo.triangles[e.faceIndex];
+    if (!tri)
+      throw new Error(
+        `Probe pick hit triangle ${e.faceIndex} of a surface with ${topo.triangles.length}`,
+      );
+    e.stopPropagation();
+    const disp = result.displacements;
+    const corner = (id: number) => {
+      const entry = nodeMap.get(id);
+      if (!entry)
+        throw new Error(
+          `Probe pick referenced node id ${id} missing from nodeMap — mesh/topology desync`,
+        );
+      const { n, i } = entry;
+      return {
+        undeformed: [n.x, n.y, n.z] as [number, number, number],
+        deformed: [
+          n.x + disp[3 * i] * deformScale,
+          n.y + disp[3 * i + 1] * deformScale,
+          n.z + disp[3 * i + 2] * deformScale,
+        ] as [number, number, number],
+      };
+    };
+    const [a, b, c] = tri.map(corner);
+    const point = undeformedPoint(
+      [a.deformed, b.deformed, c.deformed],
+      [a.undeformed, b.undeformed, c.undeformed],
+      [e.point.x, e.point.y, e.point.z],
+    );
+    const cadFaceId = topo.faceIds?.[e.faceIndex];
+    addProbe(
+      point,
+      cadFaceId !== undefined ? { cadFaceId } : { triangle: [...tri] },
+    );
+  };
 
   // A density field replaces the deformed static result: the final run when it
   // is the active result in Results (KOF-233), or the live iteration while an
@@ -105,6 +190,22 @@ export function MeshScene() {
   // even though the solved `result` is still held in the store. A density run
   // takes precedence over a static result when it is the active one.
   const showResult = !!result && mode === "results" && !showDensity;
+  // The reactions output replaces the plotted field: the undeformed mesh and
+  // the reaction arrows, coloured by force.
+  const reactionsView = showResult && reactionsShown;
+  const showField = showResult && !reactionsView;
+  // The section plane as drawn (KOF-390): it clips the result surface and its
+  // edges, and SectionLayer fills the cut.
+  const section = useResultSection(showField, deformScale);
+  const clippingPlanes = useMemo(
+    () => (section ? [section.clip] : []),
+    [section],
+  );
+
+  const hasStepTessellation = !!stepSurface && stepSurface.triangles.length > 0;
+  if (nodes.length === 0 && !hasStepTessellation) {
+    return null;
+  }
 
   // Hovering a row in the Bodies panel highlights that body, which only the
   // coloured CAD tessellation can show — the FEM surface is one neutral colour.
@@ -115,12 +216,19 @@ export function MeshScene() {
   // draw resolves to null and overrides nothing (issue: hovering a derived
   // PSHELL row dimmed every body and hid the mesh with it).
   const highlightBody = resolveHighlightedBody(
-    highlightBodyId,
+    bodySizePicking ? bodySizePickId : highlightBodyId,
     properties,
     stepSurface,
   );
+  // Face sizes are picked on CAD faces, and a refinement's body on the
+  // bodies, which only the tessellation shows.
   const repr =
-    (highlightBody !== null || highlightInterface !== null) && !showResult
+    (highlightBody !== null ||
+      highlightInterface !== null ||
+      highlightFaceIds !== null ||
+      faceSizePicking ||
+      bodySizePicking) &&
+    !showResult
       ? "geometry"
       : viewRepr;
 
@@ -133,9 +241,22 @@ export function MeshScene() {
   // The density view stands alone: its own boundary surface replaces the neutral
   // FEM surface, the deformed colormap and the BC/load overlays, so the emerged
   // structure reads without the undeformed mesh drawn behind it.
+  // Fit view frames the shape as drawn: the deformed result at deformScale.
+  // First in both groups below, so switching views keeps it mounted.
+  const fitCamera = (
+    <FitCamera
+      result={
+        showField
+          ? { displacements: result.displacements, scale: deformScale }
+          : null
+      }
+    />
+  );
+
   if (density !== null) {
     return (
       <group>
+        {fitCamera}
         <DensityField density={density} />
       </group>
     );
@@ -143,20 +264,29 @@ export function MeshScene() {
 
   return (
     <group>
+      {fitCamera}
       <FemMeshLayer
         topology={topology}
         repr={repr}
         deformScale={deformScale}
-        showResult={showResult}
+        showResult={showField}
         onFacePick={onFacePick}
+        clippingPlanes={clippingPlanes}
       />
-      {showResult && (
+      {/* The deformed surface only places probes: face picks match clicks
+          against undeformed nodes and live on Supports & Loads (KOF-407). */}
+      {showField && (
         <ResultsColormap
           topology={topology}
           deformScale={deformScale}
-          onFacePick={onFacePick}
+          onFacePick={probing ? onProbePick : undefined}
+          clippingPlanes={clippingPlanes}
+          wireframe={repr === "wireframe"}
         />
       )}
+      {section && <SectionLayer topology={topology} section={section} />}
+      {showField && <ProbeLayer deformScale={deformScale} section={section} />}
+      {reactionsView && <ReactionArrows modelSize={modelSize} />}
       <BoundaryConditionLayer topology={topology} showResult={showResult} />
       {!showResult && repr !== "geometry" && (
         <SampleGuideTargets topology={topology} />
@@ -166,6 +296,28 @@ export function MeshScene() {
           wireframe={viewRepr === "wireframe"}
           highlightBodyId={highlightBody}
           highlightInterface={highlightInterface}
+          highlightFaceIds={highlightFaceIds}
+        />
+      )}
+      {beamBodies.length > 0 && repr !== "geometry" && (
+        <BeamLayer
+          deformScale={deformScale}
+          showResult={showField}
+          clippingPlanes={clippingPlanes}
+        />
+      )}
+      {!showResult && <BeamPreviewLayer />}
+      {!showResult && !showStepSurface && ghostBodies.length > 0 && (
+        <GeometryLayer
+          wireframe={false}
+          highlightBodyId={null}
+          highlightInterface={null}
+          highlightFaceIds={null}
+          ghost={{
+            bodies: ghostBodies,
+            onFacePick: onCadFacePick,
+            pickedFaceIds: pickedCadFaces,
+          }}
         />
       )}
       <MeshOverlapLayer />

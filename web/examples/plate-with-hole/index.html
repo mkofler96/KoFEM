@@ -12,19 +12,19 @@
     <link rel="icon" type="image/svg+xml" href="/kofem_logo.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
-    <title>Plate with a hole | KoFEM examples</title>
-    <meta name="description" content="Kirsch's plate with a hole: stress concentration Kt = 3, Howland's 3.14 for a strip of finite width, and KoFEM's peak stress as the Results panel shows it." />
+    <title>Plate with a hole: FEM vs Kirsch solution | KoFEM</title>
+    <meta name="description" content="Stress concentration at a hole in a plate under tension: Kirsch's Kt = 3, Howland's 3.14 for a finite strip, and KoFEM's peak stress, solved in a browser." />
     <link rel="canonical" href="https://kofem.org/examples/plate-with-hole/" />
     <meta name="robots" content="index, follow" />
 
     <meta property="og:type" content="article" />
-    <meta property="og:title" content="Plate with a hole | KoFEM examples" />
-    <meta property="og:description" content="Kirsch's plate with a hole: stress concentration Kt = 3, Howland's 3.14 for a strip of finite width, and KoFEM's peak stress as the Results panel shows it." />
+    <meta property="og:title" content="Plate with a hole: FEM vs Kirsch solution | KoFEM" />
+    <meta property="og:description" content="Stress concentration at a hole in a plate under tension: Kirsch's Kt = 3, Howland's 3.14 for a finite strip, and KoFEM's peak stress, solved in a browser." />
     <meta property="og:url" content="https://kofem.org/examples/plate-with-hole/" />
     <meta property="og:image" content="https://kofem.org/examples/plate-with-hole.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Plate with a hole | KoFEM examples" />
-    <meta name="twitter:description" content="Kirsch's plate with a hole: stress concentration Kt = 3, Howland's 3.14 for a strip of finite width, and KoFEM's peak stress as the Results panel shows it." />
+    <meta name="twitter:title" content="Plate with a hole: FEM vs Kirsch solution | KoFEM" />
+    <meta name="twitter:description" content="Stress concentration at a hole in a plate under tension: Kirsch's Kt = 3, Howland's 3.14 for a finite strip, and KoFEM's peak stress, solved in a browser." />
     <meta name="twitter:image" content="https://kofem.org/examples/plate-with-hole.png" />
 
     <!-- Self-hosted fonts (SIL OFL) — see public/fonts/README.md -->
@@ -39,7 +39,7 @@
           {
             "@type": "TechArticle",
             "headline": "Plate with a hole",
-            "description": "Kirsch's plate with a hole: stress concentration Kt = 3, Howland's 3.14 for a strip of finite width, and KoFEM's peak stress as the Results panel shows it.",
+            "description": "Stress concentration at a hole in a plate under tension: Kirsch's Kt = 3, Howland's 3.14 for a finite strip, and KoFEM's peak stress, solved in a browser.",
             "url": "https://kofem.org/examples/plate-with-hole/",
             "image": [
               "https://kofem.org/examples/plate-with-hole.png",
@@ -47,7 +47,7 @@
               "https://kofem.org/examples/plate-with-hole/plate-with-hole-kirsch-stress-distribution.png",
               "https://kofem.org/examples/plate-with-hole/plate-with-hole-mesh-convergence.png"
             ],
-            "dateModified": "2026-11-13",
+            "dateModified": "2026-12-21",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -237,7 +237,7 @@
       .docs-group {
         margin: 14px 0 0;
       }
-      .docs-group summary {
+      .docs-group > summary {
         position: relative;
         list-style: none;
         cursor: pointer;
@@ -246,30 +246,36 @@
         font-weight: 600;
         color: var(--text);
       }
-      .docs-group summary::-webkit-details-marker {
+      .docs-group > summary::-webkit-details-marker {
         display: none;
       }
-      .docs-group summary::before {
+      .docs-group > summary::before {
         content: "";
         position: absolute;
         left: 10px;
-        top: 13px;
+        top: 50%;
         width: 6px;
         height: 6px;
         border-right: 1.5px solid var(--muted);
         border-bottom: 1.5px solid var(--muted);
-        transform: rotate(-45deg);
+        transform: translateY(-50%) rotate(-45deg);
         transition: transform 0.15s;
       }
-      .docs-group[open] summary::before {
-        transform: rotate(45deg);
-        top: 11px;
+      .docs-group[open] > summary::before {
+        transform: translateY(-50%) rotate(45deg);
       }
-      .docs-group summary:hover {
+      .docs-group > summary:hover {
         background: var(--panel);
       }
       .docs-group ul {
         margin: 2px 0 6px 16px;
+      }
+      .docs-group .docs-group {
+        margin: 0 0 0 16px;
+      }
+      .docs-group .docs-group > summary {
+        font-weight: 500;
+        color: var(--body);
       }
       .docs-toc {
         font-size: 13.5px;
@@ -291,7 +297,7 @@
         margin: 0 0 24px;
         font-size: 15px;
       }
-      .docs-menu summary {
+      .docs-menu > summary {
         padding: 9px 14px;
         color: var(--text);
         font-weight: 500;
@@ -600,14 +606,9 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
+      .dash {
+        width: 16px;
+        border-top: 2px dashed var(--muted);
       }
       figure.chart picture.conv img {
         max-width: 560px;
@@ -670,15 +671,15 @@
         border-radius: 8px;
         margin-bottom: 10px;
       }
-      .examples h3 {
+      .examples :is(h3, h4) {
         font-size: 16.5px;
         margin: 0 0 4px;
       }
-      main .examples h3 a {
+      main .examples :is(h3, h4) a {
         color: var(--text);
         text-decoration: none;
       }
-      .examples h3 a:hover {
+      .examples :is(h3, h4) a:hover {
         color: var(--accent);
       }
       .examples p {
@@ -762,11 +763,7 @@
           color: var(--muted);
         }
         figure.diagram {
-          overflow-x: auto;
           padding: 10px 8px 8px;
-        }
-        figure.diagram > picture.fig img {
-          min-width: 540px;
         }
       }
     </style>
@@ -777,6 +774,9 @@
           document.documentElement.setAttribute("data-theme", "dark");
       } catch (e) {}
     </script>
+    <link href="/result-viewer.css" rel="stylesheet" />
+    <script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/controls/OrbitControls.js":"/vendor/three/OrbitControls.js"}}</script>
+    <script type="module" src="/theory/viewer.js"></script>
   </head>
   <body>
     <header class="site-navigation">
@@ -784,10 +784,13 @@
       <nav class="site-links" aria-label="Main navigation">
         <a href="/examples/" aria-current="page">Examples</a>
         <a href="/theory/">Theory</a>
+        <a href="/notes/">Notes</a>
         <details class="site-more">
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -798,7 +801,7 @@
         <a class="site-github" href="https://github.com/mkofler96/KoFEM" target="_blank" rel="noopener" aria-label="KoFEM on GitHub">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.37.5 0 5.78 0 12.29c0 5.2 3.44 9.6 8.21 11.16.6.11.82-.25.82-.56 0-.28-.01-1.02-.02-2-3.34.71-4.04-1.58-4.04-1.58-.55-1.37-1.34-1.74-1.34-1.74-1.08-.72.08-.71.08-.71 1.2.08 1.83 1.21 1.83 1.21 1.07 1.79 2.81 1.27 3.5.97.11-.76.42-1.27.76-1.56-2.67-.3-5.47-1.3-5.47-5.78 0-1.28.47-2.32 1.24-3.14-.12-.3-.54-1.52.12-3.16 0 0 1.01-.32 3.3 1.2a11.6 11.6 0 0 1 6 0c2.29-1.52 3.3-1.2 3.3-1.2.66 1.64.24 2.86.12 3.16.77.82 1.24 1.86 1.24 3.14 0 4.49-2.81 5.47-5.49 5.76.43.36.81 1.08.81 2.18 0 1.58-.01 2.85-.01 3.24 0 .31.22.68.83.56A12.02 12.02 0 0 0 24 12.29C24 5.78 18.63.5 12 .5z"></path></svg>
         </a>
-        <a class="site-launch" href="/app/">Start Solver <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M3 9 9 3M3 3h6v6"></path></svg></a>
+        <a class="site-launch" href="/app/">Start Solver</a>
       </nav>
     </header>
     <div class="docs">
@@ -808,24 +811,85 @@
         </ul>
         <details class="docs-group" data-section="validation" open>
           <summary>Validation</summary>
-          <ul>
+          <details class="docs-group" data-group="analytical" open>
+            <summary>Analytical solutions</summary>
+            <ul>
             <li><a href="/examples/axial-bar/">Axial bar in tension</a></li>
             <li><a href="/examples/surface-pressure/">Bar under end pressure</a></li>
             <li><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></li>
+            <li><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></li>
             <li><a href="/examples/beam-torsion/">Square beam under torsion</a></li>
             <li><a href="/examples/shaft-torsion/">Hollow shaft under torsion</a></li>
             <li><a href="/examples/plate-with-hole/" aria-current="page">Plate with a hole</a></li>
             <li><a href="/examples/plate-with-hole-shell/">Plate with a hole (shells)</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="cook">
+            <summary>Cook's membrane</summary>
+            <ul>
             <li><a href="/examples/cooks-membrane/">Cook's membrane</a></li>
+            <li><a href="/examples/cooks-membrane-incompressible/">Cook's membrane, nearly incompressible</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="ties">
+            <summary>Tied meshes</summary>
+            <ul>
             <li><a href="/examples/tie-patch-test/">Tie patch test</a></li>
             <li><a href="/examples/tie-lame-cylinder/">Tied thick-walled cylinder</a></li>
             <li><a href="/examples/tie-cantilever/">Tied cantilever beam</a></li>
-          </ul>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="mixed">
+            <summary>Shells joined to solids</summary>
+            <ul>
+            <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="nafems">
+            <summary>NAFEMS benchmarks</summary>
+            <ul>
+            <li><a href="/examples/nafems-le1/">LE1: elliptic membrane</a></li>
+            <li><a href="/examples/nafems-le2/">LE2: cylindrical shell patch</a></li>
+            <li><a href="/examples/nafems-le3/">LE3: hemisphere with point loads</a></li>
+            <li><a href="/examples/nafems-le4/">LE4: hyperbolic shell</a></li>
+            <li><a href="/examples/nafems-le5/">LE5: Z-section cantilever</a></li>
+            <li><a href="/examples/nafems-le6/">LE6: skew plate</a></li>
+            <li><a href="/examples/nafems-le7/">LE7: cylinder with hemispherical cap</a></li>
+            <li><a href="/examples/nafems-le8/">LE8: axisymmetric shell under pressure</a></li>
+            <li><a href="/examples/nafems-le10/">LE10: thick plate under pressure</a></li>
+            <li><a href="/examples/nafems-le11/">LE11: solid cylinder/taper/sphere, temperature loading</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="shell">
+            <summary>Shell obstacle course</summary>
+            <ul>
+            <li><a href="/examples/scordelis-lo-roof/">Scordelis–Lo roof</a></li>
+            <li><a href="/examples/pinched-cylinder/">Pinched cylinder with end diaphragms</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="plane">
+            <summary>2D models</summary>
+            <ul>
+            <li><a href="/examples/plate-with-hole-2d/">Plate with a hole in 2D</a></li>
+            <li><a href="/examples/lame-cylinder-2d/">Thick-walled cylinder in 2D</a></li>
+            <li><a href="/examples/nafems-le1-2d/">NAFEMS LE1 in 2D: elliptic membrane</a></li>
+            </ul>
+          </details>
         </details>
         <details class="docs-group" data-section="examples">
           <summary>Examples</summary>
           <ul>
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
+            <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
+            <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
       </nav>
@@ -838,30 +902,91 @@
         </ul>
         <details class="docs-group" data-section="validation" open>
           <summary>Validation</summary>
-          <ul>
+          <details class="docs-group" data-group="analytical" open>
+            <summary>Analytical solutions</summary>
+            <ul>
             <li><a href="/examples/axial-bar/">Axial bar in tension</a></li>
             <li><a href="/examples/surface-pressure/">Bar under end pressure</a></li>
             <li><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></li>
+            <li><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></li>
             <li><a href="/examples/beam-torsion/">Square beam under torsion</a></li>
             <li><a href="/examples/shaft-torsion/">Hollow shaft under torsion</a></li>
             <li><a href="/examples/plate-with-hole/" aria-current="page">Plate with a hole</a></li>
             <li><a href="/examples/plate-with-hole-shell/">Plate with a hole (shells)</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="cook">
+            <summary>Cook's membrane</summary>
+            <ul>
             <li><a href="/examples/cooks-membrane/">Cook's membrane</a></li>
+            <li><a href="/examples/cooks-membrane-incompressible/">Cook's membrane, nearly incompressible</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="ties">
+            <summary>Tied meshes</summary>
+            <ul>
             <li><a href="/examples/tie-patch-test/">Tie patch test</a></li>
             <li><a href="/examples/tie-lame-cylinder/">Tied thick-walled cylinder</a></li>
             <li><a href="/examples/tie-cantilever/">Tied cantilever beam</a></li>
-          </ul>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="mixed">
+            <summary>Shells joined to solids</summary>
+            <ul>
+            <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="nafems">
+            <summary>NAFEMS benchmarks</summary>
+            <ul>
+            <li><a href="/examples/nafems-le1/">LE1: elliptic membrane</a></li>
+            <li><a href="/examples/nafems-le2/">LE2: cylindrical shell patch</a></li>
+            <li><a href="/examples/nafems-le3/">LE3: hemisphere with point loads</a></li>
+            <li><a href="/examples/nafems-le4/">LE4: hyperbolic shell</a></li>
+            <li><a href="/examples/nafems-le5/">LE5: Z-section cantilever</a></li>
+            <li><a href="/examples/nafems-le6/">LE6: skew plate</a></li>
+            <li><a href="/examples/nafems-le7/">LE7: cylinder with hemispherical cap</a></li>
+            <li><a href="/examples/nafems-le8/">LE8: axisymmetric shell under pressure</a></li>
+            <li><a href="/examples/nafems-le10/">LE10: thick plate under pressure</a></li>
+            <li><a href="/examples/nafems-le11/">LE11: solid cylinder/taper/sphere, temperature loading</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="shell">
+            <summary>Shell obstacle course</summary>
+            <ul>
+            <li><a href="/examples/scordelis-lo-roof/">Scordelis–Lo roof</a></li>
+            <li><a href="/examples/pinched-cylinder/">Pinched cylinder with end diaphragms</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="plane">
+            <summary>2D models</summary>
+            <ul>
+            <li><a href="/examples/plate-with-hole-2d/">Plate with a hole in 2D</a></li>
+            <li><a href="/examples/lame-cylinder-2d/">Thick-walled cylinder in 2D</a></li>
+            <li><a href="/examples/nafems-le1-2d/">NAFEMS LE1 in 2D: elliptic membrane</a></li>
+            </ul>
+          </details>
         </details>
         <details class="docs-group" data-section="examples">
           <summary>Examples</summary>
           <ul>
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
+            <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
+            <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
         <button type="button" class="theme-toggle" hidden>Dark theme</button>
         </div>
       </details>
-      <p class="crumbs"><a href="/examples/#validation">Validation</a> / 6 of 11</p>
+      <p class="crumbs"><a href="/examples/#validation">Validation</a> / <a href="/examples/#analytical">Analytical solutions</a> / 7 of 8</p>
       <h1>Plate with a hole</h1>
       <div class="lede">
         <p>A small circular hole in a plate under tension raises the stress at
@@ -872,10 +997,13 @@
         accurately.</p>
       </div>
       
-      <figure class="result">
-        <img src="/examples/plate-with-hole.png" width="1200" height="720" alt="Plate with a hole: von mises stress on the undeformed shape" />
-        <div class="colorbar"><span>27.9&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span>313&nbsp;MPa</span></div>
-        <figcaption>Von Mises stress, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
+      <figure class="result result-viewer" data-viewer="/examples/plate-with-hole.result.json" data-aspect="1200 / 720">
+        <div class="viewer-stage">
+          <img src="/examples/plate-with-hole.png" width="1200" height="720" alt="Plate with a hole: von mises stress on the undeformed shape" />
+          <p class="viewer-hint" hidden></p>
+        </div>
+        <div class="colorbar"><span data-legend="min">23.7&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">320&nbsp;MPa</span></div>
+        <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
       <div class="table-wrap">
@@ -891,8 +1019,8 @@
           <tbody>
             <tr>
               <td class="num">3.1400</td>
-              <td class="num"><strong data-testid="fe-value">3.1268</strong></td>
-              <td class="num">−0.42&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">3.2029</strong></td>
+              <td class="num">+2.00&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -921,7 +1049,7 @@
         <table class="spec">
           <tr><th scope="row">Supports</th><td>Symmetry: Ux on the x = 0 face, Uy on the y = 0 face, Uz on the mid-plane z = 0.</td></tr>
           <tr><th scope="row">Load</th><td>σ·b·t/2 in +x as a force on the x = L face.</td></tr>
-          <tr><th scope="row">Measured</th><td>Largest von Mises stress on the hole face, averaged to the nodes as the app shows it, divided by σ.</td></tr>
+          <tr><th scope="row">Measured</th><td>Largest von Mises stress on the hole face, at the nodes as the app shows it, divided by σ.</td></tr>
         </table>
       </div>
 
@@ -966,7 +1094,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 2 mm maximum element size: 13,522 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>27,705 nodes, 83,115 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-45b08a9e444e); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-3397ae8ea1eb</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-3804bda828b3">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The strip is symmetric about <math><mi>x</mi><mo>=</mo><mn>0</mn></math>, about <math><mi>y</mi><mo>=</mo><mn>0</mn></math>
@@ -989,8 +1117,9 @@
         of a millimetre, much finer than in the rest of the plate, where the
         stress hardly changes.</p>
         <p>The read-out is the one the Results panel shows. The solver gives
-        one von Mises stress per element, at its centre, and the app averages
-        these to the nodes. The hand check takes the largest nodal value on
+        the stress at each element corner, and the app averages the von Mises
+        value at each node over the corner values of the elements around it,
+        weighted by their volumes. The hand check takes the largest nodal value on
         the hole face and divides it by <math><mi>σ</mi></math>. At A the surface is free
         and the only stress is <math><msub><mi>σ</mi><mrow><mi>θ</mi><mi>θ</mi></mrow></msub></math>, so there the von Mises
         stress equals <math><msub><mi>σ</mi><mrow><mi>θ</mi><mi>θ</mi></mrow></msub></math>.</p>
@@ -1000,18 +1129,19 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>stress-concentration factor Kt</td></tr>
           <tr><th scope="row">Reference</th><td>Howland's Kt for 2a/W = 0.2 = 3.1400 <span class="meta">(Kirsch (1898); Howland (1930); Peterson's)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>3.1268</td></tr>
-          <tr><th scope="row">Difference</th><td>−0.42&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>3.2029</td></tr>
+          <tr><th scope="row">Difference</th><td>+2.00&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="plate-with-hole">
         <h3>Mesh convergence: Plate with a hole, P1 vs. P2</h3>
         <figure class="chart">
-          <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span><span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
+          <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/plate-with-hole/plate-with-hole-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole/plate-with-hole-mesh-convergence.png" width="440" height="250" alt="Plate with a hole, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/plate-with-hole/plate-with-hole-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole/plate-with-hole-mesh-convergence.png" width="440" height="250" alt="Plate with a hole, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
-        <p>Quadratic elements stay within 2 % below Howland's 3.14 on every mesh; the nodal average of element-centre stresses keeps them slightly low. Linear elements overshoot by several percent and come down only slowly.</p>
+        <p>Quadratic elements approach Howland's 3.14 from above, from 2.5 % at 4 mm to 1.6 % at 1 mm. Linear elements read about 7 % high on the coarser meshes and 2.7 % at 1 mm.</p>
+        <p>There is no rate to fit here. Neither series has reached the range where its slope settles. The quadratic one comes down only from 2.5 % to 1.6 % above 3.14 over the three meshes; the linear one falls unevenly, from 7.3 % to 6.5 % and then to 2.7 %.</p>
         <details>
           <summary>Data</summary>
           <div class="table-wrap">
@@ -1051,22 +1181,22 @@
                   <td>P2 (quadratic)</td>
                   <td>4 mm</td>
                   <td class="num">22,179</td>
-                  <td class="num">3.0909</td>
-                  <td class="num">−1.56&nbsp;%</td>
+                  <td class="num">3.2186</td>
+                  <td class="num">+2.50&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>2 mm (this example)</td>
                   <td class="num">83,115</td>
-                  <td class="num">3.1268</td>
-                  <td class="num">−0.42&nbsp;%</td>
+                  <td class="num">3.2029</td>
+                  <td class="num">+2.00&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>1 mm</td>
                   <td class="num">313,041</td>
-                  <td class="num">3.1025</td>
-                  <td class="num">−1.19&nbsp;%</td>
+                  <td class="num">3.1890</td>
+                  <td class="num">+1.56&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1076,28 +1206,29 @@
 
       <h2 id="discussion">Discussion</h2>
         <p>KoFEM's <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> differs from Howland's 3.14 by
-        −0.42&nbsp;%. The nodal average explains why it reads low. The
-        elements around A have their centres a fraction of an element inside
-        the plate, where the stress has already started to fall, and with
-        the steep drop <math><mn>7</mn><mi>σ</mi><mo lspace="0" rspace="0">/</mo><mi>a</mi></math> even a small distance counts. Finer
-        elements at A would move the centres closer to the edge.</p>
+        +2.00&nbsp;%. The value at A is the average of the corner
+        stresses of the elements around it, on the edge, where the stress
+        falls steeply away from the hole, <math><mn>7</mn><mi>σ</mi><mo lspace="0" rspace="0">/</mo><mi>a</mi></math>: it reads high on
+        a coarse mesh and closes in as the elements at A shrink.</p>
         <p>The mesh convergence study above changes only the maximum element
-        size. With quadratic elements the result stays between
-        0.4&nbsp;% and 1.6&nbsp;% below 3.14 on every mesh,
-        because the elements at A keep their size. That is why the band is
-        ±3&nbsp;%. Linear elements read several percent high on
+        size. With quadratic elements the result comes down from
+        2.5&nbsp;% to 1.6&nbsp;% above 3.14 as the mesh is
+        refined. That is why the band is ±3&nbsp;%. Linear elements read several percent high on
         the same meshes: their constant stress per element is noisy where the
         stress changes fast. For a peak stress in a design, use quadratic
         elements and refine at the stress raiser until the peak stops
         changing. The <a href="/examples/plate-with-hole-shell/">shell
-        page</a> models the same strip with linear shell triangles.</p>
+        page</a> models the same strip with linear shell triangles, and
+        <a href="/examples/plate-with-hole-symmetry/">the full and quarter
+        model</a> solves it whole to show what the symmetry supports save,
+        and when they give a wrong answer.</p>
 
       <h2 id="reproduce">Reproduce</h2>
       <p>
         In the app: <a href="/app/?example=plate-with-hole" data-testid="reproduce-open">open the model</a>,
         then Studies → Static 1 → Run static solve, select the result plot and set Field to
-        Ux. The Result summary shows
-        <span class="readout" data-testid="app-readout" data-field="Ux" data-stat="Max Ux" data-value="7.380e-2 mm">Max Ux 7.380e-2 mm</span>.
+        ux. Under Min and max, the panel shows
+        <span class="readout" data-testid="app-readout" data-field="Ux" data-stat="Max ux" data-value="7.380e-2 mm">Max ux 7.380e-2 mm</span>.
       </p>
       <p>Or build it yourself, as this page's number was built:</p>
       <ol class="steps">
@@ -1148,7 +1279,10 @@
         <a href="/">Home</a>
         <a href="/examples/">Examples</a>
         <a href="/theory/">Theory</a>
+        <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

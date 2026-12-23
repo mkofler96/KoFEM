@@ -2,39 +2,52 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Mixed solid + shell static solve through the Rust finite-element module
-// (crates/kofem-wasm MixedModel, KOF-308): linear tets and Kirchhoff shell
-// facets over one node pool, joined by the coupling set the shell
-// idealisation and the user's surface-to-point couplings produce. It reads
-// exactly the arguments the C++ engine's solve_coupled reads — { mesh,
-// coupling, bcs, matJson }, built by buildCoupledEngineInputs or
-// prepareAutoCoupledSolve — and returns the same result layout, so both
-// solvers see one contract and the C++ entry stays the test oracle
-// (web/tests/integration/coupled-rust.test.mjs).
+// (crates/kofem-wasm MixedModel, KOF-308): tets and Kirchhoff shell facets or
+// beams over one node pool, joined by the coupling set the shell idealisation,
+// the beam joints and the user's surface-to-point couplings produce. It reads
+// the arguments { mesh, coupling, bcs, matJson, elementOrder } built by
+// buildCoupledEngineInputs or prepareAutoCoupledSolve. The tests compare its
+// results with the stored results of the same arguments
+// (web/tests/fixtures/engine-solves, coupled-rust.test.mjs).
 //
-// Arguments, as engine/cpp/solve_coupled.cpp reads them:
+// Arguments:
 //   mesh      { vertices, tets, triangles, thicknesses?, attributes?,
-//               shell_attributes? } — 0-based pool indices; thicknesses one
-//               per triangle; attributes / shell_attributes 1-based material
-//               indices per tet / per triangle
+//               shell_attributes?, beams? } — 0-based pool indices; thicknesses
+//               one per triangle; attributes / shell_attributes 1-based
+//               material indices per tet / per triangle; beams the beam
+//               elements in place of shell facets (KOF-550), as
+//               MixedModel.addBeams takes them
 //   coupling  { ref, offsets, solid, mpc, dof_mask, weights?, relaxation }
 //   bcs       { fixed_dofs, prescribed_dofs, prescribed_vals, load_dofs,
 //               load_vals } — DOF = 6·pool node + component (u, v, w, θx, θy, θz)
 //   matJson   { solid, shell }: each one { young_modulus, poisson_ratio }
 //             or an ARRAY of them selected by the matching attributes
+//   elementOrder  1 (linear) or 2 (quadratic tets, KOF-553; see MixedOrder)
 
+import type { ElementStress } from "../stressFields.js";
+import type { SurfaceLoad } from "../../workers/solverTypes.js";
+import type { BeamArrays } from "./beams.js";
 import type { Couplings, MixedModel } from "../../wasm/fem/kofem_wasm.js";
 import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
 import type { EngineCoupledBcs, EngineCoupling } from "./coupled.js";
 import { defaultShellIterationLimit } from "./shellRust.js";
+import {
+  readReactions,
+  type ReactionSummary,
+  type SupportOwners,
+} from "./reactions.js";
+import { release } from "./rustFailure.js";
+import { surfaceLoadValues } from "./surfaceLoadValues.js";
 
-// The C++ coupled solve's stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10
-// (CoupledInput::cg_rel_tol).
+// The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10, as for the pure-shell solve
+// (shellRust.ts).
 const RELATIVE_TOLERANCE = 1e-10;
-// Progress is logged every this many iterations, as the C++ solve does.
+// Progress is logged every this many iterations.
 const LOG_EVERY = 100;
 
-// The preconditioners the Rust mixed solve offers: IC(0) is the C++ coupled
-// solve's choice (symmetric Gauss–Seidel if it cannot factor).
+// The preconditioners the Rust mixed solve offers. IC(0) runs unless AMG is
+// chosen and covers the model; it falls back to symmetric Gauss–Seidel when no
+// diagonal shift lets it factor.
 export type MixedPreconditionerName =
   "amg" | "incomplete-cholesky" | "gauss-seidel";
 
@@ -45,7 +58,20 @@ export interface MixedFemModule {
   Couplings: typeof Couplings;
 }
 
-export interface CoupledEngineArgs {
+// The tetrahedra's order. At order 2 Rust adds one node per tet edge and
+// brings it along with the supports and couplings, which name vertices; the
+// forces are then `pointLoads` and the `poolSurfaceLoads` Rust integrates over
+// the 6-node faces, in place of `bcs`' loads, which lump surface loads onto
+// the corners.
+export type MixedOrder =
+  | { elementOrder: 1 }
+  | {
+      elementOrder: 2;
+      pointLoads: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">;
+      poolSurfaceLoads: SurfaceLoad[];
+    };
+
+export type CoupledEngineArgs = MixedOrder & {
   mesh: {
     vertices: Float64Array;
     tets: Int32Array;
@@ -53,11 +79,12 @@ export interface CoupledEngineArgs {
     thicknesses?: Float64Array;
     attributes?: Int32Array;
     shell_attributes?: Int32Array;
+    beams?: BeamArrays;
   };
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
   matJson: string;
-}
+};
 
 export interface CoupledSolveResult {
   // Three translations per pool node.
@@ -65,7 +92,12 @@ export interface CoupledSolveResult {
   // One von Mises stress per tet, then one surface stress per shell facet.
   von_mises_tets: Float64Array;
   von_mises_tris: Float64Array;
+  // The stress tensor of every tet, and of every shell facet on each surface.
+  stress_tets: Float64Array;
+  stress_tris: ElementStress;
   iterations: number;
+  // Each support's reaction; null when the caller named no supports.
+  reactions: ReactionSummary | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -79,10 +111,10 @@ function requireNumber(value: unknown, what: string): number {
 }
 
 // One domain's materials as (E, ν) pairs plus a 0-based material per element,
-// from a material object or array and its 1-based attributes — the contract
-// of solve_coupled's `mat.solid` / `mesh.attributes` and read_shell_materials'
-// `mat.shell` / `mesh.shell_attributes`. Several materials need attributes:
-// there is no default material for an element that names none.
+// from a material object or array and its 1-based attributes: `mat.solid` with
+// `mesh.attributes`, `mat.shell` with `mesh.shell_attributes`. Several
+// materials need attributes: there is no default material for an element that
+// names none.
 function readDomainMaterials(
   material: unknown,
   attributes: Int32Array | undefined,
@@ -153,16 +185,21 @@ function requireIndices(
 }
 
 // The supports and loads as the Rust solve takes them: one list of
-// prescribed DOFs (fixed ones at zero) and a dense force vector.
-function readBcs(bcs: EngineCoupledBcs, dofCount: number) {
+// prescribed DOFs (fixed ones at zero) and a dense force vector of `dofCount`
+// entries, from `loads` (at order 2 the point loads alone).
+function readBcs(
+  bcs: EngineCoupledBcs,
+  loads: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">,
+  dofCount: number,
+) {
   if (bcs.prescribed_dofs.length !== bcs.prescribed_vals.length)
     throw new Error(
       `coupled: ${bcs.prescribed_dofs.length} bcs.prescribed_dofs but ` +
         `${bcs.prescribed_vals.length} bcs.prescribed_vals — one value per prescribed DOF`,
     );
-  if (bcs.load_dofs.length !== bcs.load_vals.length)
+  if (loads.load_dofs.length !== loads.load_vals.length)
     throw new Error(
-      `coupled: ${bcs.load_dofs.length} bcs.load_dofs but ${bcs.load_vals.length} bcs.load_vals`,
+      `coupled: ${loads.load_dofs.length} load DOFs but ${loads.load_vals.length} load values`,
     );
   const fixedDofs = requireIndices(
     Int32Array.from([...bcs.fixed_dofs, ...bcs.prescribed_dofs]),
@@ -174,21 +211,47 @@ function readBcs(bcs: EngineCoupledBcs, dofCount: number) {
     ...bcs.prescribed_vals,
   ]);
   const forces = new Float64Array(dofCount);
-  bcs.load_dofs.forEach((dof, index) => {
+  loads.load_dofs.forEach((dof, index) => {
     if (dof < 0 || dof >= dofCount)
       throw new Error(
         `coupled: load DOF ${dof} is out of range [0, ${dofCount})`,
       );
     forces[dof] += requireNumber(
-      bcs.load_vals[index],
+      loads.load_vals[index],
       `coupled: load value ${index}`,
     );
   });
   return { fixedDofs, fixedValues, forces };
 }
 
-// A mixed model read from solve_coupled's arguments, not yet assembled,
-// with its couplings, supports and dense load vector (6 per vertex).
+// One surface load on solid faces, integrated by Rust over the faces of the
+// quadratic tets into `forces` (6 per node).
+function addSolidSurfaceLoad(
+  model: MixedModel,
+  forces: Float64Array,
+  surfaceLoad: SurfaceLoad,
+  index: number,
+): void {
+  const triangles: number[] = [];
+  surfaceLoad.faces.forEach((face, faceIndex) => {
+    if (face.length !== 3)
+      throw new Error(
+        `coupled: surface load ${index}, face ${faceIndex} has ${face.length} nodes — ` +
+          "a load on quadratic tetrahedra acts on their triangular faces",
+      );
+    triangles.push(...face);
+  });
+  model.addSurfaceLoad(
+    forces,
+    index,
+    Uint32Array.from(triangles),
+    surfaceLoad.type,
+    surfaceLoadValues(surfaceLoad, index),
+  );
+}
+
+// A mixed model read from the arguments, not yet assembled, with its couplings,
+// supports and dense load vector (6 per vertex).
 export interface MixedModelInputs {
   model: MixedModel;
   couplings: Couplings;
@@ -199,8 +262,8 @@ export interface MixedModelInputs {
   shell: { count: number };
 }
 
-// Read solve_coupled's arguments into a Rust mixed model and its couplings.
-// The caller frees both.
+// Read the arguments into a Rust mixed model and its couplings. The caller
+// frees both.
 export function createMixedModel(
   fem: MixedFemModule,
   args: CoupledEngineArgs,
@@ -240,8 +303,7 @@ export function createMixedModel(
   );
   // Every shell facet needs its thickness; a model without facets may omit
   // the field.
-  const thicknessCount =
-    mesh.thicknesses === undefined ? 0 : mesh.thicknesses.length;
+  const thicknessCount = (mesh.thicknesses ?? []).length;
   if (thicknessCount !== triangleCount)
     throw new Error(
       `coupled: ${thicknessCount} mesh.thicknesses for ${triangleCount} shell triangles — ` +
@@ -262,9 +324,32 @@ export function createMixedModel(
     mesh.thicknesses === undefined ? new Float64Array(0) : mesh.thicknesses,
     triangleCount > 0 ? shell.materialOf : new Uint32Array(0),
     shell.pairs,
+    args.elementOrder,
   );
   try {
-    const { fixedDofs, fixedValues, forces } = readBcs(bcs, model.dofCount);
+    const { beams } = mesh;
+    if (beams !== undefined)
+      model.addBeams(
+        requireIndices(
+          Int32Array.from(beams.elements),
+          "mesh.beams.elements",
+          nodeCount,
+        ),
+        beams.sectionY,
+        beams.sections,
+        beams.sectionOf,
+        beams.materialOf,
+        beams.materials,
+      );
+    const { fixedDofs, fixedValues, forces } = readBcs(
+      bcs,
+      args.elementOrder === 1 ? bcs : args.pointLoads,
+      model.dofCount,
+    );
+    if (args.elementOrder === 2)
+      args.poolSurfaceLoads.forEach((surfaceLoad, index) =>
+        addSolidSurfaceLoad(model, forces, surfaceLoad, index),
+      );
     const couplings = new fem.Couplings(
       requireIndices(coupling.ref, "coupling.ref", nodeCount),
       requireIndices(
@@ -275,7 +360,7 @@ export function createMixedModel(
       requireIndices(coupling.solid, "coupling.solid", nodeCount),
       coupling.mpc,
       Uint32Array.from(coupling.dof_mask),
-      // eslint-disable-next-line kofem/no-silent-fallback -- weights are optional in the coupling set; absent means equal weights, as for solve_coupled
+      // Weights are optional in the coupling set; empty means equal weights.
       coupling.weights ?? new Float64Array(0),
       requireNumber(coupling.relaxation, "coupling.relaxation"),
     );
@@ -289,7 +374,7 @@ export function createMixedModel(
       shell: { count: shell.count },
     };
   } catch (error) {
-    model.free();
+    release(model);
     throw error;
   }
 }
@@ -301,6 +386,9 @@ export async function solveCoupledInRust(
   iterationLimit: number | undefined,
   askToContinue: ContinuationPrompt,
   log: (line: string) => void,
+  // Which support holds each pool DOF; callers that report no reactions (the
+  // stored-reference tests, the example generators) leave it out.
+  supports?: SupportOwners,
 ): Promise<CoupledSolveResult> {
   const { mesh, coupling, bcs } = args;
   const { model, couplings, fixedDofs, fixedValues, forces, solid } =
@@ -312,8 +400,11 @@ export async function solveCoupledInRust(
     const started = performance.now();
     const nonzeros = model.assemble();
     log(
-      `[coupled] Rust solve: ${nodeCount} nodes, ${tetCount} tets ` +
+      `[coupled] Rust solve: ${nodeCount} nodes, ${tetCount} tets (order ${args.elementOrder}) ` +
         `(${solid.count} material${solid.count === 1 ? "" : "s"}), ${triangleCount} shell facets, ` +
+        (mesh.beams === undefined
+          ? ""
+          : `${mesh.beams.elements.length / 2} beam elements, `) +
         `${coupling.ref.length} couplings, ${fixedDofs.length} constrained DOFs, ` +
         `${bcs.load_dofs.length} loads; ${nonzeros} stiffness entries assembled`,
     );
@@ -331,8 +422,8 @@ export async function solveCoupledInRust(
       await iterateToConvergence(
         run,
         {
-          // cgIterationLimit is optional in the solve message; absent means
-          // the solver's own budget, as for the C++ coupled solve.
+          // cgIterationLimit is optional in the solve message; absent means the
+          // default budget.
           initialBudget:
             iterationLimit === undefined
               ? defaultShellIterationLimit(model.dofCount)
@@ -348,11 +439,30 @@ export async function solveCoupledInRust(
       const solution = run.finish();
       try {
         const dofs = solution.displacements;
+        // One triple per node: the pool vertices, then on a quadratic mesh
+        // its edge nodes, which no caller names.
         const result = {
-          displacements: Float64Array.from(model.translations(dofs)),
+          displacements: Float64Array.from(model.translations(dofs)).slice(
+            0,
+            3 * nodeCount,
+          ),
+          rotations: Float64Array.from(model.rotations(dofs)).slice(
+            0,
+            3 * nodeCount,
+          ),
           von_mises_tets: Float64Array.from(model.vonMisesTets(dofs)),
           von_mises_tris: Float64Array.from(model.vonMisesTris(dofs)),
+          stress_tets: model.stressTensorsTets(dofs),
+          stress_tris: {
+            top: model.stressTensorsTris(dofs, "top"),
+            middle: model.stressTensorsTris(dofs, "middle"),
+            bottom: model.stressTensorsTris(dofs, "bottom"),
+          },
           iterations: solution.iterations,
+          reactions:
+            supports === undefined
+              ? null
+              : readReactions(model, solution, forces, supports),
         };
         const seconds = (performance.now() - started) / 1000;
         log(
@@ -361,14 +471,14 @@ export async function solveCoupledInRust(
         );
         return result;
       } finally {
-        solution.free();
+        release(solution);
       }
     } finally {
       // finish() consumes the run; free it only when it was not reached.
-      if (!finished) run.free();
+      if (!finished) release(run);
     }
   } finally {
-    couplings.free();
-    model.free();
+    release(couplings);
+    release(model);
   }
 }

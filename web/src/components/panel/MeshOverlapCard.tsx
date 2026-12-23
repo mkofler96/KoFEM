@@ -1,18 +1,26 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+  formatSignificant,
+  parseDecimal,
+  parseStored,
+} from "../../i18n/numbers";
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { useGeometryEdit } from "../../hooks/useGeometryEdit";
 import {
   coneTipFaces,
   hingeRepairs,
   defaultRepairWidth,
   narrowestUnmeshedWidth,
-  removableUnmeshedFaces,
+  repairableUnmeshedFaces,
   unmeshedFaces,
 } from "../../lib/meshOverlaps";
 import type { RepairHingesOptions } from "../../wasm/pkg/kofem_wasm";
+import { intlTag, useT } from "../../i18n/useLocale";
+import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
 
 // What the last mesh attempt found wrong with the geometry, highlighted in the
@@ -26,18 +34,17 @@ export function MeshOverlapCard({
   minElementSize: string;
 }) {
   const overlaps = useModelStore((s) => s.meshOverlaps);
-  const isRunning = useModelStore((s) => s.isRunning);
-  const isMeshing = useModelStore((s) => s.isMeshing);
+  const gate = useRunGate("geometry");
   const {
     repairHinges,
     splitConeTips,
-    removeFaces,
-    isSplitting,
+    repairFaces,
     splitError,
     setSplitError,
   } = useGeometryEdit();
   // Null until typed: the default follows the element size.
   const [typedWidth, setTypedWidth] = useState<string | null>(null);
+  const text = useT(meshMessages);
 
   if (overlaps.length === 0) return null;
 
@@ -45,16 +52,16 @@ export function MeshOverlapCard({
   const coneFaces = coneTipFaces(overlaps);
   const cones = overlaps.filter((overlap) => overlap.kind === "cone").length;
   const unmeshed = unmeshedFaces(overlaps).length;
-  const removable = removableUnmeshedFaces(overlaps, minElementSize);
+  const repairable = repairableUnmeshedFaces(overlaps, minElementSize);
   const narrowest = narrowestUnmeshedWidth(overlaps);
   const others = overlaps.filter(
     (overlap) => overlap.kind === "surface",
   ).length;
   const width = typedWidth ?? defaultRepairWidth(maxElementSize);
-  const busy = isSplitting || isRunning || isMeshing;
+  const busy = gate.blocked;
 
   async function repair(op: RepairHingesOptions["op"]) {
-    await repairHinges({ op, width: parseFloat(width), hinges });
+    await repairHinges({ op, width: parseDecimal(width, intlTag()), hinges });
   }
 
   return (
@@ -68,24 +75,19 @@ export function MeshOverlapCard({
       {hinges.length > 0 && (
         <>
           <div className={styles.errorBanner} data-testid="hinge-warning">
-            <span>
-              Geometric singularity detected (hinge): the part pinches to zero
-              thickness along{" "}
-              {hinges.length === 1 ? "a line" : `${hinges.length} lines`}, so it
-              can&apos;t be meshed. Highlighted in the view.
-            </span>
+            <span>{text.hingeWarning(hinges.length)}</span>
           </div>
           <div className={styles.formRow}>
-            <span className={styles.formLabel}>Repair width</span>
+            <span className={styles.formLabel}>{text.repairWidth}</span>
             <input
               className={styles.formInput}
               data-testid="hinge-repair-width"
-              type="number"
-              step="any"
+              type="text"
+              inputMode="decimal"
               value={width}
               disabled={busy}
               onChange={(e) => setTypedWidth(e.target.value)}
-              title="Width of the repair across the line, in mm."
+              title={text.repairWidthTip}
             />
             <span className={styles.toleranceUnit}>mm</span>
           </div>
@@ -94,19 +96,19 @@ export function MeshOverlapCard({
               className={styles.outlineBtn}
               data-testid="hinge-separate"
               disabled={busy}
-              title="Cut a small gap along the line. Removes a little material."
+              title={text.separateTip}
               onClick={() => repair("separate")}
             >
-              Separate
+              {text.separate}
             </button>
             <button
               className={styles.outlineBtn}
               data-testid="hinge-connect"
               disabled={busy}
-              title="Weld the two sides along the line. Adds a little material."
+              title={text.connectTip}
               onClick={() => repair("connect")}
             >
-              Connect
+              {text.connect}
             </button>
           </div>
         </>
@@ -114,12 +116,7 @@ export function MeshOverlapCard({
       {cones > 0 && (
         <>
           <div className={styles.errorBanner} data-testid="cone-warning">
-            <span>
-              The mesher can&apos;t handle {cones === 1 ? "a" : cones} sharp
-              cone {cones === 1 ? "tip" : "tips"} here, highlighted in the view.
-              Splitting the {cones === 1 ? "face" : "faces"} fixes this without
-              changing the shape.
-            </span>
+            <span>{text.coneWarning(cones)}</span>
           </div>
           <div className={styles.formBtns}>
             <button
@@ -128,7 +125,7 @@ export function MeshOverlapCard({
               disabled={busy}
               onClick={() => splitConeTips(coneFaces)}
             >
-              Split {cones === 1 ? "face" : "faces"}
+              {text.splitFaces(cones)}
             </button>
           </div>
         </>
@@ -137,35 +134,31 @@ export function MeshOverlapCard({
         <>
           <div className={styles.errorBanner} data-testid="unmeshed-warning">
             <span>
-              The mesher couldn&apos;t mesh {unmeshed}{" "}
-              {unmeshed === 1 ? "face" : "faces"}, highlighted in the view
+              {text.unmeshedFaces(unmeshed)}
               {narrowest !== null &&
-                ` (${unmeshed === 1 ? "" : "narrowest "}${formatWidth(narrowest)} mm wide)`}
+                text.unmeshedWidth(unmeshed, formatWidth(narrowest))}
               .{" "}
-              {removable.length === unmeshed
-                ? `${unmeshed === 1 ? "It is" : "They are"} narrower than the minimum element size.`
-                : "Try a smaller element size."}
+              {repairable.length === unmeshed
+                ? text.narrowerThanMin(unmeshed)
+                : text.trySmallerSize}
             </span>
           </div>
-          {removable.length > 0 && (
+          {repairable.length > 0 && (
             <>
               <div className={styles.formBtns}>
                 <button
                   className={styles.outlineBtn}
-                  data-testid="unmeshed-remove"
+                  data-testid="unmeshed-repair"
                   disabled={busy}
-                  title="Extend the surrounding faces to close the gap."
-                  onClick={() => removeFaces(removable)}
+                  onClick={() =>
+                    repairFaces(repairable, parseStored(minElementSize))
+                  }
                 >
-                  Remove{" "}
-                  {removable.length === 1
-                    ? "narrow face"
-                    : `${removable.length} narrow faces`}
+                  {text.repairNarrowFaces(repairable.length)}
                 </button>
               </div>
-              <div className={styles.hint} data-testid="unmeshed-remove-note">
-                Changes the shape by about the face width, which can affect
-                results right next to it. If that detail matters, fix it in CAD.
+              <div className={styles.hint} data-testid="unmeshed-repair-note">
+                {text.repairNarrowFacesNote}
               </div>
             </>
           )}
@@ -176,11 +169,7 @@ export function MeshOverlapCard({
           className={styles.errorBanner}
           data-testid="surface-overlap-warning"
         >
-          <span>
-            The surface mesh overlaps itself in {others}{" "}
-            {others === 1 ? "place" : "places"}, highlighted in the view.
-            Simplify the geometry there in CAD and re-import.
-          </span>
+          <span>{text.surfaceOverlap(others)}</span>
         </div>
       )}
     </div>
@@ -189,5 +178,5 @@ export function MeshOverlapCard({
 
 // A face width for the message: enough digits to tell 0.001 mm from 0.01 mm.
 function formatWidth(width: number): string {
-  return String(Number(width.toPrecision(2)));
+  return formatSignificant(width, 2, intlTag());
 }

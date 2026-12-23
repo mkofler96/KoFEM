@@ -2,10 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useState } from "react";
+import { SAMPLE, useSampleGuide } from "../../lib/sampleGuide";
 import { useModelStore } from "../../store/modelStore";
-import type { LoadKind } from "../../store/modelStore";
+import { loadKind, type LoadKind } from "../../store/modelStore";
 import { usePickedFaces } from "../../hooks/usePickedFaces";
+import { useFemModule } from "../../hooks/useFemModule";
+import { loadFigures, loadSummaryText } from "../../lib/groupSummary";
+import { planeLoadProblem } from "../../lib/planeLoads";
+import { usePlaneGroupInput } from "../../hooks/usePlaneGroupInput";
 import {
+  LOAD_VECTOR_DEFAULTS,
+  PRESSURE_DEFAULT,
   loadGroupMeta,
   parseLoadVector,
   parsePressure,
@@ -27,6 +34,8 @@ import {
   useStartOnAdd,
   type SectionFocus,
 } from "./sectionFocus";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
 
 // Applied-loads section: pick faces to create a load group (componentwise
@@ -42,15 +51,16 @@ export function LoadSection({
   const pickMode = useModelStore((s) => s.pickMode);
   const pickGeometry = useModelStore((s) => s.pickGeometry);
   const setPickGeometry = useModelStore((s) => s.setPickGeometry);
-  // Edge picking (grabbing the rim of the flat sheet for a line load) is only
-  // offered for shell models — a flat shell is a single face-pick region.
-  const hasShells = useModelStore((s) =>
-    s.elements.some((el) => el.type === "CTRIA3"),
+  // Edge picking (grabbing the rim of the flat sheet for a line load) is
+  // offered for shells and 2D models — a flat sheet is a single face-pick
+  // region.
+  const hasRim = useModelStore((s) =>
+    s.elements.some((el) => el.type === "CTRIA3" || el.type === "CPLANE3"),
   );
-  // A nodal MOMENT only reaches the solver on the pure-shell path
-  // (shellPointLoads carries DOFs 3..5). The solid and coupled assemblers give
-  // an ordinary mesh node three translations only and drop a rotational load,
-  // so on those a couple has to go through a coupling's reference point.
+  // A nodal MOMENT on an ordinary node is offered on the pure-shell path only
+  // (shellPointLoads carries DOFs 3..5). A solid node has three translations
+  // only, and the solve refuses a moment on one (KOF-411), so on a solid or
+  // mixed model a couple goes through a coupling's reference point.
   const isPureShell = useModelStore(
     (s) =>
       s.elements.length > 0 && s.elements.every((el) => el.type === "CTRIA3"),
@@ -62,6 +72,7 @@ export function LoadSection({
     (s) => s.removeFaceFromLoadGroup,
   );
   const deleteLoadGroup = useModelStore((s) => s.deleteLoadGroup);
+  const renameLoadGroup = useModelStore((s) => s.renameLoadGroup);
   const updateLoadGroup = useModelStore((s) => s.updateLoadGroup);
   const {
     pickTargetGroupId,
@@ -71,6 +82,11 @@ export function LoadSection({
     endPick,
     startPickForGroup,
   } = usePickedFaces(onError);
+  const text = useT(boundaryMessages);
+  const intl = useIntlTag();
+  const cadFaces = useModelStore((s) => s.cadFaces);
+  const { ready: femReady } = useFemModule();
+  const plane = usePlaneGroupInput();
 
   // Group whose values are being edited inline (✎), if any.
   const [editingLoadId, setEditingLoadId] = useState<number | null>(
@@ -81,17 +97,18 @@ export function LoadSection({
   // prescribe each component on its own — like the displacement BC above.
   // Force and moment carry a [x,y,z] vector; pressure is a single scalar.
   const [loadKindSel, setLoadKindSel] = useState<LoadKind>("force");
-  const [forceVec, setForceVec] = useState<[string, string, string]>([
-    "0",
-    "-10000",
-    "0",
-  ]);
+  // The tutorial's guide asks for its own force; the form starts at it, so
+  // what the guide says and what the form holds agree (KOF-665).
+  const guided = useSampleGuide((s) => s.geometry !== null);
+  const [forceVec, setForceVec] = useState<[string, string, string]>(() =>
+    guided
+      ? ["0", String(SAMPLE.loadFy), "0"]
+      : [...LOAD_VECTOR_DEFAULTS.force],
+  );
   const [momentVec, setMomentVec] = useState<[string, string, string]>([
-    "0",
-    "0",
-    "1000",
+    ...LOAD_VECTOR_DEFAULTS.moment,
   ]);
-  const [pressureVal, setPressureVal] = useState("10");
+  const [pressureVal, setPressureVal] = useState(PRESSURE_DEFAULT);
   // Whether every picked selection is a coupling's REFERENCE POINT — clicked in
   // the viewport like anything else. Such a point carries rotational DOFs, so
   // it is the one place a MOMENT can act on a solid model: the couple is
@@ -104,6 +121,15 @@ export function LoadSection({
       face.nodeIds.every((id) => refPoints.has(id)),
     );
 
+  // Whether the picked selection cannot carry the chosen load: a moment on an
+  // ordinary solid node, which has no rotation. applyLoad refuses it; saying so
+  // before Apply is the one note here the user has to act on.
+  const momentOnSolidNode =
+    loadKindSel === "moment" &&
+    pickGeometry === "point" &&
+    !onlyReferencePoints &&
+    !isPureShell;
+
   const targetLoadGroup =
     pickTargetGroupId !== null
       ? (loadGroups.find((group) => group.id === pickTargetGroupId) ?? null)
@@ -111,24 +137,23 @@ export function LoadSection({
 
   function applyLoad() {
     if (allPickedFaces.length === 0) return;
-    const faceEntries = toFaceEntries(
-      allPickedFaces,
-      // eslint-disable-next-line kofem/no-silent-fallback -- numbering offset for the new entries; a pick with no target group starts a fresh group, which has 0 faces
-      targetLoadGroup?.faces.length ?? 0,
-      pickGeometry,
-    );
     if (targetLoadGroup) {
-      for (const faceEntry of faceEntries) {
+      for (const faceEntry of toFaceEntries(
+        allPickedFaces,
+        targetLoadGroup.faces.length,
+        pickGeometry,
+      ))
         addFaceToLoadGroup(targetLoadGroup.id, faceEntry);
-      }
-    } else if (loadKindSel === "pressure") {
+      endPick();
+      return;
+    }
+    const faceEntries = toFaceEntries(allPickedFaces, 0, pickGeometry);
+    if (loadKindSel === "pressure") {
       // A pressure is force per unit area, and a single node — a mesh node or a
       // reference point alike — has none. Refuse it here rather than create a
       // group whose selection contributes nothing to the solve.
       if (pickGeometry === "point") {
-        onError(
-          "A pressure cannot act on a single node — it has no area. Apply a force there, or pick a face.",
-        );
+        onError(text.pressureOnNode);
         return;
       }
       const pressure = parsePressure(pressureVal, onError);
@@ -136,20 +161,11 @@ export function LoadSection({
       createLoadGroup(faceEntries, 0, pressure, "pressure");
     } else {
       // A moment needs a rotational DOF to act on. A coupling's reference point
-      // has one on every solve path; an ordinary mesh node has one only on the
-      // pure-shell path (shellPointLoads carries DOFs 3..5), while the solid and
-      // coupled assemblers would drop it.
-      if (
-        loadKindSel === "moment" &&
-        pickGeometry === "point" &&
-        !onlyReferencePoints &&
-        !isPureShell
-      ) {
-        onError(
-          "A moment cannot act on a single node of a solid mesh — its nodes carry no " +
-            "rotational DOF, so the couple would be dropped. Couple the surface to a " +
-            "reference point and apply the moment there.",
-        );
+      // has one on every solve path; an ordinary mesh node is offered one only
+      // on the pure-shell path (shellPointLoads carries DOFs 3..5). The solve
+      // refuses a moment on a solid node rather than drop it (KOF-411).
+      if (momentOnSolidNode) {
+        onError(text.momentOnSolidNode);
         return;
       }
       const components = parseLoadVector(
@@ -163,29 +179,20 @@ export function LoadSection({
     endPick();
   }
 
-  // How the load about to be created will actually reach the solver. The three
-  // routes are genuinely different physics — an integrated traction, a
-  // concentrated nodal load, and a couple carried by a coupling — so which one
-  // a selection lands on is worth saying before it is applied.
-  function applicationNote(): string {
-    if (loadKindSel === "pressure")
-      return "applied as p·n̂ over each face (work-equivalent)";
+  // How the load about to be created reaches the model; none for a load the
+  // form refuses.
+  function applicationHint(): string | undefined {
+    if (momentOnSolidNode) return undefined;
+    if (loadKindSel === "pressure") return text.notePressure;
     if (loadKindSel === "force") {
-      if (onlyReferencePoints)
-        return "applied at the reference point, and spread over its coupled surface";
-      if (pickGeometry === "point")
-        return "applied at the picked node as a concentrated force";
-      if (pickGeometry === "edge")
-        return "applied as a work-equivalent line load along the edge";
-      return "applied as a work-equivalent surface traction";
+      if (onlyReferencePoints) return text.noteForceReference;
+      if (pickGeometry === "point") return text.noteForcePoint;
+      if (pickGeometry === "edge") return text.noteForceEdge;
+      return text.noteForceFace;
     }
-    if (onlyReferencePoints)
-      return "applied to the reference point as a couple, and spread over its coupled surface";
-    if (pickGeometry === "point")
-      return isPureShell
-        ? "applied at the picked node as a couple"
-        : "a solid mesh node carries no rotation — use a coupling's reference point";
-    return "distributed as equivalent nodal forces";
+    if (onlyReferencePoints) return text.noteMomentReference;
+    if (pickGeometry === "point") return text.noteMomentShellPoint;
+    return text.noteMomentFace;
   }
 
   function updateVecComponent(index: number, value: string) {
@@ -204,7 +211,7 @@ export function LoadSection({
           className={styles.pickBtn}
           onClick={() => setPickMode("load", null)}
         >
-          + Add Load
+          {text.addLoad}
         </button>
       )}
 
@@ -213,10 +220,14 @@ export function LoadSection({
           <div className={styles.pickPanelHeader}>
             <span className={styles.pickPanelTitle}>
               {targetLoadGroup
-                ? `Add face to ${targetLoadGroup.name}`
-                : "New Load"}
+                ? text.addFaceTo(targetLoadGroup.name)
+                : text.newLoad}
             </span>
-            <button className={styles.iconBtn} onClick={endPick} title="Cancel">
+            <button
+              className={styles.iconBtn}
+              onClick={endPick}
+              title={text.cancel}
+            >
               ✕
             </button>
           </div>
@@ -227,7 +238,7 @@ export function LoadSection({
               face to spread it over. */}
           <PickGeometryToggle
             value={pickGeometry}
-            options={hasShells ? ["face", "edge", "point"] : ["face", "point"]}
+            options={hasRim ? ["face", "edge", "point"] : ["face", "point"]}
             onChange={setPickGeometry}
           />
 
@@ -240,7 +251,11 @@ export function LoadSection({
           {allPickedFaces.length > 0 && !targetLoadGroup && (
             <>
               {/* Step 1 — pick the load kind. */}
-              <LoadKindSelect value={loadKindSel} onChange={setLoadKindSel} />
+              <LoadKindSelect
+                value={loadKindSel}
+                onChange={setLoadKindSel}
+                hint={applicationHint()}
+              />
               {/* Step 2 — prescribe each component on its own. */}
               {loadKindSel === "pressure" ? (
                 <PressureInput value={pressureVal} onChange={setPressureVal} />
@@ -251,18 +266,20 @@ export function LoadSection({
                   onChange={updateVecComponent}
                 />
               )}
-              <div className={styles.pickNote}>{applicationNote()}</div>
+              {momentOnSolidNode && (
+                <div className={styles.pickNote}>
+                  {text.noteMomentSolidPoint}
+                </div>
+              )}
               <button className={styles.loadBtn} onClick={applyLoad}>
-                Apply Load
+                {text.applyLoad}
               </button>
             </>
           )}
 
           {allPickedFaces.length > 0 && targetLoadGroup && (
             <button className={styles.loadBtn} onClick={applyLoad}>
-              {allPickedFaces.length === 1
-                ? "Add Face"
-                : `Add ${allPickedFaces.length} Faces`}
+              {text.addFaces(allPickedFaces.length)}
             </button>
           )}
         </div>
@@ -275,9 +292,24 @@ export function LoadSection({
             key={group.id}
             name={group.name}
             meta={loadGroupMeta(group)}
-            dotClassName={styles.loadDot}
-            editTitle="Edit load"
-            deleteTitle="Delete Load"
+            summary={
+              femReady
+                ? loadSummaryText(
+                    loadFigures(group, cadFaces, couplingGroups, plane),
+                    group.faces,
+                    text,
+                    intl,
+                  )
+                : undefined
+            }
+            planeWarning={
+              plane?.context.section
+                ? planeLoadProblem(group, plane.context.section)
+                : null
+            }
+            symbol={loadKind(group)}
+            editTitle={text.editLoad}
+            deleteTitle={text.deleteLoad}
             faces={group.faces}
             editForm={
               editingLoadId === group.id && (
@@ -297,6 +329,7 @@ export function LoadSection({
             }
             onDelete={() => deleteLoadGroup(group.id)}
             onRemoveFace={(faceId) => removeFaceFromLoadGroup(group.id, faceId)}
+            onRename={(name) => renameLoadGroup(group.id, name)}
           />
         ))}
     </>

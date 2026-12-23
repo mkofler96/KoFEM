@@ -12,6 +12,9 @@
 //! MFEM copyright (c) 2010-2024, Lawrence Livermore National Security, LLC.
 //! All rights reserved. See `../NOTICE.md` and `../LICENSE-MFEM` (BSD-3-Clause).
 
+use crate::count::index_as_u32;
+use crate::error::FemError;
+
 /// Square CSR matrix. Column indices are sorted within each row, and every row
 /// stores its diagonal.
 #[derive(Debug, Clone)]
@@ -56,11 +59,7 @@ impl CsrMatrix {
                         if column == row {
                             diagonal_at.push(columns.len());
                         }
-                        #[allow(
-                            clippy::cast_possible_truncation,
-                            reason = "the mesh constructors cap the vertex count so every DOF fits in u32"
-                        )]
-                        columns.push(column as u32);
+                        columns.push(index_as_u32(column));
                     }
                 }
             }
@@ -71,6 +70,60 @@ impl CsrMatrix {
             values: vec![0.0; nnz],
             diagonal_at,
         }
+    }
+
+    /// A matrix with any pattern, one list of (column, value) per row: a
+    /// column listed twice in a row has the values summed, and a row without
+    /// its diagonal gets a zero one. The non-symmetric contact tangent
+    /// ([`crate::finite_contact`]) has a pattern that changes with the
+    /// segmentation.
+    ///
+    /// # Errors
+    /// [`FemError::MatrixEntry`] for a column outside the square matrix.
+    pub fn from_rows(rows: &[Vec<(usize, f64)>]) -> Result<Self, FemError> {
+        let count = rows.len();
+        let mut row_start = Vec::with_capacity(count + 1);
+        let mut columns = Vec::new();
+        let mut values = Vec::new();
+        let mut diagonal_at = Vec::with_capacity(count);
+        row_start.push(0);
+        for (row, entries) in rows.iter().enumerate() {
+            let mut sorted = entries.clone();
+            sorted.push((row, 0.0));
+            sorted.sort_unstable_by_key(|&(column, _)| column);
+            if let Some(&(column, _)) = sorted.last().filter(|&&(column, _)| column >= count) {
+                return Err(FemError::MatrixEntry { row, column, count });
+            }
+            let start = columns.len();
+            for (column, value) in sorted {
+                let column = index_as_u32(column);
+                if columns.len() > start && columns.last() == Some(&column) {
+                    if let Some(last) = values.last_mut() {
+                        *last += value;
+                    }
+                } else {
+                    columns.push(column);
+                    values.push(value);
+                }
+            }
+            let target = index_as_u32(row);
+            let offset =
+                columns[start..]
+                    .binary_search(&target)
+                    .map_err(|_| FemError::MatrixEntry {
+                        row,
+                        column: row,
+                        count,
+                    })?;
+            diagonal_at.push(start + offset);
+            row_start.push(columns.len());
+        }
+        Ok(Self {
+            row_start,
+            columns,
+            values,
+            diagonal_at,
+        })
     }
 
     #[must_use]

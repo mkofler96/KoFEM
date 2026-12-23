@@ -3,16 +3,17 @@
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
-import { importStep } from "./fixtures/app";
+import { GA_ID, withAnalytics } from "./fixtures/analytics";
+import { importStep, startEmptyAnalysis, waitForStore } from "./fixtures/app";
+import {
+  bootstrapCantilever,
+  hingeBlockOnCantilever,
+} from "./fixtures/cantilever";
 import { openTree } from "./fixtures/tree";
 
 // The consent-gated GA4 loader (vite-analytics.ts) and the product events
-// behind it (src/lib/analytics.ts). The test build carries no measurement ID,
-// so each page's HTML gets one the way the Docker entrypoint fills it in, and
-// Google's endpoints are stubbed: nothing here talks to Google, and every
-// request that would have is recorded.
+// behind it (src/lib/analytics.ts).
 
-const GA_ID = "G-TEST000000";
 const PAGES = [
   "/",
   "/app/",
@@ -26,32 +27,6 @@ const CONSENT_KEY = "kofem_analytics_consent";
 interface GaEvent {
   name: string;
   params: Record<string, string>;
-}
-
-// Enable the loader on every page and record what would have gone to Google.
-async function withAnalytics(page: Page): Promise<string[]> {
-  const googleRequests: string[] = [];
-  await page.route(
-    (url) =>
-      url.hostname === "localhost" &&
-      (url.pathname.endsWith("/") || url.pathname.endsWith(".html")),
-    async (route) => {
-      const response = await route.fetch();
-      const html = (await response.text()).replaceAll("__KOFEM_GA_ID__", GA_ID);
-      await route.fulfill({ response, body: html });
-    },
-  );
-  await page.route(
-    /googletagmanager\.com|google-analytics\.com/,
-    async (route) => {
-      googleRequests.push(route.request().url());
-      await route.fulfill({
-        contentType: "application/javascript",
-        body: "/* gtag.js stub */",
-      });
-    },
-  );
-  return googleRequests;
 }
 
 function setConsent(page: Page, choice: "granted" | "denied") {
@@ -118,6 +93,7 @@ test.describe("consent", () => {
   test("declined: no request to Google on any page", async ({ page }) => {
     const googleRequests = await withAnalytics(page);
     await page.goto("/app/");
+    await waitForStore(page);
     await banner(page).getByRole("button", { name: "Decline" }).click();
     await expect(banner(page)).toBeHidden();
     expect(
@@ -162,7 +138,7 @@ test.describe("consent", () => {
   }) => {
     const googleRequests = await withAnalytics(page);
     await page.goto("/app/");
-    await expect(page.locator("nav")).toBeVisible();
+    await expect(page.getByRole("banner")).toBeVisible();
     expect(googleRequests).toEqual([]);
 
     await banner(page).getByRole("button", { name: "Accept" }).click();
@@ -180,7 +156,9 @@ test.describe("consent", () => {
     await withAnalytics(page);
     await setConsent(page, "granted");
     await page.goto("/app/");
+    await waitForStore(page);
     await expect.poll(() => eventNames(page)).toContain("solver_opened");
+    await startEmptyAnalysis(page);
     await page.evaluate(() => {
       for (const cookie of ["_ga=GA1.1.123.456", "_ga_TEST000000=GS1.1.789"])
         document.cookie = `${cookie}; path=/`;
@@ -200,12 +178,14 @@ test.describe("consent", () => {
           () =>
             (
               window as unknown as {
-                __kofemStore: { getState(): { isRunning: boolean } };
+                __kofemStore: {
+                  getState(): { activeRun: { kind: string } | null };
+                };
               }
-            ).__kofemStore.getState().isRunning,
+            ).__kofemStore.getState().activeRun,
         ),
       )
-      .toBe(false);
+      .toBe(null);
     expect(await eventNames(page)).toEqual(before);
     expect(
       await page.evaluate(() =>
@@ -218,11 +198,145 @@ test.describe("consent", () => {
     page,
   }) => {
     await page.goto("/app/");
-    await expect(page.locator("nav")).toBeVisible();
+    await expect(page.getByRole("banner")).toBeVisible();
     await expect(banner(page)).toBeHidden();
     await expect(
       page.getByRole("link", { name: "Cookie settings" }),
     ).toHaveCount(0);
+  });
+});
+
+// KOF-569
+const SESSION_TIMEOUT = "30:00";
+
+// Headless Chromium keeps the page visible; switch the state the way a tab
+// change or closing the tab does.
+function setVisibility(page: Page, state: "hidden" | "visible") {
+  return page.evaluate((visibility) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibility,
+    });
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  }, state);
+}
+
+async function pageViews(page: Page): Promise<number> {
+  return (await eventNames(page)).filter((n) => n === "page_view").length;
+}
+
+test.describe("sessions", () => {
+  for (const path of ["/privacy/", "/app/"]) {
+    test(`${path}: hidden after 30 min without a hit, the page sends a page_view first`, async ({
+      page,
+    }) => {
+      await withAnalytics(page);
+      await setConsent(page, "granted");
+      await page.clock.install();
+      await page.goto(path);
+      await expect(banner(page)).toBeHidden();
+      await page.clock.fastForward(SESSION_TIMEOUT);
+      await page.clock.fastForward("00:01");
+
+      await setVisibility(page, "hidden");
+      expect(await pageViews(page)).toBe(1);
+
+      // gtag.js reported the engagement with that hide: the session goes on.
+      await setVisibility(page, "visible");
+      await page.clock.fastForward("29:00");
+      await setVisibility(page, "hidden");
+      expect(await pageViews(page)).toBe(1);
+    });
+  }
+
+  test("hidden within 30 min of the last hit, the page sends none", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await expect(banner(page)).toBeHidden();
+    await page.clock.fastForward("29:00");
+    await setVisibility(page, "hidden");
+    await setVisibility(page, "visible");
+    await page.clock.fastForward("29:00");
+    await setVisibility(page, "hidden");
+    expect(await pageViews(page)).toBe(0);
+  });
+
+  test("focus lost after 30 min without a hit: a page_view first", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await expect(banner(page)).toBeHidden();
+    await page.clock.fastForward(SESSION_TIMEOUT);
+    await page.clock.fastForward("00:01");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    expect(await pageViews(page)).toBe(1);
+  });
+
+  test("focus lost within 30 min counts as a hit", async ({ page }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await expect(banner(page)).toBeHidden();
+    await page.clock.fastForward("20:00");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.clock.fastForward("11:00");
+    await setVisibility(page, "hidden");
+    expect(await pageViews(page)).toBe(0);
+  });
+
+  test("an app event after 30 min without a hit is preceded by a page_view", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.clock.install();
+    await page.goto("/app/");
+    await waitForStore(page);
+    await expect
+      .poll(() => eventNames(page))
+      .toEqual(expect.arrayContaining(["solver_opened", "engine_ready"]));
+    const before = (await eventNames(page)).length;
+    await page.clock.fastForward(SESSION_TIMEOUT);
+    await page.clock.fastForward("00:01");
+
+    await page.getByTestId("feedback-button").click();
+    await expect
+      .poll(() => eventNames(page))
+      .toContain("feedback_report_opened");
+    expect((await eventNames(page)).slice(before)).toEqual([
+      "page_view",
+      "feedback_report_opened",
+    ]);
+  });
+
+  test("consent given late: its page view starts the clock", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await page.clock.fastForward("45:00");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await setVisibility(page, "hidden");
+    expect(await pageViews(page)).toBe(0);
+  });
+
+  test("without consent, hiding the page sends nothing", async ({ page }) => {
+    const googleRequests = await withAnalytics(page);
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await page.clock.fastForward("45:00");
+    await setVisibility(page, "hidden");
+    expect(await gaCalls(page)).toEqual([]);
+    expect(googleRequests).toEqual([]);
   });
 });
 
@@ -231,6 +345,7 @@ test.describe("workflow events", () => {
     await withAnalytics(page);
     await setConsent(page, "granted");
     await page.goto("/app/?example=axial-bar");
+    await waitForStore(page);
 
     // The example opens ready to run (KOF-322), so loading it reports no
     // results yet; the first solve does.
@@ -253,17 +368,54 @@ test.describe("workflow events", () => {
     const after = await gaEvents(page);
     const started = after.find((e) => e.name === "solve_started");
     const completed = after.find((e) => e.name === "solve_completed");
+    // Each names the example, so a failing one can be found (KOF-418).
     expect(started?.params).toEqual({
       workflow: "example",
+      example_id: "axial-bar",
       analysis_type: "static",
     });
     expect(completed?.params.workflow).toBe("example");
+    expect(completed?.params.example_id).toBe("axial-bar");
     expect(completed?.params.duration_bucket).toMatch(/^[a-z0-9_]+$/);
-    expect(
-      after.find((e) => e.name === "results_viewed")?.params.workflow,
-    ).toBe("example");
+    expect(after.find((e) => e.name === "results_viewed")?.params).toEqual({
+      workflow: "example",
+      example_id: "axial-bar",
+    });
     expect(after.map((e) => e.name)).toContain("engine_ready");
     expect(after.map((e) => e.name)).not.toContain("solve_failed");
+  });
+
+  test("repeat solves: one first_solve_completed per tab session", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.goto("/app/?example=axial-bar");
+    await waitForStore(page);
+    const count = async (name: string) =>
+      (await eventNames(page)).filter((n) => n === name).length;
+    const ready = () =>
+      expect
+        .poll(() => eventNames(page))
+        .toEqual(expect.arrayContaining(["engine_ready", "example_loaded"]));
+
+    await ready();
+    for (let solves = 1; solves <= 3; solves++) {
+      await triggerSolve(page);
+      await expect.poll(() => count("solve_completed")).toBe(solves);
+    }
+    const events = await gaEvents(page);
+    const first = events.filter((e) => e.name === "first_solve_completed");
+    expect(first).toHaveLength(1);
+    expect(first[0].params).toEqual(
+      events.find((e) => e.name === "solve_completed")?.params,
+    );
+
+    await page.reload();
+    await ready();
+    await triggerSolve(page);
+    await expect.poll(() => count("solve_completed")).toBe(1);
+    expect(await count("first_solve_completed")).toBe(0);
   });
 
   test("the sample counts as an example, not as the user's CAD", async ({
@@ -272,7 +424,11 @@ test.describe("workflow events", () => {
     await withAnalytics(page);
     await setConsent(page, "granted");
     await page.goto("/app/");
-    await page.getByRole("button", { name: "Try a sample simulation" }).click();
+    await waitForStore(page);
+    await page
+      .getByTestId("start-screen")
+      .getByRole("button", { name: "Tutorial" })
+      .click();
 
     await expect.poll(() => eventNames(page)).toContain("example_loaded");
     const events = await gaEvents(page);
@@ -282,6 +438,31 @@ test.describe("workflow events", () => {
     expect(events.map((e) => e.name)).not.toContain("geometry_import_success");
   });
 
+  test("a mesh failure on the sample names it (KOF-418)", async ({ page }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.goto("/app/");
+    await waitForStore(page);
+    await page
+      .getByTestId("start-screen")
+      .getByRole("button", { name: "Tutorial" })
+      .click();
+    await expect.poll(() => eventNames(page)).toContain("example_loaded");
+
+    // A size the mesher refuses fails before Netgen runs.
+    await page.getByTestId("max-element-size").fill("0");
+    await page.getByRole("button", { name: /Generate mesh/ }).click();
+    await expect.poll(() => eventNames(page)).toContain("mesh_failed");
+    const failed = (await gaEvents(page)).find((e) => e.name === "mesh_failed");
+    expect(failed?.params).toEqual({
+      workflow: "example",
+      example_id: "wall-bracket",
+      model_type: "solid",
+      duration_bucket: "lt_1s",
+      error_category: "invalid_input",
+    });
+  });
+
   test("CAD import: failure and success are told apart, nothing about the file is sent @pipeline", async ({
     page,
   }) => {
@@ -289,6 +470,8 @@ test.describe("workflow events", () => {
     await setConsent(page, "granted");
 
     await page.goto("/app/");
+    await waitForStore(page);
+    await startEmptyAnalysis(page);
     await page
       .locator('input[type="file"][accept=".stp,.step"]')
       .setInputFiles({
@@ -356,6 +539,7 @@ test.describe("workflow events", () => {
     );
     expect(meshFailed?.params).toMatchObject({
       workflow: "cad_import",
+      example_id: "none",
       model_type: "solid",
       error_category: "invalid_input",
     });
@@ -368,10 +552,34 @@ test.describe("workflow events", () => {
     );
     expect(meshed?.params).toMatchObject({
       workflow: "cad_import",
+      example_id: "none",
       model_type: "solid",
     });
 
     const everything = JSON.stringify(await gaCalls(page));
     expect(everything).not.toMatch(/secret|bracket|tube|\.stp|\.stl/i);
+  });
+
+  // KOF-490: a numerical failure says how the solver failed, as an enum.
+  test("a singular model's solve_failed carries its numerical reason", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await bootstrapCantilever(page);
+    await hingeBlockOnCantilever(page);
+    await triggerSolve(page);
+    await expect.poll(() => eventNames(page)).toContain("solve_failed");
+    const failed = (await gaEvents(page)).find(
+      (e) => e.name === "solve_failed",
+    );
+    expect(failed?.params).toEqual({
+      workflow: "none",
+      example_id: "none",
+      analysis_type: "static",
+      duration_bucket: expect.stringMatching(/^[a-z0-9_]+$/),
+      error_category: "numerical_failure",
+      numerical_reason: "singular_matrix",
+    });
   });
 });

@@ -78,7 +78,7 @@ const recipe: Recipe = {
     },
   ],
   readout: {
-    quantity: "Pad displacement",
+    quantityKey: "uyUnderLoad",
     probe: {
       kind: "displacement",
       component: 1,
@@ -114,7 +114,7 @@ function modelState(page: Page): Promise<ModelState> {
         __kofemStore: {
           getState(): {
             stepBytes: Uint8Array | null;
-            isMeshing: boolean;
+            activeRun: { kind: string } | null;
             remeshNotice: string | null;
             nodes: { id: number; x: number; y: number; z: number }[];
             bcGroups: Group[];
@@ -125,7 +125,7 @@ function modelState(page: Page): Promise<ModelState> {
     ).__kofemStore.getState();
     return {
       stepBytes: st.stepBytes ? Array.from(st.stepBytes) : null,
-      isMeshing: st.isMeshing,
+      isMeshing: st.activeRun?.kind === "mesh",
       remeshNotice: st.remeshNotice,
       nodes: st.nodes.map(({ id, x, y, z }) => ({ id, x, y, z })),
       groups: [...st.bcGroups, ...st.loadGroups].map((g) => ({
@@ -189,6 +189,12 @@ test("an example with a split re-meshes with its groups on the same CAD faces @p
   expect(padNodes(opened, "left")).toEqual(opened.groups[0].nodeIds);
   expect(padNodes(opened, "right")).toEqual(opened.groups[1].nodeIds);
 
+  // A support renamed in its panel keeps its new name through the re-mesh
+  // (KOF-339).
+  await page.locator('[data-testid^="tree-bc-"]').click();
+  await page.getByTestId("group-name").fill("Clamped pad");
+  await expect(page.getByTestId("panel-title")).toHaveText("Clamped pad");
+
   // Re-mesh finer, as a user would in the Mesh panel.
   await openTree(page, "mesh");
   await page.getByTestId("max-element-size").fill(String(REMESH));
@@ -197,17 +203,24 @@ test("an example with a split re-meshes with its groups on the same CAD faces @p
   await expect
     .poll(async () => {
       const st = await modelState(page);
-      return !st.isMeshing && st.nodes.length !== opened.nodes.length;
+      return (
+        st.activeRun?.kind !== "mesh" && st.nodes.length !== opened.nodes.length
+      );
     })
     .toBe(true);
   await expect(page.getByTestId("meshing-error")).toHaveCount(0);
 
   const remeshed = await modelState(page);
-  expect(remeshed.remeshNotice, "both groups kept, none cleared").toBe(
-    "Kept 2 support/load/tie groups on their CAD faces.",
+  expect(remeshed.remeshNotice, "both groups kept, none cleared").toBeNull();
+  expect(remeshed.groups.map((g) => g.cadFaceIds)).toEqual(
+    opened.groups.map((g) => g.cadFaceIds),
   );
-  expect(remeshed.groups.map((g) => [g.name, g.cadFaceIds])).toEqual(
-    opened.groups.map((g) => [g.name, g.cadFaceIds]),
+  expect(remeshed.groups.map((g) => g.name)).toEqual([
+    "Clamped pad",
+    "Right pad",
+  ]);
+  await expect(page.locator('[data-testid^="tree-bc-"]')).toHaveText(
+    "Clamped pad",
   );
   // Each group sits on its own piece of the bottom face, the whole piece and
   // nothing else, on the new mesh.
@@ -233,15 +246,18 @@ function exampleRecipe(id: string): Recipe {
   return asRecipe(id, raw);
 }
 
-// Every support and load entry: its CAD face, and whether its nodes are
-// exactly that face's nodes on the current mesh (an Edge entry: the face's
-// rim on the shell).
-// The faces of every support, load and tie surface (a tie's two surfaces are
-// two entries), in the store's order.
+// The faces of every support, load, tie and contact surface (a tie's or a
+// contact's two surfaces are two entries), in the store's order: each one's
+// CAD face, and whether its nodes are exactly that face's nodes on the
+// current mesh (an Edge entry: the face's rim on the shell).
 function groupEntries(snap: Snapshot) {
   return [
     ...[...snap.bcGroups, ...snap.loadGroups].map((group) => group.faces),
     ...snap.tieGroups.flatMap((tie) => [tie.facesA, tie.facesB]),
+    ...snap.contactGroups.flatMap((contact) => [
+      contact.facesA,
+      contact.facesB,
+    ]),
   ].map((faces) => groupFaces(snap, faces));
 }
 
@@ -253,7 +269,7 @@ function storeFlags(page: Page) {
           getState(): {
             stepBytes: Uint8Array | null;
             stepSurface: { triangles: unknown[] } | null;
-            isMeshing: boolean;
+            activeRun: { kind: string } | null;
             nodes: unknown[];
             remeshNotice: string | null;
           };
@@ -263,7 +279,7 @@ function storeFlags(page: Page) {
     return {
       stepBytes: st.stepBytes?.length ?? 0,
       stepTriangles: st.stepSurface?.triangles.length ?? 0,
-      isMeshing: st.isMeshing,
+      isMeshing: st.activeRun?.kind === "mesh",
       nodes: st.nodes.length,
       remeshNotice: st.remeshNotice,
     };
@@ -291,8 +307,9 @@ for (const id of ORDER as string[]) {
     const before = await snapshot(page);
     const entries = groupEntries(before);
     const ties = recipe.ties?.length ?? 0;
+    const contacts = recipe.contacts?.length ?? 0;
     expect(entries.length).toBe(
-      recipe.supports.length + recipe.loads.length + 2 * ties,
+      recipe.supports.length + recipe.loads.length + 2 * (ties + contacts),
     );
     for (const faces of entries)
       for (const face of faces) {
@@ -303,20 +320,24 @@ for (const id of ORDER as string[]) {
     const size = 2 * recipe.mesh.maxElementSize;
     await openTree(page, "mesh");
     await page.getByTestId("max-element-size").fill(String(size));
-    await page.getByTestId("min-element-size").fill(String(size / 10));
+    // The min size may not exceed a face size the example sets (mesh.localSizes).
+    const faceSizes = (recipe.mesh.localSizes ?? []).map((l) => l.size);
+    await page
+      .getByTestId("min-element-size")
+      .fill(String(Math.min(size / 10, ...faceSizes)));
     await page.getByTestId("mesh-generate").click();
     await expect
       .poll(async () => {
         const st = await storeFlags(page);
-        return !st.isMeshing && st.nodes !== opened.nodes;
+        return st.activeRun?.kind !== "mesh" && st.nodes !== opened.nodes;
       })
       .toBe(true);
     await expect(page.getByTestId("meshing-error")).toHaveCount(0);
 
-    const groups = recipe.supports.length + recipe.loads.length + ties;
-    expect((await storeFlags(page)).remeshNotice, "every group kept").toBe(
-      `Kept ${groups} support/load/tie group${groups === 1 ? "" : "s"} on their CAD faces.`,
-    );
+    expect(
+      (await storeFlags(page)).remeshNotice,
+      "every group kept",
+    ).toBeNull();
     const after = groupEntries(await snapshot(page));
     expect(after.map((faces) => faces.map((f) => f.cadFaceId))).toEqual(
       entries.map((faces) => faces.map((f) => f.cadFaceId)),

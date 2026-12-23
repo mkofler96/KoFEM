@@ -10,7 +10,7 @@ import {
   type NamedLoadGroup,
 } from "../store/boundaryGroups";
 
-// The sample simulation the empty workspace offers (KOF-261): a real CAD part,
+// The sample simulation the start screen's Tutorial offers (KOF-261): a real CAD part,
 // the wall bracket, opened as geometry only. The user takes the steps every
 // model needs (mesh, supports, load, run) with a guide that says what to do
 // next and marks the faces to pick. Nothing is set up for them.
@@ -53,7 +53,11 @@ const covers = (picked: Set<number>, wanted: readonly number[]) =>
 function holesFixed(groups: NamedBcGroup[]): boolean {
   const fixed = new Set<number>();
   for (const g of groups) {
-    if (g.value !== 0 || ![0, 1, 2].every((d) => g.dofs.includes(d))) continue;
+    if (
+      g.values.some((value) => value !== 0) ||
+      ![0, 1, 2].every((d) => g.dofs.includes(d))
+    )
+      continue;
     for (const f of g.faces)
       if (f.cadFaceId !== undefined) fixed.add(f.cadFaceId);
   }

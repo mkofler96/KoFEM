@@ -6,7 +6,7 @@
 // instead of showing the engine's error text.
 
 import { test, expect } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 
 const ACCEPTED = "STEP (.step, .stp) and IGES (.igs, .iges)";
 
@@ -14,6 +14,7 @@ test("a file that is not STEP or IGES is refused with the accepted formats", asy
   page,
 }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
     name: "bracket.stl",
     mimeType: "application/octet-stream",
@@ -31,6 +32,7 @@ test("a STEP file the reader rejects says how to fix it, not the reader's error"
   page,
 }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
     name: "bracket.step",
     mimeType: "application/octet-stream",
@@ -47,6 +49,7 @@ test("a STEP file without an extension is recognised by its header @pipeline", a
   page,
 }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   const fs = await import("fs");
   await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
     name: "tube",
@@ -63,6 +66,7 @@ test("a STEP file of only a tessellated mesh asks for a BRep export, not a crash
   page,
 }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   const fs = await import("fs");
   await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
     name: "tessellated_only_tetra.step",

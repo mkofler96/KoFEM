@@ -16,13 +16,13 @@ import {
   MOMENT_LABELS,
   faceKey,
 } from "./bcFormUtils";
+import { useModelStore } from "../../store/modelStore";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatExact, parseDecimal } from "../../i18n/numbers";
+import { appliedReferencePoint, roundedPoint } from "../../lib/coupling";
+import { boundaryMessages } from "../../i18n/messages/boundary";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
-
-const GEOMETRY_LABEL: Record<PickGeometry, string> = {
-  face: "Face",
-  edge: "Edge",
-  point: "Point",
-};
 
 // What a click selects. `options` is explicit because not every geometry suits
 // every model or every condition: edge picking only means something on a shell
@@ -38,9 +38,19 @@ export function PickGeometryToggle({
   options: PickGeometry[];
   onChange(geometry: PickGeometry): void;
 }) {
+  const text = useT(boundaryMessages);
   if (options.length < 2) return null;
+  const label: Record<PickGeometry, string> = {
+    face: text.geometryFace,
+    edge: text.geometryEdge,
+    point: text.geometryPoint,
+  };
   return (
-    <div className={styles.segToggle} role="group" aria-label="Pick geometry">
+    <div
+      className={styles.segToggle}
+      role="group"
+      aria-label={text.pickGeometry}
+    >
       {options.map((geometry) => (
         <button
           key={geometry}
@@ -50,39 +60,51 @@ export function PickGeometryToggle({
           aria-pressed={value === geometry}
           onClick={() => onChange(geometry)}
         >
-          {GEOMETRY_LABEL[geometry]}
+          {label[geometry]}
         </button>
       ))}
     </div>
   );
 }
 
-const PICK_HINT: Record<PickGeometry, string> = {
-  face: "Click a face in the 3D viewport",
-  edge: "Click near a mesh edge in the 3D viewport",
-  point: "Click near a mesh node in the 3D viewport",
-};
-
 export function PickedFaceList({
   faces,
   onRemove,
-  geometry = "face",
+  geometry,
 }: {
   faces: FaceSelection[];
   onRemove(index: number): void;
-  geometry?: PickGeometry;
+  geometry: PickGeometry;
 }) {
+  const text = useT(boundaryMessages);
+  const refusal = useModelStore((s) => s.pickRefusal);
+  const refused = refusal && (
+    <p className={styles.fieldError} data-testid="pick-refusal">
+      {refusal}
+    </p>
+  );
   if (faces.length === 0) {
-    return <div className={styles.pickHint}>{PICK_HINT[geometry]}</div>;
+    const hint: Record<PickGeometry, string> = {
+      face: text.pickHintFace,
+      edge: text.pickHintEdge,
+      point: text.pickHintPoint,
+    };
+    return (
+      <>
+        {refused}
+        <div className={styles.pickHint}>{hint[geometry]}</div>
+      </>
+    );
   }
   return (
     <div>
+      {refused}
       {faces.map((face, i) => (
         <div key={faceKey(face)} className={styles.bcFaceRow}>
           <span className={styles.bcFaceName}>{face.label}</span>
           <button
             className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-            title="Remove face"
+            title={text.removeFace}
             onClick={() => onRemove(i)}
           >
             ×
@@ -100,14 +122,16 @@ export function PressureInput({
   value: string;
   onChange(value: string): void;
 }) {
+  const text = useT(boundaryMessages);
   return (
     <div className={styles.formRow}>
-      <span className={styles.formLabel}>Pressure (MPa)</span>
+      <span className={styles.formLabel}>{text.pressureMpa}</span>
       <input
         className={styles.formInput}
-        type="number"
+        type="text"
+        inputMode="decimal"
+        aria-label={text.pressureMpa}
         value={value}
-        step="1"
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
@@ -134,9 +158,11 @@ export function LoadVectorInputs({
           </span>
           <input
             className={styles.formInput}
-            type="number"
+            type="text"
+            inputMode="decimal"
+            data-testid={`load-component-${i}`}
+            aria-label={`${label} (${unit})`}
             value={vec[i]}
-            step="100"
             onChange={(e) => onChange(i, e.target.value)}
           />
         </div>
@@ -148,31 +174,34 @@ export function LoadVectorInputs({
 export function LoadKindSelect({
   value,
   onChange,
+  hint,
 }: {
   value: LoadKind;
   onChange(kind: LoadKind): void;
+  hint?: string;
 }) {
+  const text = useT(boundaryMessages);
   return (
     <div className={styles.formRow}>
-      <span className={styles.formLabel}>Type</span>
+      <span className={styles.formLabel}>
+        {text.type}
+        {hint && (
+          <HintIcon symbol="ⓘ" hint={hint} testId="load-hint" tone="hint" />
+        )}
+      </span>
       <select
         className={styles.formSelect}
+        aria-label={text.type}
         value={value}
         onChange={(e) => onChange(e.target.value as LoadKind)}
       >
-        <option value="force">Force</option>
-        <option value="moment">Moment</option>
-        <option value="pressure">Pressure</option>
+        <option value="force">{text.force}</option>
+        <option value="moment">{text.moment}</option>
+        <option value="pressure">{text.pressure}</option>
       </select>
     </div>
   );
 }
-
-// What each tie method does to the model, in one line under the select.
-export const TIE_METHOD_HINT: Record<TieMethod, string> = {
-  mpc: "nodes follow the opposite surface; the mesh is not changed",
-  merge: "node pairs are welded into one; the surfaces are pulled together",
-};
 
 // Method and extent of a tie connection: join the surfaces by constraint or by
 // node-merge, and couple them whole or only where they come within a search
@@ -194,42 +223,58 @@ export function TieExtentInputs({
   onExtentChange(extent: TieExtent): void;
   onDistanceChange(distance: string): void;
 }) {
+  const text = useT(boundaryMessages);
+  const methodHint: Record<TieMethod, string> = {
+    mpc: text.methodMpcHint,
+    merge: text.methodMergeHint,
+  };
   return (
     <>
       <div className={styles.formRow}>
-        <span className={styles.formLabel}>Method</span>
+        <span className={styles.formLabel}>
+          {text.method}
+          <HintIcon symbol="ⓘ" hint={methodHint[method]} tone="hint" />
+        </span>
         <select
           className={styles.formSelect}
           data-testid="tie-method"
+          aria-label={text.method}
           value={method}
           onChange={(e) => onMethodChange(e.target.value as TieMethod)}
         >
-          <option value="mpc">Constraint (MPC)</option>
-          <option value="merge">Node merge</option>
+          <option value="mpc">{text.methodMpc}</option>
+          <option value="merge">{text.methodMerge}</option>
         </select>
       </div>
-      <div className={styles.pickNote}>{TIE_METHOD_HINT[method]}</div>
       <div className={styles.formRow}>
-        <span className={styles.formLabel}>Extent</span>
+        <span className={styles.formLabel}>
+          {text.extent}
+          <HintIcon
+            symbol="ⓘ"
+            hint={extent === "full" ? text.noteTieFull : text.noteTieRegion}
+            tone="hint"
+          />
+        </span>
         <select
           className={styles.formSelect}
           data-testid="tie-extent"
+          aria-label={text.extent}
           value={extent}
           onChange={(e) => onExtentChange(e.target.value as TieExtent)}
         >
-          <option value="full">Full surface</option>
-          <option value="region">Within distance</option>
+          <option value="full">{text.extentFull}</option>
+          <option value="region">{text.extentRegion}</option>
         </select>
       </div>
       {extent === "region" && (
         <div className={styles.formRow}>
-          <span className={styles.formLabel}>Search distance</span>
+          <span className={styles.formLabel}>{text.searchDistance}</span>
           <input
             className={styles.formInput}
             data-testid="tie-distance"
-            type="number"
-            min={0}
-            step={0.1}
+            type="text"
+            inputMode="decimal"
+            aria-label={text.searchDistance}
             value={distance}
             onChange={(e) => onDistanceChange(e.target.value)}
           />
@@ -248,11 +293,11 @@ export function TieExtentInputs({
 export function DofCheckboxes({
   checkedDofs,
   onToggle,
-  showRotations = false,
+  showRotations,
 }: {
   checkedDofs: boolean[];
   onToggle(index: number): void;
-  showRotations?: boolean;
+  showRotations: boolean;
 }) {
   return (
     <div className={styles.dofGrid}>
@@ -270,6 +315,54 @@ export function DofCheckboxes({
   );
 }
 
+// The directions a support holds, laid out as a force's components: one row
+// per direction, its box, name and unit, then the value it is held at. An
+// unticked direction is free and shows no value.
+export function SupportDirections({
+  checkedDofs,
+  values,
+  directions,
+  onToggle,
+  onValueChange,
+}: {
+  checkedDofs: boolean[];
+  values: string[];
+  // The DOF indices offered (useSupportDirections).
+  directions: readonly number[];
+  onToggle(index: number): void;
+  onValueChange(index: number, raw: string): void;
+}) {
+  const text = useT(boundaryMessages);
+  const shown = directions.map((i) => [DOF_LABELS[i], i] as const);
+  return (
+    <>
+      {shown.map(([dofLabel, i]) => (
+        <div key={dofLabel} className={styles.formRow}>
+          <label className={`${styles.formLabel} ${styles.dofCheck}`}>
+            <input
+              type="checkbox"
+              aria-label={dofLabel}
+              checked={checkedDofs[i]}
+              onChange={() => onToggle(i)}
+            />
+            {dofLabel} ({i < 3 ? "mm" : "rad"})
+          </label>
+          {checkedDofs[i] && (
+            <input
+              className={styles.formInput}
+              type="text"
+              inputMode="decimal"
+              value={values[i]}
+              aria-label={text.dofValue(dofLabel)}
+              onChange={(e) => onValueChange(i, e.target.value)}
+            />
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
 // How a surface-to-point coupling ties its surface to its reference point. The
 // two kinds are not interchangeable — see lib/coupling.ts — so the difference
 // is spelled out under the select rather than left to the two words.
@@ -280,24 +373,23 @@ export function CouplingKindSelect({
   value: CouplingKind;
   onChange(kind: CouplingKind): void;
 }) {
+  const text = useT(boundaryMessages);
   return (
     <>
       <div className={styles.formRow}>
-        <span className={styles.formLabel}>Kind</span>
+        <span className={styles.formLabel}>{text.kind}</span>
         <select
           className={styles.formSelect}
           data-testid="coupling-kind"
           value={value}
           onChange={(e) => onChange(e.target.value as CouplingKind)}
         >
-          <option value="distributing">Distributing (RBE3)</option>
-          <option value="kinematic">Kinematic (RBE2)</option>
+          <option value="distributing">{text.distributing}</option>
+          <option value="kinematic">{text.kinematic}</option>
         </select>
       </div>
       <div className={styles.pickNote}>
-        {value === "distributing"
-          ? "the surface stays flexible and the point follows it — the point can be loaded, but not fixed"
-          : "the surface follows the point rigidly — the point can be fixed, loaded or coupled onward"}
+        {value === "distributing" ? text.distributingHint : text.kinematicHint}
       </div>
     </>
   );
@@ -319,21 +411,30 @@ export function ReferencePointInputs({
   onCoordChange(index: number, value: string): void;
   onPickOption(option: ReferencePointOption): void;
 }) {
+  const text = useT(boundaryMessages);
+  const intl = useIntlTag();
+  // The option the boxes hold, as referencePointCoords fills them; custom
+  // coordinates once they hold anything else (KOF-627).
+  const placed = options.findIndex((option) =>
+    referencePointCoords(option, intl).every(
+      (coord, axis) => coord === coords[axis],
+    ),
+  );
   return (
     <>
       {options.length > 0 && (
         <div className={styles.formRow}>
-          <span className={styles.formLabel}>Place at</span>
+          <span className={styles.formLabel}>{text.placeAt}</span>
           <select
             className={styles.formSelect}
             data-testid="coupling-place-at"
-            value=""
+            value={placed === -1 ? "" : String(placed)}
             onChange={(e) => {
               const option = options[Number(e.target.value)];
               if (option) onPickOption(option);
             }}
           >
-            <option value="">Custom coordinates</option>
+            <option value="">{text.customCoordinates}</option>
             {options.map((option, i) => (
               <option key={option.label} value={i}>
                 {option.label}
@@ -348,8 +449,8 @@ export function ReferencePointInputs({
           <input
             className={styles.formInput}
             data-testid={`coupling-point-${axis.toLowerCase()}`}
-            type="number"
-            step="0.1"
+            type="text"
+            inputMode="decimal"
             value={coords[i]}
             onChange={(e) => onCoordChange(i, e.target.value)}
           />
@@ -357,4 +458,28 @@ export function ReferencePointInputs({
       ))}
     </>
   );
+}
+
+// The point a coupling form applies: the picked option's (appliedReferencePoint)
+// while the boxes still hold it, the typed coordinates once the user edits
+// them, or null when they are not all numbers.
+export function referencePointToApply(
+  coords: [string, string, string],
+  picked: ReferencePointOption | null,
+  intl: string,
+): [number, number, number] | null {
+  if (picked !== null) return appliedReferencePoint(picked);
+  const parsed = coords.map((coord) => parseDecimal(coord, intl));
+  if (parsed.some((coord) => !isFinite(coord))) return null;
+  return [parsed[0], parsed[1], parsed[2]];
+}
+
+// A derived reference point as the coordinate boxes hold it: rounded for
+// display to its surface's scale (roundedPoint), in the app's language.
+export function referencePointCoords(
+  option: ReferencePointOption,
+  intl: string,
+): [string, string, string] {
+  const [x, y, z] = roundedPoint(option.point, option.size);
+  return [formatExact(x, intl), formatExact(y, intl), formatExact(z, intl)];
 }

@@ -4,43 +4,38 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { SplitMode } from "../../store/modelStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { useGeometryEdit } from "../../hooks/useGeometryEdit";
 import type { SplitAxis } from "../../hooks/useGeometryEdit";
 import { tessellationBounds } from "../../lib/cadFaces";
+import { intlTag, useT } from "../../i18n/useLocale";
+import { formatSignificant, parseDecimal } from "../../i18n/numbers";
+import { geometryMessages } from "../../i18n/messages/geometry";
 import styles from "./Panel.module.css";
 
 const AXES: SplitAxis[] = ["x", "y", "z"];
 
-const SPLIT_TIP =
-  "Cut the geometry with a plane. Split faces to apply a support or a load to " +
-  "part of a face — a bearing pad, a load patch: the cut becomes an edge and " +
-  "each piece is a face of its own, pickable in one click. Split into regions " +
-  "to mesh or optimize part of a body differently: the body stays one piece, " +
-  "connected at the cut, and each region gets its own settings.";
-
-const MODE_HINT: Record<SplitMode, string> = {
-  faces:
-    "Click the faces to split in the viewport, then Split. The part stays one body.",
-  bodies:
-    "Cuts this into two regions of the same body. They stay connected at the " +
-    "cut and start with these settings; change each region afterwards.",
-};
-
 // Plane position typed as text, like the mesh sizes: there is no range to clamp
 // it to, and it is validated when the split runs.
 function formatMm(value: number): string {
-  return String(Number(value.toPrecision(6)));
+  return formatSignificant(value, 6, intlTag());
 }
 
 // The split tool, an edit of one body: cut its faces, or the body itself, with an
-// axis-aligned plane. Closed, it is one button; open, it draws the cutting
-// plane in the viewport and (in face mode) lets the user pick the faces to cut.
-export function SplitSection({ bodyId }: { bodyId: number }) {
+// axis-aligned plane; a Regions split cuts the solids it crosses. Closed, it is
+// one button; open, it draws the cutting plane in the viewport and (in face
+// mode) lets the user pick the faces to cut.
+export function SplitSection({
+  solidIds,
+  ofRegions,
+}: {
+  solidIds: number[];
+  ofRegions: boolean;
+}) {
   const stepSurface = useModelStore((s) => s.stepSurface);
   const stepBytes = useModelStore((s) => s.stepBytes);
   const hasMesh = useModelStore((s) => s.nodes.length > 0);
-  const isRunning = useModelStore((s) => s.isRunning);
-  const isMeshing = useModelStore((s) => s.isMeshing);
+  const gate = useRunGate("geometry");
   const geometryHistory = useModelStore((s) => s.geometryHistory);
   const splitPicking = useModelStore((s) => s.splitPicking);
   const setSplitPicking = useModelStore((s) => s.setSplitPicking);
@@ -51,6 +46,11 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
   const setViewRepr = useModelStore((s) => s.setViewRepr);
   const { split, undo, isSplitting, splitError, setSplitError } =
     useGeometryEdit();
+  const text = useT(geometryMessages);
+  const modeHint: Record<SplitMode, string> = {
+    faces: text.splitFacesHint,
+    bodies: ofRegions ? text.splitBodyRegionsHint : text.splitRegionsHint,
+  };
 
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<SplitMode>("faces");
@@ -65,7 +65,7 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
     bounds ? formatMm((bounds.min[k] + bounds.max[k]) / 2) : "0";
   const [position, setPosition] = useState(() => centre(0));
   const axisIndex = AXES.indexOf(axis) as 0 | 1 | 2;
-  const parsed = parseFloat(position);
+  const parsed = parseDecimal(position, intlTag());
 
   // Draw the plane while the tool is open and the position is a number.
   useEffect(() => {
@@ -100,7 +100,7 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
   // A saved analysis carries the tessellation but neither the file nor face
   // ids; there is nothing to cut until the CAD file is imported again.
   const editable = stepBytes !== null && stepSurface.faceIds !== undefined;
-  const busy = isSplitting || isRunning || isMeshing;
+  const busy = gate.blocked;
 
   function openTool() {
     setOpen(true);
@@ -138,7 +138,7 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
   }
 
   async function applySplit() {
-    const ok = await split(mode, axis, parsed, splitFaceIds, [bodyId]);
+    const ok = await split(mode, axis, parsed, splitFaceIds, solidIds);
     // The edit replaced every face id, so the old picks are gone; keep picking
     // so a run of cuts (both pads of a beam, say) needs no extra clicks.
     if (ok && liveTool.current.open && liveTool.current.mode === "faces")
@@ -147,8 +147,8 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
 
   return (
     <>
-      <div className={styles.sectionLabel} title={SPLIT_TIP}>
-        Edit
+      <div className={styles.sectionLabel} title={text.splitTip}>
+        {text.edit}
       </div>
       {/* Above the form, not in it: a split that fails after the tool was
           closed (or the step left) still has to be reported. */}
@@ -165,28 +165,31 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
             data-testid="split-open"
             disabled={!editable || busy}
             title={
-              editable
-                ? SPLIT_TIP
-                : "Re-import the CAD file to edit its geometry — a saved analysis does not carry it."
+              editable ? (gate.reason ?? text.splitTip) : text.reimportToEdit
             }
             onClick={openTool}
           >
-            ✂ Split with a plane…
+            {text.splitWithPlane}
           </button>
           {geometryHistory.length > 0 && (
             <button
               className={styles.outlineBtn}
               data-testid="split-undo"
               disabled={busy}
+              title={gate.reason}
               onClick={undoSplit}
             >
-              ↶ Undo last split
+              {text.undoLastSplit}
             </button>
           )}
         </>
       ) : (
         <div className={styles.inlineForm} data-testid="split-form">
-          <div className={styles.segToggle} role="group" aria-label="Split">
+          <div
+            className={styles.segToggle}
+            role="group"
+            aria-label={text.split}
+          >
             {(["faces", "bodies"] as SplitMode[]).map((m) => (
               <button
                 key={m}
@@ -196,12 +199,12 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
                 aria-pressed={mode === m}
                 onClick={() => chooseMode(m)}
               >
-                {m === "faces" ? "Faces" : "Regions"}
+                {m === "faces" ? text.faces : text.regions}
               </button>
             ))}
           </div>
           <div className={styles.formRow}>
-            <span className={styles.formLabel}>Cut plane</span>
+            <span className={styles.formLabel}>{text.cutPlane}</span>
             <select
               className={`${styles.formSelect} ${styles.planeAxis}`}
               data-testid="split-axis"
@@ -217,15 +220,15 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
             <input
               className={`${styles.formInput} ${styles.planePosition}`}
               data-testid="split-position"
-              type="number"
-              step="any"
+              type="text"
+              inputMode="decimal"
               value={position}
               onChange={(e) => setPosition(e.target.value)}
-              title="Position of the cutting plane along the chosen axis, in mm"
+              title={text.planePositionTip}
             />
             <span className={styles.toleranceUnit}>mm</span>
           </div>
-          <div className={styles.pickHint}>{MODE_HINT[mode]}</div>
+          <div className={styles.pickHint}>{modeHint[mode]}</div>
           {mode === "faces" &&
             splitFaceIds.map((id) => (
               <div
@@ -233,10 +236,10 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
                 className={styles.bcFaceRow}
                 data-testid={`split-face-${id}`}
               >
-                <span className={styles.bcFaceName}>Face {id}</span>
+                <span className={styles.bcFaceName}>{text.faceName(id)}</span>
                 <button
                   className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                  title="Remove face"
+                  title={text.removeFace}
                   onClick={() => toggleSplitFace(id)}
                 >
                   ×
@@ -249,27 +252,23 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
               data-testid="split-pick"
               onClick={() => setSplitPicking(true)}
             >
-              Pick faces
+              {text.pickFaces}
             </button>
           )}
-          {hasMesh && (
-            <div className={styles.hint}>
-              Splitting changes the geometry: the mesh and its supports, loads
-              and results are cleared.
-            </div>
-          )}
+          {hasMesh && <div className={styles.hint}>{text.splitClearsMesh}</div>}
           <div className={styles.formBtns}>
             <button className={styles.cancelBtn} onClick={closeTool}>
-              Close
+              {text.close}
             </button>
             {geometryHistory.length > 0 && (
               <button
                 className={styles.cancelBtn}
                 data-testid="split-undo"
                 disabled={busy}
+                title={gate.reason}
                 onClick={undoSplit}
               >
-                ↶ Undo
+                {text.undo}
               </button>
             )}
             <button
@@ -280,9 +279,10 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
                 !Number.isFinite(parsed) ||
                 (mode === "faces" && splitFaceIds.length === 0)
               }
+              title={gate.reason}
               onClick={applySplit}
             >
-              {isSplitting ? "Splitting…" : "Split"}
+              {isSplitting ? text.splitting : text.split}
             </button>
           </div>
         </div>

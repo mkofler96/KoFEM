@@ -2,3 +2,5 @@
 src/wasm/pkg/
 src/wasm/fem/
 dist/
+# The report a model without contact printed before KOF-504, byte for byte
+tests/fixtures/report/

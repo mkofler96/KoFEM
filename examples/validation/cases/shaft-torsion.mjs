@@ -16,11 +16,10 @@
 // 20 mm wall, are far too stiff in torsion and approach the reference from
 // below (−5.9 % at 10 mm), so a pass on a coarser or finer P1 mesh would only
 // be the stiffness cancelling the polygon error. Quadratic tetrahedra
-// converge from above, about +5.5 % at 20 mm down to +0.7 % at 5 mm: what
-// remains is the straight-sided polygon in place of each circle and the local
-// give under the nodal forces of the end face, where the twist is read. Both
-// shrink with the element size. At 20 mm the bore is too coarse a polygon;
-// 10 mm (about +2 %) is the coarsest size well inside the 5 % band.
+// converge from above, +3.9 % at 20 mm down to +0.2 % at 5 mm: what remains
+// is mostly the straight-sided polygon in place of each circle, which shrinks
+// with the element size. At 20 mm the bore is too coarse a polygon; 10 mm
+// (+0.8 %) is the coarsest size well inside the 5 % band.
 //
 // Reference: Gere & Goodno, "Mechanics of Materials", torsion of circular bars.
 
@@ -86,7 +85,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Angle of twist",
+      quantityKey: "angleOfTwist",
       probe: { kind: "twist", axis: 2, faces: [loadedEnd], unit: "rad" },
       formula: "θ = T·L / (G·J)",
       reference: (T * L) / (G * J),

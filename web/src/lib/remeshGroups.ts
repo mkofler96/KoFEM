@@ -10,12 +10,16 @@
 // its surface triangles lie on which CAD face (surfaceFaceIds), so the entry is
 // re-resolved to the new mesh's nodes of the same face. An Edge entry picked on
 // the rim a shell collapsed a CAD face to (lib/shellRim) remembers that face
-// too, and is re-resolved to the face's rim on the new mesh. Everything else is
-// dropped and named, so the user knows exactly what to pick again:
+// too, and is re-resolved to the face's rim on the new mesh. A coupling's
+// surface follows its CAD faces the same way; its reference point, a node that
+// belongs to no element, is re-created on the new mesh at the coupling's point,
+// and a support or load picked on the old point is re-pointed to the new one
+// (KOF-422). Everything else is dropped and named, so the user knows exactly
+// what to pick again:
 //   - an edge or node pick, or a flood-fill face (no CAD face behind it)
 //   - a face the new mesh does not have on its surface — e.g. a wall the mesh
 //     idealised as a shell mid-surface since the pick
-//   - a coupling: its reference point was a node of the old mesh
+//   - a support or load on the reference point of a coupling that was dropped
 // The geometry must be the one the entries were picked on: a geometry edit
 // (split, import) renumbers the CAD faces and clears the groups itself.
 
@@ -25,16 +29,34 @@ import type {
   NamedLoadGroup,
 } from "../store/boundaryGroups";
 import type { CouplingGroup } from "../store/couplingSlice";
+import type { Element, Node } from "../store/geometrySlice";
 import type { TieGroup } from "../store/tieSlice";
+import type { ContactGroup } from "../store/contactSlice";
+import { tr } from "../i18n/useLocale";
+import { meshMessages } from "../i18n/messages/mesh";
+import { surfaceTriangleOwners } from "./interfaceSplit";
+import {
+  nextReferenceNodeId,
+  type ModelGroups,
+  type WaitingEntry,
+  type WaitingGroups,
+} from "./waitingGroups";
 
 export interface CarriedGroups {
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
   tieGroups: TieGroup[];
+  contactGroups: ContactGroup[];
+  couplingGroups: CouplingGroup[];
+  // The reference point node of each carried coupling, numbered after the new
+  // mesh's nodes: the caller appends them to the mesh.
+  referenceNodes: Node[];
   // Entries re-resolved on the new mesh.
   kept: number;
   // One line per entry, group or coupling that could not be carried.
   dropped: string[];
+  // What is set aside with a suppressed body, to come back with it.
+  waiting: WaitingGroups;
 }
 
 // Node ids of every CAD face on the new mesh's surface.
@@ -64,48 +86,210 @@ function nodesByCadFace(
   return out;
 }
 
-function whyNotCarried(entry: BcFaceEntry): string {
-  if (entry.cadFaceId !== undefined && entry.geometry === "edge")
-    return `CAD face ${entry.cadFaceId} is not on the new mesh's shell rim`;
-  if (entry.cadFaceId !== undefined)
-    return `CAD face ${entry.cadFaceId} is not on the new mesh's surface`;
-  if (entry.geometry === "edge") return "an edge pick";
-  if (entry.geometry === "point") return "a node pick";
-  return "not a whole CAD face";
+// Node ids of each side of every CAD face on the new mesh's surface, keyed
+// `face:solid`: the nodes of the face's triangles a tetrahedron of that body
+// owns (`owners`, two bodies per triangle, 0 for none: surfaceTriangleOwners).
+// A face between two bonded bodies has one set of nodes on both sides; on a
+// removed interface each side has its own (KOF-541).
+export function nodesByCadFaceSide(
+  surfaceTriangles: [number, number, number][],
+  surfaceFaceIds: number[],
+  owners: Uint32Array,
+): Map<string, number[]> {
+  const sets = new Map<string, Set<number>>();
+  surfaceTriangles.forEach((corners, at) => {
+    for (const body of [owners[2 * at], owners[2 * at + 1]]) {
+      if (body === 0) continue;
+      const side = `${surfaceFaceIds[at]}:${body}`;
+      let set = sets.get(side);
+      if (!set) {
+        set = new Set();
+        sets.set(side, set);
+      }
+      for (const node of corners) set.add(node);
+    }
+  });
+  return new Map(
+    [...sets].map(([side, set]) => [side, [...set].sort((p, q) => p - q)]),
+  );
 }
 
+// Whether any entry was picked on one side of an interface face: only then
+// does a re-mesh need the faces' sides (nodesByCadFaceSide), a pass over every
+// tetrahedron.
+function hasSideEntries(groups: {
+  bcGroups: NamedBcGroup[];
+  loadGroups: NamedLoadGroup[];
+  tieGroups: TieGroup[];
+  couplingGroups: CouplingGroup[];
+  contactGroups: ContactGroup[];
+}): boolean {
+  const entries = [
+    ...groups.bcGroups.flatMap((g) => g.faces),
+    ...groups.loadGroups.flatMap((g) => g.faces),
+    ...groups.couplingGroups.flatMap((g) => g.faces),
+    ...groups.tieGroups.flatMap((g) => [...g.facesA, ...g.facesB]),
+    ...groups.contactGroups.flatMap((g) => [...g.facesA, ...g.facesB]),
+  ];
+  return entries.some((entry) => entry.solidId !== undefined);
+}
+
+function sidesOf(
+  surfaceTriangles: [number, number, number][] | null,
+  surfaceFaceIds: number[] | null,
+  nodeIds: Set<number>,
+  elements: readonly Pick<Element, "id" | "type" | "nodeIds" | "propertyId">[],
+): Map<string, number[]> {
+  if (!surfaceTriangles || !surfaceFaceIds)
+    throw new Error(
+      "Cannot carry a pick on one side of an interface face: the new mesh has no surface triangles with CAD faces",
+    );
+  if (elements.length === 0)
+    throw new Error(
+      "Cannot carry a pick on one side of an interface face: no elements were given to tell the sides apart",
+    );
+  return nodesByCadFaceSide(
+    surfaceTriangles,
+    surfaceFaceIds,
+    surfaceTriangleOwners(nodeIds, elements, surfaceTriangles),
+  );
+}
+
+function whyNotCarried(entry: BcFaceEntry): string {
+  const text = tr(meshMessages);
+  if (entry.cadFaceId !== undefined && entry.geometry === "edge")
+    return text.notOnShellRim(entry.cadFaceId);
+  if (entry.cadFaceId !== undefined) return text.notOnSurface(entry.cadFaceId);
+  if (entry.geometry === "edge") return text.edgePick;
+  if (entry.geometry === "point") return text.nodePick;
+  return text.notWholeFace;
+}
+
+// The bodies a mesh left out as suppressed, and the bodies each CAD face
+// belongs to (two for a face between bodies): what is picked on a face of
+// suppressed bodies only waits for them (lib/waitingGroups).
+export interface SuppressedFaces {
+  bodies: ReadonlySet<number>;
+  faceBodies: ReadonlyMap<number, readonly number[]>;
+}
+
+const NONE_SUPPRESSED: SuppressedFaces = {
+  bodies: new Set(),
+  faceBodies: new Map(),
+};
+
 export function carryGroupsToMesh(
-  groups: {
-    bcGroups: NamedBcGroup[];
-    loadGroups: NamedLoadGroup[];
-    tieGroups: TieGroup[];
-    couplingGroups: CouplingGroup[];
-  },
+  groups: ModelGroups,
   surfaceTriangles: [number, number, number][] | null,
   surfaceFaceIds: number[] | null,
   nodeIds: Set<number>,
   // The rim nodes of each CAD face a shell collapsed (lib/shellRim) on the new
   // mesh.
   rimNodesByFace: Map<number, number[]> = new Map(),
+  // The facet nodes of each top and bottom face of a CAD mid-surface on the
+  // new mesh (lib/cadShell shellFaceNodes). A bottom face has no surface
+  // triangles of its own: its facets are the top face's.
+  shellFaceNodesByFace: Map<number, number[]> = new Map(),
+  // The new mesh's elements: an entry picked on one side of an interface face
+  // re-resolves to that body's side of the face (nodesByCadFaceSide). Needed
+  // only when such an entry exists.
+  elements: readonly Pick<
+    Element,
+    "id" | "type" | "nodeIds" | "propertyId"
+  >[] = [],
+  suppressed: SuppressedFaces = NONE_SUPPRESSED,
 ): CarriedGroups {
   const faceNodes =
     surfaceTriangles && surfaceFaceIds
       ? nodesByCadFace(surfaceTriangles, surfaceFaceIds, nodeIds)
       : new Map<number, number[]>();
+  for (const [face, nodes] of shellFaceNodesByFace) faceNodes.set(face, nodes);
+  const sideNodesByFace = hasSideEntries(groups)
+    ? sidesOf(surfaceTriangles, surfaceFaceIds, nodeIds, elements)
+    : new Map<string, number[]>();
+  const text = tr(meshMessages);
   const dropped: string[] = [];
   let kept = 0;
+
+  const nodesOf = (entry: BcFaceEntry): number[] | undefined =>
+    entry.cadFaceId === undefined
+      ? undefined
+      : entry.geometry === "edge"
+        ? rimNodesByFace.get(entry.cadFaceId)
+        : entry.solidId !== undefined
+          ? sideNodesByFace.get(`${entry.cadFaceId}:${entry.solidId}`)
+          : faceNodes.get(entry.cadFaceId);
+  // A whole CAD face the mesh does not have because its bodies are suppressed.
+  const onSuppressedBody = (entry: BcFaceEntry): boolean => {
+    if (entry.cadFaceId === undefined || nodesOf(entry) !== undefined)
+      return false;
+    const bodies =
+      entry.solidId !== undefined
+        ? [entry.solidId]
+        : suppressed.faceBodies.get(entry.cadFaceId);
+    return (
+      bodies !== undefined &&
+      bodies.length > 0 &&
+      bodies.every((body) => suppressed.bodies.has(body))
+    );
+  };
+
+  // Connections on a suppressed body wait whole, and so does whatever is
+  // picked on a waiting coupling's reference point.
+  const waitingCouplings = groups.couplingGroups.filter((c) =>
+    c.faces.some(onSuppressedBody),
+  );
+  const waitingPoints = new Set(waitingCouplings.map((c) => c.refNodeId));
+  const waits = (entry: BcFaceEntry): boolean =>
+    onSuppressedBody(entry) ||
+    (entry.nodeIds.length === 1 && waitingPoints.has(entry.nodeIds[0]));
+  const waitsWhole = (c: { facesA: BcFaceEntry[]; facesB: BcFaceEntry[] }) =>
+    [...c.facesA, ...c.facesB].some(onSuppressedBody);
+  const waiting: WaitingGroups = {
+    bcEntries: [],
+    loadEntries: [],
+    ties: groups.tieGroups.flatMap((group, at) =>
+      waitsWhole(group) ? [{ at, group }] : [],
+    ),
+    contacts: groups.contactGroups.flatMap((group, at) =>
+      waitsWhole(group) ? [{ at, group }] : [],
+    ),
+    couplings: groups.couplingGroups.flatMap((group, at) =>
+      waitingCouplings.includes(group) ? [{ at, group }] : [],
+    ),
+  };
+
+  // Old reference point node → the coupling it belonged to, and its new node
+  // when the coupling came across.
+  const referencePoints = new Map<
+    number,
+    { coupling: string; newId: number | null }
+  >();
+  const pointOf = (entry: BcFaceEntry) =>
+    entry.nodeIds.length === 1
+      ? referencePoints.get(entry.nodeIds[0])
+      : undefined;
 
   const carry = (owner: string, entries: BcFaceEntry[]): BcFaceEntry[] => {
     const out: BcFaceEntry[] = [];
     for (const entry of entries) {
-      const nodes =
-        entry.cadFaceId === undefined
-          ? undefined
-          : entry.geometry === "edge"
-            ? rimNodesByFace.get(entry.cadFaceId)
-            : faceNodes.get(entry.cadFaceId);
+      const point = pointOf(entry);
+      if (point !== undefined) {
+        if (point.newId === null) {
+          dropped.push(
+            text.droppedReferencePoint(owner, entry.label, point.coupling),
+          );
+          continue;
+        }
+        out.push({ ...entry, nodeIds: [point.newId] });
+        kept++;
+        continue;
+      }
+      const nodes = nodesOf(entry);
       if (!nodes) {
-        dropped.push(`${owner} ${entry.label} (${whyNotCarried(entry)})`);
+        dropped.push(
+          text.droppedEntry(owner, entry.label, whyNotCarried(entry)),
+        );
         continue;
       }
       out.push({ ...entry, nodeIds: nodes });
@@ -114,47 +298,115 @@ export function carryGroupsToMesh(
     return out;
   };
 
-  const bcGroups: NamedBcGroup[] = [];
-  for (const group of groups.bcGroups) {
-    const faces = carry(group.name, group.faces);
-    if (faces.length > 0) bcGroups.push({ ...group, faces });
-    else dropped.push(`${group.name} — nothing left to apply it to`);
+  // A support's or load's selections: those that wait are set aside with
+  // their place in the group, the rest are carried. A group whose selections
+  // all wait stays, applying to nothing until its body is back.
+  const carryGroup = <
+    G extends { id: number; name: string; faces: BcFaceEntry[] },
+  >(
+    group: G,
+    aside: WaitingEntry[],
+  ): G | null => {
+    const live: BcFaceEntry[] = [];
+    group.faces.forEach((entry, at) => {
+      if (waits(entry)) aside.push({ groupId: group.id, at, entry });
+      else live.push(entry);
+    });
+    const faces = carry(group.name, live);
+    if (faces.length > 0 || live.length < group.faces.length)
+      return { ...group, faces };
+    dropped.push(text.nothingToApplyTo(group.name));
+    return null;
+  };
+
+  // Couplings first: a support or load on a reference point follows the point.
+  let nextNodeId = nextReferenceNodeId(nodeIds, waitingCouplings);
+  const couplingGroups: CouplingGroup[] = [];
+  const referenceNodes: Node[] = [];
+  for (const coupling of groups.couplingGroups) {
+    if (waitingCouplings.includes(coupling)) continue;
+    const faces = carry(coupling.name, coupling.faces);
+    if (faces.length === 0) {
+      dropped.push(text.nothingToGrip(coupling.name));
+      referencePoints.set(coupling.refNodeId, {
+        coupling: coupling.name,
+        newId: null,
+      });
+      continue;
+    }
+    const refNodeId = nextNodeId++;
+    const [x, y, z] = coupling.point;
+    referenceNodes.push({ id: refNodeId, x, y, z });
+    referencePoints.set(coupling.refNodeId, {
+      coupling: coupling.name,
+      newId: refNodeId,
+    });
+    couplingGroups.push({ ...coupling, faces, refNodeId });
   }
-  const loadGroups: NamedLoadGroup[] = [];
-  for (const group of groups.loadGroups) {
-    const faces = carry(group.name, group.faces);
-    if (faces.length > 0) loadGroups.push({ ...group, faces });
-    else dropped.push(`${group.name} — nothing left to apply it to`);
-  }
+
+  const bcGroups = groups.bcGroups.flatMap(
+    (group) => carryGroup(group, waiting.bcEntries) ?? [],
+  );
+  const loadGroups = groups.loadGroups.flatMap(
+    (group) => carryGroup(group, waiting.loadEntries) ?? [],
+  );
   // A tie joins two surfaces; with either side gone there is nothing to join.
   const tieGroups: TieGroup[] = [];
   for (const tie of groups.tieGroups) {
-    const facesA = carry(`${tie.name} side A`, tie.facesA);
-    const facesB = carry(`${tie.name} side B`, tie.facesB);
+    if (waiting.ties.some((w) => w.group === tie)) continue;
+    const facesA = carry(text.tieSideA(tie.name), tie.facesA);
+    const facesB = carry(text.tieSideB(tie.name), tie.facesB);
     if (facesA.length > 0 && facesB.length > 0)
       tieGroups.push({ ...tie, facesA, facesB });
-    else dropped.push(`${tie.name} — a side has nothing left to tie`);
+    else dropped.push(text.nothingToTie(tie.name));
   }
-  for (const coupling of groups.couplingGroups)
-    dropped.push(
-      `${coupling.name} (its reference point was a node of the old mesh)`,
-    );
+  // So does a contact.
+  const contactGroups: ContactGroup[] = [];
+  for (const contact of groups.contactGroups) {
+    if (waiting.contacts.some((w) => w.group === contact)) continue;
+    const facesA = carry(text.tieSideA(contact.name), contact.facesA);
+    const facesB = carry(text.tieSideB(contact.name), contact.facesB);
+    if (facesA.length > 0 && facesB.length > 0)
+      contactGroups.push({ ...contact, facesA, facesB });
+    else dropped.push(text.nothingToTouch(contact.name));
+  }
 
-  return { bcGroups, loadGroups, tieGroups, kept, dropped };
+  return {
+    bcGroups,
+    loadGroups,
+    tieGroups,
+    contactGroups,
+    couplingGroups,
+    referenceNodes,
+    kept,
+    dropped,
+    waiting,
+  };
 }
 
-// One sentence for the mesh panel: what came across, and what the user has to
-// pick again. Null when there was nothing to carry.
+// One sentence for the mesh panel: what the user has to pick again, with what
+// came across beside it. Null when nothing was cleared: a group that kept its
+// faces leaves the user nothing to decide, and what is on a suppressed body is
+// suppressed with it, as the tree shows (KOF-633).
 export function remeshNotice(carried: CarriedGroups): string | null {
-  if (carried.kept === 0 && carried.dropped.length === 0) return null;
+  if (carried.dropped.length === 0) return null;
+  // A support or load picked only on suppressed bodies is suppressed with
+  // them, not kept.
+  const applied = (groups: { faces: unknown[] }[]) =>
+    groups.filter((group) => group.faces.length > 0).length;
   const groups =
-    carried.bcGroups.length +
-    carried.loadGroups.length +
-    carried.tieGroups.length;
-  const keptText =
-    groups > 0
-      ? `Kept ${groups} support/load/tie group${groups === 1 ? "" : "s"} on their CAD faces.`
-      : "No group could be kept on the new mesh.";
-  if (carried.dropped.length === 0) return keptText;
-  return `${keptText} Cleared — pick again: ${carried.dropped.join("; ")}.`;
+    applied(carried.bcGroups) +
+    applied(carried.loadGroups) +
+    carried.tieGroups.length +
+    carried.contactGroups.length;
+  const couplings = carried.couplingGroups.length;
+  const text = tr(meshMessages);
+  const keptGroups = groups > 0 ? text.keptGroups(groups) : null;
+  const keptCouplings = couplings > 0 ? text.keptCouplings(couplings) : null;
+  const kept =
+    keptGroups !== null && keptCouplings !== null
+      ? text.keptAndKept(keptGroups, keptCouplings)
+      : (keptGroups ?? keptCouplings);
+  const keptText = kept !== null ? text.keptOnFaces(kept) : text.noGroupKept;
+  return text.pickAgain(keptText, carried.dropped.join("; "));
 }

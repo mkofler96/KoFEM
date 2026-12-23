@@ -9,6 +9,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   inStage,
+  inStageAsync,
   splitStage,
   WorkerTaskError,
 } from "../../src/lib/workerError.ts";
@@ -48,8 +49,25 @@ describe("inStage and splitStage (worker side)", () => {
     });
   });
 
+  // A solve runs asynchronously (it can pause at the CG prompt), so its step
+  // must tag a rejection as well as a throw (KOF-418).
+  test("an asynchronous step that rejects names the step", async () => {
+    const original = new Error("PCG breakdown: p'Ap = 0");
+    let caught: unknown;
+    try {
+      await inStageAsync("solving", () => Promise.reject(original));
+    } catch (err) {
+      caught = err;
+    }
+    expect(splitStage(caught)).toEqual({ stage: "solving", error: original });
+  });
+
+  test("an asynchronous step that succeeds returns its value", async () => {
+    expect(await inStageAsync("solving", () => Promise.resolve(7))).toBe(7);
+  });
+
   test("an error outside any step has no step", () => {
-    const err = new Error("The solver worker is busy with another operation");
+    const err = new Error("The engine is not loaded yet");
     expect(splitStage(err)).toEqual({ stage: null, error: err });
   });
 });
@@ -89,7 +107,7 @@ describe("sendToWorker (page side)", () => {
 
   async function failedTask(answer: Record<string, unknown>) {
     const { sendToWorker } = await import("../../src/workers/sharedWorker.ts");
-    const task = sendToWorker("volume_mesh", {});
+    const task = sendToWorker("volume_mesh", {}, "mesh");
     const worker = FakeWorker.last;
     if (!worker) throw new Error("sharedWorker created no worker");
     const request = worker.posted.findLast((m) => m.type === "volume_mesh");

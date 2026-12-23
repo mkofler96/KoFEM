@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { changeExample, gotoApp } from "./fixtures/app";
 
 // Coverage for the TopBar "New analysis" button (issue #189): it confirms with
 // the user when work would be lost, then resets the store to a fresh session.
@@ -62,6 +62,7 @@ test("New analysis confirms, then clears the loaded analysis", async ({
   page,
 }) => {
   await loadExample(page);
+  await changeExample(page);
 
   let dialogMessage = "";
   page.on("dialog", async (dialog) => {
@@ -84,15 +85,14 @@ test("New analysis confirms, then clears the loaded analysis", async ({
     loadGroups: 0,
   } satisfies StoreSnapshot);
 
-  // Back to a fresh workspace: Untitled crumb and the import cards.
+  // Back to a fresh workspace: Untitled crumb and the start screen.
   await expect(page.getByText("Untitled")).toBeVisible();
-  await expect(
-    page.getByRole("button").filter({ hasText: "Import STEP" }),
-  ).toBeVisible();
+  await expect(page.getByTestId("start-screen")).toBeVisible();
 });
 
 test("dismissing the confirm keeps the current analysis", async ({ page }) => {
   await loadExample(page);
+  await changeExample(page);
 
   page.on("dialog", async (dialog) => {
     await dialog.dismiss();
@@ -121,5 +121,17 @@ test("with an empty workspace no confirmation is asked", async ({ page }) => {
   await page.getByRole("button", { name: "New analysis" }).click();
 
   expect(dialogFired).toBe(false);
+  expect((await readStore(page)).nodes).toBe(0);
+});
+
+test("an unchanged example is closed without a confirmation", async ({
+  page,
+}) => {
+  await loadExample(page);
+  page.on("dialog", (dialog) => {
+    throw new Error(`unexpected dialog: ${dialog.message()}`);
+  });
+  await page.getByRole("button", { name: "New analysis" }).click();
+  await expect(page.getByTestId("start-screen")).toBeVisible();
   expect((await readStore(page)).nodes).toBe(0);
 });

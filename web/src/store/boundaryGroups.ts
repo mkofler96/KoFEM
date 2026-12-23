@@ -26,14 +26,33 @@ export interface BcFaceEntry {
   // Absent on other edge picks, node and flood-fill picks, whose node sets
   // mean nothing on another mesh.
   cadFaceId?: number;
+  // The body (CAD solid) a whole CAD face was picked on, when that face lies
+  // between two bodies (an interface, lib/interfaces). Once the interface is
+  // removed each body has its own nodes on the face (KOF-541), so a re-mesh
+  // re-resolves the entry to its body's side of the face only. Absent on
+  // every other pick.
+  solidId?: number;
 }
 
 export interface NamedBcGroup {
   id: number;
   name: string; // e.g. "BC1"
   dofs: number[];
-  value: number;
+  // The prescribed displacement (or rotation) of each held direction, in the
+  // order of `dofs`: 0 holds it in place.
+  values: number[];
   faces: BcFaceEntry[];
+}
+
+// The one value a support holds all its directions at, or null when they
+// differ: a fixed support reads "Ux, Uy, Uz = 0", not one 0 per direction.
+export function sharedValue(
+  group: Pick<NamedBcGroup, "values">,
+): number | null {
+  const [first, ...rest] = group.values;
+  return first !== undefined && rest.every((value) => value === first)
+    ? first
+    : null;
 }
 
 // A load group's physical kind. "force" and "pressure" are applied to the solver
@@ -106,4 +125,13 @@ export function faceEntry(
   nextId: () => number,
 ): BcFaceEntry {
   return { ...face, id: nextId() };
+}
+
+// A name the user gave a group (KOF-339), trimmed. A blank name is refused:
+// the model tree, the panel title and the saved analysis file would have
+// nothing to tell the group by.
+export function validGroupName(raw: string): string {
+  const name = raw.trim();
+  if (name === "") throw new Error("A name can't be blank");
+  return name;
 }

@@ -10,32 +10,169 @@
 //! credit and BSD-3-Clause terms are retained in `../kofem-fem/NOTICE.md` and
 //! `../kofem-fem/LICENSE-MFEM`, also shipped beside the generated WASM module.
 
+mod axisymmetric_shell;
+mod beam;
+mod boundary_summary;
+mod contact;
+mod convergence;
+mod extrusion;
+mod failure;
+mod field;
+mod interface_split;
+mod large_deformation;
+mod mesh_estimate;
+mod mesh_statistics;
 mod mixed;
+mod moment;
+mod outline;
+mod plane;
+mod quality;
+mod report;
+mod rigid_body;
+mod section;
 mod shell;
 mod shellize;
+mod slab;
+mod statistics;
+mod stiffness;
 mod tie;
 mod topology;
+mod wall_bending;
 
+pub use beam::BeamModel;
+pub use boundary_summary::{
+    force_summary, moment_summary, pressure_summary, section_edge_length, selected_area,
+    ForceSummary, MomentSummary, PressureSummary, SelectedArea,
+};
+pub use contact::{
+    ContactPairs, ContactRun, ContactSolution, GeneralContactOptions, GeneralContactReport,
+};
+pub use convergence::{
+    clamped_free_wedge_exponent, extrapolate_to_zero_size, fit_convergence_rate,
+    relative_element_sizes, ConvergenceRate, ZeroSizeExtrapolation,
+};
+pub use extrusion::extrude_planar_surface;
+pub use failure::{record_panics, take_panic_message};
+pub use field::{check_field_expression, evaluate_field_expression};
+pub use large_deformation::{LargeDeformationRun, LargeDeformationSolution};
+pub use mesh_statistics::{
+    mesh_body_statistics, mesh_mean_edge_length, mesh_node_count, MeshBodyStatistics,
+};
 pub use mixed::MixedModel;
+pub use outline::{outer_faces, unique_edges, MeshOuterFaces};
+pub use plane::{PlaneModel, PlaneSettings, PLANE_STRESS_STRIDE};
+pub use quality::{tet_quality, TetMeshQuality};
+pub use report::{report_stats, report_stats_element_nodes};
+pub use rigid_body::{free_rigid_motions_js, FreeMotions};
 pub use shell::ShellModel;
 pub use shellize::{
     CoupledResult, CouplingInput, ExplicitCoupledResult, ShellSet, ShellTransitionResult,
     ShellizeInput,
 };
-pub use tie::{tie_mortar_weights, MortarSurface, MortarTies, Ties};
+pub use tie::{tie_mortar_weights, MasterFaces, MortarSurface, MortarTies, Ties};
 pub use topology::{TopologyRun, TopologySettings, TopologyStep};
 
+use kofem_fem::contact::ContactCg;
+use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatus};
 use kofem_fem::{
-    assemble_stiffness, prepare_coupled_static, prepare_static, prepare_tied_static, solve_static,
-    von_mises, AmgSettings, BoundaryFaces, CgSettings, CoupledReduction, Coupling, CouplingKind,
-    CsrMatrix, ElementOrder, FemError, Isotropic, PcgRun, PcgStatus, PreconditionerChoice,
-    PreparedCoupled, PreparedStatic, PreparedTied, StoppingRule, SurfaceLoadKind, TetMesh,
-    TieReport, VertexTies, DOFS_PER_NODE,
+    assemble_stiffness, corner_stress_tensors, fold_onto_vertices, fold_onto_vertices_at,
+    load_on_held_nodes, nodal_residual, prepare_coupled_static, prepare_static,
+    prepare_tied_static, solve_pcg_with, summarize_solid_reactions, summarize_solid_reactions_at,
+    von_mises, widen_translations, with_outward_normals, AmgSettings, BoundaryFaces, CgSettings,
+    CoupledReduction, Coupling, CouplingKind, ElementOrder, FemError, IcPreconditioner, Isotropic,
+    PcgRun, PcgStatus, PreconditionerChoice, PreparedCoupled, PreparedIc, PreparedTied,
+    ReactionSummary, ShellSurface, StoppingRule, SurfaceLoadKind, TetMesh, TieReport, ALL_DOFS,
+    DOFS_PER_NODE,
+};
+use kofem_fem::{
+    corner_stress_tensors_thermal, count_as_f64, index_as_u32, thermal_load,
+    thermal_strains_at_centres,
 };
 use wasm_bindgen::prelude::*;
 
+use stiffness::{Loan, Stiffness};
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = Reflect, js_name = set)]
+    fn reflect_set(target: &JsValue, key: &str, value: &str) -> bool;
+    #[wasm_bindgen(js_namespace = Reflect, js_name = set)]
+    fn reflect_set_u32s(target: &JsValue, key: &str, value: Vec<u32>) -> bool;
+    #[wasm_bindgen(js_namespace = Reflect, js_name = set)]
+    fn reflect_set_u8s(target: &JsValue, key: &str, value: Vec<u8>) -> bool;
+}
+
 fn to_js(error: &FemError) -> JsError {
-    JsError::new(&error.to_string())
+    with_class(JsError::new(&error.to_string()), error)
+}
+
+/// `js_error` with `error`'s class set on it as `failureClass` and, for a
+/// numerical failure, `numericalReason` (KOF-490): the app reads these, never
+/// the message.
+fn with_class(js_error: JsError, error: &FemError) -> JsError {
+    let class = error.class();
+    let target = JsValue::from(js_error.clone());
+    reflect_set(&target, "failureClass", class.category());
+    if let Some(reason) = class.reason() {
+        reflect_set(&target, "numericalReason", reason);
+    }
+    // The pairs a contact error is about, so the app names them as the user
+    // does (KOF-627): `contactPairs` indexes the pairs given, and
+    // `contactPairsAdded` is 1 for a pair the solve added.
+    if let FemError::ContactPair {
+        pairs,
+        added,
+        reason,
+    } = error
+    {
+        reflect_set_u32s(
+            &target,
+            "contactPairs",
+            pairs.iter().copied().map(index_as_u32).collect(),
+        );
+        reflect_set_u8s(
+            &target,
+            "contactPairsAdded",
+            added.iter().map(|&added| u8::from(added)).collect(),
+        );
+        reflect_set(&target, "contactPairReason", reason);
+    }
+    js_error
+}
+
+/// Values per support in a `supportReactions` result: force, moment about the
+/// centroid, centroid, held vertex count, outward normal.
+pub const REACTION_STRIDE: usize = 13;
+
+/// Values per held vertex at the end of a `supportReactions` result.
+pub const NODAL_STRIDE: usize = 10;
+
+/// A reaction summary as `supportReactions` returns it: `REACTION_STRIDE`
+/// values per support (Fx, Fy, Fz, Mx, My, Mz, the centroid x, y, z, the
+/// vertices it holds, its outward normal nx, ny, nz), then the applied force
+/// (3), the applied force on supported DOFs (3), the number of held vertices
+/// and `NODAL_STRIDE` values for each (support, x, y, z, Fx, Fy, Fz, nx, ny,
+/// nz). A normal is zero where there is no body surface.
+fn flatten_reactions(summary: &ReactionSummary) -> Vec<f64> {
+    let mut out = Vec::with_capacity(REACTION_STRIDE * summary.supports.len() + 7);
+    for support in &summary.supports {
+        out.extend_from_slice(&support.force);
+        out.extend_from_slice(&support.moment);
+        out.extend_from_slice(&support.centroid);
+        out.push(count_as_f64(support.vertices));
+        out.extend_from_slice(&support.normal);
+    }
+    out.extend_from_slice(&summary.applied);
+    out.extend_from_slice(&summary.applied_on_supports);
+    out.push(count_as_f64(summary.nodal.len()));
+    out.reserve(NODAL_STRIDE * summary.nodal.len());
+    for node in &summary.nodal {
+        out.push(count_as_f64(node.support));
+        out.extend_from_slice(&node.position);
+        out.extend_from_slice(&node.force);
+        out.extend_from_slice(&node.normal);
+    }
+    out
 }
 
 /// A solid solve's preconditioner, in words for the solve log.
@@ -65,14 +202,14 @@ fn parse_materials(materials: &[f64]) -> Result<Vec<Isotropic>, JsError> {
 }
 
 /// A validated linear-elastic model of tetrahedra and hexahedra, of linear or
-/// quadratic elements. DOFs are numbered 3·node + component, with the
-/// vertices as the first `vertexCount` nodes; a quadratic model appends one
-/// node per edge, then one per hex face and one per hex centre. Elements are
-/// numbered tets first, then hexes, as in the MFEM engine.
+/// quadratic elements. DOFs are numbered 3·node + component, with the vertices
+/// as the first `vertexCount` nodes; a quadratic model appends one node per
+/// edge, then one per hex face and one per hex centre. Elements are numbered
+/// tets first, then hexes.
 #[wasm_bindgen]
 pub struct ElasticModel {
     mesh: TetMesh,
-    stiffness: Option<CsrMatrix>,
+    stiffness: Stiffness,
     /// Built on the first surface load and kept for the next ones.
     boundary: Option<BoundaryFaces>,
 }
@@ -80,12 +217,11 @@ pub struct ElasticModel {
 #[wasm_bindgen]
 impl ElasticModel {
     /// `vertices`: x,y,z per vertex. `tets`: four vertex indices per
-    /// tetrahedron, `hexes`: eight per hexahedron in MFEM / CHEXA order (the
-    /// bottom face, then the top face above it) — corners only, for either
-    /// order; either may be empty. `material_of_element`: one index into
-    /// `materials` per element, tets first; `materials` holds (E, ν) pairs.
-    /// `order`: 1 (linear) or 2 (quadratic, with the extra nodes generated
-    /// here as in MFEM's order-2 space).
+    /// tetrahedron, `hexes`: eight per hexahedron in CHEXA order (the bottom
+    /// face, then the top face above it) — corners only, for either order;
+    /// either may be empty. `material_of_element`: one index into `materials`
+    /// per element, tets first; `materials` holds (E, ν) pairs. `order`: 1
+    /// (linear) or 2 (quadratic, with the extra nodes generated here).
     ///
     /// # Errors
     /// The first malformed array, index, element or material, or an order
@@ -114,7 +250,7 @@ impl ElasticModel {
             .map_err(|error| to_js(&error))?;
         Ok(ElasticModel {
             mesh,
-            stiffness: None,
+            stiffness: Stiffness::new(),
             boundary: None,
         })
     }
@@ -134,18 +270,84 @@ impl ElasticModel {
         self.mesh.vertex_count()
     }
 
-    /// Add the work-equivalent nodal forces of one surface load to `forces`
-    /// (3 per node), with the MFEM engine's semantics. `triangles` holds the
-    /// selected tet faces as vertex-index triples, `quadrilaterals` the
-    /// selected hex faces as quadruples; `kind` is `"pressure"`
-    /// (`values` = [p], positive pushing in), `"traction"` (force per area)
-    /// or `"force"` (total force, spread over the faces' area). `load` names
-    /// the load in errors. Returns how many selected faces are not on the
-    /// boundary (stale or interior selections), for the caller to report.
+    /// Node coordinates, x,y,z per node: the vertices, then (quadratic) the
+    /// edge midpoints, hex face centres and hex centres — the points to
+    /// evaluate a nodal field such as a temperature change at.
+    #[wasm_bindgen(getter, js_name = nodeCoordinates)]
+    #[must_use]
+    pub fn node_coordinates(&self) -> Vec<f64> {
+        self.mesh.node_coordinates().as_flattened().to_vec()
+    }
+
+    /// Equivalent nodal forces of a thermal strain, 3 per node like a force
+    /// vector, to add to the mechanical forces before the solve.
+    /// `alpha_per_element`: expansion coefficient (1/°C) of every element,
+    /// tets first, then hexes. `delta_t_per_node`: temperature change from
+    /// the stress-free state at every node (see `nodeCoordinates`).
     ///
     /// # Errors
-    /// A malformed face list or value array, an unknown kind, or a load that
-    /// matches no boundary face or spreads a force over zero area.
+    /// An array of the wrong length or a value that is not finite.
+    #[wasm_bindgen(js_name = thermalLoad)]
+    pub fn thermal_load(
+        &self,
+        alpha_per_element: &[f64],
+        delta_t_per_node: &[f64],
+    ) -> Result<Vec<f64>, JsError> {
+        thermal_load(&self.mesh, alpha_per_element, delta_t_per_node).map_err(|error| to_js(&error))
+    }
+
+    /// The corner stress tensors as `stressTensors` gives them, with the
+    /// thermal strain of `alphaPerElement` (1/°C) and `deltaTPerNode` (°C)
+    /// removed: σ = D·(ε − α·ΔT·I).
+    ///
+    /// # Errors
+    /// A displacement, expansion or temperature array that does not fit the
+    /// mesh, or a value that is not finite.
+    #[wasm_bindgen(js_name = stressTensorsThermal)]
+    pub fn stress_tensors_thermal(
+        &self,
+        displacements: &[f64],
+        alpha_per_element: &[f64],
+        delta_t_per_node: &[f64],
+    ) -> Result<Vec<f64>, JsError> {
+        corner_stress_tensors_thermal(
+            &self.mesh,
+            displacements,
+            alpha_per_element,
+            delta_t_per_node,
+        )
+        .map(|tensors| tensors.into_iter().flatten().collect())
+        .map_err(|error| to_js(&error))
+    }
+
+    /// The free thermal strain α·ΔT of every element (tets, then hexes) at its
+    /// centre, where stresses are recovered: each normal strain component, to
+    /// subtract before applying the elasticity matrix (`σ = D·(ε − ε_th)`).
+    /// Inputs as for `thermalLoad`.
+    ///
+    /// # Errors
+    /// An array of the wrong length or a value that is not finite.
+    #[wasm_bindgen(js_name = thermalStrains)]
+    pub fn thermal_strains(
+        &self,
+        alpha_per_element: &[f64],
+        delta_t_per_node: &[f64],
+    ) -> Result<Vec<f64>, JsError> {
+        thermal_strains_at_centres(&self.mesh, alpha_per_element, delta_t_per_node)
+            .map_err(|error| to_js(&error))
+    }
+
+    /// Add the work-equivalent nodal forces of one surface load to `forces`
+    /// (3 per node), as `kofem_fem::surface` defines them. `triangles` holds the
+    /// selected tet faces as vertex-index triples, `quadrilaterals` the
+    /// selected hex faces as quadruples; `kind` is `"pressure"`
+    /// (`values` = [p], positive pushing in), `"traction"` (force per area) or `"force"`
+    /// (total force, spread over the faces' area). `load` names the load in
+    /// errors.
+    ///
+    /// # Errors
+    /// A malformed face list or value array, an unknown kind, or a load with
+    /// a face off the boundary or a force spread over zero area.
     #[wasm_bindgen(js_name = addSurfaceLoad)]
     pub fn add_surface_load(
         &mut self,
@@ -155,71 +357,19 @@ impl ElasticModel {
         quadrilaterals: &[u32],
         kind: &str,
         values: &[f64],
-    ) -> Result<usize, JsError> {
-        if !triangles.len().is_multiple_of(3) {
-            return Err(JsError::new(&format!(
-                "surface load {load}: {} triangle indices are not vertex triples",
-                triangles.len()
-            )));
-        }
-        if !quadrilaterals.len().is_multiple_of(4) {
-            return Err(JsError::new(&format!(
-                "surface load {load}: {} quadrilateral indices are not vertex quadruples",
-                quadrilaterals.len()
-            )));
-        }
-        let vector = |values: &[f64]| -> Result<[f64; 3], JsError> {
-            <[f64; 3]>::try_from(values).map_err(|_| {
-                JsError::new(&format!(
-                    "surface load {load} ({kind}): expected 3 components, got {}",
-                    values.len()
-                ))
-            })
-        };
-        let parsed = match kind {
-            "pressure" => match values {
-                [pressure] => SurfaceLoadKind::Pressure(*pressure),
-                _ => {
-                    return Err(JsError::new(&format!(
-                        "surface load {load} (pressure): expected 1 value, got {}",
-                        values.len()
-                    )))
-                }
-            },
-            "traction" => SurfaceLoadKind::Traction(vector(values)?),
-            "force" => SurfaceLoadKind::Force(vector(values)?),
-            other => {
-                return Err(JsError::new(&format!(
-                    "surface load {load}: unknown kind \"{other}\"; expected \"pressure\", \
-                     \"traction\" or \"force\""
-                )))
-            }
-        };
-        let vertex_count = self.mesh.vertex_count();
-        if let Some(&vertex) = triangles
-            .iter()
-            .chain(quadrilaterals)
-            .find(|&&vertex| vertex as usize >= vertex_count)
-        {
-            return Err(JsError::new(&format!(
-                "surface load {load}: face vertex {vertex} is out of range (the mesh has \
-                 {vertex_count} vertices)"
-            )));
-        }
-        let boundary = self
-            .boundary
-            .get_or_insert_with(|| BoundaryFaces::new(&self.mesh));
-        let report = boundary
-            .apply(
-                &self.mesh,
+    ) -> Result<(), JsError> {
+        add_surface_load(
+            &self.mesh,
+            &mut self.boundary,
+            forces,
+            SurfaceLoadInput {
                 load,
-                triangles.as_chunks::<3>().0,
-                quadrilaterals.as_chunks::<4>().0,
-                parsed,
-                forces,
-            )
-            .map_err(|error| to_js(&error))?;
-        Ok(report.unmatched)
+                triangles,
+                quadrilaterals,
+                kind,
+                values,
+            },
+        )
     }
 
     /// Von Mises stress of every element (tets, then hexes), at its centre,
@@ -232,17 +382,160 @@ impl ElasticModel {
         von_mises(&self.mesh, displacements).map_err(|error| to_js(&error))
     }
 
+    /// The stress tensor of every element (tets, then hexes) at each of its
+    /// corner vertices in its node order (four per tet, eight per hex), six
+    /// values each: σxx, σyy, σzz, τxy, τyz, τzx in global axes.
+    ///
+    /// # Errors
+    /// A displacement array that does not fit the mesh.
+    #[wasm_bindgen(js_name = stressTensors)]
+    pub fn stress_tensors(&self, displacements: &[f64]) -> Result<Vec<f64>, JsError> {
+        corner_stress_tensors(&self.mesh, displacements)
+            .map(|tensors| tensors.into_iter().flatten().collect())
+            .map_err(|error| to_js(&error))
+    }
+
+    /// The reaction of each support for a solution of this model and the
+    /// `forces` its solve took (3 per node, or 6 per node for a coupled
+    /// solve), with the applied loads to check them against. `owners` holds
+    /// 6 values per vertex, the support (0..`supports`) that holds each DOF
+    /// or −1. The layout of the result is `REACTION_STRIDE` values per
+    /// support, then the applied force and the applied force on supported
+    /// DOFs (`kofem_fem::reactions`). A coupled or tied solve's reactions go
+    /// through its reduction, a large-deformation solve's from its internal
+    /// force, with its moments taken where the forces act, in the deformed
+    /// configuration (the centroids and nodal positions stay undeformed, for
+    /// drawing); a quadratic model's edge, face and centre nodes
+    /// fold onto the vertices.
+    ///
+    /// # Errors
+    /// Missing assembly, or a solution, forces or owners that do not fit.
+    #[wasm_bindgen(js_name = supportReactions)]
+    pub fn support_reactions(
+        &self,
+        solution: &ElasticSolution,
+        forces: &[f64],
+        owners: &[i32],
+        supports: usize,
+    ) -> Result<Vec<f64>, JsError> {
+        let wide_forces = if forces.len() == self.mesh.dof_count() {
+            widen_translations(forces)
+        } else {
+            forces.to_vec()
+        };
+        // The contact's push on a node is balanced by the solution as a load
+        // is, not by the support that holds the node.
+        let pushed = match &solution.contact_force {
+            Some(contact) => {
+                if contact.len() != forces.len() {
+                    return Err(JsError::new(&format!(
+                        "support reactions: {} contact forces for {} forces",
+                        contact.len(),
+                        forces.len()
+                    )));
+                }
+                forces
+                    .iter()
+                    .zip(contact)
+                    .map(|(force, push)| force + push)
+                    .collect()
+            }
+            None => forces.to_vec(),
+        };
+        let wide_pushed = if pushed.len() == self.mesh.dof_count() {
+            widen_translations(&pushed)
+        } else {
+            pushed.clone()
+        };
+        let residual = match &solution.internal_force {
+            Some(internal_force) => {
+                if internal_force.len() != forces.len() {
+                    return Err(JsError::new(&format!(
+                        "support reactions: {} forces for a large-deformation solve of {} DOFs",
+                        forces.len(),
+                        internal_force.len()
+                    )));
+                }
+                widen_translations(
+                    &internal_force
+                        .iter()
+                        .zip(&pushed)
+                        .map(|(internal, force)| internal - force)
+                        .collect::<Vec<_>>(),
+                )
+            }
+            None => {
+                self.stiffness
+                    .with("supportReactions", |stiffness| match &solution.reduction {
+                        Some(reduction) => reduction
+                            .reactions(stiffness, &solution.full_dofs, &wide_pushed)
+                            .map_err(|error| to_js(&error)),
+                        None => Ok(widen_translations(
+                            &nodal_residual(stiffness, &solution.full_dofs, &pushed)
+                                .map_err(|error| to_js(&error))?,
+                        )),
+                    })?
+            }
+        };
+        let loads = fold_onto_vertices(&self.mesh, &wide_forces).map_err(|error| to_js(&error))?;
+        let mut summary = if solution.internal_force.is_some() {
+            // A large deformation balances its forces where they act.
+            let deformed = self.deformed_nodes(&solution.full_dofs)?;
+            let reactions = fold_onto_vertices_at(&self.mesh, &residual, &deformed)
+                .map_err(|error| to_js(&error))?;
+            summarize_solid_reactions_at(
+                &self.mesh,
+                &deformed[..self.mesh.vertex_count()],
+                &reactions,
+                &loads,
+                owners,
+                supports,
+            )
+        } else {
+            let reactions =
+                fold_onto_vertices(&self.mesh, &residual).map_err(|error| to_js(&error))?;
+            summarize_solid_reactions(&self.mesh, &reactions, &loads, owners, supports)
+        }
+        .map_err(|error| to_js(&error))?;
+        // Counted before folding: a free edge node's load is not on a support
+        // because one of its ends is.
+        summary.applied_on_supports =
+            load_on_held_nodes(&self.mesh, &wide_forces, owners).map_err(|error| to_js(&error))?;
+        // A reaction is drawn on the outer side of the surface it acts on.
+        Ok(flatten_reactions(&with_outward_normals(
+            summary, &self.mesh,
+        )))
+    }
+
+    /// Where every node is once moved by `displacements` (3 per node).
+    fn deformed_nodes(&self, displacements: &[f64]) -> Result<Vec<[f64; 3]>, JsError> {
+        if displacements.len() != self.mesh.dof_count() {
+            return Err(JsError::new(&format!(
+                "support reactions: {} displacements for {} DOFs",
+                displacements.len(),
+                self.mesh.dof_count()
+            )));
+        }
+        Ok(self
+            .mesh
+            .node_coordinates()
+            .iter()
+            .zip(displacements.as_chunks::<3>().0)
+            .map(|(point, motion)| std::array::from_fn(|axis| point[axis] + motion[axis]))
+            .collect())
+    }
+
     /// Assemble the global stiffness matrix; returns its non-zero count.
     pub fn assemble(&mut self) -> usize {
         let matrix = assemble_stiffness(&self.mesh);
         let nnz = matrix.nnz();
-        self.stiffness = Some(matrix);
+        self.stiffness.set(matrix);
         nnz
     }
 
     /// Solve K·u = f with the given DOFs (3·node + component) prescribed. On
-    /// a quadratic model, conditions on both ends of an edge extend to its
-    /// edge node, as in the MFEM engine.
+    /// a quadratic model, conditions on every corner of a boundary face extend
+    /// to the face's edge and face nodes (`kofem_fem::prepare_static`).
     ///
     /// # Errors
     /// Missing assembly, malformed constraints or forces, or a solve that
@@ -254,26 +547,21 @@ impl ElasticModel {
         forces: &[f64],
         options: &SolveOptions,
     ) -> Result<ElasticSolution, JsError> {
-        let assembled = self
-            .stiffness
-            .as_ref()
-            .ok_or_else(|| JsError::new("assemble() must be called before solve()"))?;
-        let solution = solve_static(
-            &self.mesh,
-            assembled,
-            fixed_dofs,
-            fixed_values,
-            forces,
-            options.settings,
-            options.preconditioner,
-        )
-        .map_err(|error| to_js(&error))?;
+        let mut loan = self.lend_prepared("solve", fixed_dofs, fixed_values, forces, options)?;
+        let prepared = loan.get_mut()?;
+        let (displacements, outcome) =
+            solve_pcg_with(prepared.system.as_mut(), &prepared.rhs, options.settings)
+                .map_err(|error| to_js(&error))?;
         Ok(ElasticSolution {
-            displacements: solution.displacements,
-            iterations: solution.iterations,
-            relative_residual: solution.relative_residual,
-            unused_vertices: solution.unused_vertices,
-            level_sizes: solution.levels.iter().map(|level| level.unknowns).collect(),
+            full_dofs: displacements.clone(),
+            displacements,
+            iterations: outcome.iterations,
+            relative_residual: outcome.relative_residual,
+            unused_vertices: prepared.unused_vertices,
+            level_sizes: prepared.levels.iter().map(|level| level.unknowns).collect(),
+            reduction: None,
+            internal_force: None,
+            contact_force: None,
         })
     }
 
@@ -294,22 +582,12 @@ impl ElasticModel {
         forces: &[f64],
         options: &SolveOptions,
     ) -> Result<SolveRun, JsError> {
-        let assembled = self
-            .stiffness
-            .as_ref()
-            .ok_or_else(|| JsError::new("assemble() must be called before startSolve()"))?;
-        let mut prepared = prepare_static(
-            &self.mesh,
-            assembled,
-            fixed_dofs,
-            fixed_values,
-            forces,
-            options.preconditioner,
-        )
-        .map_err(|error| to_js(&error))?;
+        let mut prepared =
+            self.lend_prepared("startSolve", fixed_dofs, fixed_values, forces, options)?;
+        let system = prepared.get_mut()?;
         let run = PcgRun::start(
-            prepared.system.as_mut(),
-            &prepared.rhs,
+            system.system.as_mut(),
+            &system.rhs,
             options.settings.relative_tolerance,
             options.settings.stopping,
         )
@@ -324,16 +602,15 @@ impl ElasticModel {
         })
     }
 
-    /// As `startSolve`, for a model with surface-to-point couplings (the
-    /// engine's `solve_coupled` on an all-solid model). Constraints and
-    /// forces use 6 DOFs per node (6·node + component, components 3..5 the
-    /// rotations), over the vertices and then, on a quadratic model, the edge
-    /// nodes: `forces` has one entry per such DOF, and a rotation is fixed,
-    /// prescribed or loaded on a coupling reference point only. Couplings
-    /// and supports name vertices; on a quadratic model they reach the edge
-    /// nodes as `kofem_fem::coupled_static` describes. The run's solution has
-    /// 3 translations per node, the reference points' rotations solved but
-    /// not returned.
+    /// As `startSolve`, for a model with surface-to-point couplings.
+    /// Constraints and forces use 6 DOFs per node (6·node + component,
+    /// components 3..5 the rotations), over the vertices and then, on a
+    /// quadratic model, the edge nodes: `forces` has one entry per such DOF,
+    /// and a rotation is fixed, prescribed or loaded on a coupling reference
+    /// point only. Couplings and supports name vertices; on a quadratic model
+    /// they reach the edge nodes as `kofem_fem::coupled_static` describes. The
+    /// run's solution has 3 translations per node, the reference points'
+    /// rotations solved but not returned.
     ///
     /// # Errors
     /// Missing assembly, malformed couplings, constraints
@@ -348,23 +625,21 @@ impl ElasticModel {
         forces: &[f64],
         options: &SolveOptions,
     ) -> Result<SolveRun, JsError> {
-        let assembled = self
-            .stiffness
-            .as_ref()
-            .ok_or_else(|| JsError::new("assemble() must be called before startCoupledSolve()"))?;
         let PreparedCoupled {
             mut prepared,
             reduction,
-        } = prepare_coupled_static(
-            &self.mesh,
-            assembled,
-            &couplings.couplings,
-            fixed_dofs,
-            fixed_values,
-            forces,
-            options.preconditioner,
-        )
-        .map_err(|error| to_js(&error))?;
+        } = self.stiffness.with("startCoupledSolve", |assembled| {
+            prepare_coupled_static(
+                &self.mesh,
+                assembled,
+                &couplings.couplings,
+                fixed_dofs,
+                fixed_values,
+                forces,
+                options.preconditioner,
+            )
+            .map_err(|error| to_js(&error))
+        })?;
         let run = PcgRun::start(
             prepared.system.as_mut(),
             &prepared.rhs,
@@ -373,7 +648,7 @@ impl ElasticModel {
         )
         .map_err(|error| to_js(&error))?;
         Ok(SolveRun {
-            prepared,
+            prepared: Loan::owned(prepared),
             run,
             preconditioner: preconditioner_name(options.preconditioner).to_owned(),
             reduction: Some(reduction),
@@ -403,33 +678,26 @@ impl ElasticModel {
         forces: &[f64],
         options: &SolveOptions,
     ) -> Result<SolveRun, JsError> {
-        let assembled = self
-            .stiffness
-            .as_ref()
-            .ok_or_else(|| JsError::new("assemble() must be called before startTiedSolve()"))?;
-        let vertex_ties = VertexTies::new(
-            self.mesh.vertex_count(),
-            &ties.slaves,
-            &ties.offsets,
-            &ties.masters,
-            &ties.weights,
-        )
-        .and_then(|vertex_ties| vertex_ties.with_interfaces(&ties.interfaces))
-        .map_err(|error| to_js(&error))?;
+        self.stiffness.with("startTiedSolve", |_| Ok(()))?;
+        let vertex_ties = ties
+            .vertex_ties(self.mesh.vertex_count())
+            .map_err(|error| to_js(&error))?;
         let PreparedTied {
             mut prepared,
             reduction,
             report,
-        } = prepare_tied_static(
-            &self.mesh,
-            assembled,
-            &vertex_ties,
-            fixed_dofs,
-            fixed_values,
-            forces,
-            options.preconditioner,
-        )
-        .map_err(|error| to_js(&error))?;
+        } = self.stiffness.with("startTiedSolve", |assembled| {
+            prepare_tied_static(
+                &self.mesh,
+                assembled,
+                &vertex_ties,
+                fixed_dofs,
+                fixed_values,
+                forces,
+                options.preconditioner,
+            )
+            .map_err(|error| to_js(&error))
+        })?;
         let run = PcgRun::start(
             prepared.system.as_mut(),
             &prepared.rhs,
@@ -438,7 +706,7 @@ impl ElasticModel {
         )
         .map_err(|error| to_js(&error))?;
         Ok(SolveRun {
-            prepared,
+            prepared: Loan::owned(prepared),
             run,
             preconditioner: preconditioner_name(options.preconditioner).to_owned(),
             reduction: Some(reduction),
@@ -446,11 +714,146 @@ impl ElasticModel {
             tie_report: Some(report),
         })
     }
+
+    /// Hexes solved as transition elements (`kofem_fem::transition`): each
+    /// has a face that meets two tet triangles.
+    #[wasm_bindgen(getter, js_name = transitionElements)]
+    #[must_use]
+    pub fn transition_elements(&self) -> usize {
+        let mut hexes: Vec<usize> = self
+            .mesh
+            .interface_faces()
+            .iter()
+            .map(|face| face.hex)
+            .collect();
+        hexes.dedup();
+        hexes.len()
+    }
 }
 
-/// Couplings for `ElasticModel.startCoupledSolve` and
-/// `MixedModel.startSolve`, in the CSR layout of the engine's
-/// `solve_coupled`: coupling k ties vertex `reference[k]` to vertices
+#[wasm_bindgen]
+impl ElasticModel {
+    /// Solve with frictionless contact between the surface pairs `contacts`
+    /// (`kofem_fem::contact`), on linear or quadratic elements, with the
+    /// constraint ties
+    /// `ties` (an empty table for none) and constraints and forces as for
+    /// `startSolve`, 3 per node. With `general`, also contact between and
+    /// within every solid body wherever their surfaces meet
+    /// (`kofem_fem::general_contact`), the picked pairs taking precedence.
+    /// `finite_sliding` holds a flag per pair: 1 takes its pairing anew on
+    /// the displaced surfaces (`kofem_fem::contact::Sliding::Finite`), 0 once,
+    /// on the undeformed geometry; general contact's pairs slide as its
+    /// options say.
+    /// Returns a run the caller advances in steps; each correction solve
+    /// stops at the options' tolerance and fails after their iteration
+    /// budget, and the active set must settle within `max_iterations`
+    /// iterations. The out-of-balance force is held to the same tolerance as
+    /// each correction.
+    ///
+    /// # Errors
+    /// Missing assembly, a contact pair whose sides name no boundary face or
+    /// do not face each other, malformed ties,
+    /// constraints or forces, or a zero iteration limit.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the tied solve's inputs plus the contact pairs, their iteration limit and sliding"
+    )]
+    #[wasm_bindgen(js_name = startContactSolve)]
+    pub fn start_contact_solve(
+        &mut self,
+        contacts: &ContactPairs,
+        ties: &Ties,
+        fixed_dofs: &[u32],
+        fixed_values: &[f64],
+        forces: &[f64],
+        options: &SolveOptions,
+        max_iterations: usize,
+        finite_sliding: &[u8],
+        general: Option<GeneralContactOptions>,
+    ) -> Result<ContactRun, JsError> {
+        let picked_sliding = contact::picked_sliding(finite_sliding)?;
+        let stiffness = self
+            .stiffness
+            .with("startContactSolve", |assembled| Ok(assembled.clone()))?;
+        let vertex_ties = if ties.slaves.is_empty() {
+            None
+        } else {
+            Some(
+                ties.vertex_ties(self.mesh.vertex_count())
+                    .map_err(|error| to_js(&error))?,
+            )
+        };
+        let solver = match general {
+            None => ContactCg::from_picked_surfaces(
+                &self.mesh,
+                &contacts.sides,
+                vertex_ties,
+                options.settings,
+                options.preconditioner,
+            )
+            .and_then(|solver| solver.with_sliding(&picked_sliding)),
+            Some(general) => general.settings(&self.mesh).and_then(|settings| {
+                ContactCg::general(
+                    &self.mesh,
+                    &contacts.sides,
+                    vertex_ties,
+                    settings,
+                    options.settings,
+                    options.preconditioner,
+                )?
+                .with_sliding(&picked_sliding)?
+                .with_found_sliding(general.sliding())
+            }),
+        }
+        .map_err(|error| to_js(&error))?;
+        let run = NewtonRun::start(
+            LinearElastic::new(stiffness),
+            solver,
+            &self.mesh,
+            fixed_dofs,
+            fixed_values,
+            forces,
+            NewtonSettings {
+                increments: 1,
+                max_iterations,
+                tolerance: options.settings.relative_tolerance,
+            },
+        )
+        .map_err(|error| to_js(&error))?;
+        Ok(ContactRun {
+            run,
+            unheld: None,
+            travel: None,
+            status: NewtonStatus::Solving {
+                increment: 1,
+                iteration: 1,
+                cg_iterations: 0,
+            },
+            preconditioner: preconditioner_name(options.preconditioner).to_owned(),
+            vertex_count: self.mesh.vertex_count(),
+        })
+    }
+}
+
+/// The DOF mask of kinematic coupling `index`: bits 0..5 are the DOFs
+/// u, v, w, θx, θy, θz.
+///
+/// # Errors
+/// A mask with a bit outside 0..5.
+fn kinematic_dof_mask(index: usize, mask: u32) -> Result<u8, JsError> {
+    u8::try_from(mask)
+        .ok()
+        .filter(|mask| mask & !ALL_DOFS == 0)
+        .ok_or_else(|| {
+            JsError::new(&format!(
+                "coupling {index}: DOF mask {mask:#x} sets a bit outside bits 0..5 \
+                 (u, v, w, θx, θy, θz)"
+            ))
+        })
+}
+
+/// Couplings for `ElasticModel.startCoupledSolve` and `MixedModel.startSolve`,
+/// in CSR layout: coupling k ties vertex `reference[k]` to vertices
 /// `nodes[offsets[k]..offsets[k + 1]]`.
 #[wasm_bindgen]
 pub struct Couplings {
@@ -459,11 +862,13 @@ pub struct Couplings {
 
 #[wasm_bindgen]
 impl Couplings {
-    /// `kinds[k]`: the engine's `mpc` codes — 0 distributing (RBE3), 1 relaxed
+    /// `kinds[k]`: the coupling kind codes — 0 distributing (RBE3), 1 relaxed
     /// shell-to-solid MPC with rotation transfer `relaxation`, 2 kinematic
-    /// (RBE2), 3 shell footprint; 1 and 3 tie shells to solids and need shell
-    /// elements. `dof_masks[k]`: the DOFs (bits 0..5) a kinematic coupling
-    /// ties. `weights`: one per coupled node, or empty for equal weights.
+    /// (RBE2), 3 shell footprint, 4 distributing over a surface (RBE3 whose
+    /// nodes the solve weights by their share of the picked faces' area); 1 and
+    /// 3 tie shells to solids and need shell elements. `dof_masks[k]`: the DOFs
+    /// (bits 0..5) a kinematic coupling ties. `weights`: one per coupled node,
+    /// or empty for equal weights.
     ///
     /// # Errors
     /// Arrays that disagree in length, offsets that do not partition
@@ -511,13 +916,14 @@ impl Couplings {
                 0 => CouplingKind::Distributing,
                 1 => CouplingKind::RelaxedMpc { relaxation },
                 2 => CouplingKind::Kinematic {
-                    dof_mask: u8::try_from(dof_masks[index] & 0x3f).unwrap_or(0),
+                    dof_mask: kinematic_dof_mask(index, dof_masks[index])?,
                 },
                 3 => CouplingKind::ShellFootprint,
+                4 => CouplingKind::DistributingSurface,
                 code => {
                     return Err(JsError::new(&format!(
                         "coupling {index}: unknown kind {code} (0 distributing, 1 relaxed MPC, \
-                         2 kinematic, 3 shell footprint)"
+                         2 kinematic, 3 shell footprint, 4 distributing over a surface)"
                     )))
                 }
             };
@@ -546,6 +952,37 @@ impl Couplings {
     }
 }
 
+impl ElasticModel {
+    /// The model's matrix, lent to an uncoupled load case set up for CG.
+    fn lend_prepared(
+        &self,
+        caller: &str,
+        fixed_dofs: &[u32],
+        fixed_values: &[f64],
+        forces: &[f64],
+        options: &SolveOptions,
+    ) -> Result<Loan, JsError> {
+        let matrix = self.stiffness.lend(caller)?;
+        match prepare_static(
+            &self.mesh,
+            matrix,
+            fixed_dofs,
+            fixed_values,
+            forces,
+            options.preconditioner,
+        ) {
+            Ok(prepared) => Ok(self.stiffness.loan(prepared)),
+            Err(error) => {
+                // The set-up consumed the matrix before it failed (a
+                // multigrid that finds the model under-constrained); assemble
+                // it again so the model stays as it was, then report.
+                self.stiffness.set(assemble_stiffness(&self.mesh));
+                Err(to_js(&error))
+            }
+        }
+    }
+}
+
 /// What a run's solution holds once expanded through the coupling
 /// reduction (a run without one returns its solution as it is).
 #[derive(Clone, Copy)]
@@ -561,7 +998,9 @@ enum RunOutput {
 /// `startCoupledSolve`, `ShellModel.startSolve` or `MixedModel.startSolve`).
 #[wasm_bindgen]
 pub struct SolveRun {
-    prepared: PreparedStatic,
+    /// The system; on an uncoupled solve, the model's matrix on loan, given
+    /// back when the run is finished or freed.
+    prepared: Loan,
     run: PcgRun,
     /// The preconditioner, in words for the solve log.
     preconditioner: String,
@@ -582,7 +1021,7 @@ impl SolveRun {
         let until = self.run.iterations().saturating_add(steps);
         let status = self
             .run
-            .advance(self.prepared.system.as_mut(), until)
+            .advance(self.prepared.get_mut()?.system.as_mut(), until)
             .map_err(|error| to_js(&error))?;
         Ok(status == PcgStatus::Converged)
     }
@@ -608,8 +1047,8 @@ impl SolveRun {
     }
 
     /// Whether the residual still fell over the last `window` iterations
-    /// (at most 100), i.e. whether more iterations are worth offering. The
-    /// MFEM engine's rule for its "continue solving?" prompt.
+    /// (at most 100), i.e. whether more iterations are worth offering: the rule of
+    /// the "continue solving?" prompt.
     #[wasm_bindgen(js_name = stillDescending)]
     #[must_use]
     pub fn still_descending(&self, window: usize) -> bool {
@@ -648,13 +1087,17 @@ impl SolveRun {
 
     /// Unknowns per multigrid level, finest first; empty for Gauss–Seidel.
     #[wasm_bindgen(getter, js_name = levelSizes)]
-    #[must_use]
-    pub fn level_sizes(&self) -> Vec<usize> {
-        self.prepared
+    ///
+    /// # Errors
+    /// None while the run exists: only a finished run has no system.
+    pub fn level_sizes(&self) -> Result<Vec<usize>, JsError> {
+        Ok(self
+            .prepared
+            .get()?
             .levels
             .iter()
             .map(|level| level.unknowns)
-            .collect()
+            .collect())
     }
 
     /// The solution, once converged. Consumes the run.
@@ -662,14 +1105,16 @@ impl SolveRun {
     /// # Errors
     /// The run has not converged.
     pub fn finish(self) -> Result<ElasticSolution, JsError> {
-        let level_sizes = self.level_sizes();
-        let unused_vertices = self.prepared.unused_vertices;
+        let level_sizes = self.level_sizes()?;
+        let unused_vertices = self.prepared.get()?.unused_vertices;
         let (solution, outcome) = self.run.into_solution().map_err(|error| to_js(&error))?;
+        let full_dofs = match &self.reduction {
+            None => solution,
+            Some(reduction) => reduction.expand(&solution),
+        };
         let displacements = match (&self.reduction, self.output) {
-            (None, _) => solution,
-            (Some(reduction), RunOutput::AllDofs) => reduction.expand(&solution),
-            (Some(reduction), RunOutput::Translations) => reduction
-                .expand(&solution)
+            (None, _) | (Some(_), RunOutput::AllDofs) => full_dofs.clone(),
+            (Some(_), RunOutput::Translations) => full_dofs
                 .as_chunks::<DOFS_PER_NODE>()
                 .0
                 .iter()
@@ -682,8 +1127,49 @@ impl SolveRun {
             relative_residual: outcome.relative_residual,
             unused_vertices,
             level_sizes,
+            full_dofs,
+            reduction: self.reduction,
+            internal_force: None,
+            contact_force: None,
         })
     }
+}
+
+/// A residual-norm CG run on an IC(0)-preconditioned load case (a shell or
+/// 2D solve), with the model's matrix on loan inside `ic`.
+fn start_ic_run(
+    stiffness: &Stiffness,
+    ic: PreparedIc,
+    relative_tolerance: f64,
+) -> Result<SolveRun, JsError> {
+    let mut prepared = stiffness.loan(ic.prepared);
+    let system = prepared.get_mut()?;
+    let run = PcgRun::start(
+        system.system.as_mut(),
+        &system.rhs,
+        relative_tolerance,
+        StoppingRule::ResidualNorm,
+    )
+    .map_err(|error| to_js(&error))?;
+    let preconditioner = match ic.preconditioner {
+        IcPreconditioner::IncompleteCholesky { shift: 0.0 } => {
+            "incomplete Cholesky IC(0)".to_owned()
+        }
+        IcPreconditioner::IncompleteCholesky { shift } => {
+            format!("incomplete Cholesky IC(0), diagonal shift {shift}")
+        }
+        IcPreconditioner::SymmetricGaussSeidel => {
+            "symmetric Gauss–Seidel (IC(0) factorisation broke down)".to_owned()
+        }
+    };
+    Ok(SolveRun {
+        prepared,
+        run,
+        preconditioner,
+        reduction: None,
+        output: RunOutput::Translations,
+        tie_report: None,
+    })
 }
 
 /// How `ElasticModel.solve` iterates. Checked on construction, so a typo in a
@@ -696,10 +1182,10 @@ pub struct SolveOptions {
 
 #[wasm_bindgen]
 impl SolveOptions {
-    /// `preconditioner`: `"gauss-seidel"` (the MFEM engine's method) or
-    /// `"amg"` (smoothed-aggregation multigrid). `stopping`:
-    /// `"preconditioned"` (MFEM's rule, √((M⁻¹r, r)/(M⁻¹r₀, r₀)), whose
-    /// meaning depends on the preconditioner) or `"residual"` (‖f − K·u‖ / ‖f‖).
+    /// `preconditioner`: `"gauss-seidel"` (one symmetric sweep) or `"amg"`
+    /// (smoothed-aggregation multigrid). `stopping`: `"preconditioned"`
+    /// (√((M⁻¹r, r)/(M⁻¹r₀, r₀)), whose meaning depends on the preconditioner)
+    /// or `"residual"` (‖f − K·u‖ / ‖f‖).
     ///
     /// # Errors
     /// An unknown preconditioner or stopping rule.
@@ -740,12 +1226,25 @@ impl SolveOptions {
 }
 
 #[wasm_bindgen]
+#[derive(Clone)]
 pub struct ElasticSolution {
     displacements: Vec<f64>,
     iterations: usize,
     relative_residual: f64,
     unused_vertices: usize,
     level_sizes: Vec<usize>,
+    /// Every DOF of the solve's own numbering: the solution as it is, or, for
+    /// a coupled, tied or mixed solve, expanded to 6 per node.
+    pub(crate) full_dofs: Vec<f64>,
+    /// A coupled, tied or mixed solve's reduction, for its reactions.
+    pub(crate) reduction: Option<CoupledReduction>,
+    /// A large-deformation solve's internal force at the solution, for its
+    /// reactions: the stiffness times the displacements is not that force.
+    pub(crate) internal_force: Option<Vec<f64>>,
+    /// A contact solve's force of the contact on each node (3 per node),
+    /// for its reactions: a support that holds a node the contact pushes on
+    /// does not react that push (KOF-627).
+    pub(crate) contact_force: Option<Vec<f64>>,
 }
 
 #[wasm_bindgen]
@@ -784,4 +1283,112 @@ impl ElasticSolution {
     pub fn relative_residual(&self) -> f64 {
         self.relative_residual
     }
+}
+
+/// The shell surface a stress is read on: "top" (z = +t/2 along the facet
+/// normal), "middle" or "bottom".
+///
+/// # Errors
+/// Any other name.
+pub(crate) fn shell_surface(name: &str) -> Result<ShellSurface, JsError> {
+    match name {
+        "top" => Ok(ShellSurface::Top),
+        "middle" => Ok(ShellSurface::Middle),
+        "bottom" => Ok(ShellSurface::Bottom),
+        other => Err(JsError::new(&format!(
+            "shell surface must be \"top\", \"middle\" or \"bottom\", got {other:?}"
+        ))),
+    }
+}
+
+/// One surface load as `ElasticModel.addSurfaceLoad` and
+/// `MixedModel.addSurfaceLoad` take it from JavaScript.
+#[derive(Clone, Copy)]
+pub(crate) struct SurfaceLoadInput<'a> {
+    pub load: usize,
+    pub triangles: &'a [u32],
+    pub quadrilaterals: &'a [u32],
+    pub kind: &'a str,
+    pub values: &'a [f64],
+}
+
+/// Add the work-equivalent nodal forces of one surface load to `forces` (3
+/// per node of `mesh`), finding the boundary faces once and keeping them in
+/// `boundary`.
+pub(crate) fn add_surface_load(
+    mesh: &TetMesh,
+    boundary: &mut Option<BoundaryFaces>,
+    forces: &mut [f64],
+    input: SurfaceLoadInput<'_>,
+) -> Result<(), JsError> {
+    let SurfaceLoadInput {
+        load,
+        triangles,
+        quadrilaterals,
+        kind,
+        values,
+    } = input;
+    if !triangles.len().is_multiple_of(3) {
+        return Err(JsError::new(&format!(
+            "surface load {load}: {} triangle indices are not vertex triples",
+            triangles.len()
+        )));
+    }
+    if !quadrilaterals.len().is_multiple_of(4) {
+        return Err(JsError::new(&format!(
+            "surface load {load}: {} quadrilateral indices are not vertex quadruples",
+            quadrilaterals.len()
+        )));
+    }
+    let vector = |values: &[f64]| -> Result<[f64; 3], JsError> {
+        <[f64; 3]>::try_from(values).map_err(|_| {
+            JsError::new(&format!(
+                "surface load {load} ({kind}): expected 3 components, got {}",
+                values.len()
+            ))
+        })
+    };
+    let parsed = match kind {
+        "pressure" => match values {
+            [pressure] => SurfaceLoadKind::Pressure(*pressure),
+            _ => {
+                return Err(JsError::new(&format!(
+                    "surface load {load} (pressure): expected 1 value, got {}",
+                    values.len()
+                )))
+            }
+        },
+        "traction" => SurfaceLoadKind::Traction(vector(values)?),
+        "force" => SurfaceLoadKind::Force(vector(values)?),
+        "moment" => SurfaceLoadKind::Moment(vector(values)?),
+        other => {
+            return Err(JsError::new(&format!(
+                "surface load {load}: unknown kind \"{other}\"; expected \"pressure\", \
+                 \"traction\", \"force\" or \"moment\""
+            )))
+        }
+    };
+    let vertex_count = mesh.vertex_count();
+    if let Some(&vertex) = triangles
+        .iter()
+        .chain(quadrilaterals)
+        .find(|&&vertex| vertex as usize >= vertex_count)
+    {
+        return Err(JsError::new(&format!(
+            "surface load {load}: face vertex {vertex} is out of range (the mesh has \
+             {vertex_count} vertices)"
+        )));
+    }
+    let boundary = boundary.get_or_insert_with(|| BoundaryFaces::new(mesh));
+    boundary
+        .apply(
+            mesh,
+            load,
+            triangles.as_chunks::<3>().0,
+            quadrilaterals.as_chunks::<4>().0,
+            parsed,
+            forces,
+        )
+        .map_err(|error| to_js(&error))?;
+    Ok(())
 }

@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Surface-to-point couplings as master–slave DOF equations, ported from the
-//! engine's `coupling_constraints.cpp`.
+//! Surface-to-point couplings as master–slave DOF equations.
 //!
 //! DOFs are numbered 6·node + component, components 0..2 the translations and
 //! 3..5 the rotations. A coupling ties a reference node to a set of other
@@ -12,22 +11,26 @@
 //! one-pass reduction `K_r = TᵀKT` needs.
 //!
 //! * Distributing (RBE3): the reference node's six DOFs are dependent — the
-//!   weighted mean translation of the coupled nodes and their weighted
-//!   least-squares rotation. It adds no stiffness, so the coupled surface
+//!   weighted least-squares rigid motion of the coupled nodes, fitted about
+//!   their weighted centroid and carried to the reference point, wherever it
+//!   sits. It adds no stiffness, so the coupled surface
 //!   stays flexible, but the point can only be loaded, never fixed or driven.
 //! * Kinematic (RBE2): the coupled nodes are dependent and follow the
 //!   reference node as a rigid body, `u_i = u_R + θ_R × r_i`. The point stays
 //!   independent, so it can be fixed, loaded or tied onward; the coupled
 //!   surface becomes rigid.
 //! * Relaxed MPC: the shell-to-solid seam variant of the distributing
-//!   coupling (Lu, Zhang & Yang 2023) — a shell node follows the
-//!   distance-weighted centroid of its solid patch and a relaxed
-//!   least-squares rotation of it, so the tie stays local.
+//!   coupling (Lu, Zhang & Yang 2023) — a shell node follows the rigid
+//!   motion of its distance-weighted solid patch, carried to it, and a
+//!   relaxed least-squares rotation of it, so the tie stays local.
 //! * Shell footprint: a solid node on the footprint of a shell edge follows
 //!   that edge with Kirchhoff section kinematics, `u = Σ Nᵢ (uᵢ + θᵢ × r)`.
 //! * Tie: a solid node follows the surface it is tied to,
-//!   `u = Σ wᵢ uᵢ` with Σ wᵢ = 1, in its translations (see [`crate::tie`]).
+//!   `u = Σ wᵢ uᵢ + Θ × g` with Σ wᵢ = 1, in its translations (see
+//!   [`CouplingKind::Tie`] and [`crate::tie`]).
 
+use crate::count::{count_as_f64, index_as_u32};
+use crate::extremum::largest;
 use std::collections::BTreeMap;
 
 use crate::error::FemError;
@@ -42,8 +45,18 @@ pub const ALL_DOFS: u8 = 0x3f;
 /// How a coupling joins its reference node to its coupled nodes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CouplingKind {
-    /// RBE3: the reference node follows the weighted mean of the coupled nodes.
+    /// RBE3: the reference node follows the weighted least-squares rigid
+    /// motion of the coupled nodes, measured at the reference point.
     Distributing,
+    /// RBE3 over a surface: a distributing coupling whose coupled nodes are
+    /// the vertices of a picked surface, each weighted by its share of the
+    /// surface's area — the nodal shares of a uniform pressure. On linear
+    /// faces that is A/3 per corner; on quadratic faces the corners get
+    /// nothing and each edge node A/3, so the coupling grips the edge nodes.
+    /// The coupled solve derives the weights from the boundary faces whose
+    /// corners the coupling names and turns it into a [`Self::Distributing`]
+    /// coupling; [`CouplingConstraints::build`] takes only the latter.
+    DistributingSurface,
     /// RBE2: the coupled nodes follow the reference node rigidly. Bit c of
     /// `dof_mask` ties DOF c (0..2 translations, 3..5 rotations) of every
     /// coupled node. A rotation bit only acts on a coupled node that has
@@ -53,8 +66,9 @@ pub enum CouplingKind {
     /// for Non-rigid Shell to Solid Coupling", J. Phys.: Conf. Ser. 2528
     /// 012064, 2023), generalised to a non-conforming seam: the reference
     /// (shell) node's translations follow the 1/(d² + ε²)-weighted centroid
-    /// of its coupled solid nodes, and its rotations `relaxation` times their
-    /// weighted least-squares rotation about it. Anchoring on the centroid
+    /// of its coupled solid nodes, carried to the node by their weighted
+    /// least-squares rotation about it, and its rotations `relaxation` times
+    /// that rotation. Anchoring on the centroid
     /// rather than the nearest node keeps an equidistant pair of wall-face
     /// nodes from welding the mid-surface to one face (KOF-212).
     RelaxedMpc { relaxation: f64 },
@@ -66,9 +80,16 @@ pub enum CouplingKind {
     ShellFootprint,
     /// Constraint tie: the reference node is a tied (slave) node, and each
     /// translation c with bit c of `dof_mask` set follows the coupled
-    /// (master) nodes, `u_c = Σ wᵢ uᵢ_c`, with the given `weights` (summing
-    /// to one; some may be negative, as dual mortar weights are). Its
-    /// rotations are not tied: a solid node has none.
+    /// (master) nodes, `u = Σ wᵢ uᵢ + Θ × g`, with the given `weights`
+    /// (summing to one; some may be negative, as dual mortar weights are).
+    /// g = x − Σ wᵢ xᵢ is the gap from the master surface to the node; Θ is
+    /// the least-squares rotation of all coupled nodes, equally weighted —
+    /// those with weight zero only measure it, the patch of master surface
+    /// around the projection. Without Θ × g a tie across a gap would not
+    /// follow a rigid turn of the master and would pass a moment no load
+    /// applied (KOF-556); the distributing coupling carries its rotation to
+    /// the reference point the same way (KOF-410). Its rotations are not
+    /// tied: a solid node has none.
     Tie { dof_mask: u8 },
 }
 
@@ -107,7 +128,8 @@ impl CouplingConstraints {
     /// [`FemError::Coupling`] for an out-of-range or repeated node, too few
     /// coupled nodes, bad weights, a kinematic coupling that ties nothing, or
     /// a distributing patch whose rotation cannot be measured (nodes on one
-    /// line through the reference point); [`FemError::CouplingDofConflict`] for a DOF two couplings
+    /// line, when the reference node has rotations; no extent at all
+    /// otherwise); [`FemError::CouplingDofConflict`] for a DOF two couplings
     /// both eliminate.
     pub fn build(
         points: &[[f64; 3]],
@@ -156,7 +178,15 @@ impl CouplingConstraints {
                     constraints.add_kinematic(points, coupling, dof_mask, has_rotation, &fail)?;
                 }
                 CouplingKind::Distributing => {
-                    constraints.add_distributing(points, coupling, &fail)?;
+                    constraints.add_distributing(points, coupling, has_rotation, &fail)?;
+                }
+                CouplingKind::DistributingSurface => {
+                    return Err(fail(
+                        "its surface weights have not been derived from the mesh: the \
+                         coupled solve turns a surface coupling into a weighted \
+                         distributing one"
+                            .into(),
+                    ));
                 }
                 CouplingKind::RelaxedMpc { relaxation } => {
                     constraints.add_relaxed_mpc(points, coupling, relaxation, &fail)?;
@@ -165,7 +195,7 @@ impl CouplingConstraints {
                     constraints.add_shell_footprint(points, coupling, has_rotation, &fail)?;
                 }
                 CouplingKind::Tie { dof_mask } => {
-                    constraints.add_tie(coupling, dof_mask, &fail)?;
+                    constraints.add_tie(points, coupling, dof_mask, &fail)?;
                 }
             }
         }
@@ -189,7 +219,13 @@ impl CouplingConstraints {
                 "a kinematic coupling needs at least one coupled node".into(),
             ));
         }
-        if dof_mask & ALL_DOFS == 0 {
+        if dof_mask & !ALL_DOFS != 0 {
+            return Err(fail(format!(
+                "the kinematic coupling's DOF mask {dof_mask:#x} sets a bit outside bits 0..5 \
+                 (u, v, w, θx, θy, θz)"
+            )));
+        }
+        if dof_mask == 0 {
             return Err(fail("the kinematic coupling ties no DOF at all".into()));
         }
         let reference = coupling.reference;
@@ -227,56 +263,99 @@ impl CouplingConstraints {
         &mut self,
         points: &[[f64; 3]],
         coupling: &Coupling,
+        has_rotation: &[bool],
         fail: &impl Fn(String) -> FemError,
     ) -> Result<(), FemError> {
         let weights = patch_weights(coupling, "distributing", fail)?;
         let total: f64 = weights.iter().sum();
         let origin = points[coupling.reference];
+        // Fit the rigid motion about the weighted centroid c, where Σ wᵢ dᵢ = 0
+        // drops the translation out of the least-squares rotation, then carry
+        // it to the reference point R. Fitting about R itself would be off by
+        // the lever arm c − R whenever the point is not at the centroid
+        // (KOF-410): a force there would lose its moment, a moment there would
+        // arrive scaled.
+        let mut centroid = [0.0; 3];
+        for (&node, &weight) in coupling.nodes.iter().zip(&weights) {
+            for (axis, value) in centroid.iter_mut().enumerate() {
+                *value += weight / total * points[node][axis];
+            }
+        }
         let offsets: Vec<[f64; 3]> = coupling
             .nodes
             .iter()
-            .map(|&node| sub(points[node], origin))
+            .map(|&node| sub(points[node], centroid))
             .collect();
-        // S = Σ wᵢ rᵢ and the weighted inertia H = Σ wᵢ (|rᵢ|² I − rᵢ rᵢᵀ).
-        let mut moment = [0.0; 3];
-        let mut inertia = [[0.0; 3]; 3];
-        for (offset, &weight) in offsets.iter().zip(&weights) {
-            let squared = dot(*offset, *offset);
-            for row in 0..3 {
-                moment[row] += weight * offset[row];
-                for column in 0..3 {
-                    let identity = if row == column { squared } else { 0.0 };
-                    inertia[row][column] += weight * (identity - offset[row] * offset[column]);
+        let inverse = match invert(&inertia(&offsets, &weights)) {
+            Some(inverse) => inverse,
+            // A solid node (a gap tie's) has no rotations: only its translation
+            // is tied, and the spin about the patch's line, which the patch
+            // cannot measure, is taken as zero — the least-squares fit of least
+            // norm. That spin moves the node only if it is off the line; then
+            // a force on the node would lose its moment about the line, and
+            // the model would not balance its loads. A point with rotations
+            // could be loaded by a moment about the line itself.
+            None if !has_rotation[coupling.reference] => {
+                let (direction, inverse) =
+                    line_pseudo_inverse(&offsets, &weights).ok_or_else(|| {
+                        fail(format!(
+                            "every coupled node sits at one point, so the patch has no extent \
+                             to follow (reference node {})",
+                            coupling.reference
+                        ))
+                    })?;
+                let lever = sub(origin, centroid);
+                let along = dot(lever, direction);
+                let off = norm(sub(lever, direction.map(|value| value * along)));
+                let extent = offsets
+                    .iter()
+                    .map(|offset| norm(*offset))
+                    .fold(0.0, f64::max);
+                if off > LINE_TOLERANCE * extent {
+                    return Err(fail(format!(
+                        "the coupled nodes lie on one line, {off:.3e} from reference node {}, \
+                         so the patch cannot carry a force's moment about that line — pick \
+                         coupled nodes that span a surface",
+                        coupling.reference
+                    )));
                 }
+                inverse
             }
-        }
-        let inverse = invert(&inertia).ok_or_else(|| {
-            fail(
-                "the coupled nodes lie on one line through the reference point, so no rotation \
-                 can be measured from them — pick a surface, or make the coupling kinematic"
-                    .into(),
-            )
-        })?;
-        let skew_moment = skew(moment);
+            None => {
+                return Err(fail(
+                    "the coupled nodes lie on one line, so no rotation can be measured from \
+                     them — pick a surface, or make the coupling kinematic"
+                        .into(),
+                ))
+            }
+        };
+        // U_R = U_c + Θ × (R − c) = U_c − [R − c]× Θ.
+        let lever = skew(sub(origin, centroid));
         let mut rows = <[Vec<(usize, f64)>; DOFS_PER_NODE]>::default();
         for ((&node, offset), &weight) in coupling.nodes.iter().zip(&offsets).zip(&weights) {
             let share = weight / total;
-            // U_R = Σ (wᵢ/W) uᵢ.
-            for (component, row) in rows.iter_mut().take(3).enumerate() {
-                row.push((DOFS_PER_NODE * node + component, share));
-            }
-            // Θ_R = H⁻¹ · Σ (wᵢ [rᵢ]× − (wᵢ/W) [S]×) uᵢ.
-            let skew_offset = skew(*offset);
-            let mut inner = [[0.0; 3]; 3];
-            for row in 0..3 {
-                for column in 0..3 {
-                    inner[row][column] =
-                        weight * skew_offset[row][column] - share * skew_moment[row][column];
+            // Θ_R = H⁻¹ · Σ wᵢ [dᵢ]× uᵢ.
+            let mut inner = skew(*offset);
+            for line in &mut inner {
+                for value in line.iter_mut() {
+                    *value *= weight;
                 }
             }
-            let map = multiply(&inverse, &inner);
+            let spin = multiply(&inverse, &inner);
+            let carried = multiply(&lever, &spin);
+            for (component, row) in rows.iter_mut().take(3).enumerate() {
+                for (target, &coefficient) in carried[component].iter().enumerate() {
+                    let identity = if target == component { share } else { 0.0 };
+                    let value = identity - coefficient;
+                    // A point at the centroid has no lever arm: keep its rows
+                    // to the plain weighted mean.
+                    if target == component || value != 0.0 {
+                        row.push((DOFS_PER_NODE * node + target, value));
+                    }
+                }
+            }
             for (axis, row) in rows.iter_mut().skip(3).enumerate() {
-                for (component, &coefficient) in map[axis].iter().enumerate() {
+                for (component, &coefficient) in spin[axis].iter().enumerate() {
                     row.push((DOFS_PER_NODE * node + component, coefficient));
                 }
             }
@@ -303,11 +382,13 @@ impl CouplingConstraints {
         }
         let mut weights = patch_weights(coupling, "shell-to-solid MPC", fail)?;
         let origin = points[coupling.reference];
-        let radius = coupling
-            .nodes
-            .iter()
-            .map(|&node| norm(sub(points[node], origin)))
-            .fold(0.0, f64::max);
+        let radius = largest(
+            0.0,
+            coupling
+                .nodes
+                .iter()
+                .map(|&node| norm(sub(points[node], origin))),
+        );
         if radius <= 0.0 {
             return Err(fail(format!(
                 "every coupled node sits on the reference point {}, so the patch has no extent \
@@ -356,20 +437,43 @@ impl CouplingConstraints {
                     .into(),
             )
         })?;
+        // The shell node sits off the anchor (on the mid-surface, the solid
+        // patch on a face beside it), so its translation is the patch's motion
+        // carried to it, U_c + Θ × (R − c), as add_distributing carries it
+        // (KOF-410). The plain weighted mean would let the patch turn under
+        // the shell node without moving it, and the seam would pass a moment
+        // no load applied (KOF-396). Only the rotation is relaxed: a rigid
+        // motion of the patch still moves the shell node rigidly.
+        let lever = skew(sub(origin, anchor));
         let mut rows = <[Vec<(usize, f64)>; DOFS_PER_NODE]>::default();
         for ((&node, offset), &weight) in coupling.nodes.iter().zip(&offsets).zip(&weights) {
-            // U_R = Σ (wᵢ/W) uᵢ.
-            for (component, row) in rows.iter_mut().take(3).enumerate() {
-                row.push((DOFS_PER_NODE * node + component, weight / total));
+            // Θ = H⁻¹ · Σ wᵢ [rᵢ]× uᵢ.
+            let mut inner = skew(*offset);
+            for line in &mut inner {
+                for value in line.iter_mut() {
+                    *value *= weight;
+                }
             }
-            // Θ_R = ψ · H⁻¹ · Σ wᵢ [rᵢ]× uᵢ.
-            let map = multiply(&inverse, &skew(*offset));
+            let spin = multiply(&inverse, &inner);
+            // U_R = Σ (wᵢ/W) uᵢ − [R − c]× Θ.
+            let carried = multiply(&lever, &spin);
+            for (component, row) in rows.iter_mut().take(3).enumerate() {
+                for (target, &coefficient) in carried[component].iter().enumerate() {
+                    let identity = if target == component {
+                        weight / total
+                    } else {
+                        0.0
+                    };
+                    let value = identity - coefficient;
+                    if target == component || value != 0.0 {
+                        row.push((DOFS_PER_NODE * node + target, value));
+                    }
+                }
+            }
+            // Θ_R = ψ · Θ.
             for (axis, row) in rows.iter_mut().skip(3).enumerate() {
-                for (component, &coefficient) in map[axis].iter().enumerate() {
-                    row.push((
-                        DOFS_PER_NODE * node + component,
-                        relaxation * weight * coefficient,
-                    ));
+                for (component, &coefficient) in spin[axis].iter().enumerate() {
+                    row.push((DOFS_PER_NODE * node + component, relaxation * coefficient));
                 }
             }
         }
@@ -439,6 +543,7 @@ impl CouplingConstraints {
     /// The tie (see [`CouplingKind::Tie`]): one row per tied translation.
     fn add_tie(
         &mut self,
+        points: &[[f64; 3]],
         coupling: &Coupling,
         dof_mask: u8,
         fail: &impl Fn(String) -> FemError,
@@ -456,17 +561,26 @@ impl CouplingConstraints {
         if let Some(&weight) = coupling.weights.iter().find(|weight| !weight.is_finite()) {
             return Err(fail(format!("tie weights must be finite, got {weight}")));
         }
+        let carried = tie_rotation(points, coupling, fail)?;
         for component in 0..3 {
             if dof_mask & (1 << component) == 0 {
                 continue;
             }
-            let row = coupling
-                .nodes
-                .iter()
-                .zip(&coupling.weights)
-                .filter(|&(_, &weight)| weight != 0.0)
-                .map(|(&node, &weight)| (DOFS_PER_NODE * node + component, weight))
-                .collect();
+            let mut row = Vec::with_capacity(3 * coupling.nodes.len());
+            for (index, (&node, &weight)) in
+                coupling.nodes.iter().zip(&coupling.weights).enumerate()
+            {
+                for target in 0..3 {
+                    let identity = if target == component { weight } else { 0.0 };
+                    let turn = carried
+                        .as_ref()
+                        .map_or(0.0, |blocks| blocks[index][component][target]);
+                    let value = identity - turn;
+                    if value != 0.0 {
+                        row.push((DOFS_PER_NODE * node + target, value));
+                    }
+                }
+            }
             self.add_row(coupling.reference, component, row)?;
         }
         Ok(())
@@ -482,7 +596,7 @@ impl CouplingConstraints {
         if self.row_of[dof] != NO_ROW {
             return Err(FemError::CouplingDofConflict { node, component });
         }
-        self.row_of[dof] = to_u32(self.rows.len());
+        self.row_of[dof] = index_as_u32(self.rows.len());
         self.rows.push(row);
         self.dof_of_row.push(dof);
         Ok(())
@@ -658,13 +772,82 @@ fn patch_weights(
     Ok(weights)
 }
 
-fn to_u32(index: usize) -> u32 {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "at most one row per DOF, and DOFs fit in u32 (checked by the caller)"
-    )]
-    let narrow = index as u32;
-    narrow
+/// How far the tied node may sit off its interpolated point, relative to the
+/// patch's extent, and still count as on it: rounding, not a gap.
+const TIE_GAP_TOLERANCE: f64 = 1e-9;
+
+/// The tie's rotation term, `Θ × g = −[g]× Θ` with Θ = H⁻¹ Σ [dᵢ]× uᵢ the
+/// least-squares rotation of the coupled nodes about their centroid, as one
+/// 3×3 block per coupled node (`−[g]× H⁻¹ [dᵢ]×`). `None` when the node sits
+/// on its interpolated point, where the tie is the plain interpolation.
+///
+/// # Errors
+/// A tie across a gap whose coupled nodes cannot measure the rotation that
+/// moves the node: all at one point, or on one line the gap is not along.
+fn tie_rotation(
+    points: &[[f64; 3]],
+    coupling: &Coupling,
+    fail: &impl Fn(String) -> FemError,
+) -> Result<Option<Vec<[[f64; 3]; 3]>>, FemError> {
+    let mut followed = [0.0; 3];
+    for (&node, &weight) in coupling.nodes.iter().zip(&coupling.weights) {
+        for (axis, value) in followed.iter_mut().enumerate() {
+            *value += weight * points[node][axis];
+        }
+    }
+    let gap = sub(points[coupling.reference], followed);
+    let count = count_as_f64(coupling.nodes.len());
+    let mut centroid = [0.0; 3];
+    for &node in &coupling.nodes {
+        for (axis, value) in centroid.iter_mut().enumerate() {
+            *value += points[node][axis] / count;
+        }
+    }
+    let offsets: Vec<[f64; 3]> = coupling
+        .nodes
+        .iter()
+        .map(|&node| sub(points[node], centroid))
+        .collect();
+    let extent = offsets
+        .iter()
+        .map(|offset| norm(*offset))
+        .fold(0.0, f64::max);
+    if norm(gap) <= TIE_GAP_TOLERANCE * extent {
+        return Ok(None);
+    }
+    let equal = vec![1.0; offsets.len()];
+    let inverse = if let Some(inverse) = invert(&inertia(&offsets, &equal)) {
+        inverse
+    } else {
+        // On one line the spin about the line is not measured; it moves the
+        // node only if the gap is not along the line.
+        let (direction, inverse) = line_pseudo_inverse(&offsets, &equal).ok_or_else(|| {
+            fail(format!(
+                "tied node {} is {:.4e} off the master surface, but its master nodes sit at \
+                 one point, so the surface's rotation cannot be carried across the gap",
+                coupling.reference,
+                norm(gap)
+            ))
+        })?;
+        let along = dot(gap, direction);
+        let off = norm(sub(gap, direction.map(|value| value * along)));
+        if off > LINE_TOLERANCE * extent {
+            return Err(fail(format!(
+                "tied node {} is {:.4e} off the master surface, but its master nodes lie \
+                 on one line, so the surface's rotation cannot be carried across the gap",
+                coupling.reference,
+                norm(gap)
+            )));
+        }
+        inverse
+    };
+    let lever = skew(gap);
+    Ok(Some(
+        offsets
+            .iter()
+            .map(|offset| multiply(&lever, &multiply(&inverse, &skew(*offset))))
+            .collect(),
+    ))
 }
 
 fn sub(lhs: [f64; 3], rhs: [f64; 3]) -> [f64; 3] {
@@ -698,6 +881,80 @@ fn multiply(lhs: &[[f64; 3]; 3], rhs: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
         }
     }
     out
+}
+
+/// Whether a distributing coupling over equally weighted nodes at `points`
+/// can measure all three rotations: their inertia about their centroid is
+/// regular by the criterion the coupling itself applies (see `invert`).
+/// Nodes on one line cannot measure the spin about that line, so a reference
+/// node off the line would lose a force's moment about it; a partner search
+/// checks its patch here before it proposes the coupling.
+#[must_use]
+pub fn patch_spans_a_surface(points: &[[f64; 3]]) -> bool {
+    if points.is_empty() {
+        return false;
+    }
+    let count = count_as_f64(points.len());
+    let mut centroid = [0.0; 3];
+    for point in points {
+        for (axis, value) in centroid.iter_mut().enumerate() {
+            *value += point[axis] / count;
+        }
+    }
+    let offsets: Vec<[f64; 3]> = points.iter().map(|&point| sub(point, centroid)).collect();
+    invert(&inertia(&offsets, &vec![1.0; points.len()])).is_some()
+}
+
+/// The weighted inertia of a patch about its centroid, from the nodes'
+/// offsets `dᵢ` from it: H = Σ wᵢ (|dᵢ|² I − dᵢ dᵢᵀ).
+fn inertia(offsets: &[[f64; 3]], weights: &[f64]) -> [[f64; 3]; 3] {
+    let mut out = [[0.0; 3]; 3];
+    for (offset, &weight) in offsets.iter().zip(weights) {
+        let squared = dot(*offset, *offset);
+        for (row, line) in out.iter_mut().enumerate() {
+            for (column, value) in line.iter_mut().enumerate() {
+                let identity = if row == column { squared } else { 0.0 };
+                *value += weight * (identity - offset[row] * offset[column]);
+            }
+        }
+    }
+    out
+}
+
+/// How far off a line patch's line, relative to the patch's extent, a
+/// reference node still counts as on it: rounding, not geometry.
+const LINE_TOLERANCE: f64 = 1e-9;
+
+/// The direction of a patch on one line and the pseudo-inverse of its
+/// weighted inertia about its centroid: with the scatter
+/// `C = Σ wᵢ dᵢ dᵢᵀ = s·a aᵀ` along the unit direction a, the inertia is
+/// `s (I − a aᵀ)` and its pseudo-inverse `(I − a aᵀ) / s`. `None` when the
+/// patch has no extent (s = 0).
+fn line_pseudo_inverse(offsets: &[[f64; 3]], weights: &[f64]) -> Option<([f64; 3], [[f64; 3]; 3])> {
+    let mut scatter = [[0.0; 3]; 3];
+    for (offset, &weight) in offsets.iter().zip(weights) {
+        for row in 0..3 {
+            for column in 0..3 {
+                scatter[row][column] += weight * offset[row] * offset[column];
+            }
+        }
+    }
+    let spread = scatter[0][0] + scatter[1][1] + scatter[2][2];
+    if !(spread.is_finite() && spread > 0.0) {
+        return None;
+    }
+    // The row of the largest diagonal entry is s·a_k·a: the direction, up to sign.
+    let largest = (0..3).max_by(|&lhs, &rhs| scatter[lhs][lhs].total_cmp(&scatter[rhs][rhs]))?;
+    let length = norm(scatter[largest]);
+    let direction = scatter[largest].map(|value| value / length);
+    let mut out = [[0.0; 3]; 3];
+    for (row, line) in out.iter_mut().enumerate() {
+        for (column, value) in line.iter_mut().enumerate() {
+            let identity = if row == column { 1.0 } else { 0.0 };
+            *value = (identity - direction[row] * direction[column]) / spread;
+        }
+    }
+    Some((direction, out))
 }
 
 /// Inverse of a symmetric positive semi-definite 3×3 matrix, or `None` when

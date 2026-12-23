@@ -77,8 +77,7 @@ export function optimizeCoupled(optimizer, mesh, coupling, bcs, mat, settings) {
   };
   if (mesh.thicknesses)
     meshArrays.thicknesses = Float64Array.from(mesh.thicknesses);
-  if (mesh.attributes)
-    meshArrays.attributes = Int32Array.from(mesh.attributes);
+  if (mesh.attributes) meshArrays.attributes = Int32Array.from(mesh.attributes);
   const couplingArrays = {
     ref: Int32Array.from(coupling.ref),
     offsets: Int32Array.from(coupling.offsets),
@@ -101,6 +100,7 @@ export function optimizeCoupled(optimizer, mesh, coupling, bcs, mat, settings) {
         prescribed_vals: new Float64Array(0),
       },
       matJson: JSON.stringify(mat),
+      elementOrder: 1,
     },
     settings,
     optimizer.onLog,

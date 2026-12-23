@@ -198,7 +198,7 @@
       .docs-group {
         margin: 14px 0 0;
       }
-      .docs-group summary {
+      .docs-group > summary {
         position: relative;
         list-style: none;
         cursor: pointer;
@@ -207,30 +207,36 @@
         font-weight: 600;
         color: var(--text);
       }
-      .docs-group summary::-webkit-details-marker {
+      .docs-group > summary::-webkit-details-marker {
         display: none;
       }
-      .docs-group summary::before {
+      .docs-group > summary::before {
         content: "";
         position: absolute;
         left: 10px;
-        top: 13px;
+        top: 50%;
         width: 6px;
         height: 6px;
         border-right: 1.5px solid var(--muted);
         border-bottom: 1.5px solid var(--muted);
-        transform: rotate(-45deg);
+        transform: translateY(-50%) rotate(-45deg);
         transition: transform 0.15s;
       }
-      .docs-group[open] summary::before {
-        transform: rotate(45deg);
-        top: 11px;
+      .docs-group[open] > summary::before {
+        transform: translateY(-50%) rotate(45deg);
       }
-      .docs-group summary:hover {
+      .docs-group > summary:hover {
         background: var(--panel);
       }
       .docs-group ul {
         margin: 2px 0 6px 16px;
+      }
+      .docs-group .docs-group {
+        margin: 0 0 0 16px;
+      }
+      .docs-group .docs-group > summary {
+        font-weight: 500;
+        color: var(--body);
       }
       .docs-toc {
         font-size: 13.5px;
@@ -252,7 +258,7 @@
         margin: 0 0 24px;
         font-size: 15px;
       }
-      .docs-menu summary {
+      .docs-menu > summary {
         padding: 9px 14px;
         color: var(--text);
         font-weight: 500;
@@ -561,14 +567,9 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
+      .dash {
+        width: 16px;
+        border-top: 2px dashed var(--muted);
       }
       figure.chart picture.conv img {
         max-width: 560px;
@@ -631,15 +632,15 @@
         border-radius: 8px;
         margin-bottom: 10px;
       }
-      .examples h3 {
+      .examples :is(h3, h4) {
         font-size: 16.5px;
         margin: 0 0 4px;
       }
-      main .examples h3 a {
+      main .examples :is(h3, h4) a {
         color: var(--text);
         text-decoration: none;
       }
-      .examples h3 a:hover {
+      .examples :is(h3, h4) a:hover {
         color: var(--accent);
       }
       .examples p {
@@ -723,11 +724,7 @@
           color: var(--muted);
         }
         figure.diagram {
-          overflow-x: auto;
           padding: 10px 8px 8px;
-        }
-        figure.diagram > picture.fig img {
-          min-width: 540px;
         }
       }
     </style>
@@ -747,10 +744,13 @@
       <nav class="site-links" aria-label="Main navigation">
         <a href="/examples/">Examples</a>
         <a href="/theory/" aria-current="page">Theory</a>
+        <a href="/notes/">Notes</a>
         <details class="site-more">
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -761,7 +761,7 @@
         <a class="site-github" href="https://github.com/mkofler96/KoFEM" target="_blank" rel="noopener" aria-label="KoFEM on GitHub">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.37.5 0 5.78 0 12.29c0 5.2 3.44 9.6 8.21 11.16.6.11.82-.25.82-.56 0-.28-.01-1.02-.02-2-3.34.71-4.04-1.58-4.04-1.58-.55-1.37-1.34-1.74-1.34-1.74-1.08-.72.08-.71.08-.71 1.2.08 1.83 1.21 1.83 1.21 1.07 1.79 2.81 1.27 3.5.97.11-.76.42-1.27.76-1.56-2.67-.3-5.47-1.3-5.47-5.78 0-1.28.47-2.32 1.24-3.14-.12-.3-.54-1.52.12-3.16 0 0 1.01-.32 3.3 1.2a11.6 11.6 0 0 1 6 0c2.29-1.52 3.3-1.2 3.3-1.2.66 1.64.24 2.86.12 3.16.77.82 1.24 1.86 1.24 3.14 0 4.49-2.81 5.47-5.49 5.76.43.36.81 1.08.81 2.18 0 1.58-.01 2.85-.01 3.24 0 .31.22.68.83.56A12.02 12.02 0 0 0 24 12.29C24 5.78 18.63.5 12 .5z"></path></svg>
         </a>
-        <a class="site-launch" href="/app/">Start Solver <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M3 9 9 3M3 3h6v6"></path></svg></a>
+        <a class="site-launch" href="/app/">Start Solver</a>
       </nav>
     </header>
     <div class="docs theory-docs">
@@ -771,15 +771,17 @@
     </details><details class="docs-group">
       <summary>Notation and operators</summary><ul><li><a href="/theory/notation/">Notation</a></li><li><a href="/theory/operators/gradient-divergence/">Gradient and divergence</a></li><li><a href="/theory/operators/tensor-products/">Tensor products and contractions</a></li><li><a href="/theory/operators/integration-by-parts/">Integration and the weak form</a></li><li><a href="/theory/operators/reference-mapping/">Reference elements and Jacobians</a></li></ul>
     </details><details class="docs-group">
-      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li></ul>
+      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group" open>
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/" aria-current="page">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/" aria-current="page">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
-      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
+      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
       <summary>Verification</summary><ul><li><a href="/theory/verification/axial-bar/">Axial-bar verification</a></li><li><a href="/theory/verification/strategy/">Verification strategy</a></li></ul>
     </details><details class="docs-group">
       <summary>Shells</summary><ul><li><a href="/theory/shells/formulation/">Shell formulation</a></li><li><a href="/theory/shells/solid-coupling/">Solid–shell coupling</a></li></ul>
+    </details><details class="docs-group">
+      <summary>Beams</summary><ul><li><a href="/theory/beams/formulation/">Beams</a></li></ul>
     </details><details class="docs-group">
       <summary>Optimization</summary><ul><li><a href="/theory/optimization/simp/">SIMP</a></li><li><a href="/theory/optimization/constraints-and-convergence/">Constraints and convergence</a></li><li><a href="/theory/optimization/interpreting-designs/">Interpreting optimized designs</a></li></ul>
     </details></nav>
@@ -791,15 +793,17 @@
     </details><details class="docs-group">
       <summary>Notation and operators</summary><ul><li><a href="/theory/notation/">Notation</a></li><li><a href="/theory/operators/gradient-divergence/">Gradient and divergence</a></li><li><a href="/theory/operators/tensor-products/">Tensor products and contractions</a></li><li><a href="/theory/operators/integration-by-parts/">Integration and the weak form</a></li><li><a href="/theory/operators/reference-mapping/">Reference elements and Jacobians</a></li></ul>
     </details><details class="docs-group">
-      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li></ul>
+      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group" open>
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/" aria-current="page">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/" aria-current="page">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
-      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
+      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
       <summary>Verification</summary><ul><li><a href="/theory/verification/axial-bar/">Axial-bar verification</a></li><li><a href="/theory/verification/strategy/">Verification strategy</a></li></ul>
     </details><details class="docs-group">
       <summary>Shells</summary><ul><li><a href="/theory/shells/formulation/">Shell formulation</a></li><li><a href="/theory/shells/solid-coupling/">Solid–shell coupling</a></li></ul>
+    </details><details class="docs-group">
+      <summary>Beams</summary><ul><li><a href="/theory/beams/formulation/">Beams</a></li></ul>
     </details><details class="docs-group">
       <summary>Optimization</summary><ul><li><a href="/theory/optimization/simp/">SIMP</a></li><li><a href="/theory/optimization/constraints-and-convergence/">Constraints and convergence</a></li><li><a href="/theory/optimization/interpreting-designs/">Interpreting optimized designs</a></li></ul>
     </details></nav>
@@ -807,7 +811,7 @@
         </div></details>
         <nav class="crumbs" aria-label="Breadcrumb"><a href="/">KoFEM</a> / <a href="/theory/">Theory</a> / Numerical methods / Elements and quadrature</nav>
         <h1>Elements and quadrature</h1>
-        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#shape-functions">Approximate displacement with shape functions</a></li><li><a href="#supported-elements">Solid elements KoFEM solves</a></li><li><a href="#strain-displacement">From coefficients to strain</a></li><li><a href="#element-stiffness">Element stiffness</a></li><li><a href="#worked-element">Worked example: one linear tetrahedron</a></li><li><a href="#quadrature">Choose the quadrature rule</a></li><li><a href="#element-loads">Element load vectors</a></li><li><a href="#size-and-order">Mesh size versus element order</a></li><li><a href="#thin-walls">Thin walls and linear tetrahedra</a></li><li><a href="#implementation">KoFEM implementation</a></li><li><a href="#references">Sources and further reading</a></li></ul></details>
+        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#shape-functions">Approximate displacement with shape functions</a></li><li><a href="#supported-elements">Solid elements KoFEM solves</a></li><li><a href="#strain-displacement">From coefficients to strain</a></li><li><a href="#element-stiffness">Element stiffness</a></li><li><a href="#worked-element">Worked example: one linear tetrahedron</a></li><li><a href="#quadrature">Choose the quadrature rule</a></li><li><a href="#element-loads">Element load vectors</a></li><li><a href="#size-and-order">Mesh size versus element order</a></li><li><a href="#thin-walls">Thin walls and linear tetrahedra</a></li><li><a href="#incompressible">Nearly incompressible materials</a></li><li><a href="#implementation">KoFEM implementation</a></li><li><a href="#references">Sources and further reading</a></li></ul></details>
 
     <p class="lede">How are the displacement field and element integrals approximated?</p>
     <p>The <a href="/theory/solid-mechanics/equilibrium-and-weak-form/">weak form</a>
@@ -1032,7 +1036,7 @@
       measured h- and order-study on tetrahedra, solving the same beam at
       order 1 and order 2.</p>
     <p>KoFEM currently returns solid displacement at element
-      corners only, and one von Mises stress at each element centre. The
+      corners only, and the stress tensor at each element corner. The
       order-2 edge coefficients are solved but are not part of the returned
       field; see
       <a href="/theory/results/displacement-and-stress/">Displacement and stress</a>.</p>
@@ -1052,7 +1056,27 @@
     <p><strong>Measured in KoFEM.</strong> An internal study of a 3 mm
       sheet-metal bracket found that order 2 on the same tetrahedral mesh about doubled the
       maximum displacement. Halving the order-1 element size changed it by
-      only 2.6%. KoFEM does not currently warn about this case.</p>
+      only 2.6%. The CalculiX manual says the same of its four-node
+      tetrahedron: it "tends to be too stiff in bending, e.g. for slender
+      beams or thin plates under bending"
+      (<a href="http://www.dhondt.de/ccx_2.21.pdf">CalculiX CrunchiX User's
+      Manual 2.21</a>, §6.2.6, p. 99).</p>
+    <p><strong>How KoFEM checks.</strong> A wall that only stretches or
+      shears is carried exactly by order-1 elements, however few span it, so
+      the check reads the solved result. For each wall of a solid body it
+      splits the strain on the two faces into stretching, their mean, and
+      bending, half their difference, and takes the wall's bending energy.
+      On a cantilever plate, <math><mi>n</mi></math> order-1 elements through the
+      thickness bend <math><mi>r</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>n</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>=</mo></math>​<math><msup><mi>n</mi><mn>2</mn></msup><mo lspace="0" rspace="0">/</mo><mo stretchy="false" lspace="0" rspace="0">(</mo><msup><mi>n</mi><mn>2</mn></msup><mo>+</mo><mn>4.1</mn><mo stretchy="false" lspace="0" rspace="0">)</mo></math> as far as converged
+      elements (one element: 20%; four: 80%), so the converged solve would
+      hold <math><msub><mi>U</mi><mi>b</mi></msub><mo stretchy="false" lspace="0" rspace="0">(</mo><mn>1</mn><mo>−</mo><mi>r</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo lspace="0" rspace="0">/</mo><mi>r</mi></math> more energy than the <math><msub><mi>U</mi><mi>b</mi></msub></math> the wall
+      shows. KoFEM warns after the solve when that lacks at least 20% of the
+      model's compliance over all its walls, the shortfall of four elements through a wall in
+      pure bending, and suggests order 2 or a shell
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/thinWall.ts#__KOFEM_LINE_OF__export%20const%20THIN_WALL_SHORTFALL">thinWall.ts</a>,
+      <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/wall_bending.rs#__KOFEM_LINE_OF__pub%20fn%20wall_bending(">wall_bending.rs</a>).
+      A thin wall that the load stretches, twists as a tube, or holds across
+      its thickness raises no warning.</p>
     <p>For a thin-walled or bending-dominated solid:</p>
     <ul>
       <li>compare order 1 with order 2 on the same mesh before trusting the
@@ -1060,6 +1084,27 @@
       <li>refine through the thickness, not just along the surface; and</li>
       <li>consider a shell idealisation of the wall.</li>
     </ul>
+
+    <h2 id="incompressible">Nearly incompressible materials</h2>
+    <p>Rubber and other elastomers have <math><mi>ν</mi></math> close to ½: changing their
+      volume takes far more stress than changing their shape. The solution
+      then has almost no volume change, <math><mo lspace="0" rspace="0">∇</mo><mo>·</mo><mi mathvariant="bold" class="math-bold">u</mi><mo>≈</mo></math>​<span class="math-nowrap"><math><mn>0</mn></math>.</span>
+      A linear tetrahedron has one constant strain, so this asks every
+      element to keep its own volume. A tetrahedral mesh has about as many
+      elements as unknowns, so few displacement fields satisfy all those
+      constraints, and the mesh comes out far too stiff. This is volumetric
+      locking, and refining the mesh removes it only slowly.</p>
+    <p><strong>Measured in KoFEM.</strong> The
+      <a href="/examples/cooks-membrane-incompressible/">nearly incompressible
+      Cook's membrane</a> (<math><mi>ν</mi><mo>=</mo></math>​<span class="math-nowrap"><math><mn>0.4999</mn></math>,</span> plane strain) deflects less
+      than 60% of the reference with linear tetrahedra. Quadratic tetrahedra on
+      the same element size are within 1%. CI checks both numbers on every
+      change.</p>
+    <p>KoFEM solves standard displacement elements only. It has no mixed,
+      B-bar or reduced-integration elements, which are the usual cures. The
+      Solve panel's pre-flight check warns when a solid body whose material
+      has <math><mi>ν</mi></math> above 0.45 is meshed with linear elements. For such a material, mesh with quadratic elements and compare two
+      element sizes.</p>
 
     <h2 id="implementation">KoFEM implementation</h2>
     <p>KoFEM’s solid solve runs in its own Rust finite-element module. It
@@ -1069,20 +1114,20 @@
       <li>The app offers <em>Linear (1st order)</em> and
         <em>Quadratic (2nd order)</em>; the worker sends that order to the
         solid solve
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/workers/solver.worker.ts#L770">solver.worker.ts</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#__KOFEM_LINE_OF__%2F%2F%20stay%20fully%20constrained.%20Defaults%20to%201%20(linear)">solver.worker.ts</a>).</li>
       <li>The Rust module adds the order-2 edge, face and centre nodes from the
         vertices; element geometry comes from vertex positions only
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/mesh.rs#L278">mesh.rs</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/mesh.rs#__KOFEM_LINE_OF__%2F%2F%2F%20The%20same%20mesh%20with%20elements%20of%20%60order%60.%20Quadratic%20elements">mesh.rs</a>).</li>
       <li>Per-element <math><mi>λ</mi></math> and <math><mi>μ</mi></math> are computed from each body’s <math><mi>E</mi></math> and <span class="math-nowrap"><math><mi>ν</mi></math>,</span> and the
         element stiffness is integrated with the rules in the table above
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/element.rs#L133">element.rs</a>;
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/element.rs#__KOFEM_LINE_OF__pub%20fn%20tet4_stiffness(corners%3A">element.rs</a>;
         <a href="https://github.com/mfem/mfem/blob/v4.7/fem/bilininteg.cpp#L3054">MFEM default rule</a>).</li>
       <li>Surface loads on triangular and quadrilateral faces are integrated
         as described above
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/surface.rs#L229">surface.rs</a>;
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#__KOFEM_LINE_OF__pub%20fn%20apply(">surface.rs</a>;
         <a href="https://github.com/mfem/mfem/blob/v4.7/fem/lininteg.cpp#L387">MFEM face rule</a> for quadrilaterals).</li>
       <li>The mixed solid–shell solve reuses this solid stiffness at order 1
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/coupled_static.rs#L406">coupled_static.rs</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#__KOFEM_LINE_OF__pub%20fn%20solve_coupled_static(">coupled_static.rs</a>).</li>
     </ul>
     <p>How these element contributions combine into one system is explained in
       <a href="/theory/numerical-methods/assembly/">Assembly</a>.</p>
@@ -1106,17 +1151,20 @@
       <a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a>,
       <a href="/theory/operators/integration-by-parts/">Integration and the weak form</a>
       and the <a href="/examples/axial-bar/">axial bar example</a>.</p><nav class="pager" aria-label="Reading order">
-      <a class="prev" rel="prev" href="/theory/solid-mechanics/equilibrium-and-weak-form/"><small>Previous</small>← Equilibrium and weak form</a>
+      <a class="prev" rel="prev" href="/theory/solid-mechanics/plane-stress-and-plane-strain/"><small>Previous</small>← Plane stress and plane strain</a>
       <a class="next" rel="next" href="/theory/numerical-methods/assembly/"><small>Next</small>Assembly →</a></nav>
       </main>
-      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#shape-functions">Approximate displacement with shape functions</a></li><li><a href="#supported-elements">Solid elements KoFEM solves</a></li><li><a href="#strain-displacement">From coefficients to strain</a></li><li><a href="#element-stiffness">Element stiffness</a></li><li><a href="#worked-element">Worked example: one linear tetrahedron</a></li><li><a href="#quadrature">Choose the quadrature rule</a></li><li><a href="#element-loads">Element load vectors</a></li><li><a href="#size-and-order">Mesh size versus element order</a></li><li><a href="#thin-walls">Thin walls and linear tetrahedra</a></li><li><a href="#implementation">KoFEM implementation</a></li><li><a href="#references">Sources and further reading</a></li></ul></nav>
+      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#shape-functions">Approximate displacement with shape functions</a></li><li><a href="#supported-elements">Solid elements KoFEM solves</a></li><li><a href="#strain-displacement">From coefficients to strain</a></li><li><a href="#element-stiffness">Element stiffness</a></li><li><a href="#worked-element">Worked example: one linear tetrahedron</a></li><li><a href="#quadrature">Choose the quadrature rule</a></li><li><a href="#element-loads">Element load vectors</a></li><li><a href="#size-and-order">Mesh size versus element order</a></li><li><a href="#thin-walls">Thin walls and linear tetrahedra</a></li><li><a href="#incompressible">Nearly incompressible materials</a></li><li><a href="#implementation">KoFEM implementation</a></li><li><a href="#references">Sources and further reading</a></li></ul></nav>
     </div><footer class="site-footer">
       <span>KoFEM — finite element analysis in your browser</span>
       <nav aria-label="Footer">
         <a href="/">Home</a>
         <a href="/examples/">Examples</a>
         <a href="/theory/">Theory</a>
+        <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

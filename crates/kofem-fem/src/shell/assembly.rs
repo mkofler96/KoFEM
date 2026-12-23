@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use crate::shell::element::facet_stiffness;
+use crate::count::index_as_u32;
 use crate::shell::mesh::ShellMesh;
 use crate::sparse::CsrMatrix;
 
@@ -21,11 +21,7 @@ pub fn shell_node_neighbours(mesh: &ShellMesh) -> Vec<Vec<u32>> {
     }
     for (node, list) in neighbours.iter_mut().enumerate() {
         if list.is_empty() {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "ShellMesh::new caps the vertex count at MAX_SHELL_VERTICES"
-            )]
-            list.push(node as u32);
+            list.push(index_as_u32(node));
         }
         list.sort_unstable();
         list.dedup();
@@ -39,12 +35,9 @@ pub fn shell_node_neighbours(mesh: &ShellMesh) -> Vec<Vec<u32>> {
 pub fn assemble_shell_stiffness(mesh: &ShellMesh) -> CsrMatrix {
     let neighbours = shell_node_neighbours(mesh);
     let mut matrix = CsrMatrix::from_node_blocks(&neighbours, SHELL_NODE_DOFS);
+    let drilling_axes = mesh.drilling_normals();
     for (triangle, nodes) in mesh.triangles().iter().enumerate() {
-        let element = facet_stiffness(
-            &mesh.corners(triangle),
-            mesh.thickness(triangle),
-            mesh.material(triangle),
-        );
+        let element = mesh.facet_stiffness(triangle, &drilling_axes[triangle]);
         for (local_a, &node_a) in nodes.iter().enumerate() {
             let list = &neighbours[node_a as usize];
             // Column offset of block (a, b) within each of a's rows: rows list

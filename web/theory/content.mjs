@@ -35,6 +35,11 @@ export const topics = [
     "Equilibrium and weak form",
   ],
   [
+    "Solid mechanics",
+    "solid-mechanics/plane-stress-and-plane-strain",
+    "Plane stress and plane strain",
+  ],
+  [
     "Numerical methods",
     "numerical-methods/elements-and-quadrature",
     "Elements and quadrature",
@@ -45,8 +50,21 @@ export const topics = [
     "numerical-methods/loads-and-constraints",
     "Loads and constraints",
   ],
+  ["Numerical methods", "numerical-methods/symmetry", "Symmetry conditions"],
+  [
+    "Numerical methods",
+    "numerical-methods/couplings",
+    "Kinematic and distributing couplings",
+  ],
   ["Numerical methods", "numerical-methods/linear-solve", "Linear solve"],
+  ["Numerical methods", "numerical-methods/multigrid", "Algebraic multigrid"],
+  [
+    "Numerical methods",
+    "numerical-methods/bodies-held-by-contact",
+    "Bodies held only by contact",
+  ],
   ["Results", "results/displacement-and-stress", "Displacement and stress"],
+  ["Results", "results/nodal-and-element-results", "Nodal and element results"],
   [
     "Results",
     "results/interpretation-and-convergence",
@@ -56,6 +74,7 @@ export const topics = [
   ["Verification", "verification/strategy", "Verification strategy"],
   ["Shells", "shells/formulation", "Shell formulation"],
   ["Shells", "shells/solid-coupling", "Solid–shell coupling"],
+  ["Beams", "beams/formulation", "Beams"],
   ["Optimization", "optimization/simp", "SIMP"],
   [
     "Optimization",

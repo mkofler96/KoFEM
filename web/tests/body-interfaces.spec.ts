@@ -11,7 +11,7 @@ import os from "os";
 import path from "path";
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
-import { gotoApp, importStep } from "./fixtures/app";
+import { gotoApp, gotoExample, importStep } from "./fixtures/app";
 import { openBody } from "./fixtures/tree";
 
 const TWO_BOXES = path.resolve("..", "test_files", "two_boxes.stp");
@@ -68,9 +68,7 @@ test("touching bodies list a bonded interface that opens, highlights and survive
   expect(fs.readFileSync(file, "utf8")).toContain("KoFEM");
 
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file);
+  await page.getByTestId("load-analysis-input").setInputFiles(file);
   await expect(page.getByTestId("tree-interface-1")).toContainText(
     "Body 1 ↔ Body 2",
   );
@@ -99,6 +97,20 @@ test("a body that touches no other body is flagged as unbonded", async ({
 
   await openBody(page, 3);
   await expect(page.getByTestId("body-unbonded-note")).toBeVisible();
+  await openBody(page, 1);
+  await expect(page.getByTestId("body-unbonded-note")).toHaveCount(0);
+});
+
+// A contact holds the bodies it acts on, as a tie does (KOF-664): in the
+// hook interlock example contacts alone hold the clip on the bracket, so
+// neither body is flagged.
+test("bodies a contact holds are not flagged as unbonded @pipeline", async ({
+  page,
+}) => {
+  await gotoExample(page, "hook-interlock");
+  await expect(page.getByTestId("tree-body-1")).toBeVisible();
+  await expect(page.getByTestId("tree-body-1")).not.toContainText("unbonded");
+  await expect(page.getByTestId("tree-body-2")).not.toContainText("unbonded");
   await openBody(page, 1);
   await expect(page.getByTestId("body-unbonded-note")).toHaveCount(0);
 });

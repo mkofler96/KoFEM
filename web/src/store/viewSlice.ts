@@ -4,8 +4,17 @@
 // View slice: transient viewport presentation settings — none of this is
 // persisted in saved analyses except viewRepr.
 
+import type { HighlightTreeItem } from "./treeHover";
 import type { AppMode, ModelState, SliceCreator } from "./modelStore";
+import { editView } from "./plotView";
 import { showPlot, studyOf, type Study, type StudyKind } from "./studySlice";
+import { endPickSessionOutside } from "./pickSlice";
+import type { Projection } from "../lib/projection";
+import {
+  AUTO_DEFORM_SCALE,
+  checkDeformFactor,
+  type DeformScale,
+} from "../lib/deformScale";
 
 // How load glyphs are drawn in the viewport. "resultant" shows one arrow per
 // force/pressure group at the centroid of its loaded nodes (the statically
@@ -14,7 +23,7 @@ import { showPlot, studyOf, type Study, type StudyKind } from "./studySlice";
 // — which is what actually reaches the solver as a surface traction (issue #196).
 export type LoadDisplay = "resultant" | "nodal";
 
-export type ViewRepr = "geometry" | "surface" | "volume" | "wireframe";
+export type ViewRepr = "geometry" | "surface" | "wireframe";
 export type MeshRepr = Exclude<ViewRepr, "geometry">;
 
 // Default density cutoff for the topology-optimization result view (KOF-233).
@@ -45,18 +54,74 @@ export type TreeItemKind =
   | "interface"
   | "material"
   | "mesh"
+  // Mesh refinements (KOF-517), under the mesh: a face refinement's id is its
+  // lowest face id (lib/faceSizes), a body refinement's the CAD solid's id.
+  | "faceRefinement"
+  | "bodyRefinement"
   | "bc"
   | "load"
   | "tie"
+  | "contact"
+  // Contact between all bodies (KOF-613), one per model.
+  | "generalContact"
   | "coupling"
+  | "temperature"
   | "study"
-  | "plot";
+  | "plot"
+  // A result plot's section cut, under the plot; its id is the plot's.
+  | "section"
+  // The support reactions of the static solve (one per model).
+  | "reactions";
+
+// The Boundary conditions rows the viewport draws, each with an eye in the
+// model tree (KOF-539). A temperature draws nothing, and an interface only
+// while its row is hovered.
+export const DRAWN_BOUNDARY_KINDS = [
+  "bc",
+  "load",
+  "tie",
+  "contact",
+  "coupling",
+] as const satisfies readonly TreeItemKind[];
+export type DrawnBoundaryKind = (typeof DRAWN_BOUNDARY_KINDS)[number];
+
+export function isDrawnBoundaryKind(
+  kind: TreeItemKind,
+): kind is DrawnBoundaryKind {
+  return (DRAWN_BOUNDARY_KINDS as readonly TreeItemKind[]).includes(kind);
+}
+
+// The group ids of each kind the user has hidden from the viewport.
+export type HiddenBoundary = Record<DrawnBoundaryKind, number[]>;
+
+export function noHiddenBoundary(): HiddenBoundary {
+  return { bc: [], load: [], tie: [], contact: [], coupling: [] };
+}
+
+// The id of the one reactions output a model has.
+export const REACTIONS_ITEM_ID = 1;
 
 // The id of the one mesh a model has.
 export const MESH_ITEM_ID = 1;
 
-// The four object kinds "+ Add" under Boundary conditions can create.
-export type BoundaryKind = "bc" | "load" | "tie" | "coupling";
+// The id of the one temperature change a model can have.
+export const TEMPERATURE_ITEM_ID = 1;
+
+// The id of the one contact between all bodies a model can have.
+export const GENERAL_CONTACT_ITEM_ID = 1;
+
+// The object kinds "+ Add" under Boundary conditions can create.
+export type BoundaryKind =
+  | "bc"
+  | "load"
+  | "tie"
+  | "contact"
+  | "generalContact"
+  | "coupling"
+  | "temperature";
+
+// What a "+ Add" entry creates: a boundary object, or under Mesh a refinement.
+export type AddKind = BoundaryKind | "refinement";
 
 export type TreeTarget =
   // created: the object was just made by its "+ Add" form, so its view opens
@@ -64,7 +129,7 @@ export type TreeTarget =
   | { type: "item"; kind: TreeItemKind; id: number; created?: boolean }
   // kind null: the creation form of the group, or for Boundary conditions the
   // type chooser before a type is picked.
-  | { type: "add"; kind: BoundaryKind | null };
+  | { type: "add"; kind: AddKind | null };
 
 export interface TreeSelection {
   group: TreeGroup;
@@ -95,8 +160,35 @@ export function itemSelection(
   return { group, target: { type: "item", kind, id } };
 }
 
+// Where the panel goes once material `removedId` is removed: to the first
+// material left, not to an empty new-material form (KOF-628). A material is
+// removable only while another remains (materialSlice), so one always does.
+export function materialLeftSelection(
+  materials: readonly { id: number }[],
+  removedId: number,
+): TreeSelection {
+  const left = materials.find((m) => m.id !== removedId);
+  if (!left)
+    throw new Error(`Removing material ${removedId} would leave no material`);
+  return itemSelection("materials", "material", left.id);
+}
+
 export function addSelection(group: TreeGroup): TreeSelection {
   return { group, target: { type: "add", kind: null } };
+}
+
+// Mesh → + Add refinement: the new-refinement form.
+export const ADD_REFINEMENT: TreeSelection = {
+  group: "mesh",
+  target: { type: "add", kind: "refinement" },
+};
+
+// Where a refinement's Save, Cancel and Delete return to: the mesh, or the
+// new-mesh settings before there is one.
+export function meshSelection(hasMesh: boolean): TreeSelection {
+  return hasMesh
+    ? itemSelection("mesh", "mesh", MESH_ITEM_ID)
+    : addSelection("mesh");
 }
 
 // Which representation a tree group works on: the CAD geometry while shaping
@@ -119,9 +211,7 @@ export function modeSelection(mode: AppMode, s: ModelState): TreeSelection {
   };
   switch (mode) {
     case "geometry":
-      return s.nodes.length > 0
-        ? itemSelection("mesh", "mesh", MESH_ITEM_ID)
-        : addSelection("mesh");
+      return meshSelection(s.nodes.length > 0);
     case "constraints":
       return addSelection("boundary");
     case "solve":
@@ -139,15 +229,31 @@ export function modeSelection(mode: AppMode, s: ModelState): TreeSelection {
   }
 }
 
-// Make `selection` the tree selection; a result plot also puts its run and
-// field on the viewport.
+// Make `selection` the tree selection; a result plot, or its section cut, also
+// puts the plot's run, field and cut on the viewport, and the reactions put
+// their own view there.
 export function applyTreeSelection(
   s: ModelState,
   selection: TreeSelection,
 ): void {
   s.treeSelection = selection;
+  // Faces or a body are picked in a refinement's panel, which starts the
+  // picking; opening anything else ends it. Hiding the panel (on a phone, to
+  // see the view) does not.
+  s.faceSizePicking = false;
+  s.faceSizePickIds = [];
+  s.bodySizePicking = false;
+  s.bodySizePickId = null;
   const { target } = selection;
-  if (target.type !== "item" || target.kind !== "plot") return;
+  s.reactionsShown = target.type === "item" && target.kind === "reactions";
+  // The reactions come from the static solve: show it, even when an
+  // optimization's density was on view.
+  if (s.reactionsShown) s.activeResult = "static";
+  if (
+    target.type !== "item" ||
+    (target.kind !== "plot" && target.kind !== "section")
+  )
+    return;
   const plot = s.resultPlots.find((p) => p.id === target.id);
   if (plot) showPlot(s, plot);
 }
@@ -165,6 +271,16 @@ function initialSidebarWidth(): number {
     : SIDEBAR_DEFAULT_WIDTH;
 }
 
+// The viewport projection (KOF-429) is a preference like the sidebar width,
+// so it is persisted the same way.
+const PROJECTION_KEY = "kofem.projection";
+
+function initialProjection(): Projection {
+  return localStorage.getItem(PROJECTION_KEY) === "orthographic"
+    ? "orthographic"
+    : "perspective";
+}
+
 export interface ViewSlice {
   viewRepr: ViewRepr;
   // The mesh representation last shown (surface / volume / wireframe), so a
@@ -174,10 +290,18 @@ export interface ViewSlice {
   // Whether load glyphs are drawn as a single resultant per group or as one
   // arrow per loaded node (issue #196). A transient view setting, not persisted.
   loadDisplay: LoadDisplay;
-  // Deformation magnification applied to the result on top of the automatic
-  // fit-to-view scale. 1 = the default visible deformation, 0 = undeformed.
-  deformScale: number;
+  // Deformation scale of the result view (KOF-383): the automatic factor, or a
+  // manual one (1 = true scale, 0 = undeformed). Transient, not persisted. The
+  // factor drawn is appliedDeformFactor (lib/deformScale, useDeformFactor).
+  deformScale: DeformScale;
   fitViewTrigger: number;
+  // Results → Show (KOF-495): the node to frame, by id, and a trigger like
+  // fitViewTrigger, so a repeat click on the same node frames it again after
+  // the user moved away. Transient.
+  frameNodeId: number | null;
+  frameNodeTrigger: number;
+  // Perspective or orthographic projection of the viewport camera.
+  projection: Projection;
   // Sidebar layout (issue #339): collapsed on small screens so the viewport
   // gets the full width, resizable on desktop.
   sidebarOpen: boolean;
@@ -186,6 +310,11 @@ export interface ViewSlice {
   // (modeSelection), so a step entered by the pipeline (solve → results) never
   // keeps an object of another step open.
   treeSelection: TreeSelection;
+  // The start screen (KOF-529) stands in for the panel until the user picks a
+  // start or a tree entry; a model of any kind ends it (showStartScreen).
+  startScreen: boolean;
+  // A start still downloading (the tutorial), which every start waits for.
+  startOpening: string | null;
 
   // Body (CAD solid) presentation in the geometry view (issue #353). Both are
   // transient — not persisted. highlightBodyId is the body whose material is
@@ -194,9 +323,15 @@ export interface ViewSlice {
   // control and not drawn at all.
   highlightBodyId: number | null;
   hiddenBodyIds: number[];
+  // Display only (KOF-539). A deleted group's id needs no cleanup: group ids
+  // only grow within a model, so no new group takes it over.
+  hiddenBoundary: HiddenBoundary;
   // The body-to-body interface whose row the pointer rests on (transient): its
   // shared faces are drawn on top of the geometry view, like a hovered body.
   highlightInterfaceId: number | null;
+  // Any other tree row the pointer rests on whose object the view lights up
+  // (transient, KOF-574).
+  highlightTreeItem: HighlightTreeItem | null;
 
   // Density cutoff for the topology-optimization result view (KOF-233): a
   // viewport-side visibility filter, transient (not persisted), hiding every
@@ -209,19 +344,31 @@ export interface ViewSlice {
   setViewRepr(v: ViewRepr): void;
   setShowUndeformedOverlay(v: boolean): void;
   setLoadDisplay(v: LoadDisplay): void;
-  setDeformScale(v: number): void;
+  setDeformScale(v: DeformScale): void;
   triggerFitView(): void;
+  frameNode(nodeId: number): void;
+  setProjection(v: Projection): void;
   setSidebarOpen(v: boolean): void;
   setSidebarWidth(v: number): void;
   selectTreeNode(selection: TreeSelection): void;
+  setStartOpening(key: string | null): void;
   setHighlightBodyId(id: number | null): void;
   setHighlightInterfaceId(id: number | null): void;
+  setHighlightTreeItem(item: HighlightTreeItem | null): void;
   toggleBodyVisibility(id: number): void;
   // Hide or show several CAD solids at once — the regions of one body.
   setBodiesHidden(ids: number[], hidden: boolean): void;
   setAllBodiesVisible(): void;
+  toggleBoundaryVisibility(kind: DrawnBoundaryKind, id: number): void;
   setDensityThreshold(v: number): void;
   setDensitySmooth(v: boolean): void;
+}
+
+export function showStartScreen(s: {
+  startScreen: boolean;
+  hasStarted: boolean;
+}): boolean {
+  return s.startScreen && !s.hasStarted;
 }
 
 export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
@@ -229,14 +376,21 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   meshRepr: "surface",
   showUndeformedOverlay: true,
   loadDisplay: "resultant",
-  deformScale: 1,
+  deformScale: AUTO_DEFORM_SCALE,
   fitViewTrigger: 0,
+  frameNodeId: null,
+  frameNodeTrigger: 0,
+  projection: initialProjection(),
   sidebarOpen: !window.matchMedia(SMALL_SCREEN_QUERY).matches,
   sidebarWidth: initialSidebarWidth(),
   treeSelection: addSelection("geometry"),
+  startScreen: true,
+  startOpening: null,
   highlightBodyId: null,
   hiddenBodyIds: [],
+  hiddenBoundary: noHiddenBoundary(),
   highlightInterfaceId: null,
+  highlightTreeItem: null,
   densityThreshold: DEFAULT_DENSITY_THRESHOLD,
   densitySmooth: true,
 
@@ -255,11 +409,24 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
     }),
   setDeformScale: (v) =>
     set((s) => {
-      s.deformScale = v;
+      if (v.mode === "manual") checkDeformFactor(v.factor);
+      editView(s, (view) => {
+        view.deformScale = { ...v };
+      });
     }),
   triggerFitView: () =>
     set((s) => {
       s.fitViewTrigger++;
+    }),
+  frameNode: (nodeId) =>
+    set((s) => {
+      s.frameNodeId = nodeId;
+      s.frameNodeTrigger++;
+    }),
+  setProjection: (v) =>
+    set((s) => {
+      s.projection = v;
+      localStorage.setItem(PROJECTION_KEY, v);
     }),
   setSidebarOpen: (v) =>
     set((s) => {
@@ -286,8 +453,14 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
         s.viewRepr = s.meshRepr;
       }
       s.mode = selectionMode(selection, s.studies);
+      endPickSessionOutside(s, s.mode);
       applyTreeSelection(s, selection);
       s.sidebarOpen = true;
+      s.startScreen = false;
+    }),
+  setStartOpening: (key) =>
+    set((s) => {
+      s.startOpening = key;
     }),
   setHighlightBodyId: (id) =>
     set((s) => {
@@ -296,6 +469,10 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   setHighlightInterfaceId: (id) =>
     set((s) => {
       s.highlightInterfaceId = id;
+    }),
+  setHighlightTreeItem: (item) =>
+    set((s) => {
+      s.highlightTreeItem = item;
     }),
   toggleBodyVisibility: (id) =>
     set((s) => {
@@ -311,6 +488,13 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   setAllBodiesVisible: () =>
     set((s) => {
       s.hiddenBodyIds = [];
+    }),
+  toggleBoundaryVisibility: (kind, id) =>
+    set((s) => {
+      const ids = s.hiddenBoundary[kind];
+      s.hiddenBoundary[kind] = ids.includes(id)
+        ? ids.filter((g) => g !== id)
+        : [...ids, id];
     }),
   setDensityThreshold: (v) =>
     set((s) => {

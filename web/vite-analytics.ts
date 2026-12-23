@@ -58,6 +58,7 @@ export function analyticsSnippet(gaId: string | undefined): string {
   return `
     <!-- Google Analytics (gtag.js) — loaded only after explicit consent. -->
     <style>
+      /* Every page's theme tokens, so the banner follows the page. */
       #kofem-cookie-consent {
         position: fixed;
         left: 16px;
@@ -72,17 +73,21 @@ export function analyticsSnippet(gaId: string | undefined): string {
         gap: 12px 18px;
         padding: 16px 18px;
         border-radius: 12px;
-        background: #13151c;
-        color: #eceef3;
-        border: 1px solid #2d313b;
-        box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.6);
-        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        font-family: inherit;
         font-size: 13.5px;
         line-height: 1.5;
       }
       #kofem-cookie-consent[hidden] { display: none; }
-      #kofem-cookie-consent p { margin: 0; flex: 1 1 260px; }
-      #kofem-cookie-consent a { color: #8ea2ff; text-decoration: underline; }
+      #kofem-cookie-consent p {
+        margin: 0;
+        flex: 1 1 260px;
+        font: inherit;
+        color: inherit;
+      }
+      #kofem-cookie-consent a { color: var(--accent); text-decoration: underline; }
       #kofem-cookie-consent .kofem-consent-actions {
         display: flex;
         gap: 10px;
@@ -93,24 +98,15 @@ export function analyticsSnippet(gaId: string | undefined): string {
         font-weight: 600;
         cursor: pointer;
         padding: 8px 16px;
-        border-radius: 8px;
-        border: 1px solid #2d313b;
+        border-radius: 6px;
+        border: 1px solid var(--border);
         background: transparent;
-        color: #eceef3;
+        color: inherit;
       }
       #kofem-cookie-consent button[data-consent="granted"] {
-        background: #5b7cff;
-        border-color: #5b7cff;
-        color: #fff;
-      }
-      :root[data-theme="light"] #kofem-cookie-consent {
-        background: #ffffff;
-        color: #0d1117;
-        border-color: #d8dbe2;
-      }
-      :root[data-theme="light"] #kofem-cookie-consent button[data-consent="denied"] {
-        color: #0d1117;
-        border-color: #d8dbe2;
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--bg);
       }
     </style>
     <div
@@ -121,13 +117,15 @@ export function analyticsSnippet(gaId: string | undefined): string {
       hidden
     >
       <p>
-        We use Google Analytics cookies to understand how KoFEM is used. They
-        are only set if you accept. See our
-        <a href="/privacy/">Privacy &amp; Cookies</a> notice.
+        <span data-consent-text="intro">We use Google Analytics cookies to
+        understand how KoFEM is used. They are only set if you accept. See
+        our</span>
+        <a href="/privacy/" data-consent-text="link">Privacy &amp; Cookies</a
+        ><span data-consent-text="outro"> notice.</span>
       </p>
       <div class="kofem-consent-actions">
-        <button type="button" data-consent="denied">Decline</button>
-        <button type="button" data-consent="granted">Accept</button>
+        <button type="button" data-consent="denied" data-consent-text="decline">Decline</button>
+        <button type="button" data-consent="granted" data-consent-text="accept">Accept</button>
       </div>
     </div>
     <script>
@@ -149,6 +147,23 @@ export function analyticsSnippet(gaId: string | undefined): string {
           try { localStorage.setItem(KEY, v); } catch (e) {}
         }
 
+        // A hit after 30 min of silence opens a new GA4 session; without a
+        // page_view its landing page is "(not set)" (KOF-569).
+        // https://support.google.com/analytics/answer/9191807
+        // https://support.google.com/analytics/answer/9234069
+        // https://support.google.com/analytics/answer/9143382
+        var SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+        var lastHitAt = 0;
+
+        // gtag.js takes commands only as arguments objects, not arrays.
+        function push() { window.dataLayer.push(arguments); }
+
+        function beforeHit() {
+          var now = Date.now();
+          if (now - lastHitAt > SESSION_TIMEOUT_MS) push("event", "page_view");
+          lastHitAt = now;
+        }
+
         function loadGA() {
           window[disableFlag] = false;
           if (window.__kofemGALoaded) return;
@@ -160,7 +175,27 @@ export function analyticsSnippet(gaId: string | undefined): string {
             encodeURIComponent(GA_ID);
           document.head.appendChild(s);
           window.dataLayer = window.dataLayer || [];
-          window.gtag = function () { window.dataLayer.push(arguments); };
+          window.gtag = function () {
+            if (arguments[0] === "event" && arguments[1] !== "page_view")
+              beforeHit();
+            else if (arguments[0] === "event" || arguments[0] === "config")
+              lastHitAt = Date.now();
+            push.apply(null, arguments);
+          };
+          // gtag.js reports engagement when the page is hidden or loses
+          // focus. Added before gtag.js loads, and visibilitychange in the
+          // capture phase, so these run before gtag.js's own listeners.
+          window.addEventListener(
+            "visibilitychange",
+            function () {
+              if (document.visibilityState === "hidden" && !window[disableFlag])
+                beforeHit();
+            },
+            true
+          );
+          window.addEventListener("blur", function (e) {
+            if (e.target === window && !window[disableFlag]) beforeHit();
+          });
           window.gtag("js", new Date());
           // No Google signals or ad personalisation: GA4 then never joins
           // visits to signed-in Google accounts.

@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, tex } from "../operators/math.mjs";
-import { source, table } from "./evidence.mjs";
+import { table } from "./evidence.mjs";
+
 import {
   barStiffness,
   gray,
@@ -24,7 +26,7 @@ export default {
     ["problems", "Objectives and constraints"],
     ["sensitivities", "Compliance sensitivity without an extra solve"],
     ["worked-example", "Two bars sharing one load"],
-    ["domains", "Solid, shell and coupled design domains"],
+    ["domains", "Solid, shell, coupled and 2D design domains"],
     ["references", "Implementation and references"],
   ],
   body: `
@@ -52,9 +54,10 @@ export default {
       explains how to read and export it.</p>
 
     <h2 id="interpolation">Penalized stiffness and its floor</h2>
-    <p>The analysis needs a stiffness for every density. With full-material
-      <a href="/theory/notation/#young-modulus">Young’s modulus</a> ${tex("E_0")},
-      KoFEM uses the modified SIMP interpolation:</p>
+    <p>The analysis needs a stiffness for every density. With
+      ${tex("E_0")} the full-material
+      <a href="/theory/notation/#young-modulus">Young’s modulus</a> of the
+      element’s own body, KoFEM uses the modified SIMP interpolation:</p>
     ${equation("E(ρ_e)=E_{\\mathrm{min}}+ρ_e^{p}(E_0-E_{\\mathrm{min}}),\\quad s(ρ_e)=\\frac{E(ρ_e)}{E_0}=\\frac{E_{\\mathrm{min}}}{E_0}+ρ_e^{p}\\left(1-\\frac{E_{\\mathrm{min}}}{E_0}\\right).", "Young's modulus is a stiffness floor plus density to the power p times the remaining modulus; s is its ratio to the full-material modulus")}
     <p>The <a href="/theory/notation/#simp-penalty">penalty</a> ${tex("p")}
       (default 3) makes intermediate density poor value: at ${tex("ρ_e=0.5")}
@@ -189,25 +192,30 @@ export default {
       verifies the arithmetic and the sensitivity formula, not the production
       optimizer, which has its own finite-difference tests.</p>
 
-    <h2 id="domains">Solid, shell and coupled design domains</h2>
+    <h2 id="domains">Solid, shell, coupled and 2D design domains</h2>
     <p>The app routes an optimization the same way as a static solve: by the
       element mix of the FEM discretisation. Each element in the model is a
-      design variable; there is no separate design-space selection yet.</p>
+      design variable unless it is kept solid or empty (below); there is no
+      separate design-space selection yet.</p>
     ${table(
       "Design domains in KoFEM",
       ["Model", "Design variables and current rules"],
       [
         [
           "All solid",
-          "One density per tetrahedron or hexahedron, order 1. The app requires one design material, a single E and ν. Optional maximum-stress constraint. A separate level-set method is also available for minimum compliance; it is not described here.",
+          "One density per tetrahedron or hexahedron, order 1. Each element keeps its own body’s material, and the density scales that element’s stiffness. Optional maximum-stress constraint. A separate level-set method is also available for minimum compliance; it is not described here.",
         ],
         [
           "All shell",
-          "One density per triangular shell facet. Element volume is facet area × thickness, so per-facet thickness is respected. One shell material. No stress constraint.",
+          "One density per triangular shell facet. Element volume is facet area × thickness, so per-facet thickness is respected. Each facet keeps its own body’s material. No stress constraint.",
         ],
         [
           "Mixed shell and solid, or any coupling",
-          "One density field over the tetrahedra followed by the facets. Couplings are geometric constraints, not design variables, and remain intact. One solid and one shell material, so their relative stiffness is kept. No stress constraint.",
+          "One density field over the tetrahedra followed by the facets. Couplings are geometric constraints, not design variables, and remain intact. Every body keeps its own material, so the relative stiffness of the bodies is kept. No stress constraint.",
+        ],
+        [
+          "2D plane stress or plane strain",
+          "One density per triangle, linear or quadratic: a quadratic triangle’s stiffness scales as a whole. Element volume is triangle area × thickness, and the default filter radius is 1.5 times the square root of the mean triangle area, so the depth of a plane strain slice does not widen it. Supports and loads are the 2D solve’s, on the section’s edges. SIMP only, without a stress constraint.",
         ],
       ],
     )}
@@ -215,27 +223,46 @@ export default {
       re-meshing; the optimizer refuses to idealise them itself. The shell
       element and coupling mechanics are explained in
       <a href="/theory/shells/formulation/">shell formulation</a> and
-      <a href="/theory/shells/solid-coupling/">solid–shell coupling</a>.
+      <a href="/theory/shells/solid-coupling/">solid–shell coupling</a>, the
+      2D triangles in
+      <a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">plane stress and plane strain</a>.
       A region’s optimization role can keep it solid or empty. Its elements
       are then not design variables, but they count toward the volume and
-      take part in the filter. Supported and loaded elements in a design
-      region are design variables too.</p>
+      take part in the filter.</p>
+    <p>By default the elements of a design region at a support or a load are
+      kept solid in the same way, with both methods. Where a load enters a
+      part the bending moment, and with it the strain energy, can be nearly
+      zero, as at the loaded end of a cantilever, so an update driven by
+      strain energy removes that material first and cuts the load off the
+      design. On a 2D model these are the triangles at a supported or loaded
+      edge. On a shell, a pressure or a force spread over the facets acts
+      across the whole design and keeps no facet; an edge or a point load
+      keeps the facets it touches. A support or load on a coupling’s
+      reference point keeps the elements of the surface the coupling grips.
+      A region kept empty stays empty. Clear <em>Keep loads and supports
+      solid</em> in the Optimize panel to leave these elements to the design;
+      an analysis saved before the option existed opens with it cleared.</p>
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
       <li>Bendsøe and Sigmund, <cite>Topology Optimization: Theory, Methods and Applications</cite>, Springer (2003); and Bendsøe and Sigmund (1999), <cite>Material interpolation schemes in topology optimization</cite>, Archive of Applied Mechanics 69, 635–654.</li>
       <li>Andreassen, Clausen, Schevenels, Lazarov and Sigmund (2011), <cite>Efficient topology optimization in MATLAB using 88 lines of code</cite>, Structural and Multidisciplinary Optimization 43, 1–16. Source of the modified SIMP form used here.</li>
-      <li>${source("crates/kofem-fem/src/topology/simp.rs", 34, "interpolation and slope")},
-        ${source("crates/kofem-fem/src/topology/simp.rs", 155, "once-per-run element stiffness cache")},
-        ${source("crates/kofem-fem/src/topology/simp.rs", 425, "compliance and self-adjoint sensitivity")},
-        ${source("crates/kofem-fem/src/topology/formulation.rs", 108, "objective and constraint rows")} and
-        ${source("crates/kofem-wasm/src/topology.rs", 147, "prescribed-displacement guard")}.</li>
-      <li>${source("crates/kofem-fem/src/topology/mixed.rs", 81, "shell and coupled SIMP")},
-        ${source("web/src/lib/solve/route.ts", 88, "design-domain routing")},
-        ${source("web/src/hooks/useTopOpt.ts", 232, "one-material-per-domain check")} and
-        ${source("web/src/lib/regions.ts", 143, "solid and empty regions")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/topology/simp.rs", "pub fn simp_scale(rho:", "interpolation and slope")},
+        ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "pub fn new(", "once-per-run element stiffness cache")},
+        ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "pub fn evaluate_compliance(", "compliance and self-adjoint sensitivity")},
+        ${sourceLink("crates/kofem-fem/src/topology/formulation.rs", "pub fn formulate(inputs:", "objective and constraint rows")} and
+        ${sourceLink("crates/kofem-wasm/src/topology.rs", "fn check_homogeneous(fixed_dofs:", "prescribed-displacement guard")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/topology/mixed.rs", "pub struct MixedSimpModel", "shell and coupled SIMP")},
+        ${sourceLink("crates/kofem-fem/src/topology/plane.rs", "pub struct PlaneSimpModel", "2D SIMP")},
+        ${sourceLink("web/src/lib/solve/route.ts", "export function routeTopOpt(payload:", "design-domain routing")},
+        ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "each has its own material, so a", "per-element materials")} and
+        ${sourceLink("web/src/lib/regions.ts", "export function passiveElements(", "solid and empty regions")}, and the
+        elements kept solid at loads and supports:
+        ${sourceLink("crates/kofem-fem/src/topology/mod.rs", "fn elements_touching<", "the elements touching them")} and
+        ${sourceLink("web/src/lib/solve/keepSolid.ts", "export function keepSolidNodeIds(", "the nodes of shell and coupled models")}.</li>
       <li>Checks of the per-iteration math, including finite-difference
-        sensitivities: ${source("crates/kofem-fem/tests/topology_simp.rs", 123, "solid SIMP")} and
-        ${source("crates/kofem-fem/tests/topology_mixed.rs", 119, "shell and coupled SIMP")}.</li>
+        sensitivities: ${sourceLink("crates/kofem-fem/tests/topology_simp.rs", "fn assert_sensitivities_match_finite_differences(mut", "solid SIMP")},
+        ${sourceLink("crates/kofem-fem/tests/topology_mixed.rs", "fn assert_sensitivities(model:", "shell and coupled SIMP")} and
+        ${sourceLink("crates/kofem-fem/tests/topology_plane.rs", "fn linear_triangle_sensitivity_matches_central_differences()", "2D SIMP")}.</li>
     </ol>`,
 };

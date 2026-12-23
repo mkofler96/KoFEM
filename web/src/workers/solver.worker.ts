@@ -4,15 +4,24 @@
 
 // Runs kofem-wasm off the main thread so heavy solves don't freeze the UI.
 
+import { SHELL_SURFACES, type ElementStress } from "../lib/stressFields";
 import createModule, { EngineLoadError } from "../wasm/pkg/kofem_wasm.js";
 import {
+  ContactPairs,
+  GeneralContactOptions,
   Couplings,
   ElasticModel,
+  freeRigidMotions,
   MixedModel,
   MortarSurface,
+  PlaneModel,
+  PlaneSettings,
   ShellModel,
   SolveOptions,
   Ties,
+  MasterFaces,
+  evaluateFieldExpression,
+  takePanicMessage,
   tieMortarWeights,
   TopologyRun,
   TopologySettings,
@@ -23,63 +32,153 @@ import type {
   KofemModule,
 } from "../wasm/pkg/kofem_wasm.js";
 import type { CgLimitProgress } from "../lib/solve/contracts.js";
-import type {
-  Node,
-  Element,
-  ParseStepPayload,
-  SplitGeometryPayload,
-  BooleanGeometryPayload,
-  RepairHingesPayload,
-  SplitConeTipsPayload,
-  RemoveFacesPayload,
-  VolumeMeshPayload,
-  SolvePayload,
-  TopOptPayload,
+import type { ContactResult } from "../lib/contact.js";
+import {
+  type ParseStepPayload,
+  type SplitGeometryPayload,
+  type BooleanGeometryPayload,
+  type RepairHingesPayload,
+  type SplitConeTipsPayload,
+  type RepairFacesPayload,
+  type VolumeMeshPayload,
+  type PlaneBasisPayload,
+  type BeamCheckPayload,
+  type BeamBodiesPayload,
+  type PlaneSolvePayload,
+  type SolveModel,
+  type SolvePayload,
+  type StageProgress,
+  type TopOptPayload,
+  type VolumeSolveModel,
+  type VolumeSolvePayload,
+  unknownSolveModelKind,
 } from "./solverTypes.js";
 import {
   thinWallFindings,
   type ThinWallCheckInput,
 } from "../lib/solve/thinWall.js";
-import { dropSuppressedBodies } from "../lib/suppressBodies.js";
-import { inStage, splitStage } from "../lib/workerError.js";
+import { describeShellRoute } from "../lib/cadShell.js";
 import {
-  buildMeshTimeShellModel,
-  prepareAutoShellSolve,
-} from "../lib/solve/autoShell.js";
+  describeError,
+  errorSummary,
+  type ExceptionDecoder,
+} from "../lib/engineError.js";
+import {
+  netgenStep,
+  withStageReport,
+  type StageLog,
+} from "../lib/analysisProgress.js";
+import { shellMeshOptions, storedMesh } from "../lib/storedMesh.js";
+import {
+  loadNetgenRs,
+  meshWithNetgenRs,
+  netgenRsRefusal,
+} from "../lib/netgenRs.js";
+import { NETGEN_OPTIONS, TESSELLATION_OPTIONS } from "../lib/engineOptions.js";
+import {
+  inStage,
+  inStageAsync,
+  rustFailureClass,
+  splitStage,
+  type FailureStage,
+} from "../lib/workerError.js";
+import { explainRustFailure } from "../lib/solve/rustFailure.js";
+import { prepareAutoShellSolve } from "../lib/solve/autoShell.js";
 import {
   buildCoupledEngineInputs,
+  coupledSupportOwners,
   mapMixedResult,
+  mapMixedStress,
   type SolveLog,
 } from "../lib/solve/coupled.js";
-import { routeSolve, routeTopOpt, topOptStartLog } from "../lib/solve/route.js";
+import {
+  routePlane,
+  routeSolve,
+  routeTopOpt,
+  topOptPlaneInput,
+  routeVolume,
+  topOptStartLog,
+  type TopOptDomain,
+} from "../lib/solve/route.js";
 import { buildShellEngineInputs } from "../lib/solve/shell.js";
 import { solveShellInRust } from "../lib/solve/shellRust.js";
+import {
+  checkPlaneLoadCase,
+  solvePlaneInRust,
+} from "../lib/solve/planeRust.js";
 import {
   solveCoupledInRust,
   type MixedPreconditionerName,
 } from "../lib/solve/coupledRust.js";
 import {
-  amgFallbackPreconditioner,
-  amgUnavailableReason,
-  FALLBACK_PRECONDITIONER_LABEL,
+  isPreconditioner,
   isSolverMethod,
+  modelAmgReason,
   solveCoupledSolidInRust,
+  solvePreconditioner,
   solveSolidInRust,
+  solverChoice,
+  type Preconditioner,
   type SolverMethod,
 } from "../lib/solve/amg.js";
-import { constraintTieCount } from "../lib/tie.js";
+import { constraintTieCount, tieRefusal } from "../lib/tie.js";
 import { solidModelRefusal } from "../lib/solve/refusals.js";
 import { tieWeighting } from "../lib/solve/tieMortar.js";
+import {
+  autoCoupledRigidBodyInput,
+  coupledRigidBodyInput,
+  modelRigidBodyInput,
+  pureShellRigidBodyInput,
+  routedRigidBodyInput,
+  unheldBodiesMessage,
+  type RigidBodyInput,
+} from "../lib/solve/rigidBody.js";
 import { expandTiedDisplacements, weldTies } from "../lib/solve/solid.js";
 import {
-  optimizeCoupledInRust,
-  optimizeShellInRust,
-  optimizeSolidInRust,
+  payloadSupportOwners,
+  type ReactionSummary,
+  type SupportOwners,
+} from "../lib/solve/reactions.js";
+import {
+  coupledTopologyRun,
+  finishOptimization,
+  planeTopologyRun,
+  shellTopologyRun,
+  solidTopologyRun,
+  type FinishRun,
+  type OnDensity,
   type TopOptRunResult,
 } from "../lib/solve/topOptRust.js";
+import {
+  keepSolidAtPool,
+  keepSolidAtVertices,
+} from "../lib/solve/keepSolid.js";
+import { elementOrderOf } from "../lib/solve/messageDefaults.js";
+import { decodeCadFaceProperties } from "../lib/cadFaceProperties.js";
+import { meshPlaneBasisBodies } from "../lib/planeBasis.js";
+import {
+  checkBeamBody,
+  meshBeamBodies,
+  withBeamModel,
+} from "../lib/beamBodies.js";
+import { planeSolveResult, type PlaneResult } from "../lib/planeResult.js";
+import { useLocaleStore } from "../i18n/useLocale";
+import { loadLocale } from "../i18n/loadLocale";
+import { inEnglish } from "../i18n/english";
+import type { Locale } from "../i18n/locale";
+import { serialTasks } from "./taskQueue";
 
 let Module: KofemModule | null = null;
 let activeTask: number | null = null;
+
+// The request the engine's output belongs to (KOF-622), so the page writes it
+// to that request's log. Output while the engine starts belongs to no request:
+// it carries the id of sharedWorker's "init", 0.
+const INIT_REQUEST = 0;
+function outputOwner(): number {
+  return activeTask === null ? INIT_REQUEST : activeTask;
+}
+
 let cgRequestId = 0;
 let cgReply: { requestId: number; resolve: (extra: number) => void } | null =
   null;
@@ -95,37 +194,20 @@ function onCgLimit(progress: CgLimitProgress): Promise<number> {
 }
 
 // True once tessellate_step has loaded the OCCT STEP shape into THIS worker's
-// WASM module. The worker is torn down after every mesh (resetWorker in
-// LeftPanel) to start from a clean module after Netgen, so a re-mesh
+// WASM module. The worker is torn down after every mesh (restartWorker in
+// lib/volumeMesh) to start from a clean module after Netgen, so a re-mesh
 // starts in a fresh module where this is false and the geometry must be
 // reloaded from the original STEP bytes before meshing.
 let geometryLoaded = false;
 
-// Emscripten (-fexceptions) surfaces an uncaught C++ exception to JS as the raw
-// heap pointer of the exception object — a bare number such as 12190840. Decode
-// it to the real what() text via getExceptionMessage, exported by the build flag
-// EXPORT_EXCEPTION_HANDLING_HELPERS. Degrades gracefully (labelled pointer) when
-// the helper is absent, e.g. an older wasm binary built before the flag was added.
-function describeError(err: unknown): string {
-  if (err instanceof Error)
-    return `${err.name}: ${err.message}\n${err.stack ?? ""}`;
-  if (typeof err === "number") {
-    const getMsg = (
-      Module as unknown as {
-        getExceptionMessage?: (ptr: number) => [string, string];
-      } | null
-    )?.getExceptionMessage;
-    if (getMsg) {
-      try {
-        const [type, message] = getMsg(err);
-        return message ? `${type}: ${message}` : type;
-      } catch {
-        // decoding failed — fall through to the labelled raw pointer
-      }
-    }
-    return `C++ exception (undecoded, ptr ${err})`;
-  }
-  return String(err);
+// The loaded engine's C++ exception decoder, or null before it has loaded.
+function exceptionDecoder(): ExceptionDecoder | null {
+  return Module === null ? null : Module.getExceptionMessage;
+}
+
+// The text of anything a task threw, a C++ exception decoded by the engine.
+function describeTaskError(err: unknown): string {
+  return describeError(err, exceptionDecoder());
 }
 
 // The engine's load progress, streamed to sharedWorker's status store
@@ -177,10 +259,12 @@ async function initEngine() {
       createModule({
         print: (text: string) => {
           if (!isOverlapPairLine(text))
-            self.postMessage({ id: 0, log: `[wasm] ${text}` });
+            self.postMessage({ id: outputOwner(), log: `[wasm] ${text}` });
+          const step = netgenStep(text);
+          if (step !== null) postStage(outputOwner(), step);
         },
         printErr: (text: string) =>
-          self.postMessage({ id: 0, log: `[wasm:err] ${text}` }),
+          self.postMessage({ id: outputOwner(), log: `[wasm:err] ${text}` }),
         onProgress: (progress) => {
           if (progress.phase === "ready") engineReady = progress;
           else if (!failed) postEngineStatus(progress);
@@ -233,19 +317,15 @@ function chunk3(
 // the display tessellation. Shared by the import and by every geometry edit,
 // which both end in a freshly loaded file.
 function loadGeometry(bytes: Uint8Array, format: string) {
-  // deflection_relative: chord tolerance as a fraction of the model's
-  // bounding-box diagonal, so a large part isn't tessellated into millions of
-  // needless triangles. ~0.1% matches the fast browser STEP viewers.
-  const opts = JSON.stringify({
-    deflection_relative: 0.001,
-    angular_deflection: 0.5,
-    format,
-  });
+  const opts = JSON.stringify({ ...TESSELLATION_OPTIONS, format });
   const { vertices, triangles, triangleBodyIds, triangleFaceIds, bodyCount } =
     m().tessellate_step(bytes, opts);
   // tessellate_step stores the OCCT shape in the module — record that so a
   // subsequent volume_mesh in this same worker can skip the reload.
   geometryLoaded = true;
+  // Measured on the exact CAD faces while the shape is cached: meshing frees
+  // the cache, and the status bar describes a picked face long after.
+  const cadFaces = decodeCadFaceProperties(m().cad_face_properties());
   // Return as {points, triangles} to match the StepTessellation type used by
   // the store; tessellate_step returns flat Float32/Uint32 typed arrays.
   // bodyCount (#353) drives the per-body material assignment UI; bodyIds
@@ -257,6 +337,7 @@ function loadGeometry(bytes: Uint8Array, format: string) {
     bodyIds: Array.from(triangleBodyIds),
     faceIds: Array.from(triangleFaceIds),
     bodyCount,
+    cadFaces,
   };
 }
 
@@ -271,104 +352,51 @@ function handleParseStep(id: number, payload: ParseStepPayload) {
   });
 }
 
-// ── split_geometry ────────────────────────────────────────────────────────────
+// ── shape edits ───────────────────────────────────────────────────────────────
 
-// Split faces or bodies of the current geometry with a plane. The face/body ids
-// in `split` were read off the store's tessellation of `bytes`, so the shape is
-// always reloaded from exactly those bytes first — whatever this worker last
-// held (an earlier import, an example's file) is not trusted to match. The
-// engine hands the edit back as STEP bytes, which become the geometry: they are
-// loaded straight away, so the reply carries both the new file and its view.
-function handleSplitGeometry(id: number, payload: SplitGeometryPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes, bodySources } = m().split_geometry(
-    JSON.stringify(payload.split),
-  );
-  geometryLoaded = false; // split_geometry released the pre-edit shape
+// The face/body ids of an edit were read off the store's tessellation of
+// `source.bytes`, so the shape is reloaded from exactly those bytes first:
+// whatever this worker last held is not trusted to match. The engine hands the
+// edit back as STEP bytes and releases the pre-edit shape; the bytes are loaded
+// straight away, so the reply carries both the new file and its view.
+function handleShapeEdit(
+  id: number,
+  source: { bytes: Uint8Array; format: string },
+  edit: () => { bytes: Uint8Array; bodySources?: number[] },
+) {
+  reloadForEdit(source.bytes, source.format);
+  const result = edit();
+  geometryLoaded = false;
   self.postMessage({
     id,
     ok: true,
-    bytes,
-    bodySources,
-    ...loadGeometry(bytes, "step"),
+    ...result,
+    ...loadGeometry(result.bytes, "step"),
   });
 }
 
-// Combine bodies with a Boolean — the same reload / edit / reload round trip as
-// a split, with body ids read off the store's tessellation of `bytes`.
-function handleBooleanGeometry(id: number, payload: BooleanGeometryPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes } = m().boolean_geometry(JSON.stringify(payload.boolean));
-  geometryLoaded = false; // boolean_geometry released the pre-edit shape
-  self.postMessage({
-    id,
-    ok: true,
-    bytes,
-    ...loadGeometry(bytes, "step"),
-  });
-}
-
-// Remove hinges a failed mesh reported — the same round trip as a split.
-function handleRepairHinges(id: number, payload: RepairHingesPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes, bodySources } = m().repair_hinges(
-    JSON.stringify(payload.repair),
-  );
-  geometryLoaded = false; // repair_hinges released the pre-edit shape
-  self.postMessage({
-    id,
-    ok: true,
-    bytes,
-    bodySources,
-    ...loadGeometry(bytes, "step"),
-  });
-}
-
-// Divide cone tips a failed mesh reported — the same round trip as a split.
-function handleSplitConeTips(id: number, payload: SplitConeTipsPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes } = m().split_cone_tips(
-    JSON.stringify({ faceIds: payload.faceIds }),
-  );
-  geometryLoaded = false; // split_cone_tips released the pre-edit shape
-  self.postMessage({
-    id,
-    ok: true,
-    bytes,
-    ...loadGeometry(bytes, "step"),
-  });
-}
-
-// Remove faces a failed mesh could not mesh — the same round trip as a split.
-function handleRemoveFaces(id: number, payload: RemoveFacesPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes } = m().remove_faces(
-    JSON.stringify({ faceIds: payload.faceIds }),
-  );
-  geometryLoaded = false; // remove_faces released the pre-edit shape
-  self.postMessage({
-    id,
-    ok: true,
-    bytes,
-    ...loadGeometry(bytes, "step"),
-  });
-}
-
-// Load exactly the bytes an edit's ids were read from into the engine.
 function reloadForEdit(bytes: Uint8Array, format: string) {
   m().tessellate_step(
     bytes,
-    JSON.stringify({
-      deflection_relative: 0.001,
-      angular_deflection: 0.5,
-      format,
-    }),
+    JSON.stringify({ ...TESSELLATION_OPTIONS, format }),
   );
+}
+
+// A worker that a mesh or an edit left without the shape loads it again.
+function loadGeometryOnce(bytes: Uint8Array, format: string): void {
+  if (geometryLoaded) return;
+  inStage("geometry_reload", () =>
+    m().tessellate_step(
+      bytes,
+      JSON.stringify({ ...TESSELLATION_OPTIONS, format }),
+    ),
+  );
+  geometryLoaded = true;
 }
 
 // ── volume_mesh ───────────────────────────────────────────────────────────────
 
-// Ship this worker's Istanbul counters to the page. useMesh calls resetWorker()
+// Ship this worker's Istanbul counters to the page. lib/volumeMesh calls restartWorker()
 // (terminate) as soon as the volume_mesh response resolves, so counters left in
 // the worker are destroyed before the coverage fixture can harvest them — the
 // entire mesh-time auto-shell idealisation reported as unexecuted. Messages are
@@ -380,8 +408,18 @@ function flushCoverage(): void {
   if (cov) self.postMessage({ __workerCoverage: cov });
 }
 
-function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
-  const { bytes, format = "step", maxElementSize = 20.0 } = payload;
+// The checked sizes of a mesh request, or an error naming what is wrong.
+function meshSizes(payload: VolumeMeshPayload): {
+  maxElementSize: number;
+  minSize: number;
+} {
+  const { maxElementSize } = payload;
+  // Every mesh request states its size (KOF-432): a missing one is an error,
+  // not a 20 mm mesh nobody asked for.
+  if (maxElementSize === undefined)
+    throw new Error(
+      "volume_mesh: max_element_size is missing from the request",
+    );
 
   // Floor the curvature-driven local element size at maxElementSize/10 by
   // default.  Without a floor, Netgen refines every fillet to ~radius/2
@@ -400,6 +438,33 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
     throw new Error(
       `volume_mesh: min_element_size must be between 0 and max_element_size (${maxElementSize} mm), got ${minSize}`,
     );
+  return { maxElementSize, minSize };
+}
+
+// Every request names its mesher: C++ Netgen is not what a request
+// that forgot to say gets. netgen-rs refuses what it cannot mesh up front.
+function checkMesher(payload: VolumeMeshPayload): void {
+  if (payload.mesher !== "netgen" && payload.mesher !== "netgen-rs")
+    throw new Error(
+      `volume_mesh: the mesher (netgen or netgen-rs) is missing from the request, got ${String(payload.mesher)}`,
+    );
+  if (payload.mesher === "netgen-rs") {
+    if (!__KOFEM_FEATURE_FLAGS__)
+      throw new Error(
+        "volume_mesh: this build has no feature flags, so it cannot mesh with netgen-rs",
+      );
+    const refusal = netgenRsRefusal(payload);
+    if (refusal !== null) throw new Error(refusal);
+  }
+}
+
+async function handleVolumeMesh(
+  id: number,
+  payload: VolumeMeshPayload,
+): Promise<void> {
+  const { bytes } = payload;
+  const { maxElementSize, minSize } = meshSizes(payload);
+  checkMesher(payload);
 
   // A re-mesh runs in a fresh worker (the previous mesh tore this worker's
   // predecessor down), so the OCCT shape generate_fem_mesh needs is gone.
@@ -412,35 +477,42 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
       throw new Error(
         "volume_mesh: no STEP geometry is loaded and no STEP bytes were provided to reload it — re-import the STEP file before meshing",
       );
+    const { format } = payload;
+    if (format === undefined)
+      throw new Error(
+        "volume_mesh: the format of the geometry bytes (step or iges) is missing from the request",
+      );
     self.postMessage({
       id,
       log: "Reloading STEP geometry into the mesher…",
     });
-    inStage("geometry_reload", () =>
-      m().tessellate_step(
-        bytes,
-        JSON.stringify({
-          deflection_relative: 0.001,
-          angular_deflection: 0.5,
-          format,
-        }),
-      ),
-    );
-    geometryLoaded = true;
+    loadGeometryOnce(bytes, format);
   }
 
+  if (payload.mesher === "netgen-rs") {
+    if (!bytes)
+      throw new Error(
+        "volume_mesh: netgen-rs reads the STEP file itself, and the request carries no STEP bytes",
+      );
+    await meshVolumeWithNetgenRs(id, payload, bytes, maxElementSize, minSize);
+    return;
+  }
+
+  // Bodies marked Shell: the engine builds each one's mid-surface from its CAD
+  // faces where they pair (KOF-498) and meshes the rest as volumes.
+  const shellBodyIds = new Set(payload.shellBodyIds ?? []);
+  const shellOptions = shellMeshOptions(shellBodyIds);
   const opts = JSON.stringify({
     max_element_size: maxElementSize,
     min_element_size: minSize,
+    ...shellOptions,
     ...(payload.solidMaxSizes
       ? { solid_max_sizes: payload.solidMaxSizes }
       : {}),
-    grading: 0.3,
-    second_order: false,
-    elementsperedge: 2.0,
-    elementspercurve: 2.0,
-    optsteps_2d: 3,
-    optsteps_3d: 3,
+    ...(payload.faceMaxSizes && payload.faceMaxSizes.length > 0
+      ? { face_max_sizes: payload.faceMaxSizes }
+      : {}),
+    ...NETGEN_OPTIONS,
   });
 
   // Use Netgen's native OCC mesher: reads the stored STEP geometry directly,
@@ -463,10 +535,15 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
   }
   const nNodes = dto.vertices.length / 3;
   const nTets = dto.tetrahedra.length / 4;
+  const shellRoutes = dto.shellRoutes ?? [];
+  for (const route of shellRoutes)
+    self.postMessage({ id, log: describeShellRoute(route) });
 
   self.postMessage({
     id,
-    log: `Volume mesh complete: ${nNodes} nodes, ${nTets} tetrahedra`,
+    log: dto.midSurface
+      ? `Mesh complete: ${nTets} tetrahedra, ${dto.midSurface.midFace.length} mid-surface triangles`
+      : `Volume mesh complete: ${nNodes} nodes, ${nTets} tetrahedra`,
   });
 
   // Release OCCT shape + STEP bytes from the engine's WASM heap — they are no
@@ -474,93 +551,97 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
   m().free_geometry_cache();
   geometryLoaded = false;
 
-  // The store models nodes/elements as object lists; build them here from
-  // the flat arrays (plain JS, no parsing — cheap relative to meshing).
-  const meshNodes: Node[] = new Array<Node>(nNodes);
-  for (let i = 0; i < nNodes; i++) {
-    meshNodes[i] = {
-      id: i,
-      x: dto.vertices[3 * i],
-      y: dto.vertices[3 * i + 1],
-      z: dto.vertices[3 * i + 2],
-    };
-  }
-  const meshElements: Element[] = new Array<Element>(nTets);
-  for (let i = 0; i < nTets; i++) {
-    meshElements[i] = {
-      id: i,
-      type: "CTETRA",
-      nodeIds: [
-        dto.tetrahedra[4 * i],
-        dto.tetrahedra[4 * i + 1],
-        dto.tetrahedra[4 * i + 2],
-        dto.tetrahedra[4 * i + 3],
-      ],
-      // The tet's body (1-based CAD solid index) — resolved to a material via
-      // the store's properties at solve time (#353).
-      propertyId: dto.bodyIds[i],
-    };
-  }
-
-  const suppressed = new Set(payload.suppressedBodyIds ?? []);
-  const { nodes, elements, surfaceTriangles, surfaceFaceIds } =
-    dropSuppressedBodies(
-      {
-        nodes: meshNodes,
-        elements: meshElements,
-        surfaceTriangles: chunk3(dto.surfaceTriangles) as [
-          number,
-          number,
-          number,
-        ][],
-        surfaceFaceIds: Array.from(dto.surfaceFaceIds),
-      },
-      suppressed,
-    );
-  if (suppressed.size > 0)
-    self.postMessage({
-      id,
-      log: `Suppressed bodies ${[...suppressed].join(", ")} left out: ${nodes.length} nodes, ${elements.length} elements remain`,
-    });
-
-  // Auto-shell at MESH time (#397): a body marked Shell has its thin walls
-  // collapsed to a mid-surface shell mesh here, so the stored model is the mixed
-  // CTRIA3 + CTETRA model the user sees and solves — not an all-solid mesh whose
-  // shells only ever existed transiently inside the solve.
-  const mixed = inStage("shell_idealisation", () =>
-    buildMeshTimeShellModel(
-      nodes,
-      elements,
-      surfaceTriangles,
-      surfaceFaceIds,
-      new Set(payload.shellBodyIds ?? []),
-      payload.properties ?? [],
-      (line: string) => self.postMessage({ id, log: line }),
-    ),
+  const stored = storedMesh(dto, { ...payload, shellBodyIds }, (line) =>
+    self.postMessage({ id, log: line }),
   );
-  if (mixed) {
-    flushCoverage();
-    self.postMessage({
-      id,
-      ok: true,
-      nodes: mixed.nodes,
-      elements: mixed.elements,
-      properties: mixed.properties,
-      surfaceTriangles: mixed.surfaceTriangles,
-      surfaceFaceIds: mixed.surfaceFaceIds,
-    });
-    return;
-  }
-
   flushCoverage();
+  self.postMessage({ id, ok: true, ...stored });
+}
+
+// The volume mesh by netgen-rs: the engine holds the shape only for
+// its face numbering, which netgen-rs's faces are matched to.
+async function meshVolumeWithNetgenRs(
+  id: number,
+  payload: VolumeMeshPayload,
+  bytes: Uint8Array,
+  maxElementSize: number,
+  minSize: number,
+): Promise<void> {
   self.postMessage({
     id,
-    ok: true,
-    nodes,
-    elements,
-    surfaceTriangles,
-    surfaceFaceIds,
+    log: `Generating FEM mesh via netgen-rs (element size: ${minSize}–${maxElementSize} mm)…`,
   });
+  const netgen = await inStageAsync("meshing", loadNetgenRs);
+  const dto = inStage("meshing", () =>
+    meshWithNetgenRs(netgen, m(), bytes, maxElementSize, minSize),
+  );
+  self.postMessage({
+    id,
+    log: `Volume mesh complete (netgen-rs): ${dto.vertices.length / 3} nodes, ${dto.tetrahedra.length / 4} tetrahedra`,
+  });
+  m().free_geometry_cache();
+  geometryLoaded = false;
+  const stored = storedMesh(
+    dto,
+    { ...payload, shellBodyIds: new Set() },
+    (line) => self.postMessage({ id, log: line }),
+  );
+  flushCoverage();
+  self.postMessage({ id, ok: true, ...stored });
+}
+
+// ── beam_bodies ───────────────────────────────────────────────────────────────
+
+// beam_region runs no Netgen, so the worker needs no reset (KOF-552).
+function handleBeamCheck(id: number, payload: BeamCheckPayload) {
+  loadGeometryOnce(payload.bytes, payload.format);
+  const check = checkBeamBody(m(), payload.body, payload.sharedFaces);
+  self.postMessage({ id, ok: true, check });
+}
+
+// The section meshes run Netgen, so the caller resets the worker afterwards.
+function handleBeamBodies(id: number, payload: BeamBodiesPayload) {
+  loadGeometryOnce(payload.bytes, payload.format);
+  const beams = inStage("meshing", () => meshBeamBodies(m(), payload.bodies));
+  m().free_geometry_cache();
+  geometryLoaded = false;
+  flushCoverage();
+  self.postMessage({ id, ok: true, beams: [...beams] });
+}
+
+// ── plane_basis ───────────────────────────────────────────────────────────────
+
+// The 2D domain of the 2D bodies, meshed by Netgen as one (KOF-522): like volume_mesh, it
+// runs on a freshly loaded shape and leaves a module the caller resets.
+function handlePlaneBasis(id: number, payload: PlaneBasisPayload) {
+  loadGeometryOnce(payload.bytes, payload.format);
+  const mesh = inStage("meshing", () =>
+    meshPlaneBasisBodies(m(), {
+      bodies: payload.bodies,
+      mesh: {
+        max_element_size: payload.maxElementSize,
+        min_element_size: payload.minElementSize,
+        grading: NETGEN_OPTIONS.grading,
+        elementsperedge: NETGEN_OPTIONS.elementsperedge,
+        elementspercurve: NETGEN_OPTIONS.elementspercurve,
+        optsteps_2d: NETGEN_OPTIONS.optsteps_2d,
+        ...(payload.solidMaxSizes
+          ? { solid_max_sizes: payload.solidMaxSizes }
+          : {}),
+        ...(payload.faceMaxSizes && payload.faceMaxSizes.length > 0
+          ? { face_max_sizes: payload.faceMaxSizes }
+          : {}),
+      },
+    }),
+  );
+  self.postMessage({
+    id,
+    log: `2D mesh of body ${payload.bodies.map((b) => b.body).join(", ")}: ${mesh.vertices.length / 3} nodes, ${mesh.triangles.length / 3} triangles`,
+  });
+  m().free_geometry_cache();
+  geometryLoaded = false;
+  flushCoverage();
+  self.postMessage({ id, ok: true, mesh });
 }
 
 // ── solve ─────────────────────────────────────────────────────────────────────
@@ -571,31 +652,74 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
 type SolveResultFields = {
   displacements: Float64Array;
   vonMises: Float64Array;
+  stress: ElementStress;
+  rotations?: Float64Array;
 };
 
-function postSolveResult(id: number, result: SolveResultFields) {
+// Each path's reactions are summed in the solve's own numbering, before its
+// result is mapped back to the store mesh (KOF-387). Only the solid path
+// solves contact; the other paths have no contact result.
+function postSolveResult(
+  id: number,
+  result: SolveResultFields,
+  reactions: ReactionSummary | null,
+  contact: ContactResult | null = null,
+  plane: PlaneResult | null = null,
+) {
   self.postMessage(
     {
       id,
       ok: true,
       displacements: result.displacements,
       vonMises: result.vonMises,
+      stress: result.stress,
+      rotations: result.rotations,
+      reactions,
+      contact,
+      plane,
     },
-    [result.displacements.buffer, result.vonMises.buffer],
+    // A model without shells holds one stress array on every surface: each
+    // buffer is transferred once.
+    [
+      ...new Set([
+        result.displacements.buffer,
+        result.vonMises.buffer,
+        ...(result.rotations ? [result.rotations.buffer] : []),
+        ...SHELL_SURFACES.map((s) => result.stress[s].buffer),
+        ...(contact
+          ? [
+              contact.pressure.buffer,
+              contact.gap.buffer,
+              contact.closed.buffer,
+              contact.area.buffer,
+            ]
+          : []),
+        ...(plane ? [plane.outOfPlane.buffer] : []),
+      ]),
+    ],
   );
 }
 
-function logTo(id: number): SolveLog {
-  return (line) => self.postMessage({ id, log: line });
+function logTo(id: number): StageLog {
+  return withStageReport(
+    (line) => self.postMessage({ id, log: line }),
+    (stage) => postStage(id, stage),
+  );
 }
 
-// The Kirchhoff shell solve of a { mesh, mat_json, bcs_json } payload, through
-// the Rust module (KOF-306). The C++ engine's solve_shell takes the same
-// payload and stays the test oracle (tests/integration/shell-rust.test.mjs).
+// The progress card's stage (KOF-540): { id, stageProgress }.
+function postStage(id: number, stageProgress: StageProgress) {
+  self.postMessage({ id, stageProgress });
+}
+
+// The Kirchhoff shell solve of a { mesh, matJson, bcsJson } payload, through
+// the Rust module (KOF-306). The tests compare it with the stored results of
+// the same payloads (tests/integration/shell-rust.test.mjs).
 function solveShell(
   inputs: Parameters<typeof solveShellInRust>[1],
-  payload: SolvePayload,
+  payload: VolumeSolvePayload,
   log: SolveLog,
+  supports: SupportOwners,
 ) {
   return solveShellInRust(
     { ShellModel },
@@ -603,7 +727,38 @@ function solveShell(
     payload.cgIterationLimit,
     onCgLimit,
     log,
+    supports,
   );
+}
+
+// The result has the solid layout over the 2D model's own nodes and
+// triangles: the store's mesh, whose nodes are the vertices, so a quadratic
+// solve's midpoint displacements stay in the solve. Its reactions are in the
+// model's x, y, z, one per BC group: planeLoadCase refuses a model with a
+// group the plane cannot take, so the supports are the BC groups in order.
+async function handlePlaneSolve(id: number, payload: PlaneSolvePayload) {
+  const route = routePlane(payload);
+  solvePreconditioner(
+    requestedSolver(payload),
+    route,
+    modelAmgReason(payload),
+    [],
+  );
+  const { plane } = payload;
+  const log = logTo(id);
+  const result = await solvePlaneInRust(
+    { PlaneModel, PlaneSettings },
+    plane,
+    payload.cgIterationLimit,
+    onCgLimit,
+    log,
+  );
+  log(
+    `2D solve complete: ${result.translations.length / 3} node displacements, ` +
+      `${result.vonMises.length} triangle stresses`,
+  );
+  const solved = planeSolveResult(plane, result);
+  postSolveResult(id, solved, result.reactions, null, solved.plane);
 }
 
 // Solve a pure-shell (all-CTRIA3) model with the Kirchhoff shell solver. The
@@ -611,7 +766,7 @@ function solveShell(
 // Mises surface stress per element — so the store and viewport consume it
 // unchanged. The DKT facet is linear and the shell solver applies no tie, so
 // routeSolve refuses element order 2 and ties before this runs.
-async function handleShellSolve(id: number, payload: SolvePayload) {
+async function handleShellSolve(id: number, payload: VolumeSolvePayload) {
   const { nodes, elements } = payload;
   const inputs = buildShellEngineInputs(payload);
 
@@ -619,29 +774,40 @@ async function handleShellSolve(id: number, payload: SolvePayload) {
     id,
     log: `Starting shell solve: ${nodes.length} nodes, ${elements.length} shell facets…`,
   });
-  const result = await solveShell(inputs, payload, logTo(id));
+  const result = await solveShell(
+    inputs,
+    payload,
+    logTo(id),
+    payloadSupportOwners(payload),
+  );
 
   self.postMessage({
     id,
     log: `Shell solve complete: ${result.displacements.length / 3} vertex displacements, ${result.von_mises.length} facet stresses`,
   });
-  postSolveResult(id, {
-    displacements: result.displacements,
-    vonMises: result.von_mises,
-  });
+  postSolveResult(
+    id,
+    {
+      displacements: result.displacements,
+      vonMises: result.von_mises,
+      stress: result.stress,
+    },
+    result.reactions,
+  );
 }
 
-// The mixed (solid + shell) Rust solve of the coupled assembler's inputs,
-// with AMG when it was chosen and covers the model, otherwise the engine's
-// incomplete Cholesky preconditioner. The C++ engine's solve_coupled takes
-// the same inputs and stays the test oracle (tests/integration/coupled-rust.test.mjs).
+// The mixed (solid + shell) Rust solve of the coupled assembler's inputs, with
+// AMG when it was chosen and covers the model, otherwise the incomplete
+// Cholesky preconditioner. The tests compare it with the stored results of the
+// same inputs (tests/integration/coupled-rust.test.mjs).
 function solveMixed(
   inputs: Parameters<typeof solveCoupledInRust>[1],
-  payload: SolvePayload,
+  payload: VolumeSolvePayload,
   log: SolveLog,
+  supports: SupportOwners,
 ) {
   const preconditioner: MixedPreconditionerName =
-    requestedSolver(payload) === "amg" && amgReason(payload) === null
+    requestedSolver(payload) === "amg" && modelAmgReason(payload) === null
       ? "amg"
       : "incomplete-cholesky";
   return solveCoupledInRust(
@@ -651,6 +817,7 @@ function solveMixed(
     payload.cgIterationLimit,
     onCgLimit,
     log,
+    supports,
   );
 }
 
@@ -660,36 +827,43 @@ function solveMixed(
 // inputs. The mixed solve is linear tets + DKT facets: routeSolve refuses
 // element order 2 on a model with shells, and an all-solid coupled model the
 // Rust solid solve does not take.
-async function handleMixedSolve(id: number, payload: SolvePayload) {
+async function handleMixedSolve(id: number, payload: VolumeSolvePayload) {
   const inp = buildCoupledEngineInputs(payload, logTo(id));
+  refuseUnheldBodies(coupledRigidBodyInput(payload, inp), payload);
 
   self.postMessage({
     id,
-    log: `[mixed] ${inp.solidElements.length} solid tets (${inp.solidMaterialNames.join(", ")}), ${inp.shellElements.length} shell facets${inp.shellMaterialNames.length > 0 ? ` (${inp.shellMaterialNames.join(", ")})` : ""} → ${inp.model.pool.length / 3} pool nodes, ${inp.couplingCount} couplings (${inp.declaredCouplings} declared)…`,
+    log: `[mixed] ${inp.solidElements.length} solid tets (${inp.solidMaterialNames.join(", ")}), ${inp.shellElements.length} shell facets${inp.shellMaterialNames.length > 0 ? ` (${inp.shellMaterialNames.join(", ")})` : ""}${inp.beamElements.length > 0 ? `, ${inp.beamElements.length} beam elements` : ""} → ${inp.model.pool.length / 3} pool nodes, ${inp.couplingCount} couplings (${inp.declaredCouplings} declared)…`,
   });
-  // eslint-disable-next-line kofem/no-silent-fallback -- elementOrder is optional in the solve message; the documented default is linear elements
-  const order = payload.elementOrder ?? 1;
-  const hasShells = inp.shellElements.length > 0;
-  const reason = amgReason(payload);
-  if (!hasShells && reason !== null) throw new Error(solidModelRefusal(reason));
-  const result = hasShells
-    ? await solveMixed(inp, payload, logTo(id))
+  const order = elementOrderOf(payload);
+  // Shells and beams solve in the Rust mixed model, an all-solid model with
+  // couplings in the Rust solid solve.
+  const mixed = inp.shellElements.length > 0 || inp.beamElements.length > 0;
+  const reason = modelAmgReason(payload);
+  if (!mixed && reason !== null) throw new Error(solidModelRefusal(reason));
+  const supports = coupledSupportOwners(payload, inp.model);
+  const result = mixed
+    ? await solveMixed(inp, payload, logTo(id), supports)
     : await solveCoupledSolidInRust(
         { ElasticModel, SolveOptions, Couplings },
         inp,
         order,
-        requestedSolver(payload),
+        solidSolverMethod(payload),
         payload.cgIterationLimit,
         onCgLimit,
         logTo(id),
+        supports,
       );
-  const fields = mapMixedResult(payload, inp.model, result);
+  const fields = {
+    ...mapMixedResult(payload, inp.model, result),
+    stress: mapMixedStress(payload, result),
+  };
 
   self.postMessage({
     id,
     log: `Mixed solve complete: ${fields.displacements.length / 3} vertex displacements, ${fields.vonMises.length} element stresses`,
   });
-  postSolveResult(id, fields);
+  postSolveResult(id, fields, result.reactions);
 }
 
 // A body marked Shell: solve it as shells or fail loudly — never fall through
@@ -699,51 +873,79 @@ async function handleMixedSolve(id: number, payload: SolvePayload) {
 // when neither applies.
 async function handleAutoShellSolve(
   id: number,
-  payload: SolvePayload,
+  payload: VolumeSolvePayload,
   shellBodyIds: Set<number>,
 ): Promise<void> {
   // The auto-shell progress lines have always gone to the shared log (id 0).
   const log = logTo(0);
   const prepared = prepareAutoShellSolve(payload, shellBodyIds, log);
-  const fields =
+  refuseUnheldBodies(
     prepared.kind === "coupled"
-      ? prepared.solve.mapResult(await solveMixed(prepared.solve, payload, log))
-      : prepared.solve.mapResult(
-          await solveShell(prepared.solve, payload, log),
+      ? autoCoupledRigidBodyInput(prepared.solve)
+      : pureShellRigidBodyInput(prepared.solve),
+    payload,
+  );
+  const { supports } = prepared.solve;
+  const { fields, reactions } =
+    prepared.kind === "coupled"
+      ? await solveMixed(prepared.solve, payload, log, supports).then(
+          (result) => ({
+            fields: {
+              ...prepared.solve.mapResult(result),
+              stress: prepared.solve.mapStress(result),
+            },
+            reactions: result.reactions,
+          }),
+        )
+      : await solveShell(prepared.solve, payload, log, supports).then(
+          (result) => ({
+            fields: {
+              ...prepared.solve.mapResult(result),
+              stress: prepared.solve.mapStress(result),
+            },
+            reactions: result.reactions,
+          }),
         );
   self.postMessage({
     id,
     log: `Shell solve complete: ${fields.displacements.length / 3} vertex displacements`,
   });
-  postSolveResult(id, fields);
+  postSolveResult(id, fields, reactions);
 }
 
-// The solver the request asks for. The app always names one; a request without
-// it is refused rather than guessed, since the two differ in method and speed.
-function requestedSolver(payload: SolvePayload): SolverMethod {
-  if (!isSolverMethod(payload.solverMethod))
+// The solver the request asks for. The app always names one or null, for the
+// first the model runs, which the Solve panel preselects (solverChoice); a
+// request without it is refused rather than guessed, since they differ in
+// method and speed.
+function requestedSolver(payload: SolvePayload): Preconditioner {
+  const method: unknown = payload.solverMethod;
+  if (method === null)
+    return solverChoice(
+      null,
+      routeSolve(payload),
+      modelAmgReason(payload),
+      payload.kind === "volume" ? payload.elements : [],
+    ).selected.method;
+  if (!isPreconditioner(method))
     throw new Error(
-      `solve: solverMethod must be "amg" or "gauss-seidel", got ${JSON.stringify(payload.solverMethod)}`,
+      `solve: solverMethod must be "amg", "gauss-seidel", "incomplete-cholesky" or null, got ${JSON.stringify(method)}`,
     );
-  return payload.solverMethod;
+  return method;
 }
 
-// Why AMG does not apply to this request, or null when it does.
-function amgReason(payload: SolvePayload): string | null {
-  return amgUnavailableReason({
-    elements: payload.elements,
-    properties: payload.properties,
-    // eslint-disable-next-line kofem/no-silent-fallback -- elementOrder is optional in the solve message; the documented default is linear elements
-    elementOrder: payload.elementOrder ?? 1,
-    // eslint-disable-next-line kofem/no-silent-fallback -- `couplings` is optional in the solve message; a model with none is the ordinary case
-    couplingCount: payload.couplings?.length ?? 0,
-  });
+// The requested method of an all-solid solve, which has AMG and Gauss–Seidel;
+// handleVolumeSolve has refused any other (solvePreconditioner).
+function solidSolverMethod(payload: VolumeSolvePayload): SolverMethod {
+  const method = requestedSolver(payload);
+  if (!isSolverMethod(method))
+    throw new Error(`solve: the all-solid solve has no ${method} method`);
+  return method;
 }
 
 // All-solid static solve in Rust with the chosen preconditioner, with tie
 // connections applied: node-merge ties welded, constraint ties eliminated.
 // routeSolve has refused a model the Rust solver does not take.
-async function handleSolidSolve(id: number, payload: SolvePayload) {
+async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
   const { nodes, elements } = payload;
   // FE polynomial order, chosen in the frontend (Solver settings). Order 2
   // (quadratic / second-order) adds edge-midpoint DOFs that resolve bending
@@ -752,9 +954,8 @@ async function handleSolidSolve(id: number, payload: SolvePayload) {
   // (issue #215), at the cost of a slower solve. The solver extends the
   // vertex Dirichlet BCs to the new edge DOFs so clamped/prescribed faces
   // stay fully constrained. Defaults to 1 (linear) when the payload omits it.
-  // eslint-disable-next-line kofem/no-silent-fallback -- elementOrder is optional in the solve message; the documented default is linear elements
-  const order = payload.elementOrder ?? 1;
-  const reason = amgReason(payload);
+  const order = elementOrderOf(payload);
+  const reason = modelAmgReason(payload);
   if (reason !== null) throw new Error(solidModelRefusal(reason));
   const constraintTies = constraintTieCount(payload.tieGroups);
   const tied = weldTies(
@@ -767,15 +968,23 @@ async function handleSolidSolve(id: number, payload: SolvePayload) {
       : null,
   );
   const result = await solveSolidInRust(
-    { ElasticModel, SolveOptions, Ties },
+    {
+      ElasticModel,
+      SolveOptions,
+      Ties,
+      MasterFaces,
+      ContactPairs,
+      GeneralContactOptions,
+      evaluateFieldExpression,
+    },
     {
       ...payload,
       nodes: tied.solveNodes,
       elements: tied.tiedElements,
-      constraintTies: tied.constraints,
+      constraintTies: tied.constraintTies,
     },
     order,
-    requestedSolver(payload),
+    solidSolverMethod(payload),
     tied.vid,
     tied.vidTied,
     payload.cgIterationLimit,
@@ -791,19 +1000,95 @@ async function handleSolidSolve(id: number, payload: SolvePayload) {
     id,
     log: `Solve complete: ${displacements.length / 3} vertex displacements, ${result.vonMises.length} element stresses`,
   });
-  postSolveResult(id, { displacements, vonMises: result.vonMises });
+  postSolveResult(
+    id,
+    { displacements, vonMises: result.vonMises, stress: result.stress },
+    result.reactions,
+    result.contact,
+  );
+}
+
+// Refuse a model whose supports leave a body free to slide or spin, naming
+// the body and the motion, before the solve fails on it (KOF-388).
+function refuseUnheldBodies(
+  input: RigidBodyInput,
+  model: Pick<SolveModel, "properties">,
+): void {
+  const message = unheldBodiesMessage(
+    { freeRigidMotions },
+    input,
+    model.properties,
+  );
+  if (message !== null) throw new Error(message);
+}
+
+// The Solve panel's pre-check: the refusal the solve would make for a loose
+// body, or null, on the model the route solves.
+function rigidBodyCheck(model: SolveModel): string | null {
+  switch (model.kind) {
+    case "plane":
+      return checkPlaneLoadCase({ PlaneModel, PlaneSettings }, model.plane);
+    case "volume": {
+      // The builders' progress lines are the solve's to report, not the check's.
+      const quiet: SolveLog = () => undefined;
+      let beams: VolumeSolveModel;
+      try {
+        beams = volumeModel(model);
+      } catch (err) {
+        if (err instanceof TieRefusal) return err.message;
+        throw err;
+      }
+      return unheldBodiesMessage(
+        { freeRigidMotions },
+        routedRigidBodyInput(beams, routeVolume(beams), quiet),
+        beams.properties,
+      );
+    }
+    default:
+      return unknownSolveModelKind("rigid-body check", model);
+  }
 }
 
 async function handleSolve(id: number, payload: SolvePayload) {
-  const reason = amgReason(payload);
-  const route = routeSolve(payload);
-  if (requestedSolver(payload) === "amg" && reason !== null) {
-    const fallback = amgFallbackPreconditioner(route);
-    self.postMessage({
-      id,
-      log: `AMG is not available for this model (${reason}) — solving with ${FALLBACK_PRECONDITIONER_LABEL[fallback]}.`,
-    });
+  postStage(id, { stage: "assembling" });
+  switch (payload.kind) {
+    case "plane":
+      await handlePlaneSolve(id, payload);
+      return;
+    case "volume":
+      await handleVolumeSolve(id, payload);
+      return;
+    default:
+      unknownSolveModelKind("solve", payload);
   }
+}
+
+// A tie that can tie nothing (tieRefusal), refused before any route builds
+// the model's ties, which would fail on it without saying why (KOF-627).
+class TieRefusal extends Error {}
+
+// A volume model as every route takes it, for the solve and its pre-check:
+// its ties checked, and its Beam bodies' sections and joints (KOF-552) from
+// the Rust module, here in the worker that loads it.
+function volumeModel<M extends VolumeSolveModel>(given: M): M {
+  const refusal = tieRefusal(given.tieGroups ?? [], given.elements);
+  if (refusal !== null) throw new TieRefusal(refusal);
+  return withBeamModel(given);
+}
+
+async function handleVolumeSolve(id: number, given: VolumeSolvePayload) {
+  const payload = volumeModel(given);
+  const route = routeVolume(payload);
+  solvePreconditioner(
+    requestedSolver(payload),
+    route,
+    modelAmgReason(payload),
+    payload.elements,
+  );
+  // The coupled and auto-shell routes check the model they build, where the
+  // shells are joined to the solids (handleMixedSolve, handleAutoShellSolve).
+  if (route.path === "solid" || route.path === "shell")
+    refuseUnheldBodies(modelRigidBodyInput(payload), payload);
   switch (route.path) {
     case "shell":
       await handleShellSolve(id, payload);
@@ -832,21 +1117,24 @@ async function handleSolve(id: number, payload: SolvePayload) {
 // canonical order the viewport's densityField expects — solid tets, then
 // hexes, then shell facets (KOF-237).
 
-// Live density streaming (KOF-240): the engine calls this synchronously from
-// inside the optimizer loop with a fresh Float64Array copy of the design density
-// (float64_array copies out of the WASM heap), so the buffer is ours to transfer.
-// The final iteration is always streamed, so the last progress message carries
-// exactly the density the result then returns.
-function densityStreamer(id: number) {
-  return (it: number, density: Float64Array) => {
-    self.postMessage({ id, progress: { it, density } }, [density.buffer]);
+// Live density streaming (KOF-240): the optimizer calls this synchronously from
+// inside its loop with a fresh Float64Array copy of the design density (copied
+// out of the WASM heap), so the buffer is ours to transfer. The final iteration
+// is always streamed, so the last progress message carries exactly the density
+// the result then returns. The level set, a fresh copy too, is transferred
+// with it.
+function densityStreamer(id: number): OnDensity {
+  return (it, density, design) => {
+    const transfer = [density.buffer];
+    if (design.levelSet) transfer.push(design.levelSet.buffer);
+    self.postMessage({ id, progress: { it, density, ...design } }, transfer);
   };
 }
 
 function postDensityResult(id: number, result: TopOptRunResult) {
   self.postMessage({
     id,
-    log: `Topology optimization complete: ${result.density.length} element densities over ${result.history.length} iteration(s)`,
+    log: `Topology optimization complete: ${result.density.length} element densities over ${result.history.length} iteration(s), ${result.converged ? "converged" : "not converged — stopped at the iteration limit"}`,
   });
   // The level set (method "level_set") is one value per vertex; the solid
   // path indexes vertices in payload node order (buildVertexIndexer), so it
@@ -860,6 +1148,11 @@ function postDensityResult(id: number, result: TopOptRunResult) {
       density: result.density,
       levelSet: result.levelSet,
       history: result.history,
+      converged: result.converged,
+      iterations: result.iterations,
+      lengthScale: result.lengthScale,
+      fullCompliance: result.fullCompliance,
+      loadPathBroken: result.loadPathBroken,
     },
     transfer,
   );
@@ -867,58 +1160,102 @@ function postDensityResult(id: number, result: TopOptRunResult) {
 
 // SIMP / level-set topology optimization (KOF-226 epic, ADR-0002). The design
 // domain follows the element mix, exactly as the static solve routes
-// (routeTopOpt). SIMP runs in Rust on every domain (topOptRust.ts), one
-// iteration per call; the level-set method runs its whole loop inside an
-// engine entry. Both stream "[topopt] it N: …"
-// progress lines over the log channel the solve uses, and the design density
-// per iteration as { id, progress: { it, density } } messages (KOF-240) so the
-// viewport can draw the shape emerging.
+// (routeTopOpt). SIMP and the level-set method run in Rust (topOptRust.ts), one
+// iteration per call. Both stream "[topopt] it N: …" progress lines over the
+// log channel the solve uses, and the design density per iteration as { id,
+// progress: { it, density } } messages (KOF-240) so the viewport can draw the
+// shape emerging.
 //
 // Cancellation is owned by the worker lifecycle, exactly as meshing is: the
 // optimization runs synchronously in the worker, so the app cancels it by
-// calling resetWorker() (terminate), which discards the in-flight run; the
-// streamed live density is discarded with it — no best-so-far is kept.
+// calling resetWorker() (terminate), which discards the in-flight run. The
+// app keeps the last streamed design, marked as cancelled (KOF-629).
 function handleTopOpt(id: number, payload: TopOptPayload) {
-  const domain = routeTopOpt(payload);
-  const onDensity = densityStreamer(id);
-  const startLog = (nElems: number) =>
-    self.postMessage({ id, log: topOptStartLog(payload, nElems, domain) });
+  postDensityResult(
+    id,
+    onTopologyRun(
+      id,
+      payload,
+      finishOptimization(payload.settings, logTo(id), densityStreamer(id)),
+      (domain, elementCount) =>
+        self.postMessage({
+          id,
+          log: topOptStartLog(payload, elementCount, domain),
+        }),
+    ),
+  );
+}
 
-  let result: TopOptRunResult;
+// The minimum-volume starting limit (KOF-629): the optimization's run,
+// measured without a step.
+function handleFullPartCompliance(id: number, payload: TopOptPayload) {
+  const compliance = onTopologyRun(id, payload, (run) => run.fullCompliance());
+  self.postMessage({ id, ok: true, compliance });
+}
+
+// Build the topology run of the payload's design domain (routeTopOpt), tell
+// `announce` its domain and element count, and `finish` it.
+function onTopologyRun<R>(
+  id: number,
+  payload: TopOptPayload,
+  finish: FinishRun<R>,
+  announce?: (domain: TopOptDomain, elementCount: number) => void,
+): R {
+  const domain = routeTopOpt(payload);
+  const log = logTo(id);
+  const startLog = (elementCount: number) => announce?.(domain, elementCount);
+
+  if (domain === "plane") {
+    // The 2D load case refuses a part its supports leave free in the plane,
+    // as the 2D solve does (planeRust.ts); routeTopOpt has checked the input.
+    const plane = topOptPlaneInput(payload);
+    startLog(plane.mesh.triangles.length / 3);
+    return planeTopologyRun(
+      { PlaneModel, PlaneSettings, TopologySettings, TopologyRun },
+      plane,
+      payload.settings,
+      log,
+      finish,
+    );
+  }
+  if (domain !== "coupled")
+    refuseUnheldBodies(modelRigidBodyInput(payload), payload);
   if (domain === "shell") {
-    // SIMP on the shell and coupled domains runs in Rust (KOF-310) on the
-    // engine's own inputs; routeTopOpt has refused the level-set method.
+    // SIMP on the shell domain takes the shell solve's inputs (KOF-310);
+    // routeTopOpt has refused the level-set method.
     const inputs = buildShellEngineInputs(payload);
     startLog(payload.elements.length);
-    result = optimizeShellInRust(
+    return shellTopologyRun(
       { ShellModel, TopologySettings, TopologyRun },
       inputs,
       payload.settings,
-      logTo(id),
-      onDensity,
+      log,
+      keepSolidAtVertices(payload),
+      finish,
     );
-  } else if (domain === "coupled") {
-    const inp = buildCoupledEngineInputs(payload, logTo(id));
+  }
+  if (domain === "coupled") {
+    const inp = buildCoupledEngineInputs(payload, log);
+    refuseUnheldBodies(coupledRigidBodyInput(payload, inp), payload);
     startLog(inp.solidElements.length + inp.shellElements.length);
-    result = optimizeCoupledInRust(
+    return coupledTopologyRun(
       { MixedModel, Couplings, TopologySettings, TopologyRun },
       inp,
       payload.settings,
-      logTo(id),
-      onDensity,
-    );
-  } else {
-    // SIMP and the level-set method on a solid design domain run in Rust
-    // too (KOF-358). routeTopOpt has refused a tied model already.
-    startLog(payload.elements.length);
-    result = optimizeSolidInRust(
-      { ElasticModel, TopologySettings, TopologyRun },
-      payload,
-      logTo(id),
-      onDensity,
+      log,
+      keepSolidAtPool(payload, inp.model.poolOfVertex),
+      finish,
     );
   }
-  postDensityResult(id, result);
+  // SIMP and the level-set method on a solid design domain run in Rust
+  // too (KOF-358). routeTopOpt has refused a tied model already.
+  startLog(payload.elements.length);
+  return solidTopologyRun(
+    { ElasticModel, TopologySettings, TopologyRun },
+    payload,
+    log,
+    finish,
+  );
 }
 
 // ── test_generate_fem_mesh ────────────────────────────────────────────────────
@@ -957,6 +1294,9 @@ interface WorkerRequest {
   id: number;
   type: string;
   payload: unknown;
+  // The app's language; absent from a CG continuation, which goes on in the
+  // language of the solve it continues.
+  locale?: Locale;
 }
 
 interface CgContinuationReply {
@@ -987,25 +1327,60 @@ function dispatchRequest({
       handleParseStep(id, payload as ParseStepPayload);
       return null;
     case "split_geometry":
-      handleSplitGeometry(id, payload as SplitGeometryPayload);
+      {
+        const { split } = payload as SplitGeometryPayload;
+        handleShapeEdit(id, payload as SplitGeometryPayload, () =>
+          m().split_geometry(JSON.stringify(split)),
+        );
+      }
       return null;
     case "boolean_geometry":
-      handleBooleanGeometry(id, payload as BooleanGeometryPayload);
+      {
+        const { boolean } = payload as BooleanGeometryPayload;
+        handleShapeEdit(id, payload as BooleanGeometryPayload, () =>
+          m().boolean_geometry(JSON.stringify(boolean)),
+        );
+      }
       return null;
     case "repair_hinges":
-      handleRepairHinges(id, payload as RepairHingesPayload);
+      {
+        const { repair } = payload as RepairHingesPayload;
+        handleShapeEdit(id, payload as RepairHingesPayload, () =>
+          m().repair_hinges(JSON.stringify(repair)),
+        );
+      }
       return null;
     case "split_cone_tips":
-      handleSplitConeTips(id, payload as SplitConeTipsPayload);
+      {
+        const { faceIds } = payload as SplitConeTipsPayload;
+        handleShapeEdit(id, payload as SplitConeTipsPayload, () =>
+          m().split_cone_tips(JSON.stringify({ faceIds })),
+        );
+      }
       return null;
-    case "remove_faces":
-      handleRemoveFaces(id, payload as RemoveFacesPayload);
+    case "repair_faces":
+      {
+        const { faceIds, maxWidth } = payload as RepairFacesPayload;
+        handleShapeEdit(id, payload as RepairFacesPayload, () =>
+          m().repair_faces(JSON.stringify({ faceIds, maxWidth })),
+        );
+      }
       return null;
     case "volume_mesh":
-      handleVolumeMesh(id, payload as VolumeMeshPayload);
+      return handleVolumeMesh(id, payload as VolumeMeshPayload);
+    case "plane_basis":
+      handlePlaneBasis(id, payload as PlaneBasisPayload);
+      return null;
+    case "beam_check":
+      handleBeamCheck(id, payload as BeamCheckPayload);
+      return null;
+    case "beam_bodies":
+      handleBeamBodies(id, payload as BeamBodiesPayload);
       return null;
     case "solve":
-      return handleSolve(id, payload as SolvePayload);
+      return inStageAsync("solving", () =>
+        handleSolve(id, payload as SolvePayload),
+      );
     case "thin_wall_check":
       self.postMessage({
         id,
@@ -1013,8 +1388,20 @@ function dispatchRequest({
         findings: thinWallFindings(payload as ThinWallCheckInput),
       });
       return null;
+    case "rigid_body_check":
+      self.postMessage({
+        id,
+        ok: true,
+        message: rigidBodyCheck(payload as SolveModel),
+      });
+      return null;
     case "optimize_topology":
-      handleTopOpt(id, payload as TopOptPayload);
+      inStage("solving", () => handleTopOpt(id, payload as TopOptPayload));
+      return null;
+    case "full_part_compliance":
+      inStage("solving", () =>
+        handleFullPartCompliance(id, payload as TopOptPayload),
+      );
       return null;
     case "test_generate_fem_mesh":
       handleTestGenerateFemMesh(id);
@@ -1036,13 +1423,26 @@ function isWasmTrap(err: unknown): boolean {
   ].some((message) => err.message.includes(message));
 }
 
+// The steps that call the Rust module only, never the C++ engine, so a
+// WebAssembly trap in them is the Rust module's (KOF-454).
+const RUST_STAGES: readonly FailureStage[] = ["shell_idealisation", "solving"];
+
 function reportTaskError(id: number, type: string, failure: unknown): void {
-  const { stage, error: err } = splitStage(failure);
+  const { stage, error: raw } = splitStage(failure);
+  const err =
+    stage !== null && RUST_STAGES.includes(stage)
+      ? explainRustFailure(raw, takePanicMessage)
+      : raw;
   const trap = isWasmTrap(err);
+  // An explained Rust failure is written for the user; its trap and stack go
+  // to the console only.
+  const explained = err !== raw && err instanceof Error;
   const detail =
     err instanceof EngineLoadError
       ? `The solver engine failed to load: ${err.message} Retry from the status bar.`
-      : describeError(err);
+      : explained
+        ? err.message
+        : errorSummary(err, exceptionDecoder());
   const errorMessage = trap
     ? `WASM trap (code bug, not OOM): ${detail}`
     : detail;
@@ -1050,40 +1450,63 @@ function reportTaskError(id: number, type: string, failure: unknown): void {
     trap
       ? `[solver.worker] WASM trap in ${type}:`
       : `[solver.worker] ${type} failed:`,
-    detail,
+    explained ? `${detail}\n${describeTaskError(raw)}` : describeTaskError(err),
   );
+  const rustClass = rustFailureClass(err);
   self.postMessage({
     id,
     ok: false,
     error: errorMessage,
+    english: inEnglish(errorMessage),
     ...(stage === null ? {} : { stage }),
+    ...(rustClass === null
+      ? {}
+      : {
+          failureClass: rustClass.category,
+          numericalReason: rustClass.reason,
+        }),
   });
 }
 
-self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
-  const { id, type, payload } = event.data;
+// The worker translates in the language the request was sent in, once that
+// language's text has arrived (KOF-471).
+async function speak(locale: Locale | undefined): Promise<void> {
+  if (locale === undefined) return;
+  await loadLocale(locale);
+  useLocaleStore.setState({ locale });
+}
+
+const inTurn = serialTasks();
+
+self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   // Asyncify has suspended WASM. Only its matching decision may resume it;
   // no other request may enter the engine while its C++ stack is retained.
-  if (type === "cg_continue") {
-    handleCgReply(id, payload as CgContinuationReply);
+  if (event.data.type === "cg_continue") {
+    handleCgReply(event.data.id, event.data.payload as CgContinuationReply);
     return;
   }
-  let ownsTask = false;
+  inTurn(() => handleRequest(event.data));
+};
+
+async function handleRequest(request: WorkerRequest): Promise<void> {
+  const { id, type, locale } = request;
   try {
-    await ensureInit();
-    if (activeTask !== null)
-      throw new Error("The solver worker is busy with another operation");
+    // The engine loads while the request's language arrives; nothing is
+    // translated before both have settled.
+    const [engine, language] = await Promise.allSettled([
+      ensureInit(),
+      speak(locale),
+    ]);
+    if (language.status === "rejected") throw language.reason;
+    if (engine.status === "rejected") throw engine.reason;
     activeTask = id;
-    ownsTask = true;
-    const operation = dispatchRequest(event.data);
+    const operation = dispatchRequest(request);
     if (operation !== null) await operation;
   } catch (err) {
     reportTaskError(id, type, err);
   } finally {
-    if (ownsTask) {
-      activeTask = null;
-      cgReply = null;
-    }
+    activeTask = null;
+    cgReply = null;
     flushCoverage();
   }
-};
+}

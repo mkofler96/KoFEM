@@ -2,12 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! SIMP on the shell and coupled shell/solid design domains
-//! ([`MixedSimpModel`]), against the cases and tolerances of the C++ engine's
-//! `engine/tests/topology_shell_validation.cpp`: the compliance sensitivity
-//! of shell facets and of tets coupled to facets against central
-//! differences, the simply-supported plate's rib layout in both
-//! formulations, capped `min_volume` runs, and the inputs the shell path
-//! refuses.
+//! ([`MixedSimpModel`]): the compliance sensitivity of shell facets and of tets
+//! coupled to facets against central differences, the simply-supported plate's
+//! rib layout in both formulations, capped `min_volume` runs, and the inputs
+//! the shell path refuses.
 
 #![allow(
     clippy::expect_used,
@@ -17,13 +15,13 @@
     clippy::many_single_char_names,
     clippy::too_many_lines,
     reason = "test fixtures: small structured meshes whose indices fit any integer type, \
-              corner names a..h as in the C++ suite, and a fixture that fails to build \
+              corner names a..h, and a fixture that fails to build \
               should abort the test"
 )]
 
 use kofem_fem::topology::{
-    optimize, MixedSimpModel, MixedSolver, Objective, SimpOptimizer, SimpResult, SimpSettings,
-    StressConstraint, COMPLIANCE_LIMIT_SLACK,
+    optimize, DesignModel, KeepSolid, MixedSimpModel, MixedSolver, Objective, ProjectionSettings,
+    SimpOptimizer, SimpResult, SimpSettings, StressConstraint, COMPLIANCE_LIMIT_SLACK,
 };
 use kofem_fem::{
     assemble_shell_stiffness, solve_shell_static, AmgSettings, CgSettings, Coupling, CouplingKind,
@@ -88,8 +86,8 @@ fn simply_supported(n: usize) -> Vec<u32> {
     fixed
 }
 
-/// The C++ suite's plate: a = 100, t = 2, simply supported, under a central
-/// point load (`n` = 4) or a uniform pressure (`pressure`).
+/// A plate: a = 100, t = 2, simply supported, under a central point load
+/// (`n` = 4) or a uniform pressure (`pressure`).
 fn plate_model(n: usize, pressure: bool, solver: MixedSolver) -> MixedSimpModel {
     let shell = plate(100.0, n, 2.0);
     let mut forces = vec![0.0; DOFS_PER_NODE * shell.vertex_count()];
@@ -112,6 +110,32 @@ fn plate_model(n: usize, pressure: bool, solver: MixedSolver) -> MixedSimpModel 
         solver,
     )
     .expect("valid plate model")
+}
+
+/// A force on a held DOF goes into the support's reaction, so the load-path
+/// check must not ask the design to carry it (KOF-249).
+#[test]
+fn a_force_on_a_held_dof_does_not_make_its_node_loaded() {
+    let n = 4;
+    let shell = plate(100.0, n, 2.0);
+    let mut forces = vec![0.0; DOFS_PER_NODE * shell.vertex_count()];
+    let middle = (n / 2) * (n + 1) + n / 2;
+    forces[DOFS_PER_NODE * middle + 2] = -50.0;
+    forces[2] = -50.0;
+    let model = MixedSimpModel::new(
+        None,
+        Some(shell),
+        Vec::new(),
+        &simply_supported(n),
+        forces,
+        MixedSolver::default(),
+    )
+    .expect("valid plate model");
+
+    let topology = model.topology();
+    assert!(topology.held[0]);
+    assert!(!topology.loaded[0]);
+    assert!(topology.loaded[middle]);
 }
 
 /// Central differences of the compliance against the analytic sensitivity,
@@ -141,6 +165,83 @@ fn assert_sensitivities(model: &mut MixedSimpModel, rho: &[f64], elements: &[usi
             "element {element}: dc/drho {} vs central difference {central} ({error:.3} %)",
             analytic[element]
         );
+    }
+}
+
+#[test]
+fn the_facets_at_loads_and_supports_touch_the_supported_edge_or_the_load() {
+    // The simply-supported plate under its central point load: the facets
+    // of the boundary cells, and the six around the loaded centre node.
+    let n = 4;
+    let model = plate_model(n, false, tight());
+    let middle = (n / 2) * (n + 1) + n / 2;
+    let id = |i: usize, j: usize| i * (n + 1) + j;
+    let mut expected = Vec::new();
+    for i in 0..n {
+        for j in 0..n {
+            let [a0, a1, a2, a3] = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)];
+            let boundary = |vertex: usize| {
+                let (vi, vj) = (vertex / (n + 1), vertex % (n + 1));
+                vi == 0 || vj == 0 || vi == n || vj == n
+            };
+            for facet in [[a0, a1, a2], [a0, a2, a3]] {
+                expected.push(
+                    facet
+                        .iter()
+                        .any(|&vertex| boundary(vertex) || vertex == middle),
+                );
+            }
+        }
+    }
+    let expected: Vec<usize> = (0..expected.len())
+        .filter(|&facet| expected[facet])
+        .collect();
+    assert_eq!(model.elements_at_loads_and_supports(), expected);
+}
+
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "a pinned density is copied, never computed, so it must be exact"
+)]
+fn a_pressure_on_the_shell_keeps_only_the_facets_at_the_given_nodes() {
+    // The pressure loads every inner node, so the facets at its loads are
+    // the whole plate: nothing would be left to design.
+    let n = 16;
+    let everything = SimpOptimizer::new(
+        plate_model(n, true, MixedSolver::default()),
+        &SimpSettings {
+            keep_solid: Some(KeepSolid::AtLoadsAndSupports),
+            ..plate_settings()
+        },
+    );
+    assert!(
+        matches!(&everything, Err(FemError::TopologyInput { reason }) if reason.contains("loads and supports")),
+        "{:?}",
+        everything.err()
+    );
+    // Spread over the design, it introduces nothing: the run keeps the
+    // facets at the supported edges, the nodes it is given.
+    let edge: Vec<usize> = (0..(n + 1) * (n + 1))
+        .filter(|&vertex| {
+            let (i, j) = (vertex / (n + 1), vertex % (n + 1));
+            i == 0 || j == 0 || i == n || j == n
+        })
+        .collect();
+    let model = plate_model(n, true, MixedSolver::default());
+    let kept = model.elements_at_nodes(&edge).expect("nodes of the plate");
+    assert_eq!(kept.len(), 2 * (4 * n - 4));
+    let result = run(
+        model,
+        &SimpSettings {
+            max_iterations: 10,
+            keep_solid: Some(KeepSolid::AtNodes(edge)),
+            filter_radius: Some(2.5 * 100.0 / n as f64),
+            ..plate_settings()
+        },
+    );
+    for &facet in &kept {
+        assert_eq!(result.density[facet], 1.0, "facet {facet}");
     }
 }
 
@@ -196,9 +297,9 @@ fn full_material_reproduces_the_static_shell_compliance() {
     assert!((total - 2.0e4).abs() < 1e-8);
 }
 
-/// The C++ suite's coupled case: a solid block cantilevered at x = 0 with a
-/// thin shell wall hanging from it on y = W/2, joined by distributing
-/// couplings; tets and facets form one design domain, the couplings do not.
+/// The coupled case: a solid block cantilevered at x = 0 with a thin shell wall
+/// hanging from it on y = W/2, joined by distributing couplings; tets and
+/// facets form one design domain, the couplings do not.
 fn wall_on_block(solver: MixedSolver) -> MixedSimpModel {
     let (length, width, height, wall, thickness) = (40.0, 8.0, 8.0, 20.0, 1.5);
     let (nx, ny, nz, nzw) = (2usize, 1usize, 1usize, 2usize);
@@ -360,7 +461,7 @@ fn plate_settings() -> SimpSettings {
     SimpSettings {
         volume_fraction: 0.4,
         penalty: 3.0,
-        filter_radius: 2.5 * 100.0 / 16.0,
+        filter_radius: Some(2.5 * 100.0 / 16.0),
         move_limit: 0.2,
         max_iterations: 40,
         tolerance: 0.01,
@@ -396,7 +497,7 @@ fn the_plate_forms_ribs_and_both_formulations_agree() {
 
     let volume_settings = SimpSettings {
         objective: Objective::MinVolume,
-        compliance_limit: last.compliance,
+        compliance_limit: Some(last.compliance),
         max_iterations: 150,
         ..settings
     };
@@ -415,6 +516,78 @@ fn the_plate_forms_ribs_and_both_formulations_agree() {
     );
 }
 
+/// Σ 4ρ(1 − ρ)·`V_e` / V: 0 for a black-and-white design, 1 for all gray.
+fn grayness(model: &MixedSimpModel, density: &[f64]) -> f64 {
+    let volumes = model.volumes();
+    let total: f64 = volumes.iter().sum();
+    volumes
+        .iter()
+        .zip(density)
+        .map(|(volume, rho)| 4.0 * rho * (1.0 - rho) * volume)
+        .sum::<f64>()
+        / total
+}
+
+/// Under a central point load: a pressure on every node keeps every facet
+/// loaded, so the stiffest plate of that volume is a thinner one everywhere,
+/// which SIMP draws gray with or without the projection.
+#[test]
+fn projection_makes_the_plate_ribs_black_and_white() {
+    let measure = plate_model(16, false, MixedSolver::default());
+    let settings = SimpSettings {
+        max_iterations: 200,
+        ..plate_settings()
+    };
+    let gray = run(plate_model(16, false, MixedSolver::default()), &settings);
+    let crisp = run(
+        plate_model(16, false, MixedSolver::default()),
+        &SimpSettings {
+            projection: Some(ProjectionSettings::default()),
+            ..settings
+        },
+    );
+    let (before, after) = (
+        grayness(&measure, &gray.density),
+        grayness(&measure, &crisp.density),
+    );
+    assert!(
+        after < 0.05,
+        "projected plate grayness {after} (unprojected {before})"
+    );
+    assert!(
+        after < 0.5 * before,
+        "projected {after} vs unprojected {before}"
+    );
+    let last = crisp.history.last().expect("history");
+    assert!(last.volume <= 0.4 * 1.01, "volume {}", last.volume);
+    assert_eq!(last.beta, Some(ProjectionSettings::default().beta_max));
+}
+
+#[test]
+fn a_projected_coupled_run_raises_beta_and_returns_its_last_design() {
+    let settings = SimpSettings {
+        volume_fraction: 0.5,
+        max_iterations: 120,
+        projection: Some(ProjectionSettings::default()),
+        ..SimpSettings::default()
+    };
+    let result = run(wall_on_block(MixedSolver::default()), &settings);
+    let betas: Vec<f64> = result
+        .history
+        .iter()
+        .map(|entry| entry.beta.expect("a projected run records β"))
+        .collect();
+    assert_eq!(betas[0], 1.0);
+    assert!(betas.windows(2).all(|pair| pair[1] >= pair[0]), "{betas:?}");
+    assert!(*betas.last().expect("history") > 1.0, "β rose: {betas:?}");
+    let last = result.history.last().expect("history").compliance;
+    let again = wall_on_block(MixedSolver::default())
+        .evaluate_compliance(&result.density, settings.penalty, settings.emin_rel)
+        .expect("re-evaluate")
+        .compliance;
+    assert!((again - last).abs() <= 1e-6 * last, "{again} vs {last}");
+}
+
 #[test]
 fn a_capped_min_volume_run_returns_a_feasible_self_consistent_design() {
     let limit = run(
@@ -429,7 +602,7 @@ fn a_capped_min_volume_run_returns_a_feasible_self_consistent_design() {
     for cap in (5..=60).step_by(5) {
         let settings = SimpSettings {
             objective: Objective::MinVolume,
-            compliance_limit: limit,
+            compliance_limit: Some(limit),
             max_iterations: cap,
             ..plate_settings()
         };
@@ -467,7 +640,7 @@ fn passive_facets_stay_pinned() {
         max_iterations: 10,
         passive_solid: solid.clone(),
         passive_void: void.clone(),
-        filter_radius: 2.5 * 100.0 / n as f64,
+        filter_radius: Some(2.5 * 100.0 / n as f64),
         ..plate_settings()
     };
     let result = run(model, &settings);

@@ -18,7 +18,9 @@
 //! Gauss–Seidel sweep before and a backward sweep after the coarse correction
 //! is a symmetric positive-definite preconditioner, as CG requires.
 
+use crate::count::{count_as_f64, index_as_u32};
 use crate::error::FemError;
+use crate::extremum::largest;
 use crate::sparse::CsrMatrix;
 
 /// Rigid-body modes in 3D: three translations, three rotations.
@@ -82,9 +84,11 @@ pub struct LevelInfo {
 pub trait Preconditioner {
     fn matrix(&self) -> &CsrMatrix;
     fn apply(&mut self, residual: &[f64], out: &mut [f64]);
+    /// The system matrix, dropping the rest of the preconditioner.
+    fn into_matrix(self: Box<Self>) -> CsrMatrix;
 }
 
-/// One symmetric Gauss–Seidel sweep, the engine's (MFEM `GSSmoother`) choice.
+/// One symmetric Gauss–Seidel sweep: a forward sweep, then a backward one.
 pub struct SymmetricGaussSeidel {
     matrix: CsrMatrix,
 }
@@ -103,6 +107,10 @@ impl Preconditioner for SymmetricGaussSeidel {
 
     fn apply(&mut self, residual: &[f64], out: &mut [f64]) {
         self.matrix.symmetric_gauss_seidel(residual, out);
+    }
+
+    fn into_matrix(self: Box<Self>) -> CsrMatrix {
+        self.matrix
     }
 }
 
@@ -164,7 +172,7 @@ impl Csr {
             let (cols, vals) = self.row(row);
             for (&column, &value) in cols.iter().zip(vals) {
                 let slot = &mut next[column as usize];
-                columns[*slot] = to_u32(row);
+                columns[*slot] = index_as_u32(row);
                 values[*slot] = value;
                 *slot += 1;
             }
@@ -296,7 +304,7 @@ fn diagonal_of(matrix: &(impl Rows + ?Sized)) -> Vec<f64> {
     (0..matrix.row_count())
         .map(|row| {
             let (cols, vals) = matrix.row(row);
-            cols.binary_search(&to_u32(row))
+            cols.binary_search(&index_as_u32(row))
                 .map_or(0.0, |offset| vals[offset])
         })
         .collect()
@@ -308,15 +316,6 @@ fn inverse_diagonal_of(matrix: &(impl Rows + ?Sized)) -> Vec<f64> {
         .into_iter()
         .map(|value| if value == 0.0 { 1.0 } else { 1.0 / value })
         .collect()
-}
-
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "every index here is a DOF or aggregate number, bounded by the fine DOF count, \
-              which TetMesh::new caps to fit u32"
-)]
-fn to_u32(index: usize) -> u32 {
-    index as u32
 }
 
 // ── Setup ─────────────────────────────────────────────────────────────────────
@@ -341,7 +340,7 @@ fn strong_couplings(
                 let other = column as usize / block;
                 if !seen[other] {
                     seen[other] = true;
-                    touched.push(to_u32(other));
+                    touched.push(index_as_u32(other));
                 }
                 norm[other] += value * value;
             }
@@ -391,7 +390,7 @@ fn aggregate(couplings: &[Vec<(u32, f64)>], excluded: &[bool]) -> (Vec<Option<u3
         {
             continue;
         }
-        let id = Some(to_u32(count));
+        let id = Some(index_as_u32(count));
         owner[node] = id;
         for &(other, _) in list {
             owner[other as usize] = id;
@@ -420,7 +419,7 @@ fn aggregate(couplings: &[Vec<(u32, f64)>], excluded: &[bool]) -> (Vec<Option<u3
         if excluded[node] || owner[node].is_some() || couplings[node].is_empty() {
             continue;
         }
-        let id = Some(to_u32(count));
+        let id = Some(index_as_u32(count));
         owner[node] = id;
         for &(other, _) in &couplings[node] {
             let index = other as usize;
@@ -468,9 +467,7 @@ fn tentative_prolongator(
                 .iter()
                 .flat_map(|&node| block * node..block * (node + 1)),
         );
-        let scale = (0..MODES)
-            .map(|mode| column_norm(&rows, modes, mode))
-            .fold(0.0, f64::max);
+        let scale = largest(0.0, (0..MODES).map(|mode| column_norm(&rows, modes, mode)));
         let mut upper = [[0.0; MODES]; MODES];
         for mode in 0..MODES {
             for &row in &rows {
@@ -513,7 +510,9 @@ fn tentative_prolongator(
         if let Some(id) = owner[row / block] {
             for (mode, &value) in values.iter().enumerate() {
                 if value != 0.0 {
-                    prolongator.columns.push(to_u32(id as usize * MODES + mode));
+                    prolongator
+                        .columns
+                        .push(index_as_u32(id as usize * MODES + mode));
                     prolongator.values.push(value);
                 }
             }
@@ -620,7 +619,7 @@ fn galerkin(matrix: &(impl Rows + ?Sized), prolongator: &Csr, dead: &[bool]) -> 
         prolongator.column_count,
         |coarse, coarse_row| {
             if dead[coarse] {
-                coarse_row.add(to_u32(coarse), 1.0);
+                coarse_row.add(index_as_u32(coarse), 1.0);
                 return;
             }
             let (fine_rows, weights) = transpose.row(coarse);
@@ -721,27 +720,39 @@ impl DenseCholesky {
     }
 }
 
+/// What the three unknowns of a node block of the system are.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NodeBlock {
+    /// The node's translations x, y, z.
+    Translation,
+    /// Three rotations (a coupling reference point's rotations): the block
+    /// does not move under a translation and turns by the mode's angle under
+    /// a rotation; its coordinates are not used.
+    Rotation,
+    /// The node's translation along each row of the frame, an orthonormal
+    /// basis (Wohlmuth's rotated basis of a contact node).
+    Frame([[f64; 3]; 3]),
+}
+
 /// The six rigid-body modes at every node, centred on the centroid and scaled
 /// by the RMS radius so that translations and rotations have similar size.
 /// Rows of constrained unknowns are zero: the coarse space must not move them.
-/// A node flagged in `rotation_nodes` holds three rotations instead of three
-/// translations (a coupling reference point's rotations): it does not move
-/// under a translation and turns by the mode's angle under a rotation.
+/// `blocks[n]` says what node n's unknowns are; an empty slice makes every
+/// node a [`NodeBlock::Translation`].
 fn rigid_body_modes(
     coordinates: &[[f64; 3]],
-    rotation_nodes: &[bool],
+    blocks: &[NodeBlock],
     constrained: &[bool],
 ) -> Vec<[f64; MODES]> {
-    let is_rotation = |node: usize| rotation_nodes.get(node).copied().unwrap_or(false);
+    let block_of = |node: usize| blocks.get(node).copied().unwrap_or(NodeBlock::Translation);
     let translation_nodes = || {
         coordinates
             .iter()
             .enumerate()
-            .filter(|&(node, _)| !is_rotation(node))
+            .filter(|&(node, _)| block_of(node) != NodeBlock::Rotation)
             .map(|(_, point)| point)
     };
-    #[allow(clippy::cast_precision_loss, reason = "a node count is far below 2^52")]
-    let count = translation_nodes().count().max(1) as f64;
+    let count = count_as_f64(translation_nodes().count().max(1));
     let mut centre = [0.0; 3];
     for point in translation_nodes() {
         for axis in 0..3 {
@@ -760,19 +771,35 @@ fn rigid_body_modes(
     let scale = if radius > 0.0 { 1.0 / radius } else { 1.0 };
     let mut modes = vec![[0.0; MODES]; 3 * coordinates.len()];
     for (node, point) in coordinates.iter().enumerate() {
-        if is_rotation(node) {
-            // A rotation mode of angle `scale` about each axis (the scaled
-            // positions make the translation-node columns that rotation).
-            modes[3 * node] = [0.0, 0.0, 0.0, scale, 0.0, 0.0];
-            modes[3 * node + 1] = [0.0, 0.0, 0.0, 0.0, scale, 0.0];
-            modes[3 * node + 2] = [0.0, 0.0, 0.0, 0.0, 0.0, scale];
-            continue;
-        }
+        let frame = match block_of(node) {
+            NodeBlock::Rotation => {
+                // A rotation mode of angle `scale` about each axis (the scaled
+                // positions make the translation-node columns that rotation).
+                modes[3 * node] = [0.0, 0.0, 0.0, scale, 0.0, 0.0];
+                modes[3 * node + 1] = [0.0, 0.0, 0.0, 0.0, scale, 0.0];
+                modes[3 * node + 2] = [0.0, 0.0, 0.0, 0.0, 0.0, scale];
+                continue;
+            }
+            NodeBlock::Translation => None,
+            NodeBlock::Frame(frame) => Some(frame),
+        };
         let [px, py, pz] = [0, 1, 2].map(|axis| (point[axis] - centre[axis]) * scale);
         // Columns: translations x, y, z; rotations about x, y, z.
-        modes[3 * node] = [1.0, 0.0, 0.0, 0.0, pz, -py];
-        modes[3 * node + 1] = [0.0, 1.0, 0.0, -pz, 0.0, px];
-        modes[3 * node + 2] = [0.0, 0.0, 1.0, py, -px, 0.0];
+        let cartesian = [
+            [1.0, 0.0, 0.0, 0.0, pz, -py],
+            [0.0, 1.0, 0.0, -pz, 0.0, px],
+            [0.0, 0.0, 1.0, py, -px, 0.0],
+        ];
+        for component in 0..3 {
+            modes[3 * node + component] = match frame {
+                None => cartesian[component],
+                Some(frame) => std::array::from_fn(|mode| {
+                    (0..3)
+                        .map(|axis| frame[component][axis] * cartesian[axis][mode])
+                        .sum()
+                }),
+            };
+        }
     }
     for (row, &fixed) in constrained.iter().enumerate() {
         if fixed {
@@ -828,26 +855,25 @@ impl SmoothedAggregation {
         constrained: &[bool],
         settings: AmgSettings,
     ) -> Result<Self, FemError> {
-        Self::with_rotation_nodes(matrix, coordinates, &[], constrained, settings)
+        Self::with_node_blocks(matrix, coordinates, &[], constrained, settings)
     }
 
-    /// As [`SmoothedAggregation::new`], for a system in which some nodes
-    /// carry three rotations instead of three translations — the rotation
-    /// block of a coupling reference point. `rotation_nodes[n]` flags them
-    /// (an empty slice flags none); their coordinates are not used.
+    /// As [`SmoothedAggregation::new`], for a system whose node blocks are
+    /// not all translations: `blocks[n]` says what node n's three unknowns
+    /// are (an empty slice: translations everywhere).
     ///
     /// # Errors
     /// As [`SmoothedAggregation::new`].
-    pub fn with_rotation_nodes(
+    pub fn with_node_blocks(
         matrix: CsrMatrix,
         coordinates: &[[f64; 3]],
-        rotation_nodes: &[bool],
+        blocks: &[NodeBlock],
         constrained: &[bool],
         settings: AmgSettings,
     ) -> Result<Self, FemError> {
-        if !rotation_nodes.is_empty() && rotation_nodes.len() != coordinates.len() {
+        if !blocks.is_empty() && blocks.len() != coordinates.len() {
             return Err(FemError::AmgInput {
-                reason: "one rotation flag per node is required",
+                reason: "one block kind per node is required",
             });
         }
         if 3 * coordinates.len() != matrix.rows() {
@@ -863,7 +889,7 @@ impl SmoothedAggregation {
         let mut coarse: Vec<Csr> = Vec::new();
         let mut inverse_diagonals = Vec::new();
         let mut prolongators = Vec::new();
-        let mut modes = rigid_body_modes(coordinates, rotation_nodes, constrained);
+        let mut modes = rigid_body_modes(coordinates, blocks, constrained);
         let mut dead = constrained.to_vec();
         let mut block = 3;
         while prolongators.len() + 1 < settings.max_levels {
@@ -970,12 +996,7 @@ impl SmoothedAggregation {
     #[must_use]
     pub fn operator_complexity(&self) -> f64 {
         let total: usize = self.levels().iter().map(|level| level.nonzeros).sum();
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "a ratio of entry counts for reporting"
-        )]
-        let ratio = total as f64 / self.fine.nnz() as f64;
-        ratio
+        count_as_f64(total) / count_as_f64(self.fine.nnz())
     }
 
     fn level(&self, index: usize) -> &dyn Rows {
@@ -990,6 +1011,10 @@ impl SmoothedAggregation {
 impl Preconditioner for SmoothedAggregation {
     fn matrix(&self) -> &CsrMatrix {
         &self.fine
+    }
+
+    fn into_matrix(self: Box<Self>) -> CsrMatrix {
+        self.fine
     }
 
     fn apply(&mut self, residual: &[f64], out: &mut [f64]) {

@@ -26,14 +26,30 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* "Skip to content": hidden until it has keyboard focus. */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 8px 16px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
 .site-navigation {
   position: sticky;
   top: 0;
   z-index: 50;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   padding: max(28px, env(safe-area-inset-top)) 5.5vw 28px;
   background: var(--bg);
   font-family: var(--sans);
@@ -82,7 +98,6 @@ body {
 .site-links .site-launch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   color: var(--bg);
   background: var(--text);
   border-radius: 6px;
@@ -92,11 +107,6 @@ body {
   line-height: 1.4;
   white-space: nowrap;
   transition: opacity 0.15s;
-}
-
-.site-launch svg {
-  width: 10px;
-  height: 10px;
 }
 
 .site-links .site-launch:hover {

@@ -5,7 +5,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { test, expect } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, waitForStore } from "./fixtures/app";
 import { clickViewportAt } from "./fixtures/viewport";
 
 // The first simulation a newcomer runs (KOF-261): the empty workspace offers
@@ -125,14 +125,14 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   await gotoApp(page);
   const start = Date.now();
 
-  // Nothing loaded: the viewport offers the sample.
-  const emptyState = page.getByTestId("empty-state");
-  await expect(emptyState).toBeVisible();
-  await page.getByRole("button", { name: "Try a sample simulation" }).click();
+  // Nothing loaded: the start screen offers the sample as the Tutorial.
+  const startScreen = page.getByTestId("start-screen");
+  await expect(startScreen).toBeVisible();
+  await startScreen.getByRole("button", { name: "Tutorial" }).click();
 
   // It opens as CAD geometry only, with nothing set up, on the mesh controls.
   await expect(guideAt(page, "mesh")).toBeVisible();
-  await expect(emptyState).toBeHidden();
+  await expect(startScreen).toBeHidden();
   const opened = await page.evaluate(() => {
     const st = (
       window as unknown as {
@@ -164,7 +164,7 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   //    highlighted bolt holes and applies it.
   await page.getByTestId("sample-guide-action").click();
   for (const hole of [34, 35, 36]) await clickCadFace(page, hole);
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   await expect(guideAt(page, "load")).toBeVisible();
 
   // 3. A load on the highlighted bore, Fy as the guide says.
@@ -175,7 +175,11 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   await expect(tip).toBeVisible();
   await page.getByTestId("sample-guide-action").click();
   await clickCadFace(page, 37);
-  await page.getByText("Fy (N)").locator("..").locator("input").fill("-2000");
+  // The form starts at the guide's force, so the user only applies it
+  // (KOF-665).
+  await expect(
+    page.getByText("Fy (N)").locator("..").locator("input"),
+  ).toHaveValue("-2000");
   await page.getByRole("button", { name: "Apply Load" }).click();
   await expect(guideAt(page, "run")).toBeVisible();
 
@@ -199,11 +203,43 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   await expect(page.getByTestId("sample-guide")).toHaveCount(0);
 });
 
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true });
+
+  test("the guide offers the current step while its panel is closed (KOF-610) @pipeline", async ({
+    page,
+  }) => {
+    await gotoApp(page);
+    await page
+      .getByTestId("start-screen")
+      .getByRole("button", { name: "Tutorial" })
+      .click();
+    await expect(guideAt(page, "mesh")).toBeVisible();
+    const generate = page.getByRole("button", { name: /Generate mesh/ });
+    await expect(generate).toBeHidden();
+    const overflow = await page
+      .getByTestId("sample-guide")
+      .locator("ol")
+      .evaluate((steps) => steps.scrollWidth - steps.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    await page.getByTestId("sample-guide-action").click();
+    await expect(generate).toBeVisible();
+    await expect(page.getByTestId("sample-guide-action")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Hide panel" }).click();
+    await expect(page.getByTestId("sample-guide-action")).toBeVisible();
+  });
+});
+
 test("the guide goes away when another model replaces the sample", async ({
   page,
 }) => {
   await gotoApp(page);
-  await page.getByRole("button", { name: "Try a sample simulation" }).click();
+  await page
+    .getByTestId("start-screen")
+    .getByRole("button", { name: "Tutorial" })
+    .click();
   await expect(guideAt(page, "mesh")).toBeVisible();
 
   // The user's own part, imported over it.
@@ -218,6 +254,7 @@ test("the hand check is withheld once the load no longer matches it @pipeline", 
   page,
 }) => {
   await page.goto("/app/?example=cantilever-beam");
+  await waitForStore(page);
   const run = page.getByRole("button", { name: /Run static solve/ });
   await expect(run).toBeEnabled();
   await run.click();
@@ -258,6 +295,7 @@ test("a saved cantilever keeps its element order and hand check", async ({
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kofem-cantilever-"));
 
   await page.goto("/app/?example=cantilever-beam");
+  await waitForStore(page);
   await expect(
     page.getByRole("button", { name: /Run static solve/ }),
   ).toBeEnabled();
@@ -269,9 +307,7 @@ test("a saved cantilever keeps its element order and hand check", async ({
 
   // Reopened in a fresh session: still quadratic, still checked.
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file);
+  await page.getByTestId("load-analysis-input").setInputFiles(file);
   await expect
     .poll(async () => (await readModel(page)).modelName)
     .toBe("Cantilever beam under tip load");

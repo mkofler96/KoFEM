@@ -12,7 +12,7 @@
   <url>
     <loc>https://kofem.org/examples/axial-bar/</loc>
     <priority>0.6</priority>
-    <image:image><image:loc>https://kofem.org/examples/axial-bar.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/axial-bar/axial-bar-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/axial-bar/axial-bar-mesh-convergence.png</image:loc></image:image>
+    <image:image><image:loc>https://kofem.org/examples/axial-bar.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/axial-bar/axial-bar-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/axial-bar/axial-bar-mesh-convergence.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/axial-bar/axial-bar-convergence-rate.png</image:loc></image:image>
   </url>
   <url>
     <loc>https://kofem.org/examples/surface-pressure/</loc>
@@ -22,17 +22,22 @@
   <url>
     <loc>https://kofem.org/examples/cantilever-beam/</loc>
     <priority>0.6</priority>
-    <image:image><image:loc>https://kofem.org/examples/cantilever-beam.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cantilever-beam/cantilever-beam-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cantilever-beam/cantilever-beam-mesh-convergence.png</image:loc></image:image>
+    <image:image><image:loc>https://kofem.org/examples/cantilever-beam.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cantilever-beam/cantilever-beam-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cantilever-beam/cantilever-beam-mesh-convergence.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cantilever-beam/cantilever-beam-convergence-rate.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/bimetallic-strip/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/bimetallic-strip.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/bimetallic-strip/bimetallic-strip-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/bimetallic-strip/bimetallic-strip-mesh-convergence.png</image:loc></image:image>
   </url>
   <url>
     <loc>https://kofem.org/examples/beam-torsion/</loc>
     <priority>0.6</priority>
-    <image:image><image:loc>https://kofem.org/examples/beam-torsion.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-torsion/beam-torsion-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-torsion/beam-torsion-mesh-convergence.png</image:loc></image:image>
+    <image:image><image:loc>https://kofem.org/examples/beam-torsion.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-torsion/beam-torsion-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-torsion/beam-torsion-mesh-convergence.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-torsion/beam-torsion-convergence-rate.png</image:loc></image:image>
   </url>
   <url>
     <loc>https://kofem.org/examples/shaft-torsion/</loc>
     <priority>0.6</priority>
-    <image:image><image:loc>https://kofem.org/examples/shaft-torsion.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/shaft-torsion/shaft-torsion-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/shaft-torsion/shaft-torsion-mesh-convergence.png</image:loc></image:image>
+    <image:image><image:loc>https://kofem.org/examples/shaft-torsion.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/shaft-torsion/shaft-torsion-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/shaft-torsion/shaft-torsion-mesh-convergence.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/shaft-torsion/shaft-torsion-convergence-rate.png</image:loc></image:image>
   </url>
   <url>
     <loc>https://kofem.org/examples/plate-with-hole/</loc>
@@ -47,7 +52,12 @@
   <url>
     <loc>https://kofem.org/examples/cooks-membrane/</loc>
     <priority>0.6</priority>
-    <image:image><image:loc>https://kofem.org/examples/cooks-membrane.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cooks-membrane/cooks-membrane-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cooks-membrane/cooks-membrane-mesh-convergence.png</image:loc></image:image>
+    <image:image><image:loc>https://kofem.org/examples/cooks-membrane.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cooks-membrane/cooks-membrane-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cooks-membrane/cooks-membrane-mesh-convergence.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cooks-membrane/cooks-membrane-convergence-rate.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/cooks-membrane-incompressible/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/cooks-membrane-incompressible.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cooks-membrane-incompressible/cooks-membrane-incompressible-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cooks-membrane-incompressible/cooks-membrane-incompressible-mesh-convergence.png</image:loc></image:image>
   </url>
   <url>
     <loc>https://kofem.org/examples/tie-patch-test/</loc>
@@ -65,9 +75,114 @@
     <image:image><image:loc>https://kofem.org/examples/tie-cantilever.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/tie-cantilever/tie-cantilever-diagram.png</image:loc></image:image>
   </url>
   <url>
+    <loc>https://kofem.org/examples/mixed-cantilever/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/mixed-cantilever.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mixed-cantilever/mixed-cantilever-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mixed-cantilever/mixed-cantilever-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/beam-cantilever-rectangle/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/beam-cantilever-rectangle.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-cantilever-rectangle/beam-cantilever-rectangle-diagram.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/beam-cantilever-i-section/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/beam-cantilever-i-section.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-cantilever-i-section/beam-cantilever-i-section-diagram.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le1/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le1.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le1/nafems-le1-elliptic-membrane-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le1/nafems-le1-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le2/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le2.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le2/nafems-le2-cylindrical-panel-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le2/nafems-le2-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le3/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le3.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le3/nafems-le3-hemisphere-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le3/nafems-le3-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le4/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le4.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le4/nafems-le4-hyperboloid-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le4/nafems-le4-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le5/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le5.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le5/nafems-le5-z-section-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le5/nafems-le5-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le6/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le6.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le6/nafems-le6-skew-plate-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le6/nafems-le6-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le7/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le7.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le7/nafems-le7-pressure-vessel-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le7/nafems-le7-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le8/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le8.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le8/nafems-le8-knuckle-shell-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le8/nafems-le8-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le10/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le10.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le10/nafems-le10-elliptic-membrane-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le10/nafems-le10-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le11/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le11.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le11/nafems-le11-solid-of-revolution-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le11/nafems-le11-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/scordelis-lo-roof/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/scordelis-lo-roof.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/scordelis-lo-roof/scordelis-lo-roof-roof-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/scordelis-lo-roof/scordelis-lo-roof-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/pinched-cylinder/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/pinched-cylinder.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/pinched-cylinder/pinched-cylinder-pinched-cylinder-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/pinched-cylinder/pinched-cylinder-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/plate-with-hole-2d/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/plate-with-hole-2d.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-2d/plate-with-hole-2d-quarter-plate-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/lame-cylinder-2d/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/lame-cylinder-2d.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/lame-cylinder-2d/lame-cylinder-2d-lame-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/lame-cylinder-2d/lame-cylinder-2d-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le1-2d/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le1-2d.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le1-2d/nafems-le1-2d-elliptic-membrane-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://kofem.org/examples/mbb-beam-topopt/</loc>
     <priority>0.6</priority>
     <image:image><image:loc>https://kofem.org/examples/mbb-beam-topopt.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-compliance-history.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/angle-bracket/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/angle-bracket.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/angle-bracket/angle-bracket-diagram.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/plate-with-hole-symmetry/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-whole-strip-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-quarter-strip-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-off-centre-pull-diagram.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/hook-interlock/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/hook-interlock.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/hook-interlock/hook-interlock-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/hook-interlock/hook-interlock-free-body.png</image:loc></image:image>
   </url>
   <!-- examples:end -->
   <url>
@@ -86,18 +201,41 @@
   <url><loc>https://kofem.org/theory/operators/reference-mapping/</loc><image:image><image:loc>https://kofem.org/theory/figures/reference-mapping.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/solid-mechanics/linear-elasticity/</loc><image:image><image:loc>https://kofem.org/theory/figures/stress-cube.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/solid-mechanics/equilibrium-and-weak-form/</loc><image:image><image:loc>https://kofem.org/theory/figures/boundary-value-problem.png</image:loc></image:image></url>
+  <url><loc>https://kofem.org/theory/solid-mechanics/plane-stress-and-plane-strain/</loc><image:image><image:loc>https://kofem.org/theory/figures/plane-idealisations.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/plane-quarter-models.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/plane-locking.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/numerical-methods/elements-and-quadrature/</loc><image:image><image:loc>https://kofem.org/theory/figures/lagrange-shape-functions.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/element-node-layouts.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/quadrature-points.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/consistent-nodal-loads.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/convergence-rates.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/numerical-methods/assembly/</loc><image:image><image:loc>https://kofem.org/theory/figures/assembly-two-bars.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/mesh-sparsity.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/numerical-methods/loads-and-constraints/</loc><image:image><image:loc>https://kofem.org/theory/figures/rigid-body-modes.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/three-two-one-support.png</image:loc></image:image></url>
+  <url><loc>https://kofem.org/theory/numerical-methods/symmetry/</loc></url>
+  <url><loc>https://kofem.org/theory/numerical-methods/couplings/</loc><image:image><image:loc>https://kofem.org/theory/figures/coupling-bolt-idealisation.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/coupling-screw-sections.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/coupling-torsion-decay.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/numerical-methods/linear-solve/</loc><image:image><image:loc>https://kofem.org/theory/figures/cg-convergence.png</image:loc></image:image></url>
+  <url><loc>https://kofem.org/theory/numerical-methods/multigrid/</loc><image:image><image:loc>https://kofem.org/theory/figures/multigrid-smoothing.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-aggregates.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-v-cycle.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-prolongator.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-scaling.png</image:loc></image:image></url>
+  <url><loc>https://kofem.org/theory/numerical-methods/bodies-held-by-contact/</loc></url>
   <url><loc>https://kofem.org/theory/results/displacement-and-stress/</loc><image:image><image:loc>https://kofem.org/theory/figures/stress-averaging.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/plate-hole-concentration.png</image:loc></image:image></url>
+  <url><loc>https://kofem.org/theory/results/nodal-and-element-results/</loc><image:image><image:loc>https://kofem.org/theory/figures/plane-recovery.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/results/interpretation-and-convergence/</loc><image:image><image:loc>https://kofem.org/theory/figures/convergence-rates.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/verification/axial-bar/</loc><image:image><image:loc>https://kofem.org/theory/figures/axial-bar.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/verification/strategy/</loc><image:image><image:loc>https://kofem.org/theory/figures/verification-validation.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/shells/formulation/</loc><image:image><image:loc>https://kofem.org/theory/figures/shell-kinematics.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/membrane-bending.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/shells/solid-coupling/</loc><image:image><image:loc>https://kofem.org/theory/figures/solid-shell-transition.png</image:loc></image:image></url>
+  <url><loc>https://kofem.org/theory/beams/formulation/</loc><image:image><image:loc>https://kofem.org/theory/figures/beam-region-joint.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/beam-section.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/optimization/simp/</loc><image:image><image:loc>https://kofem.org/theory/figures/simp-interpolation.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/optimization/constraints-and-convergence/</loc><image:image><image:loc>https://kofem.org/theory/figures/density-filter.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/mbb-half-beam-layout.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/optimization/interpreting-designs/</loc></url>
   <!-- theory:end -->
+  <!-- notes:start -->
+  <url><loc>https://kofem.org/notes/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.8.0/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.8.0/beams/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.8.0/plane-stress-and-plane-strain/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.8.0/contact-and-large-deformation/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.8.0/analysis-report/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.7.0/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.7.0/rust-solver/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.6.0/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.5.0/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.4.0/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.3.0/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.2.0/</loc></url>
+  <url><loc>https://kofem.org/notes/v0.1.0/</loc></url>
+  <!-- notes:end -->
 </urlset>

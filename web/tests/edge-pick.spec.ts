@@ -4,7 +4,11 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { addBoundary, openTree } from "./fixtures/tree";
-import { clickViewportAt, drawnSegments } from "./fixtures/viewport";
+import {
+  clickViewportAt,
+  drawnSegments,
+  viewportBox,
+} from "./fixtures/viewport";
 
 // End-to-end coverage for edge picking (#386): a flat shell sheet is one
 // face-pick region, so grabbing its rim (an edge load or a supported-edge BC)
@@ -15,6 +19,7 @@ import { clickViewportAt, drawnSegments } from "./fixtures/viewport";
 
 type PickState = {
   selectedFace: { nodeIds: number[]; label: string } | null;
+  pickMode: "bc" | "load" | "tie" | "coupling" | null;
   pickGeometry: "face" | "edge" | "point";
   bcGroups: { name: string; faces: { label: string; nodeIds: number[] }[] }[];
   loadGroups: { name: string; faces: { label: string }[] }[];
@@ -38,6 +43,7 @@ function readPickState(page: Page) {
             label: state.selectedFace.label,
           }
         : null,
+      pickMode: state.pickMode,
       pickGeometry: state.pickGeometry,
       bcGroups: state.bcGroups.map((g) => ({
         name: g.name,
@@ -67,9 +73,7 @@ function readPickState(page: Page) {
 // flat plate resolves to the boundary edge nearest the hit point, so a handful
 // of spread-out spots reliably lands one without depending on camera framing.
 async function edgePickOnViewport(page: Page): Promise<void> {
-  const canvas = page.locator("canvas").first();
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("viewport canvas has no bounding box");
+  const box = await viewportBox(page);
   const spots: [number, number][] = [
     [0.3, 0.5],
     [0.7, 0.5],
@@ -126,7 +130,9 @@ test("edge picking a shell rim creates an edge BC and an edge load", async ({
   const edgeToggle = page.getByRole("button", { name: "Edge", exact: true });
   await expect(edgeToggle).toBeVisible();
   await edgeToggle.click();
-  await expect(page.getByText("Pick edge — fixed displacement")).toBeVisible();
+  await expect(
+    page.getByText("Click near a mesh edge in the 3D viewport"),
+  ).toBeVisible();
 
   await edgePickOnViewport(page);
 
@@ -139,7 +145,7 @@ test("edge picking a shell rim creates an edge BC and an edge load", async ({
   expect(bcSelection.nodeIds.length).toBeGreaterThan(2);
   expect(bcSelection.nodeIds.length).toBeLessThan(totalNodes * 0.5);
 
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   const afterBc = await readPickState(page);
   expect(afterBc.bcGroups.length).toBeGreaterThan(0);
   const bcFace = afterBc.bcGroups[afterBc.bcGroups.length - 1].faces[0];
@@ -152,8 +158,12 @@ test("edge picking a shell rim creates an edge BC and an edge load", async ({
 
   await edgePickOnViewport(page);
 
-  // A force on an edge is applied as a work-equivalent line load.
-  await expect(page.getByText(/line load along the edge/)).toBeVisible();
+  // A force on an edge is spread along it by length; the form says so on hover.
+  await expect(
+    page.getByRole("img", {
+      name: "Spread evenly along the picked edges, by length.",
+    }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Apply Load" }).click();
   const afterLoad = await readPickState(page);
@@ -208,7 +218,7 @@ test("only the edge being picked or edited is drawn as a highlighted line", asyn
   expect(await drawnSegments(page, "bc-edge-highlight")).toBe(0);
 
   // Applied, the new support is the one open: its edge, and only its edge.
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   expect(await drawnSegments(page, "pick-edge-highlight")).toBe(0);
   expect(await drawnSegments(page, "bc-edge-highlight")).toBe(drawn);
   expect(await drawnSegments(page, "load-edge-highlight")).toBe(0);
@@ -293,7 +303,9 @@ test("edges on a shell's collapsed side faces survive a re-mesh @pipeline", asyn
 
   await openTree(page, "mesh");
   await page.getByTestId("max-element-size").fill("2");
-  await page.getByTestId("min-element-size").fill("0.2");
+  // The example's hole face is meshed at 0.125 mm, and the min size may not
+  // exceed a face size.
+  await page.getByTestId("min-element-size").fill("0.1");
   await page.getByTestId("mesh-generate").click();
   await expect
     .poll(async () => (await readGroups()).nodes)
@@ -308,7 +320,41 @@ test("edges on a shell's collapsed side faces survive a re-mesh @pipeline", asyn
     expect(f.count).toBeGreaterThan(2);
     expect(f.count).toBeLessThan(before[i].count);
   });
-  await expect(page.getByTestId("remesh-notice")).toContainText(
-    "Kept 3 support/load/tie groups on their CAD faces.",
+  await expect(page.getByTestId("remesh-notice")).toHaveCount(0);
+});
+
+// A pick session matches clicks against the undeformed mesh, so it must not
+// follow the user onto the deformed result (KOF-407): there a click on the
+// tip rim selected the bottom rim instead. Opening Results ends the session,
+// and a click on the deformed surface then picks nothing.
+test("opening Results ends an edge pick, so the deformed surface picks nothing @pipeline", async ({
+  page,
+}) => {
+  await page.goto("/app/?example=plate-with-hole-shell");
+  await expect(page.locator("nav")).toBeVisible();
+  const run = page.getByRole("button", { name: /Run static solve/ });
+  await expect(run).toBeEnabled();
+  await run.click();
+  await expect(page.getByTestId("colorbar")).toBeVisible();
+
+  await addBoundary(page, "bc");
+  await page.getByTestId("pick-geometry-edge").click();
+  await expect
+    .poll(async () => (await readPickState(page)).pickMode)
+    .toBe("bc");
+
+  await page.getByTestId("tree-plot-1").click();
+  await expect(page.getByTestId("colorbar")).toBeVisible();
+  await expect
+    .poll(async () => (await readPickState(page)).pickMode)
+    .toBeNull();
+  const box = await viewportBox(page);
+  await clickViewportAt(
+    page,
+    box.x + box.width * 0.3,
+    box.y + box.height * 0.5,
   );
+  const after = await readPickState(page);
+  expect(after.selected).toBeNull();
+  expect(after.pickGeometry).toBe("face");
 });

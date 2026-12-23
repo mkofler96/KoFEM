@@ -1,22 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// All-solid (CTETRA/CHEXA) payload builder for the engine's linear-elastic
-// solve (solve_linear_elastic) and its solid topology optimizer, plus the ties
-// that join solid bodies for the static solve — welded (node-merge) or
-// constrained (MPC), per connection. Constraint ties are solved by the Rust
+// The ties that join solid bodies for the static solve — welded (node-merge)
+// or constrained (MPC), per connection. Constraint ties are solved by the Rust
 // module only (lib/solve/amg.ts, crates/kofem-fem/src/tie.rs).
 
-import type {
-  Constraint,
-  Element,
-  Load,
-  Material,
-  Node,
-  Property,
-  SurfaceLoad,
-} from "../../workers/solverTypes.js";
-import type { SolveMesh } from "./contracts.js";
+import type { Element, Node } from "../../workers/solverTypes.js";
 import {
   buildTie,
   remapElement,
@@ -29,76 +18,21 @@ import {
 } from "../tie.js";
 import {
   tieConstraints,
-  type TieConstraint,
+  type ConstraintTies,
   type TieWeighting,
 } from "../tieConstraints.js";
-import {
-  buildVertexIndexer,
-  packSolveMesh,
-  resolveMaterials,
-  groupDirichlet,
-  groupPointLoads,
-  type VertexIndexer,
-} from "../solveMeshPacking.js";
-import { surfaceLoadsToVertices } from "./bcs.js";
-
-export interface SolidEngineInputs {
-  mesh: SolveMesh;
-  matJson: string;
-  bcsJson: string;
-  // Design elements in the order they cross the WASM boundary: tets, then hexes.
-  elementCount: number;
-}
-
-// The solid model the solid engine entries take. `vid` indexes element
-// connectivity; `refVid` resolves every stored node reference (constraints,
-// loads, surface-load faces), which a tie remaps to its representative first.
-export function buildSolidEngineInputs(
-  model: {
-    nodes: Node[];
-    elements: Element[];
-    materials: Material[];
-    properties: Property[];
-    constraints: Constraint[];
-    loads: Load[];
-    surfaceLoads?: SurfaceLoad[];
-  },
-  vid: VertexIndexer,
-  refVid: VertexIndexer = vid,
-): SolidEngineInputs {
-  // Tets and hexs cross the WASM boundary as separate arrays (tets first) —
-  // the per-element material attributes must follow the same order.
-  const tetElements = model.elements.filter((e) => e.type === "CTETRA");
-  const hexElements = model.elements.filter((e) => e.type === "CHEXA");
-  const mesh = packSolveMesh(model.nodes, tetElements, hexElements, vid);
-  const { materials: engineMaterials, attributes } = resolveMaterials(
-    [...tetElements, ...hexElements],
-    model.materials,
-    model.properties,
-  );
-  mesh.attributes = attributes;
-
-  const bcs = {
-    ...groupDirichlet(model.constraints, refVid),
-    point_loads: groupPointLoads(model.loads, refVid),
-    surface_loads: surfaceLoadsToVertices(model.surfaceLoads, refVid),
-  };
-  return {
-    mesh,
-    matJson: JSON.stringify(engineMaterials),
-    bcsJson: JSON.stringify(bcs),
-    elementCount: tetElements.length + hexElements.length,
-  };
-}
+import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 
 // Constraint ties as the Rust solver's CSR tables (kofem-wasm `Ties`): vertex
 // slaves[k] follows masters[offsets[k]..offsets[k+1]) with the matching
 // weights, as part of interface interfaces[k] — one per tie connection, so a
-// quadratic tie extends only over its own connection's edges and faces. A
-// master that a node-merge tie welded away resolves to its representative
-// through `refVid`.
+// quadratic tie extends only over its own connection's edges and faces. The
+// master faces follow, masterFaceSizes[f] corners each in masterFaceCorners,
+// face f the master side of interface masterFaceInterfaces[f] (see
+// CouplingKind::Tie in crates/kofem-fem/src/coupling.rs). A master that a
+// node-merge tie welded away resolves to its representative through `refVid`.
 export function rustTieTables(
-  constraints: TieConstraint[],
+  { ties: constraints, masterFaces }: ConstraintTies,
   refVid: VertexIndexer,
 ): {
   slaves: Uint32Array;
@@ -106,6 +40,9 @@ export function rustTieTables(
   masters: Uint32Array;
   weights: Float64Array;
   interfaces: Uint32Array;
+  masterFaceSizes: Uint32Array;
+  masterFaceCorners: Uint32Array;
+  masterFaceInterfaces: Uint32Array;
 } {
   const interfaceOf = new Map<string, number>();
   const interfaces: number[] = [];
@@ -113,13 +50,16 @@ export function rustTieTables(
   const offsets: number[] = [0];
   const masters: number[] = [];
   const weights: number[] = [];
-  for (const constraint of constraints) {
-    let index = interfaceOf.get(constraint.tie);
+  const interfaceIndex = (tie: string): number => {
+    let index = interfaceOf.get(tie);
     if (index === undefined) {
       index = interfaceOf.size;
-      interfaceOf.set(constraint.tie, index);
+      interfaceOf.set(tie, index);
     }
-    interfaces.push(index);
+    return index;
+  };
+  for (const constraint of constraints) {
+    interfaces.push(interfaceIndex(constraint.tie));
     slaves.push(refVid(constraint.slaveId, "tie constraint"));
     constraint.masterIds.forEach((masterId, k) => {
       masters.push(refVid(masterId, "tie constraint"));
@@ -133,6 +73,14 @@ export function rustTieTables(
     masters: Uint32Array.from(masters),
     weights: Float64Array.from(weights),
     interfaces: Uint32Array.from(interfaces),
+    masterFaceSizes: Uint32Array.from(masterFaces, (face) => face.ids.length),
+    masterFaceInterfaces: Uint32Array.from(masterFaces, (face) =>
+      interfaceIndex(face.tie),
+    ),
+    masterFaceCorners: Uint32Array.from(
+      masterFaces.flatMap((face) => face.ids),
+      (id) => refVid(id, "tie master face"),
+    ),
   };
 }
 
@@ -141,7 +89,7 @@ export function rustTieTables(
 // both, and the equations of the constraint ties (#357), which move nothing.
 export interface TiedSolidModel {
   tie: TieResult;
-  constraints: TieConstraint[];
+  constraintTies: ConstraintTies;
   solveNodes: Node[];
   tiedElements: Element[];
   vid: VertexIndexer;
@@ -207,13 +155,17 @@ export function weldTies(
   for (const pair of tie.pairs) welded.add(pair.aId).add(pair.bId);
   const constrained =
     weighting === null
-      ? { constraints: [], reports: [] }
+      ? { constraints: [], reports: [], masterFaces: [] }
       : tieConstraints(nodes, elements, constraintTies, weighting, welded);
   for (const report of constrained.reports) {
     if (report.nPaired === 0 && report.nShared === 0) refuseEmpty(report);
     log(
       `Tie "${report.name}": constrained ${report.nPaired} node(s) to the opposite surface, up to ${report.maxDistance.toFixed(4)} mm away${report.nShared > 0 ? `, ${report.nShared} already shared` : ""}`,
     );
+    if (report.nUncovered > 0)
+      log(
+        `Tie "${report.name}": ${report.nUncovered} node(s) left untied — the opposite surface covers less than half of the area around them`,
+      );
   }
 
   const vid = buildVertexIndexer(solveNodes);
@@ -223,7 +175,10 @@ export function weldTies(
     vid(tiedId(tie.repOf, nodeId), context);
   return {
     tie,
-    constraints: constrained.constraints,
+    constraintTies: {
+      ties: constrained.constraints,
+      masterFaces: constrained.masterFaces,
+    },
     solveNodes,
     tiedElements,
     vid,
@@ -231,7 +186,7 @@ export function weldTies(
   };
 }
 
-// The engine returns one displacement per SOLVE node (tied set). Expand back to
+// The solve returns one displacement per SOLVE node (tied set). Expand back to
 // one per ORIGINAL store node — a merged-away node takes its representative's
 // displacement — so the result overlays the original mesh. When nothing was
 // welded this is a straight pass-through (zero-copy).

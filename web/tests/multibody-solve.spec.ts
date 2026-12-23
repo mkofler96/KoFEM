@@ -144,6 +144,7 @@ test("a tie connection makes a disconnected two-body solve converge", async ({
         };
         try {
           const result = (await win.__kofem.sendToWorker("solve", {
+            kind: "volume",
             ...model,
             solverMethod,
             tieGroups: ties,

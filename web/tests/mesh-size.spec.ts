@@ -8,7 +8,7 @@
 // geometry.
 
 import { test, expect } from "./coverage";
-import { gotoApp, importStep } from "./fixtures/app";
+import { gotoApp, importStep, waitForStore } from "./fixtures/app";
 import { fakeImport } from "./fixtures/mesh";
 import { fileURLToPath } from "url";
 
@@ -52,12 +52,9 @@ test("a fresh import starts from a size computed for its own geometry (KOF-222)"
   const suggestedMin = parseFloat(await page.getByTestId(minSize).inputValue());
   expect(suggestedMin).toBeCloseTo(suggested / 10, 6);
 
-  // The panel says what the model is and what the size will cost, so an
-  // unbounded field is still an informed choice.
-  await expect(page.getByTestId("geometry-extent")).toContainText(
-    "1 × 1 × 1 mm",
-  );
-  await expect(page.getByTestId("geometry-extent")).toContainText("elements");
+  // The panel says what the size will cost, so an unbounded field is still
+  // an informed choice.
+  await expect(page.getByTestId("mesh-estimate")).toContainText("elements");
 });
 
 test("an unusable element size is refused with a specific message (KOF-222)", async ({
@@ -69,7 +66,7 @@ test("an unusable element size is refused with a specific message (KOF-222)", as
   await page.getByTestId(maxSize).fill("0");
   await page.getByRole("button", { name: /Generate mesh/ }).click();
   await expect(page.getByTestId("meshing-error")).toContainText(
-    "Max element size must be a positive number",
+    "Target element size must be a positive number",
   );
 
   // Min above max would silently invert the size field inside Netgen.
@@ -77,7 +74,7 @@ test("an unusable element size is refused with a specific message (KOF-222)", as
   await page.getByTestId(minSize).fill("5");
   await page.getByRole("button", { name: /Generate mesh/ }).click();
   await expect(page.getByTestId("meshing-error")).toContainText(
-    "must not exceed max element size",
+    "must not exceed target element size",
   );
 });
 
@@ -85,6 +82,7 @@ test("the worker rejects a non-positive element size (KOF-222)", async ({
   page,
 }) => {
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
+  await waitForStore(page);
   await page.waitForFunction(() =>
     Boolean((window as Window & { __kofem?: unknown }).__kofem),
   );

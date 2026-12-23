@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The per-iteration SIMP math: the penalized stiffness, its solve, and the
-//! compliance with its self-adjoint sensitivity. Port of the C++ engine's
-//! `topology_simp_core.cpp` (ADR-0002).
+//! compliance with its self-adjoint sensitivity (ADR-0002).
 //!
 //! Modified SIMP with a stiffness floor:
 //!
@@ -19,11 +18,10 @@ use crate::amg::{AmgSettings, Preconditioner, SmoothedAggregation, SymmetricGaus
 use crate::assembly::node_neighbours;
 use crate::cg::{solve_pcg_with, CgSettings, StoppingRule};
 use crate::constraints::{apply_dirichlet, Dirichlet};
-use crate::element::{
-    cube_rule, hex8_reference_gradients, hex8_stiffness, hex_gradients, tet4_stiffness,
-};
+use crate::count::{count_as_f64, index_as_u32};
 use crate::error::FemError;
-use crate::mesh::{signed_volume, ElementOrder, ElementShape, TetMesh};
+use crate::mesh::{ElementOrder, ElementShape, TetMesh};
+use crate::piece::element_stiffness;
 use crate::sparse::CsrMatrix;
 
 use super::stress::StressOperators;
@@ -44,7 +42,7 @@ pub fn simp_scale_deriv(rho: f64, penalty: f64, emin_rel: f64) -> f64 {
 /// Preconditioner of the SIMP solves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SimpPreconditioner {
-    /// One symmetric Gauss–Seidel sweep, the C++ engine's choice.
+    /// One symmetric Gauss–Seidel sweep.
     GaussSeidel,
     /// Smoothed-aggregation multigrid with
     /// [`AmgSettings::topology_optimization`], its hierarchy reused across
@@ -202,11 +200,7 @@ impl SimpModel {
             {
                 return Err(FemError::LoadOnUnusedVertex { vertex });
             }
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "TetMesh caps the node count, so every DOF fits in u32"
-            )]
-            dofs.extend((0..3).map(|component| (3 * vertex + component) as u32));
+            dofs.extend((0..3).map(|component| index_as_u32(3 * vertex + component)));
         }
         let values = vec![0.0; dofs.len()];
         let supports = Dirichlet::new(dof_count, &dofs, &values)?;
@@ -275,6 +269,16 @@ impl SimpModel {
     #[must_use]
     pub fn mesh(&self) -> &TetMesh {
         &self.mesh
+    }
+
+    /// See [`DesignModel::loaded_and_held_nodes`].
+    pub(crate) fn loaded_and_held_nodes(&self) -> (Vec<bool>, Vec<bool>) {
+        super::loaded_and_held(
+            self.mesh.node_count(),
+            3,
+            |dof| self.constrained[dof],
+            &self.forces,
+        )
     }
 
     /// Global DOFs of `element`, in its stiffness order.
@@ -417,6 +421,27 @@ impl SimpModel {
         Ok(())
     }
 
+    /// [`SimpModel::evaluate_compliance`] of a design unrelated to the run's,
+    /// such as the full part (KOF-629): with a preconditioner of its own, and
+    /// the run's hierarchy kept for its next design. A hierarchy reused
+    /// across a jump in stiffness contrast does not converge.
+    ///
+    /// # Errors
+    /// As [`SimpModel::solve`].
+    pub fn evaluate_compliance_alone(
+        &mut self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+    ) -> Result<ComplianceEvaluation, FemError> {
+        let system = self.system.take();
+        let scale = std::mem::take(&mut self.scale);
+        let evaluation = self.evaluate_compliance(rho, penalty, emin_rel);
+        self.system = system;
+        self.scale = scale;
+        evaluation
+    }
+
     /// Solve K(ρ)·u = f and return the compliance and its element
     /// sensitivities (see [`ComplianceEvaluation`]).
     ///
@@ -476,25 +501,16 @@ impl ElementCache {
         let tet_count = mesh.tets().len();
         for element in 0..element_count {
             cache.offsets.push(cache.stiffness.len());
-            let material = mesh.material(element);
-            match mesh.shape(element) {
-                ElementShape::Tetrahedron => {
-                    let corners = mesh.corners(element);
-                    cache
-                        .stiffness
-                        .extend_from_slice(tet4_stiffness(&corners, material).as_flattened());
-                    cache.volumes.push(signed_volume(&corners).abs());
-                    cache.centroids.push(mean_point(&corners));
-                }
-                ElementShape::Hexahedron => {
-                    let corners = mesh.hex_corners(element - tet_count);
-                    cache
-                        .stiffness
-                        .extend_from_slice(hex8_stiffness(&corners, material).as_flattened());
-                    cache.volumes.push(hex_volume(&corners));
-                    cache.centroids.push(mean_point(&corners));
-                }
-            }
+            cache
+                .stiffness
+                .extend_from_slice(&element_stiffness(mesh, element));
+            cache
+                .volumes
+                .push(mesh.pieces(element).map(|piece| piece.volume()).sum());
+            cache.centroids.push(match mesh.shape(element) {
+                ElementShape::Tetrahedron => mean_point(&mesh.corners(element)),
+                ElementShape::Hexahedron => mean_point(&mesh.hex_corners(element - tet_count)),
+            });
             push_positions(
                 pattern,
                 neighbours,
@@ -508,23 +524,8 @@ impl ElementCache {
 }
 
 pub(super) fn mean_point<const N: usize>(corners: &[[f64; 3]; N]) -> [f64; 3] {
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "N is 3, 4 or 8, exactly representable"
-    )]
-    let count = N as f64;
+    let count = count_as_f64(N);
     std::array::from_fn(|axis| corners.iter().map(|corner| corner[axis]).sum::<f64>() / count)
-}
-
-/// Volume of a trilinear hex: ∫|det J| over the unit cube. det J is of degree
-/// two in each reference coordinate, so the 2³-point Gauss rule is exact.
-fn hex_volume(corners: &[[f64; 3]; 8]) -> f64 {
-    cube_rule(2)
-        .into_iter()
-        .map(|(point, weight)| {
-            weight * hex_gradients(corners, &hex8_reference_gradients(point), point).1
-        })
-        .sum()
 }
 
 /// Append, for every entry of an element stiffness over `nodes` (row-major,

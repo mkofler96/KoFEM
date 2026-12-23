@@ -12,8 +12,21 @@ import intro from "./intro.mjs";
 import mechanics from "./mechanics.mjs";
 import numerics from "./numerics.mjs";
 import applications from "./applications.mjs";
+import couplings from "./couplings.mjs";
+import multigrid from "./multigrid.mjs";
+import plane from "./plane.mjs";
+import beams from "./beams.mjs";
 
-const all = [...intro, ...mechanics, ...numerics, ...applications];
+const all = [
+  ...intro,
+  ...mechanics,
+  ...numerics,
+  ...applications,
+  ...couplings,
+  ...multigrid,
+  ...plane,
+  ...beams,
+];
 
 export const figures = new Map();
 for (const definition of all) {

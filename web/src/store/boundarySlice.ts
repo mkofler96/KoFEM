@@ -7,12 +7,18 @@
 // boundaryRebuild; ties, couplings and the face-pick session have their own
 // slices (tieSlice, couplingSlice, pickSlice).
 
+import type { MidSurfaceLinks } from "../lib/cadShell";
+import type { TemperatureLoad } from "../workers/solverTypes";
 import type { SliceCreator } from "./modelStore";
+import { invalidateResults } from "./invalidateResults";
+import { tr } from "../i18n/useLocale";
+import { namesMessages } from "../i18n/messages/names";
 import type { Element, Node } from "./geometrySlice";
 import type { CouplingGroup } from "./couplingSlice";
 import {
   faceEntry,
   summarizeComponents,
+  validGroupName,
   type BcFaceEntry,
   type LoadKind,
   type NamedBcGroup,
@@ -26,6 +32,7 @@ import {
   type Load,
   type SurfaceLoad,
 } from "./boundaryRebuild";
+import { NOTHING_WAITS, type WaitingGroups } from "../lib/waitingGroups";
 
 export interface BoundarySlice {
   // flat arrays derived from bcGroups / loadGroups — used by solver and visualization
@@ -36,6 +43,8 @@ export interface BoundarySlice {
 
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
+  // What waits for a suppressed body to be meshed again (KOF-628).
+  waitingGroups: WaitingGroups;
   nextBcGroupId: number;
   nextLoadGroupId: number;
   // Shared by every group type (BC, load, tie, coupling), so face entry ids
@@ -43,13 +52,16 @@ export interface BoundarySlice {
   nextFaceEntryId: number;
 
   // BC group actions
+  // `values` holds each of `dofs` at its own value, in the same order.
   createBcGroup(
     faces: Omit<BcFaceEntry, "id">[],
     dofs: number[],
-    value: number,
+    values: number[],
   ): void;
   addFaceToBcGroup(groupId: number, face: Omit<BcFaceEntry, "id">): void;
-  updateBcGroup(id: number, dofs: number[], value: number): void;
+  updateBcGroup(id: number, dofs: number[], values: number[]): void;
+  // Throws on a blank name (validGroupName).
+  renameBcGroup(id: number, name: string): void;
   removeFaceFromBcGroup(groupId: number, faceId: number): void;
   deleteBcGroup(id: number): void;
   clearConstraints(): void;
@@ -69,9 +81,18 @@ export interface BoundarySlice {
     totalForce: number,
     components?: [number, number, number],
   ): void;
+  // Throws on a blank name (validGroupName).
+  renameLoadGroup(id: number, name: string): void;
   removeFaceFromLoadGroup(groupId: number, faceId: number): void;
   deleteLoadGroup(id: number): void;
   clearLoads(): void;
+
+  // A temperature change ΔT (°C) over the whole model, as a formula in x, y,
+  // z (mm), from the stress-free state (KOF-449); null for none. The formula
+  // is parsed by the Rust module when the model is solved.
+  temperature: TemperatureLoad | null;
+  // Throws on a blank formula.
+  setTemperature(formula: string | null): void;
 }
 
 // Both load arrays, rebuilt together after any change to the load groups: a
@@ -83,14 +104,16 @@ function rebuildAllLoads(s: {
   nodes: Node[];
   elements: Element[];
   couplingGroups: CouplingGroup[];
+  midSurfaceLinks: MidSurfaceLinks | null;
   loads: Load[];
   surfaceLoads: SurfaceLoad[];
 }): void {
-  s.loads = rebuildLoads(s.loadGroups, s.nodes, s.couplingGroups);
+  s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
   s.surfaceLoads = rebuildSurfaceLoads(
     s.loadGroups,
     s.elements,
     s.couplingGroups,
+    s.midSurfaceLinks,
   );
 }
 
@@ -100,15 +123,27 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
   surfaceLoads: [],
   bcGroups: [],
   loadGroups: [],
+  waitingGroups: NOTHING_WAITS,
   nextBcGroupId: 1,
   nextLoadGroupId: 1,
   nextFaceEntryId: 1,
+  temperature: null,
+
+  setTemperature: (formula) =>
+    set((s) => {
+      if (formula !== null && formula.trim() === "")
+        throw new Error(
+          "A temperature change needs a formula, e.g. 20 or 0.1 * x",
+        );
+      s.temperature = formula === null ? null : { formula: formula.trim() };
+      invalidateResults(s);
+    }),
 
   // BC group actions
   createBcGroup: (
     faces: Omit<BcFaceEntry, "id">[],
     dofs: number[],
-    value: number,
+    values: number[],
   ) =>
     set((s) => {
       const faceEntries = faces.map((f) =>
@@ -116,14 +151,14 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       );
       s.bcGroups.push({
         id: s.nextBcGroupId,
-        name: `BC${s.nextBcGroupId}`,
+        name: tr(namesMessages).support(s.nextBcGroupId),
         dofs,
-        value,
+        values,
         faces: faceEntries,
       });
       s.nextBcGroupId++;
       s.constraints = rebuildConstraints(s.bcGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   addFaceToBcGroup: (groupId: number, face: Omit<BcFaceEntry, "id">) =>
@@ -132,18 +167,28 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       if (!group) return;
       group.faces.push(faceEntry(face, () => s.nextFaceEntryId++));
       s.constraints = rebuildConstraints(s.bcGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
 
-  updateBcGroup: (id: number, dofs: number[], value: number) =>
+  updateBcGroup: (id: number, dofs: number[], values: number[]) =>
     set((s) => {
       const group = s.bcGroups.find((g) => g.id === id);
       if (!group) return;
       group.dofs = dofs;
-      group.value = value;
+      group.values = values;
       s.constraints = rebuildConstraints(s.bcGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
+
+  // A name is not physics: the constraints and the result stand.
+  renameBcGroup: (id: number, name: string) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      const group = s.bcGroups.find((g) => g.id === id);
+      if (!group) return;
+      group.name = valid;
+    });
+  },
 
   removeFaceFromBcGroup: (groupId: number, faceId: number) =>
     set((s) => {
@@ -153,21 +198,21 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       if (group.faces.length === 0)
         s.bcGroups = s.bcGroups.filter((g) => g.id !== groupId);
       s.constraints = rebuildConstraints(s.bcGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   deleteBcGroup: (id: number) =>
     set((s) => {
       s.bcGroups = s.bcGroups.filter((g) => g.id !== id);
       s.constraints = rebuildConstraints(s.bcGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   clearConstraints: () =>
     set((s) => {
       s.bcGroups = [];
       s.constraints = [];
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // Load group actions
@@ -189,7 +234,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
         : { dof: dofArg, totalForce: totalForceArg };
       s.loadGroups.push({
         id: s.nextLoadGroupId,
-        name: `Load${s.nextLoadGroupId}`,
+        name: tr(namesMessages).load(s.nextLoadGroupId),
         dof,
         totalForce,
         ...(components ? { components } : {}),
@@ -198,7 +243,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       });
       s.nextLoadGroupId++;
       rebuildAllLoads(s);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   addFaceToLoadGroup: (groupId: number, face: Omit<BcFaceEntry, "id">) =>
@@ -207,7 +252,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       if (!group) return;
       group.faces.push(faceEntry(face, () => s.nextFaceEntryId++));
       rebuildAllLoads(s);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // Replace a load group's values in place, keeping its faces. Mirrors
@@ -232,8 +277,20 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       if (components) group.components = components;
       else delete group.components;
       rebuildAllLoads(s);
-      s.result = null;
+      invalidateResults(s);
     }),
+
+  // A name is not physics, so the result stands. The loads are rebuilt only
+  // because each surface load carries its group's name into solve refusals.
+  renameLoadGroup: (id: number, name: string) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      const group = s.loadGroups.find((g) => g.id === id);
+      if (!group) return;
+      group.name = valid;
+      rebuildAllLoads(s);
+    });
+  },
 
   removeFaceFromLoadGroup: (groupId: number, faceId: number) =>
     set((s) => {
@@ -243,14 +300,14 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       if (group.faces.length === 0)
         s.loadGroups = s.loadGroups.filter((g) => g.id !== groupId);
       rebuildAllLoads(s);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   deleteLoadGroup: (id: number) =>
     set((s) => {
       s.loadGroups = s.loadGroups.filter((g) => g.id !== id);
       rebuildAllLoads(s);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   clearLoads: () =>
@@ -258,6 +315,6 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       s.loadGroups = [];
       s.loads = [];
       s.surfaceLoads = [];
-      s.result = null;
+      invalidateResults(s);
     }),
 });

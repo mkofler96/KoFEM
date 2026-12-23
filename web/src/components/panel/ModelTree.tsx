@@ -4,40 +4,67 @@
 import { useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
 import {
+  ADD_REFINEMENT,
   addSelection,
+  isDrawnBoundaryKind,
+  itemSelection,
+  materialLeftSelection,
+  meshSelection,
+  type AddKind,
   type TreeGroup,
   type TreeItemKind,
+  type TreeSelection,
 } from "../../store/viewSlice";
+import { canDeleteMaterial } from "../../store/materialSlice";
+import { ROW_ACTIONS } from "../../store/treeRowActions";
 import { useTreeItems } from "./modelTreeItems";
 import { EYE_ICON, EYE_OFF_ICON } from "./bodyIcons";
+import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
+import { requestDelete } from "../../store/confirmDelete";
+import { couplingDependents } from "../../store/couplingSlice";
+import { useT } from "../../i18n/useLocale";
+import { shellMessages } from "../../i18n/messages/shell";
 import styles from "./ModelTree.module.css";
 
 // The dividers in order; each lists its objects and ends in "+ Add". No label
 // the app generates for an object may contain a divider label (tests select
 // tree buttons by text).
-export const TREE_GROUPS: { id: TreeGroup; label: string }[] = [
-  { id: "geometry", label: "Geometry" },
-  { id: "materials", label: "Materials" },
-  { id: "mesh", label: "Mesh" },
-  { id: "boundary", label: "Boundary conditions" },
-  { id: "studies", label: "Studies" },
-  { id: "results", label: "Results" },
+export const TREE_GROUPS: TreeGroup[] = [
+  "geometry",
+  "materials",
+  "mesh",
+  "boundary",
+  "studies",
+  "results",
 ];
 
-const KIND_DOT: Partial<Record<TreeItemKind, string>> = {
-  bc: styles.kindBc,
-  load: styles.kindLoad,
-  tie: styles.kindTie,
-  coupling: styles.kindCoupling,
-  interface: styles.kindInterface,
-};
+type ShellText = (typeof shellMessages)["en"];
 
-// Groups that hold at most one object: a model has one mesh, so once it exists
-// it is regenerated from its own entry and "+ Add" goes.
-const SINGLE_ITEM_GROUPS: TreeGroup[] = ["mesh"];
+export function treeGroupLabel(text: ShellText, group: TreeGroup): string {
+  return {
+    geometry: text.groupGeometry,
+    materials: text.groupMaterials,
+    mesh: text.groupMesh,
+    boundary: text.groupBoundary,
+    studies: text.groupStudies,
+    results: text.groupResults,
+  }[group];
+}
+
+// A row keeps room for every button its kind can carry, filled or not, so its
+// label never moves when one appears.
+const actionCount = (kind: TreeItemKind) =>
+  Number(ROW_ACTIONS[kind].eye) + Number(ROW_ACTIONS[kind].cross);
+const ACTION_ROOM = ["", styles.oneAction, styles.twoActions];
 
 // Analysis objects carry the hollow square instead of a dot.
-const SQUARE_KINDS: TreeItemKind[] = ["mesh", "study", "plot"];
+const SQUARE_KINDS: TreeItemKind[] = [
+  "mesh",
+  "study",
+  "plot",
+  "section",
+  "reactions",
+];
 
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -59,6 +86,64 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
+function DeleteButton({
+  testId,
+  label,
+  onClick,
+}: {
+  testId: string;
+  label: string;
+  onClick: () => void;
+}) {
+  const text = useT(shellMessages);
+  return (
+    <button
+      className={`${styles.action} ${styles.cross}`}
+      data-testid={testId}
+      title={text.delete}
+      aria-label={text.deleteItem(label)}
+      onClick={onClick}
+    >
+      <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+        <path
+          d="M2.5 2.5l5 5M7.5 2.5l-5 5"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+// Hides the body, or the support, load, tie, contact or coupling, in the
+// viewport and nowhere else.
+function EyeButton({
+  testId,
+  label,
+  hidden,
+  onClick,
+}: {
+  testId: string;
+  label: string;
+  hidden: boolean;
+  onClick: () => void;
+}) {
+  const text = useT(shellMessages);
+  return (
+    <button
+      className={`${styles.action} ${hidden ? styles.eyeOff : ""}`}
+      data-testid={testId}
+      title={hidden ? text.show : text.hide}
+      aria-label={hidden ? text.showItem(label) : text.hideItem(label)}
+      aria-pressed={hidden}
+      onClick={onClick}
+    >
+      {hidden ? EYE_OFF_ICON : EYE_ICON}
+    </button>
+  );
+}
+
 // Vertical model tree: collapsible dividers (Geometry, Materials, …), each
 // listing the objects it holds and a "+ Add" entry. Picking
 // an entry opens its editor in the properties panel on the right.
@@ -69,14 +154,39 @@ export function ModelTree() {
   const setHighlightInterfaceId = useModelStore(
     (s) => s.setHighlightInterfaceId,
   );
+  const setHighlightTreeItem = useModelStore((s) => s.setHighlightTreeItem);
   const hiddenBodyIds = useModelStore((s) => s.hiddenBodyIds);
+  const hiddenBoundary = useModelStore((s) => s.hiddenBoundary);
+  const toggleBoundaryVisibility = useModelStore(
+    (s) => s.toggleBoundaryVisibility,
+  );
   const properties = useModelStore((s) => s.properties);
   const suppressedIds = new Set(
     properties.filter((p) => p.suppressed).map((p) => p.id),
   );
   const toggleBodyVisibility = useModelStore((s) => s.toggleBodyVisibility);
   const setBodiesHidden = useModelStore((s) => s.setBodiesHidden);
+  const deleteBcGroup = useModelStore((s) => s.deleteBcGroup);
+  const deleteLoadGroup = useModelStore((s) => s.deleteLoadGroup);
+  const deleteTieGroup = useModelStore((s) => s.deleteTieGroup);
+  const deleteContactGroup = useModelStore((s) => s.deleteContactGroup);
+  const deleteCouplingGroup = useModelStore((s) => s.deleteCouplingGroup);
+  const removeInterface = useModelStore((s) => s.removeInterface);
+  const materials = useModelStore((s) => s.materials);
+  const deleteMaterial = useModelStore((s) => s.deleteMaterial);
+  const deleteFaceRefinement = useModelStore((s) => s.deleteFaceRefinement);
+  const setRegionMaxElementSize = useModelStore(
+    (s) => s.setRegionMaxElementSize,
+  );
+  const setTemperature = useModelStore((s) => s.setTemperature);
+  const setGeneralContact = useModelStore((s) => s.setGeneralContact);
+  const deleteStudy = useModelStore((s) => s.deleteStudy);
+  const deleteResultPlot = useModelStore((s) => s.deleteResultPlot);
+  const setPlotSection = useModelStore((s) => s.setPlotSection);
+  const deleteReactions = useModelStore((s) => s.deleteReactions);
   const items = useTreeItems();
+  const hasGeometry = useModelStore((s) => s.stepSurface !== null);
+  const text = useT(shellMessages);
   const [collapsed, setCollapsed] = useState<TreeGroup[]>([]);
 
   function toggle(id: TreeGroup) {
@@ -91,8 +201,46 @@ export function ModelTree() {
     target.type === "item" &&
     target.kind === kind &&
     target.id === id;
-  const isAdd = (group: TreeGroup) =>
-    selection.group === group && target.type === "add";
+  // Delete a row's object, once the user confirms. The panel showing it goes
+  // back to its group: a section cut to its plot, a refinement to the mesh.
+  function deleteItem(group: TreeGroup, kind: TreeItemKind, itemId: number) {
+    const remove: Partial<Record<TreeItemKind, (id: number) => void>> = {
+      material: deleteMaterial,
+      faceRefinement: deleteFaceRefinement,
+      bodyRefinement: (id) => setRegionMaxElementSize(id, ""),
+      bc: deleteBcGroup,
+      load: deleteLoadGroup,
+      tie: deleteTieGroup,
+      contact: deleteContactGroup,
+      generalContact: () => setGeneralContact(null),
+      coupling: deleteCouplingGroup,
+      temperature: () => setTemperature(null),
+      interface: removeInterface,
+      study: deleteStudy,
+      plot: deleteResultPlot,
+      section: (id) => setPlotSection(id, null),
+      reactions: () => deleteReactions(),
+    };
+    const run = remove[kind];
+    if (!run) throw new Error(`A ${kind} row cannot be deleted`);
+    if (isItem(group, kind, itemId)) {
+      const back: TreeSelection =
+        kind === "section"
+          ? itemSelection("results", "plot", itemId)
+          : kind === "material"
+            ? materialLeftSelection(materials, itemId)
+            : group === "mesh"
+              ? meshSelection(items.mesh.some((i) => i.kind === "mesh"))
+              : addSelection(group);
+      selectTreeNode(back);
+    }
+    run(itemId);
+  }
+
+  const isAdd = (group: TreeGroup, kind: AddKind | null) =>
+    selection.group === group &&
+    target.type === "add" &&
+    (group !== "mesh" || target.kind === kind);
 
   function entry({
     key,
@@ -104,7 +252,7 @@ export function ModelTree() {
     detail,
     onHover,
     dimmed,
-    trailing,
+    actions,
     nested,
     rowClass,
   }: {
@@ -117,9 +265,9 @@ export function ModelTree() {
     detail?: string;
     onHover?: (on: boolean) => void;
     dimmed?: boolean;
-    // A control at the row's end (the body eye) — a sibling of the entry
-    // button, since a button may not contain another.
-    trailing?: ReactNode;
+    // An object row's eye and cross, at its right end inside the highlight:
+    // siblings of the entry button, since a button may not contain another.
+    actions?: ReactNode;
     // A region under its body: indented.
     nested?: boolean;
     // The row's place in a body's subtree: the body over its regions, a
@@ -139,19 +287,21 @@ export function ModelTree() {
           data-testid={testId}
           onClick={onClick}
         >
-          {marker}
-          <span className={styles.label}>{label}</span>
+          <span className={styles.marker}>{marker}</span>
+          <span className={styles.label} title={label}>
+            {label}
+          </span>
           {detail && <span className={styles.detail}>{detail}</span>}
         </button>
-        {trailing}
+        {actions && <span className={styles.actions}>{actions}</span>}
       </li>
     );
   }
 
   return (
-    <nav className={styles.tree} aria-label="Model tree">
-      <div className={styles.header}>Model</div>
-      {TREE_GROUPS.map(({ id, label }) => {
+    <nav className={styles.tree} aria-label={text.modelTree}>
+      <div className={styles.header}>{text.model}</div>
+      {TREE_GROUPS.map((id) => {
         const open = !collapsed.includes(id);
         return (
           <section key={id} className={styles.group}>
@@ -162,7 +312,7 @@ export function ModelTree() {
               onClick={() => toggle(id)}
             >
               <Chevron open={open} />
-              <span className={styles.label}>{label}</span>
+              <span className={styles.label}>{treeGroupLabel(text, id)}</span>
             </button>
             {open && (
               <ul className={styles.list}>
@@ -182,15 +332,31 @@ export function ModelTree() {
                   const isBody = solids.length > 0;
                   const isInterface = item.kind === "interface";
                   const inactive = item.inactive === true;
-                  const hidden =
-                    isBody && solids.every((s) => hiddenBodyIds.includes(s));
+                  const kind = item.kind;
+                  const drawnBoundary = isDrawnBoundaryKind(kind);
+                  const hidden = drawnBoundary
+                    ? hiddenBoundary[kind].includes(item.id)
+                    : isBody && solids.every((s) => hiddenBodyIds.includes(s));
                   // Suppressed: as good as deleted, so no eye — it is brought
                   // back from its panel (Suppressed), not shown.
                   const suppressed =
                     isBody && solids.every((s) => suppressedIds.has(s));
+                  // What the row's eye toggles; null: the row has no eye.
+                  const onToggleVisibility = drawnBoundary
+                    ? () => toggleBoundaryVisibility(kind, item.id)
+                    : isBody && !suppressed
+                      ? () =>
+                          solids.length === 1
+                            ? toggleBodyVisibility(solids[0])
+                            : setBodiesHidden(solids, !hidden)
+                      : null;
+                  // A material goes only once nothing uses it (MaterialsPanel).
+                  const deletable =
+                    kind !== "material" ||
+                    canDeleteMaterial({ materials, properties }, item.id);
                   return entry({
                     key: `${item.kind}:${item.id}`,
-                    rowClass,
+                    rowClass: `${styles.itemRow} ${ACTION_ROOM[actionCount(kind)]} ${rowClass ?? ""}`,
                     active: isItem(id, item.kind, item.id),
                     testId: `tree-${item.kind}-${item.id}`,
                     onClick: () =>
@@ -203,51 +369,93 @@ export function ModelTree() {
                         className={styles.swatch}
                         style={{ background: item.color }}
                       />
+                    ) : item.symbol ? (
+                      <BoundarySymbolIcon symbol={item.symbol} />
                     ) : SQUARE_KINDS.includes(item.kind) ? (
                       <span className={styles.viewMark} />
                     ) : (
-                      <span
-                        className={`${styles.kindDot} ${KIND_DOT[item.kind] ?? ""}`}
-                      />
+                      <span className={styles.kindDot} />
                     ),
                     label: item.label,
-                    // Hovering a single-solid body or a region highlights it in
-                    // the viewport (#353), hovering an interface its faces.
+                    // Hovering a row lights up its object in the viewport: a
+                    // single-solid body or a region (#353) and a body
+                    // refinement their body, an interface its faces, and a
+                    // boundary group or face refinement its faces (KOF-574).
                     onHover:
                       isBody && solids.length === 1 && !suppressed
                         ? (on) => setHighlightBodyId(on ? solids[0] : null)
-                        : isInterface && !inactive
-                          ? (on) => setHighlightInterfaceId(on ? item.id : null)
-                          : undefined,
-                    detail: suppressed ? "suppressed" : item.detail,
+                        : kind === "bodyRefinement"
+                          ? (on) => setHighlightBodyId(on ? item.id : null)
+                          : isInterface && !inactive
+                            ? (on) =>
+                                setHighlightInterfaceId(on ? item.id : null)
+                            : drawnBoundary || kind === "faceRefinement"
+                              ? (on) =>
+                                  setHighlightTreeItem(
+                                    on ? { kind, id: item.id } : null,
+                                  )
+                              : undefined,
+                    detail: suppressed ? text.suppressed : item.detail,
                     dimmed: hidden || suppressed || inactive,
                     nested: item.nested,
-                    trailing: isBody && !suppressed && (
-                      <button
-                        className={`${styles.eye} ${hidden ? styles.eyeOff : ""}`}
-                        data-testid={`tree-eye-${item.kind}-${item.id}`}
-                        title={hidden ? "Show" : "Hide"}
-                        aria-label={`${hidden ? "Show" : "Hide"} ${item.label}`}
-                        aria-pressed={hidden}
-                        onClick={() =>
-                          solids.length === 1
-                            ? toggleBodyVisibility(solids[0])
-                            : setBodiesHidden(solids, !hidden)
-                        }
-                      >
-                        {hidden ? EYE_OFF_ICON : EYE_ICON}
-                      </button>
+                    actions: actionCount(kind) > 0 && (
+                      <>
+                        {!ROW_ACTIONS[kind].eye ? null : onToggleVisibility ? (
+                          <EyeButton
+                            testId={`tree-eye-${kind}-${item.id}`}
+                            label={item.label}
+                            hidden={hidden}
+                            onClick={onToggleVisibility}
+                          />
+                        ) : (
+                          <span className={styles.actionSlot} />
+                        )}
+                        {!ROW_ACTIONS[kind].cross ? null : deletable ? (
+                          <DeleteButton
+                            testId={`tree-delete-${kind}-${item.id}`}
+                            label={item.label}
+                            onClick={() =>
+                              requestDelete(
+                                item.label,
+                                () => deleteItem(id, kind, item.id),
+                                kind === "coupling"
+                                  ? couplingDependents(
+                                      useModelStore.getState(),
+                                      item.id,
+                                    )
+                                  : [],
+                              )
+                            }
+                          />
+                        ) : (
+                          <span className={styles.actionSlot} />
+                        )}
+                      </>
                     ),
                   });
                 })}
-                {!(SINGLE_ITEM_GROUPS.includes(id) && items[id].length > 0) &&
+                {/* A model has one mesh: once it exists it is regenerated from
+                    its own entry, and only refinements are added. */}
+                {!(
+                  id === "mesh" && items.mesh.some((i) => i.kind === "mesh")
+                ) &&
                   entry({
                     key: "add",
-                    active: isAdd(id),
+                    active: isAdd(id, null),
                     testId: `tree-add-${id}`,
                     onClick: () => selectTreeNode(addSelection(id)),
                     marker: <span className={styles.addIcon}>+</span>,
-                    label: "Add",
+                    label: text.add,
+                  })}
+                {id === "mesh" &&
+                  hasGeometry &&
+                  entry({
+                    key: "add-refinement",
+                    active: isAdd(id, "refinement"),
+                    testId: "tree-add-refinement",
+                    onClick: () => selectTreeNode(ADD_REFINEMENT),
+                    marker: <span className={styles.addIcon}>+</span>,
+                    label: text.addRefinement,
                   })}
               </ul>
             )}

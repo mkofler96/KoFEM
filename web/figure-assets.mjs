@@ -30,10 +30,16 @@
 // web/theory/figures/index.mjs) call renderFigureFiles directly with the
 // figure markup and its CSS.
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   FIGURE_FONT_FACES,
   figureSvgStyle,
@@ -509,6 +515,39 @@ export function sameFile(file, content) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Write every [file, content] of `outputs`; with `check`, write nothing and
+ * throw on the first file whose committed content differs, naming `command`
+ * as the way to regenerate it.
+ */
+export function writeOrCheck(outputs, { check, command }) {
+  for (const [file, content] of outputs) {
+    if (check) {
+      if (!sameFile(file, content))
+        throw new Error(`Stale generated file: ${file}; run ${command}`);
+    } else {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, content);
+    }
+  }
+}
+
+/**
+ * `sitemap` with its `<!-- name:start -->` … `<!-- name:end -->` block holding
+ * `entries` (one `<url>` element each), added before `</urlset>` if it has no
+ * such block yet.
+ */
+export function withSitemapBlock(sitemap, name, entries) {
+  const start = `<!-- ${name}:start -->`;
+  const end = `<!-- ${name}:end -->`;
+  const block = `${start}\n${entries.map((entry) => `  ${entry}`).join("\n")}\n  ${end}`;
+  const i = sitemap.indexOf(start);
+  if (i < 0) return sitemap.replace("</urlset>", `  ${block}\n</urlset>`);
+  const j = sitemap.indexOf(end, i);
+  if (j < 0) throw new Error(`The sitemap's ${start} block has no ${end}`);
+  return sitemap.slice(0, i) + block + sitemap.slice(j + end.length);
 }
 
 /** The image-sitemap namespace on a sitemap's <urlset>. */

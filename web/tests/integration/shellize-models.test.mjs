@@ -26,6 +26,7 @@ import {
   buildShellTransitionModel,
   couplingMpcCodes,
   extractThinWallShells,
+  shellThinWallRule,
   shellWallTets,
 } from "../../src/lib/shellize.ts";
 import { loadFem } from "../support/wasm.mjs";
@@ -77,11 +78,15 @@ const CASES = [
     shellBody: 1,
     refuses: 'Body 1 is marked "Shell", but 1101 of its 15626 elements (35.0 %',
   },
+  // Still refused, but its 6 mm tube boss now collapses as a curved wall
+  // (KOF-448), so less of the body lies outside every wall (17.8 % before).
+  // Two tets in the outer corner blocks of its L-bends count as wall
+  // material since KOF-452 (6536 before).
   {
     step: "Wall Bracket.stp",
     size: 6,
     shellBody: 1,
-    refuses: 'Body 1 is marked "Shell", but 8047 of its 38206 elements (17.8 %',
+    refuses: 'Body 1 is marked "Shell", but 6534 of its 38206 elements (11.9 %',
   },
   // The web and both flanges, welded along the two web/flange T-junctions
   // (KOF-205). Before, the 15 mm web just missed maxWall = 15 and the split
@@ -135,12 +140,15 @@ for (const expected of CASES) {
 
     beforeAll(() => {
       const mesh = meshOf(step, size);
-      shells = extractThinWallShells(mesh);
+      shells = extractThinWallShells(mesh, {
+        maxWall: shellThinWallRule().max_wall,
+      });
       if (shells.shellBody < 0) return;
       try {
         transition = buildShellTransitionModel(
           mesh,
           extractThinWallShells(mesh, {
+            maxWall: shellThinWallRule().max_wall,
             shellBodyIds: new Set([shells.shellBody]),
           }),
         );
@@ -194,6 +202,54 @@ for (const expected of CASES) {
   });
 }
 
+// ── Bodies kept apart from the shells ───────────────────────────────────────
+// `separateBodies` reaches the Rust builder: it must name another body of the
+// mesh, and an explicit model, which has no bodies, refuses it.
+describe("full-crane-hook.step — bodies kept apart from the shells", () => {
+  let mesh = null;
+  let shells = null;
+  let wallTets = null;
+
+  beforeAll(() => {
+    mesh = meshOf("full-crane-hook.step", 6);
+    shells = extractThinWallShells(mesh, {
+      maxWall: shellThinWallRule().max_wall,
+    });
+    wallTets = shellWallTets(mesh, shells);
+  });
+
+  test("the shelled body cannot be kept apart from its own shells", () => {
+    expect(() =>
+      buildCoupledModel(mesh, shells, wallTets, {
+        separateBodies: [shells.shellBody],
+      }),
+    ).toThrow(
+      /cannot be kept separate from the shells: it is the shelled body/,
+    );
+  });
+
+  test("a body the mesh does not have is refused", () => {
+    expect(() =>
+      buildCoupledModel(mesh, shells, wallTets, { separateBodies: [99] }),
+    ).toThrow(
+      /body 99 cannot be kept separate from the shells: the mesh has no such body/,
+    );
+  });
+
+  test("an explicit model has no bodies to keep apart", () => {
+    const model = buildCoupledModel(mesh, shells, wallTets);
+    expect(() =>
+      buildExplicitCoupledModel(
+        model.pool,
+        model.tets,
+        model.triangles,
+        model.thicknesses,
+        { separateBodies: [2] },
+      ),
+    ).toThrow(/an explicit model has no bodies/);
+  });
+});
+
 // ── Explicit mixed model with a declared tie (the crane hook's pin/eye) ──────
 // The mixed mesh of the crane showcase (examples/shell-coupling): the holder's
 // wall tets become shells and its base stays solid. Rebuild the couplings from
@@ -204,7 +260,9 @@ describe("full-crane-hook.step — explicit mixed model with the pin/eye tie", (
 
   beforeAll(() => {
     const mesh = meshOf("full-crane-hook.step", 6);
-    const shells = extractThinWallShells(mesh);
+    const shells = extractThinWallShells(mesh, {
+      maxWall: shellThinWallRule().max_wall,
+    });
     const model = buildCoupledModel(mesh, shells, shellWallTets(mesh, shells));
     const { byBody, byFace } = surfaceVertices(mesh);
     const toPool = (vertices) =>

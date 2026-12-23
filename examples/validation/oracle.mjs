@@ -15,18 +15,27 @@
 // only in the Rust solver (KOF-318), so those cases are checked against their
 // closed-form reference by run.mjs alone, and are listed here as such.
 //
+// A stored result whose example moved on to another model is kept with that
+// model in oracle-models.mjs, which nothing publishes. An entry whose model no
+// example or kept model builds is kept as `retired`, with
+// the reason and the mesh it was computed on: the C++ solvers are gone, so it
+// cannot be recomputed, and run.mjs checks the example against its reference.
+//
 // Run from web/ after `bun run wasm:prepare`:
 //
-//   bun run validate:oracle
+//   bun run validate:oracle                    # every example
+//   bun run validate:oracle --example <id>     # one example, e.g. axial-bar
 //
-// Exits non-zero when a difference is above its tolerance, or when an
-// example's mesh no longer matches the one the reference was computed on.
+// Exits non-zero when a difference is above its tolerance, when an example's
+// mesh no longer matches the one the reference was computed on, or when the
+// record and the examples no longer match.
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import cases from "./cases/index.mjs";
-import galleryRecipes from "../gallery/recipes/index.mjs";
+import { parseArgs } from "node:util";
+import { ORACLE_EXAMPLES } from "./oracle-models.mjs";
+import { ADDED_AFTER_CPP, planOracle } from "./lib/oracle-plan.mjs";
 import { buildFromRecipe } from "./lib/pipeline.mjs";
 import { routeSolve } from "../../web/src/lib/solve/route.ts";
 import { constraintTieCount } from "../../web/src/lib/tie.ts";
@@ -58,21 +67,21 @@ const maxNorm = (u) => {
 };
 const maxOf = (values) => values.reduce((a, b) => Math.max(a, b), 0);
 
-// The stored entry of an example, for the mesh it was computed on only: a
-// mesher change that moves the node or element count makes it stale.
-function storedEntry(row) {
-  const was = stored.examples.find((r) => r.id === row.id);
-  if (!was) throw new Error(`${REFERENCE} has no entry for "${row.id}"`);
+// A stored entry applies to the mesh it was computed on only: a mesher change
+// that moves the node or element count makes it stale.
+function checkSameMesh(row, was) {
   if (was.nodes !== row.nodes || was.elements !== row.elements)
     throw new Error(
       `${row.id}: the mesh has ${row.nodes} nodes and ${row.elements} elements, the C++ reference was computed on ${was.nodes} and ${was.elements} — the stored comparison no longer applies`,
     );
-  return was;
 }
 
 // ── Static examples ──────────────────────────────────────────────────────────
 
-async function staticRow(id, recipe) {
+async function staticRow(id, recipe, was) {
+  // A reference whose model the example no longer builds, kept with why.
+  if (was.retired)
+    return { id, path: was.path, oracle: `retired — ${was.retired}` };
   const build = await buildFromRecipe(id, recipe);
   const payload = build.solvePayload;
   const route = routeSolve(payload);
@@ -80,9 +89,12 @@ async function staticRow(id, recipe) {
     id,
     nodes: build.nodes.length,
     elements: build.elements.length,
-    order: payload.elementOrder,
+    order:
+      payload.kind === "plane"
+        ? payload.plane.elementOrder
+        : payload.elementOrder,
   };
-  const was = storedEntry(row);
+  checkSameMesh(row, was);
   if (route.path === "solid" && constraintTieCount(payload.tieGroups) > 0)
     return { ...row, path: "Rust AMG CG, MPC tie", oracle: was.oracle };
   if (!was.reference)
@@ -92,8 +104,16 @@ async function staticRow(id, recipe) {
     maxDisplacement: maxNorm(build.result.displacements),
     maxVonMises: maxOf(build.result.vonMises),
   };
+  // A stress read-out is taken from the stress at the nodes, which the app
+  // settles from each element's corner values by the plot's default, the
+  // mean over solid elements and patch recovery over triangles (KOF-532,
+  // KOF-428); the record's read-out was taken from the corners' average. That is
+  // post-processing, not what the C++ solver computed: such a read-out is
+  // compared with its reference by run.mjs, and here the solve is compared on
+  // what both solvers return.
+  const nodeStress = recipe.readout.probe.kind === "stress";
   const differences = {
-    fe: relative(rust.fe, was.reference.fe),
+    ...(nodeStress ? {} : { fe: relative(rust.fe, was.reference.fe) }),
     maxDisplacement: relative(
       rust.maxDisplacement,
       was.reference.maxDisplacement,
@@ -104,6 +124,7 @@ async function staticRow(id, recipe) {
     ...row,
     path: was.path,
     oracle: was.oracle,
+    nodeStress,
     differences,
     pass: Object.values(differences).every((d) => d <= FIELD_TOLERANCE),
   };
@@ -117,19 +138,22 @@ function topOptSettings(optimize, method) {
     method,
     objective: optimize.objective,
     constraints: { volumeFraction: optimize.volumeFraction },
-    filterRadius: method === "simp" ? optimize.filterRadius : 0,
+    filterRadius: method === "simp" ? optimize.filterRadius : "auto",
     maxIterations: optimize.maxIterations,
     tolerance: optimize.tolerance,
+    keepLoadsAndSupportsSolid: optimize.keepLoadsAndSupportsSolid,
+    // The level-set method has no projection.
+    projection: method === "simp" && optimize.projection,
   };
   return method === "simp"
     ? { ...common, penalty: optimize.penalty, moveLimit: optimize.moveLimit }
     : common;
 }
 
-async function topOptRows(id, recipe) {
+async function topOptRows(id, recipe, entries) {
   const build = await buildFromRecipe(id, recipe, { skipOptimization: true });
   const rows = [];
-  for (const method of ["simp", "level_set"]) {
+  for (const { method, entry: was } of entries) {
     const settings = topOptSettings(recipe.optimize, method);
     const rust = optimizeSolidInRust(
       fem,
@@ -138,12 +162,12 @@ async function topOptRows(id, recipe) {
       () => {},
     );
     const row = {
-      id: `${id} (${method === "simp" ? "SIMP" : "level set"})`,
+      id: was.id,
       nodes: build.nodes.length,
       elements: build.elements.length,
       order: 1,
     };
-    const was = storedEntry(row);
+    checkSameMesh(row, was);
     if (!was.reference)
       throw new Error(`${REFERENCE} has no C++ reference for "${row.id}"`);
     // The stored reference is the engine's last step. A run whose design does
@@ -175,29 +199,57 @@ async function topOptRows(id, recipe) {
 
 // ── Run ──────────────────────────────────────────────────────────────────────
 
+const { values: flags } = parseArgs({
+  options: { example: { type: "string" } },
+  strict: true,
+});
+
+// The whole record is matched against every example even for one example, so
+// a renamed or removed example fails whichever is run.
+const plans = planOracle(ORACLE_EXAMPLES, stored.examples);
+const selected =
+  flags.example === undefined
+    ? plans
+    : plans.filter((p) => p.id === flags.example);
+if (selected.length === 0)
+  throw new Error(`no example has the id "${flags.example}"`);
+
 const rows = [];
-for (const c of cases) {
-  process.stderr.write(`▶ ${c.id}\n`);
-  rows.push(await staticRow(c.id, c.recipe));
-}
-for (const [id, recipe] of Object.entries(galleryRecipes)) {
+for (const { id, recipe, entries } of selected) {
   process.stderr.write(`▶ ${id}\n`);
-  if (!recipe.optimize)
-    throw new Error(`${id}: a gallery recipe without an optimization`);
-  rows.push(...(await topOptRows(id, recipe)));
+  if (entries === null) rows.push({ id, oracle: ADDED_AFTER_CPP });
+  else if (recipe.optimize)
+    rows.push(...(await topOptRows(id, recipe, entries)));
+  else rows.push(await staticRow(id, recipe, entries[0].entry));
 }
 
 const sci = (x) => (x === undefined ? "—" : x.toExponential(1));
-console.log("| Example | Mesh | Path | C++ reference | Δ probe / Δc | Pass |");
-console.log("|---|---|---|---|---|---|");
+const mesh = (r) =>
+  r.nodes === undefined
+    ? "—"
+    : `${r.nodes} nodes, ${r.elements} el., order ${r.order}`;
+console.log(
+  "| Example | Mesh | Path | C++ reference | Δ probe / Δc | Δ max displacement, max element σvm | Pass |",
+);
+console.log("|---|---|---|---|---|---|---|");
 for (const r of rows) {
   const d = r.differences ?? {};
+  const probe = r.nodeStress
+    ? "not compared: a node stress (KOF-532)"
+    : sci(d.fe ?? d.compliance);
+  const solve =
+    d.maxDisplacement === undefined
+      ? "—"
+      : `${sci(d.maxDisplacement)}, ${sci(d.maxVonMises)}`;
   console.log(
-    `| ${r.id} | ${r.nodes} nodes, ${r.elements} el., order ${r.order} | ${r.path} | ${r.oracle} | ` +
-      `${sci(d.fe ?? d.compliance)} | ` +
+    `| ${r.id} | ${mesh(r)} | ${r.path ?? "—"} | ${r.oracle} | ${probe} | ${solve} | ` +
       `${r.pass === undefined ? "n/a" : r.pass ? "pass" : "FAIL"} |`,
   );
 }
+if (rows.some((r) => r.nodeStress))
+  console.log(
+    "\nA stress read-out is taken at the nodes, where the app settles its own corner stresses by element type (the mean for solids, patch recovery for triangles; KOF-532, KOF-428) and the stored record averaged the corners; run.mjs checks it against its reference.",
+  );
 
 const failed = rows.filter((r) => r.pass === false);
 if (failed.length > 0) {

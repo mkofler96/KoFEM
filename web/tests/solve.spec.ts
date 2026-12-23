@@ -2,8 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect } from "./coverage";
+import { showRunLog } from "./fixtures/runLog";
 import { bootstrapCantilever } from "./fixtures/cantilever";
-import { fixturePath, gotoApp, importStep } from "./fixtures/app";
+import {
+  fixturePath,
+  gotoApp,
+  importStep,
+  startEmptyAnalysis,
+} from "./fixtures/app";
 import { openTree } from "./fixtures/tree";
 
 // Navigate to the "04 Solve" mode tab in the top navigation bar
@@ -42,6 +48,7 @@ test("app loads with import and load options", async ({ page }) => {
   const fatal = watchForErrors(page, "load");
 
   await gotoApp(page);
+  await startEmptyAnalysis(page);
 
   // The Geometry panel offers STEP import; the top bar offers loading a .vtu.
   await Promise.race([
@@ -94,6 +101,7 @@ test("results panel switches to von Mises stress", async ({ page }) => {
         };
       }
     ).__kofem.sendToWorker("solve", {
+      kind: "volume",
       solverMethod: "gauss-seidel",
       nodes: state.nodes,
       elements: state.elements,
@@ -111,7 +119,7 @@ test("results panel switches to von Mises stress", async ({ page }) => {
   });
 
   await Promise.race([
-    expect(page.getByText(/Max \|U\|/)).toBeVisible(),
+    expect(page.getByText(/Max \|u\|/)).toBeVisible(),
     fatal,
   ]);
 
@@ -141,13 +149,13 @@ test("solver log panel streams CG residuals and survives tab switches", async ({
 
   // A successful solve hands off to Results mode automatically.
   await Promise.race([
-    expect(page.getByText(/Max \|U\|/)).toBeVisible(),
+    expect(page.getByText(/Max \|u\|/)).toBeVisible(),
     fatal,
   ]);
 
   // Back on the Solve tab, the full solve log is still there.
   await goToSolvePanel(page);
-  await Promise.race([expect(page.getByText("LOGS")).toBeVisible(), fatal]);
+  await Promise.race([showRunLog(page), fatal]);
   await Promise.race([
     expect(
       page.getByText(/CG iteration\s+\d+: relative residual/).first(),
@@ -185,9 +193,12 @@ test("vol mesh stores FEM nodes in the store for solving @pipeline", async ({
 
   // "Meshing…" is a transient label that can vanish before Playwright polls for
   // it when the WASM worker completes very quickly.  Wait for the stable
-  // post-mesh state instead: the status bar's "Mesh OK" chip only appears once
-  // the store has nodes (nodes.length > 0), regardless of how fast meshing ran.
-  await Promise.race([expect(page.getByText("Mesh OK")).toBeVisible(), fatal]);
+  // post-mesh state instead: the Mesh panel's summary only appears once a mesh
+  // exists, regardless of how fast meshing ran.
+  await Promise.race([
+    expect(page.getByTestId("mesh-summary")).toBeVisible(),
+    fatal,
+  ]);
   console.log(`[vol-mesh] ${elapsed()} meshing finished`);
 
   const meshErr = page.locator('[class*="errorBanner"]');

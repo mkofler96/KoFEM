@@ -9,6 +9,29 @@
 import type { SliceCreator } from "./modelStore";
 import type { PickGeometry } from "../lib/facePick";
 import type { TieSide } from "./tieSlice";
+import type { AppMode } from "./resultsSlice";
+import type { Vec3 } from "../lib/cadFaceProperties";
+import { solidName } from "../lib/regions";
+import { bodyOfTriangle } from "./geometrySlice";
+import { tr } from "../i18n/useLocale";
+import { planeMessages } from "../i18n/messages/plane";
+
+// Picking a 2D body's basis face in the geometry view (KOF-522): the body,
+// the planar face picked (the panel then measures it), or why the last
+// click was refused.
+export interface PlaneBasisPick {
+  bodyId: number;
+  face: number | null;
+  error: string | null;
+}
+
+// The cut plane a 2D body's basis prompt is placing, drawn on the part with
+// the body's section outline while the prompt is open.
+export interface PlaneCutDraft {
+  bodyId: number;
+  origin: Vec3;
+  normal: Vec3;
+}
 
 export interface FaceSelection {
   nodeIds: number[];
@@ -17,11 +40,15 @@ export interface FaceSelection {
   isMax: boolean;
   // The CAD face the pick selected whole — see BcFaceEntry.cadFaceId.
   cadFaceId?: number;
+  // The body it was picked on, for a face between two bodies — see
+  // BcFaceEntry.solidId.
+  solidId?: number;
 }
 
 // What a pick session is being used to define. A coupling picks one surface,
-// like a BC or a load; a tie picks two (pickTieSide selects which).
-export type PickMode = "bc" | "load" | "tie" | "coupling";
+// like a BC or a load; a tie and a contact pick two (pickTieSide selects
+// which).
+export type PickMode = "bc" | "load" | "tie" | "contact" | "coupling";
 
 export interface PickSlice {
   pickMode: PickMode | null;
@@ -50,14 +77,65 @@ export interface PickSlice {
   // viewport inferring the nodes from whichever session it thinks is live.
   couplingDraft: { point: [number, number, number]; nodeIds: number[] } | null;
 
+  planeBasisPick: PlaneBasisPick | null;
+  planeCutDraft: PlaneCutDraft | null;
+  // Why the last click picked nothing (a beam's side face, KOF-552).
+  pickRefusal: string | null;
+
   setPickMode(mode: PickMode | null, targetGroupId?: number | null): void;
   setPickGeometry(geometry: PickGeometry): void;
   setSelectedFace(face: FaceSelection | null): void;
   setPendingFaces(faces: FaceSelection[]): void;
+  setPickRefusal(message: string | null): void;
   setPickTieSide(side: TieSide): void;
   setCouplingDraft(
     draft: { point: [number, number, number]; nodeIds: number[] } | null,
   ): void;
+  // Start picking the basis face of 2D body `bodyId`; ends a cut plane draft.
+  startPlaneBasisPick(bodyId: number): void;
+  // A click on CAD face `face`: taken when it is a planar face of the body,
+  // refused with a short message otherwise.
+  choosePlaneBasisFace(face: number): void;
+  stopPlaneBasisPick(): void;
+  setPlaneCutDraft(draft: PlaneCutDraft | null): void;
+}
+
+type PickSessionState = Pick<
+  PickSlice,
+  | "pickMode"
+  | "pickTargetGroupId"
+  | "pickGeometry"
+  | "selectedFace"
+  | "pendingFaces"
+  | "pickTieSide"
+  | "tieDraft"
+  | "couplingDraft"
+  | "pickRefusal"
+>;
+
+// End the pick session and drop what it gathered.
+function endPickSession(s: PickSessionState): void {
+  s.pickMode = null;
+  s.pickTargetGroupId = null;
+  s.pickTieSide = "a";
+  s.tieDraft = { a: [], b: [] };
+  s.couplingDraft = null;
+  s.selectedFace = null;
+  s.pendingFaces = [];
+  s.pickGeometry = "face";
+  s.pickRefusal = null;
+}
+
+// A pick session belongs to the Supports & Loads step ("constraints"): its
+// clicks are matched against the undeformed mesh, so one left running on
+// Results would measure a click on the deformed surface against undeformed
+// node positions and select another rim or node than the one clicked
+// (KOF-407). Every mode change goes through here.
+export function endPickSessionOutside(
+  s: PickSessionState,
+  mode: AppMode,
+): void {
+  if (mode !== "constraints" && s.pickMode !== null) endPickSession(s);
 }
 
 export const createPickSlice: SliceCreator<PickSlice> = (set) => ({
@@ -69,21 +147,23 @@ export const createPickSlice: SliceCreator<PickSlice> = (set) => ({
   pickTieSide: "a",
   tieDraft: { a: [], b: [] },
   couplingDraft: null,
+  planeBasisPick: null,
+  planeCutDraft: null,
+  pickRefusal: null,
 
   setPickMode: (mode: PickMode | null, targetGroupId: number | null = null) =>
     set((s) => {
+      if (mode === null) {
+        endPickSession(s);
+        return;
+      }
       s.pickMode = mode;
-      s.pickTargetGroupId = mode !== null ? (targetGroupId ?? null) : null;
+      s.pickTargetGroupId = targetGroupId ?? null;
       s.pickTieSide = "a";
       s.tieDraft = { a: [], b: [] };
-      // Leaving the pick session abandons the coupling being placed with it, so
-      // its preview must not outlive the form that owned it.
+      // Switching the pick session abandons the coupling being placed with it,
+      // so its preview must not outlive the form that owned it.
       s.couplingDraft = null;
-      if (mode === null) {
-        s.selectedFace = null;
-        s.pendingFaces = [];
-        s.pickGeometry = "face";
-      }
     }),
 
   setCouplingDraft: (draft) =>
@@ -115,10 +195,64 @@ export const createPickSlice: SliceCreator<PickSlice> = (set) => ({
   setSelectedFace: (face: FaceSelection | null) =>
     set((s) => {
       s.selectedFace = face;
+      s.pickRefusal = null;
+    }),
+
+  setPickRefusal: (message) =>
+    set((s) => {
+      s.pickRefusal = message;
     }),
 
   setPendingFaces: (faces: FaceSelection[]) =>
     set((s) => {
       s.pendingFaces = faces;
+    }),
+
+  startPlaneBasisPick: (bodyId) =>
+    set((s) => {
+      s.planeBasisPick = { bodyId, face: null, error: null };
+      s.planeCutDraft = null;
+    }),
+
+  choosePlaneBasisFace: (face) =>
+    set((s) => {
+      const pick = s.planeBasisPick;
+      if (!pick) return;
+      const text = tr(planeMessages);
+      const surface = s.stepSurface;
+      const ofBody =
+        surface?.faceIds !== undefined &&
+        surface.faceIds.some(
+          (f, t) => f === face && bodyOfTriangle(surface, t) === pick.bodyId,
+        );
+      if (!ofBody) {
+        s.planeBasisPick = {
+          bodyId: pick.bodyId,
+          face: null,
+          error: text.otherBodyFace(face, solidName(s.properties, pick.bodyId)),
+        };
+        return;
+      }
+      const kind = s.cadFaces?.[face - 1]?.kind;
+      if (kind !== "plane") {
+        s.planeBasisPick = {
+          bodyId: pick.bodyId,
+          face: null,
+          error: text.curvedFace(face),
+        };
+        return;
+      }
+      s.planeBasisPick = { bodyId: pick.bodyId, face, error: null };
+    }),
+
+  stopPlaneBasisPick: () =>
+    set((s) => {
+      s.planeBasisPick = null;
+    }),
+
+  setPlaneCutDraft: (draft) =>
+    set((s) => {
+      s.planeCutDraft = draft;
+      if (draft !== null) s.planeBasisPick = null;
     }),
 });

@@ -1,19 +1,44 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { parseDecimal } from "../../i18n/numbers";
 import { loadKind, loadComponents } from "../../store/modelStore";
 import type {
   FaceSelection,
   LoadKind,
+  NamedBcGroup,
   NamedLoadGroup,
 } from "../../store/modelStore";
+import { sharedValue } from "../../store/boundaryGroups";
 import { fmt } from "../../lib/modelDisplay";
-import { SELECTION_NOUN } from "../../lib/facePick";
+import { selectionName } from "../../lib/facePick";
 import type { PickGeometry } from "../../lib/facePick";
+import { intlTag, tr } from "../../i18n/useLocale";
+import { boundaryMessages } from "../../i18n/messages/boundary";
 
 export const DOF_LABELS = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
 export const FORCE_LABELS = ["Fx", "Fy", "Fz"];
 export const MOMENT_LABELS = ["Mx", "My", "Mz"];
+
+// Each load kind keeps its own default vector.
+export const LOAD_VECTOR_DEFAULTS: Readonly<
+  Record<"force" | "moment", readonly [string, string, string]>
+> = {
+  force: ["0", "-10000", "0"],
+  moment: ["0", "0", "1000"],
+};
+export const PRESSURE_DEFAULT = "10";
+
+// "Ux, Uy, Uz = 0" for a support that holds its directions at one value,
+// "Ux = 0.5, Uy = 0.1" for one that holds each at its own.
+export function supportGroupMeta(group: NamedBcGroup): string {
+  const shared = sharedValue(group);
+  return shared !== null
+    ? `${group.dofs.map((dof) => DOF_LABELS[dof]).join(", ")} = ${shared}`
+    : group.dofs
+        .map((dof, i) => `${DOF_LABELS[dof]} = ${group.values[i]}`)
+        .join(", ");
+}
 
 // One-line summary of a load group for the group list: pressure magnitude, or
 // the non-zero force/moment components (e.g. "Fx = 100, Fz = -50 N").
@@ -43,14 +68,15 @@ export function faceKey(face: FaceSelection): string {
 export function toFaceEntries(
   faces: FaceSelection[],
   existingCount: number,
-  geometry: PickGeometry = "face",
+  geometry: PickGeometry,
 ) {
   return faces.map((face, i) => ({
-    label: `${SELECTION_NOUN[geometry]} ${existingCount + i + 1}`,
+    label: selectionName(geometry, face, existingCount + i + 1),
     nodeIds: face.nodeIds,
     geometry,
     // A whole CAD face survives a re-mesh (see BcFaceEntry.cadFaceId).
     ...(face.cadFaceId !== undefined ? { cadFaceId: face.cadFaceId } : {}),
+    ...(face.solidId !== undefined ? { solidId: face.solidId } : {}),
   }));
 }
 
@@ -61,9 +87,9 @@ export function parsePressure(
   raw: string,
   onError: (msg: string) => void,
 ): number | null {
-  const pressure = parseFloat(raw);
+  const pressure = parseDecimal(raw, intlTag());
   if (!isFinite(pressure) || pressure === 0) {
-    onError("Pressure must be a non-zero finite number");
+    onError(tr(boundaryMessages).pressureInvalid);
     return null;
   }
   return pressure;
@@ -76,14 +102,16 @@ export function parseLoadVector(
   kind: LoadKind,
   onError: (msg: string) => void,
 ): [number, number, number] | null {
-  const noun = kind === "moment" ? "moment" : "force";
-  const parsed = vec.map((comp) => parseFloat(comp));
+  const text = tr(boundaryMessages);
+  const moment = kind === "moment";
+  const intl = intlTag();
+  const parsed = vec.map((comp) => parseDecimal(comp, intl));
   if (parsed.some((comp) => !isFinite(comp))) {
-    onError(`Each ${noun} component must be a finite number`);
+    onError(moment ? text.momentComponentInvalid : text.forceComponentInvalid);
     return null;
   }
   if (parsed.every((comp) => comp === 0)) {
-    onError(`Specify a non-zero ${noun} component`);
+    onError(moment ? text.momentZero : text.forceZero);
     return null;
   }
   return [parsed[0], parsed[1], parsed[2]];
@@ -96,9 +124,9 @@ export function parseTieDistance(
   raw: string,
   onError: (msg: string) => void,
 ): number | null {
-  const distance = parseFloat(raw);
+  const distance = parseDecimal(raw, intlTag());
   if (!isFinite(distance) || distance <= 0) {
-    onError("The search distance must be a positive number");
+    onError(tr(boundaryMessages).searchDistanceInvalid);
     return null;
   }
   return distance;

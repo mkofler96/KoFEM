@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Stress-constrained SIMP: the relaxed element von Mises stress, its
-//! aggregation into one differentiable constraint, and the adjoint
-//! sensitivity of that aggregate. Port of the C++ engine's
-//! `topology_stress.cpp`.
+//! aggregation into one differentiable constraint, and the adjoint sensitivity
+//! of that aggregate.
 //!
 //! 1. Singularity: qp-relaxation (Bruggi 2008) divides the SIMP stress by ρ^q,
 //!    0 ≤ q < p, so `σ̃_e = ρ_e^(p−q)·σ_vm(D·B_e·u_e)` — ρ^½ for p = 3,
@@ -19,9 +18,9 @@
 //! The stress is sampled once per element at its centre, as the static
 //! result's von Mises is.
 
-use crate::element::{hex8_reference_gradients, hex_gradients, tet4_gradients, HEX_CENTRE};
 use crate::error::FemError;
-use crate::mesh::{ElementShape, TetMesh};
+use crate::mesh::TetMesh;
+use crate::piece::centre_gradients;
 
 use super::simp::{simp_scale_deriv, SimpModel};
 use super::topology_error;
@@ -54,8 +53,8 @@ pub struct StressConstraint {
 }
 
 impl StressConstraint {
-    /// A P-norm (P = 8) limit with q = 2.5 and α = ½, the C++ engine's
-    /// defaults at p = 3.
+    /// A P-norm (P = 8) limit with q = 2.5 and α = ½, the defaults at p = 3
+    /// (q = p − ½ gives the ρ^½ stress interpolation of Le et al. 2010).
     #[must_use]
     pub fn new(limit: f64) -> Self {
         Self {
@@ -79,17 +78,9 @@ impl StressOperators {
     pub(super) fn new(mesh: &TetMesh) -> Self {
         let mut operators = Vec::new();
         let mut offsets = Vec::with_capacity(mesh.element_count() + 1);
-        let tet_count = mesh.tets().len();
         for element in 0..mesh.element_count() {
             offsets.push(operators.len());
-            let gradients: Vec<[f64; 3]> = match mesh.shape(element) {
-                ElementShape::Tetrahedron => tet4_gradients(&mesh.corners(element)).0.to_vec(),
-                ElementShape::Hexahedron => {
-                    let corners = mesh.hex_corners(element - tet_count);
-                    let reference = hex8_reference_gradients(HEX_CENTRE);
-                    hex_gradients(&corners, &reference, HEX_CENTRE).0.to_vec()
-                }
-            };
+            let gradients = centre_gradients(mesh, element);
             let (lambda, mu) = mesh.material(element).lame();
             let width = 3 * gradients.len();
             let mut strain = vec![0.0; VOIGT * width];

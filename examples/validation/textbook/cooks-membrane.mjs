@@ -7,8 +7,9 @@ import { cookFigure } from "../lib/figures.mjs";
 import { REF } from "./refs.mjs";
 
 export default {
+  searchTitle: "Cook's membrane: FEM benchmark vs reference",
   description:
-    "Cook's membrane, the tapered-panel benchmark for skewed elements in bending and shear: setup, reference value, mesh convergence and KoFEM's result.",
+    "Cook's membrane, the tapered-panel benchmark for distorted elements in bending and shear: setup, reference deflection, mesh convergence and KoFEM's result.",
   figure: () => cookFigure(),
   intro: () => `
         <p>Cook's membrane (1974) is a tapered panel, clamped on one edge and
@@ -56,7 +57,7 @@ export default {
     const l1 = p1[p1.length - 1],
       l2 = p2[p2.length - 1],
       c2 = p2[0];
-    // The Result summary's Max Uy, e.g. "2.513e+1 mm": the top corner C.
+    // The Min and max rows' Max Uy, e.g. "2.513e+1 mm": the top corner C.
     const corner = parseFloat(row.readout.value);
     return `
         <p>KoFEM gives ${num(row.fe)} mm at M, ${pct(row.errPct)} from 23.96.
@@ -69,7 +70,7 @@ export default {
         quadratic ones at ${c2.mesh} (${pct(c2.errPct)}) with
         ${Math.round(l1.dofs / c2.dofs)} times fewer unknowns. That is why the example uses quadratic elements.</p>
         <p>The largest vertical displacement, at the top corner C, is
-        ${num(corner)} mm (Max Uy in the Result summary),
+        ${num(corner)} mm (Max Uy under Min and max),
         ${pct(((corner - row.reference) / row.reference) * 100)} from 23.96.
         An earlier version of this page compared C with the reference, so
         refinement moved past it.</p>`;

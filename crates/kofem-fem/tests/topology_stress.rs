@@ -3,8 +3,7 @@
 
 //! Stress-constrained SIMP: the relaxed element von Mises stress, its P-norm
 //! and KS aggregates with their adjoint sensitivities, and the constraint in
-//! the loop on the L-bracket — ported from the C++ engine's
-//! `engine/tests/topology_stress_validation.cpp`.
+//! the loop on the L-bracket.
 
 #![allow(
     clippy::expect_used,
@@ -24,8 +23,8 @@ use topology_support::{l_bracket, tight_solver, Problem};
 
 const PENALTY: f64 = 3.0;
 const EMIN: f64 = 1e-9;
-/// L-bracket cells per side for the loop runs, as in the C++ suite: coarser,
-/// and the compliance-only peak moves from the re-entrant corner to the load.
+/// L-bracket cells per side for the loop runs: coarser, and the compliance-only
+/// peak moves from the re-entrant corner to the load.
 const CELLS: usize = 25;
 
 fn constraint(limit: f64, aggregation: Aggregation, parameter: f64) -> StressConstraint {
@@ -148,7 +147,7 @@ fn l_settings() -> SimpSettings {
     SimpSettings {
         volume_fraction: 0.4,
         penalty: PENALTY,
-        filter_radius: 1.5 / CELLS as f64,
+        filter_radius: Some(1.5 / CELLS as f64),
         move_limit: 0.2,
         max_iterations: 150,
         tolerance: 0.01,
@@ -199,7 +198,7 @@ fn a_stress_limit_rounds_off_the_l_bracket_corner() {
     let limit = 0.7 * base_peak;
     let settings = SimpSettings {
         objective: Objective::MinVolume,
-        compliance_limit: 0.0,
+        compliance_limit: None,
         stress: Some(constraint(limit, Aggregation::PNorm, 8.0)),
         max_iterations: 300,
         ..l_settings()
@@ -236,10 +235,24 @@ fn a_stress_limit_rounds_off_the_l_bracket_corner() {
         ..l_settings()
     };
     match run(&problem, &unreachable) {
-        Err(FemError::TopologyInput { reason }) => assert!(
-            reason.contains("was not met") && reason.contains("lowest max von Mises"),
-            "{reason}"
-        ),
+        Err(FemError::TopologyInput { reason }) => {
+            assert!(
+                reason.starts_with("The stress limit ") && reason.contains("was not met"),
+                "{reason}"
+            );
+            // The stress reached is rounded for the user (KOF-629), not
+            // given with the 17 digits of an f64.
+            let reached = reason
+                .rsplit_once(" was ")
+                .and_then(|(_, rest)| rest.split_once(' '))
+                .map(|(number, _)| number)
+                .expect("the lowest peak stress is named");
+            // A fraction only below 100, to three significant digits.
+            if reached.contains('.') {
+                let significant = reached.replace('.', "").trim_start_matches('0').len();
+                assert!(significant <= 3, "{reason}");
+            }
+        }
         other => panic!("expected the unreachable limit to be refused, got {other:?}"),
     }
 }
@@ -320,7 +333,7 @@ fn malformed_stress_settings_are_refused() {
     assert!(refused(&with(valid, 0.0)), "rho_min = 0 with ρ^½");
     assert!(refused(&SimpSettings {
         objective: Objective::MinVolume,
-        compliance_limit: 0.0,
+        compliance_limit: None,
         ..l_settings()
     }));
 }

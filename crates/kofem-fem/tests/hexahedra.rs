@@ -182,7 +182,8 @@ fn quad_side(mesh: &TetMesh, axis: usize, value: f64) -> Vec<[u32; 4]> {
 }
 
 /// Every DOF of the vertices on the plane `axis` = `value` — what a support
-/// in the app prescribes; the solve extends it to edge nodes only.
+/// in the app prescribes; the solve extends it to the edge and face nodes of
+/// the held faces.
 fn clamp(mesh: &TetMesh, axis: usize, value: f64) -> Vec<u32> {
     clamp_nodes(mesh.vertices(), axis, value)
 }
@@ -427,47 +428,61 @@ fn pure_bending_field_is_reproduced_exactly_on_quadratic_hexes() {
     }
 }
 
-/// Order 2 extends vertex conditions to edge nodes only, as the MFEM engine
-/// does: a face node of a clamped face stays free.
+/// Order 2 extends vertex conditions to the edge and face nodes of every
+/// boundary face whose corners are all held: a clamped face is held at its
+/// centre too, and a face pulled uniformly moves uniformly, with no dimple at
+/// its face nodes.
 #[test]
-fn vertex_conditions_reach_edge_nodes_but_not_face_nodes() {
-    let grid = grid([2, 1, 1], [2.0, 1.0, 1.0], false);
+fn vertex_conditions_reach_the_edge_and_face_nodes_of_a_held_face() {
+    let size = [2.0, 1.0, 1.0];
+    let grid = grid([2, 1, 1], size, false);
     let mesh = hex_mesh(&grid, ElementOrder::Quadratic);
-    let dofs = clamp(&mesh, 0, 0.0);
-    let values = vec![0.0; dofs.len()];
+    let pull = 0.01;
+    let mut dofs = clamp(&mesh, 0, 0.0);
+    let mut values = vec![0.0; dofs.len()];
+    for (vertex, point) in mesh.vertices().iter().enumerate() {
+        if (point[0] - size[0]).abs() < 1e-12 {
+            dofs.push((3 * vertex) as u32);
+            values.push(pull);
+        }
+    }
     let mut forces = vec![0.0; mesh.dof_count()];
     BoundaryFaces::new(&mesh)
         .apply(
             &mesh,
             0,
             &[],
-            &quad_side(&mesh, 0, 2.0),
-            SurfaceLoadKind::Force([0.0, 0.0, -100.0]),
+            &quad_side(&mesh, 0, size[0]),
+            SurfaceLoadKind::Pressure(50.0),
             &mut forces,
         )
         .expect("applies");
     let stiffness = assemble_stiffness(&mesh);
     let solution =
         solve_static(&mesh, &stiffness, &dofs, &values, &forces, SETTINGS, GS).expect("solves");
-    let points = mesh.node_coordinates();
     let first_face = mesh.vertex_count() + mesh.edges().len();
-    for (node, point) in points.iter().enumerate() {
-        if point[0].abs() > 1e-12 {
-            continue;
-        }
+    let mut face_nodes = 0;
+    for (node, point) in mesh.node_coordinates().iter().enumerate() {
         let motion = &solution.displacements[3 * node..3 * node + 3];
-        if node < first_face {
+        if point[0].abs() < 1e-12 {
             assert!(
                 motion.iter().all(|&value| value == 0.0),
-                "clamped vertex or edge node {node} moved: {motion:?}"
+                "clamped node {node} moved: {motion:?}"
+            );
+        } else if (point[0] - size[0]).abs() < 1e-12 {
+            assert!(
+                (motion[0] - pull).abs() < 1e-12,
+                "pulled node {node} is at {} instead of {pull}",
+                motion[0]
             );
         } else {
-            assert!(
-                motion.iter().any(|&value| value != 0.0),
-                "the clamped face's centre node {node} is free, as in MFEM"
-            );
+            continue;
+        }
+        if node >= first_face {
+            face_nodes += 1;
         }
     }
+    assert_eq!(face_nodes, 2, "one face node on each end");
 }
 
 #[test]
@@ -478,12 +493,31 @@ fn surface_force_on_linear_quadrilaterals_goes_a_quarter_to_each_corner() {
     let faces = quad_side(&mesh, 0, size[0]);
     assert_eq!(faces.len(), 4);
     let mut forces = vec![0.0; mesh.dof_count()];
-    // A duplicate and an interior face: counted once, and reported.
+    // A duplicate counts once; an interior face is refused (KOF-411).
     let mut selection = faces.clone();
     selection.push(faces[0]);
+    let boundary = BoundaryFaces::new(&mesh);
     let interior = quad_side(&mesh, 0, 1.0)[0];
-    selection.push(interior);
-    let report = BoundaryFaces::new(&mesh)
+    let mut with_interior = selection.clone();
+    with_interior.push(interior);
+    assert_eq!(
+        boundary
+            .apply(
+                &mesh,
+                0,
+                &[],
+                &with_interior,
+                SurfaceLoadKind::Force([0.0, 0.0, -400.0]),
+                &mut forces,
+            )
+            .err(),
+        Some(FemError::SurfaceLoadUnmatched {
+            load: 0,
+            unmatched: 1,
+            selected: with_interior.len(),
+        })
+    );
+    let report = boundary
         .apply(
             &mesh,
             0,
@@ -494,7 +528,6 @@ fn surface_force_on_linear_quadrilaterals_goes_a_quarter_to_each_corner() {
         )
         .expect("applies");
     assert_eq!(report.matched, 4);
-    assert_eq!(report.unmatched, 1);
     // Four equal faces: −100 each, −25 per face corner.
     for (vertex, point) in mesh.vertices().iter().enumerate() {
         let faces_here = faces
@@ -738,8 +771,9 @@ fn linear_hex_cantilever_converges_with_refinement() {
 
 /// Tets and hexes in one mesh: the tets are elements 0.., the hexes follow,
 /// each with its own material; a quadratic mesh shares the edge nodes of the
-/// interface between them, and a uniform strain stores exactly the energy of
-/// both parts.
+/// interface between them (the hexes beside the tets are transition
+/// elements, KOF-433), and a uniform strain stores exactly the energy of both
+/// parts.
 #[test]
 fn mixed_mesh_numbers_tets_first_and_stores_both_parts_energy() {
     let size = [2.0, 1.0, 1.0];
@@ -774,7 +808,16 @@ fn mixed_mesh_numbers_tets_first_and_stores_both_parts_energy() {
         let shift: Vec<f64> = (0..mesh.dof_count())
             .map(|dof| [1.0, -2.0, 0.5][dof % 3])
             .collect();
-        assert!(energy(&stiffness, &shift).abs() < 1e-9);
+        // Round-off only, against the energy scale (λ+2μ)·|shift|²·volume: the
+        // hexes beside the tets are split into pieces (KOF-433), whose sums
+        // round off more than one hex's.
+        let (lambda, mu) = steel().lame();
+        let scale = (lambda + 2.0 * mu) * (1.0 + 4.0 + 0.25) * 2.0;
+        assert!(
+            energy(&stiffness, &shift).abs() < 1e-14 * scale,
+            "{order:?}: a rigid translation stores {}",
+            energy(&stiffness, &shift)
+        );
     }
     // At order 2 the interface edges carry one node, used by both kinds.
     let mesh = mixed_mesh(&grid, 1, ElementOrder::Quadratic);
@@ -789,14 +832,16 @@ fn mixed_mesh_numbers_tets_first_and_stores_both_parts_energy() {
         .iter()
         .filter(|&&node| node as usize >= mesh.vertex_count())
         .count();
-    // The x = 1 plane: 3×3 vertices, 12 grid edges between them.
+    // The x = 1 plane: 3×3 vertices, 12 grid edges between them, and the
+    // diagonal of each of its 4 quads, which the hexes' transition pieces
+    // share with the tets.
     assert_eq!(shared.len() - interface_edges, 9);
-    assert_eq!(interface_edges, 12);
+    assert_eq!(interface_edges, 12 + 4);
 }
 
 /// The mixed mesh's boundary has triangles (tet faces) and quadrilaterals (hex
-/// faces); a load can select both, and the hex face against two tet
-/// triangles is not part of it.
+/// faces), and a load can select both; the hex face against two tet
+/// triangles is inside the body (KOF-433), so a load on it is refused.
 #[test]
 fn mixed_mesh_loads_triangles_and_quadrilaterals_together() {
     let size = [2.0, 1.0, 1.0];
@@ -817,8 +862,6 @@ fn mixed_mesh_loads_triangles_and_quadrilaterals_together() {
     }
     let quads = quad_side(&mesh, 2, size[2]);
     assert_eq!((triangles.len(), quads.len()), (2, 1));
-    let interface = quad_side(&mesh, 0, 1.0);
-    assert_eq!(interface.len(), 1);
     let boundary = BoundaryFaces::new(&mesh);
     let mut forces = vec![0.0; mesh.dof_count()];
     let report = boundary
@@ -826,19 +869,32 @@ fn mixed_mesh_loads_triangles_and_quadrilaterals_together() {
             &mesh,
             0,
             &triangles,
-            &[quads[0], interface[0]],
+            &[quads[0]],
             SurfaceLoadKind::Pressure(3.0),
             &mut forces,
         )
         .expect("applies");
-    // The interface quad has two tet triangles on its other side: in MFEM's
-    // mesh it is still a boundary face, so it is matched and loaded too.
-    assert_eq!(report.matched, 4);
+    assert_eq!(report.matched, 3);
     let total: f64 = forces.iter().skip(2).step_by(3).sum();
     assert!((total + 3.0 * 2.0).abs() < 1e-9, "top resultant {total}");
-    let along: f64 = forces.iter().step_by(3).sum();
-    // The interface quad's outward normal (from the hex) is −x.
-    assert!((along - 3.0).abs() < 1e-9, "interface resultant {along}");
+
+    let interface = quad_side(&mesh, 0, 1.0);
+    assert_eq!(interface.len(), 1);
+    let on_interface = boundary.apply(
+        &mesh,
+        0,
+        &[],
+        &[interface[0]],
+        SurfaceLoadKind::Pressure(3.0),
+        &mut forces,
+    );
+    assert!(
+        matches!(
+            on_interface,
+            Err(FemError::SurfaceLoadUnmatched { unmatched: 1, .. })
+        ),
+        "a load on the hex/tet interface is refused, got {on_interface:?}"
+    );
 }
 
 #[test]
@@ -904,11 +960,11 @@ fn malformed_hexes_are_refused_with_their_reason() {
     );
 }
 
-/// Hexes whose Jacobian vanishes or turns only at a corner — a wedge written
-/// as a hex with one edge collapsed, a hex with a slightly non-convex face —
-/// are integrable: every point the element is integrated (and its stress
-/// recovered) at has a positive Jacobian, so MFEM solves them and so must
-/// this solver. A uniform strain stores the exact energy of their volume.
+/// Hexes whose Jacobian vanishes or turns only at a corner — a wedge written as
+/// a hex with one edge collapsed, a hex with a slightly non-convex face — are
+/// integrable: every point the element is integrated (and its stress recovered)
+/// at has a positive Jacobian, so they must solve. A uniform strain stores the
+/// exact energy of their volume.
 #[test]
 fn collapsed_and_slightly_non_convex_hexes_are_accepted() {
     let box_corners = [

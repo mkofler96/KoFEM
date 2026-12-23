@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The topology-optimization benchmarks of the C++ engine's validation suites
-//! (`engine/tests/topology_*_validation.cpp`), as Rust fixtures: a clamped
-//! cantilever, the MBB half-beam and the L-bracket, each a slab of Kuhn tets.
+//! The topology-optimization benchmarks as Rust fixtures: a clamped cantilever,
+//! the MBB half-beam and the L-bracket, each a slab of Kuhn tets.
 
 #![allow(
     dead_code,
@@ -144,14 +143,20 @@ fn load_down(vertex_count: usize, vertices: &[usize]) -> Vec<f64> {
 /// A 6×1×1 cantilever of 6×2×2 cubes, clamped at x = 0, with a downward unit
 /// load spread over the x = 6 face (`topology_simp_validation.cpp`).
 pub fn cantilever() -> Problem {
-    let (mesh, vertices) = slab([6, 2, 2], [6.0, 1.0, 1.0], |_, _, _| true);
+    cantilever_of([6, 2, 2], [6.0, 1.0, 1.0])
+}
+
+/// A cantilever of `cells` cubes over `size`, clamped at x = 0, with a
+/// downward unit load spread over the far end face.
+pub fn cantilever_of(cells: [usize; 3], size: [f64; 3]) -> Problem {
+    let (mesh, vertices) = slab(cells, size, |_, _, _| true);
     let mut fixed = Vec::new();
     let mut tip = Vec::new();
     for (vertex, point) in vertices.iter().enumerate() {
         if point[0] < TOL {
             fixed.extend((0..3).map(|component| dof(vertex, component)));
         }
-        if point[0] > 6.0 - TOL {
+        if point[0] > size[0] - TOL {
             tip.push(vertex);
         }
     }

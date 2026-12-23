@@ -20,21 +20,28 @@ const OPERATOR_PAGES = [
 const SOLID_PAGES = [
   "/theory/solid-mechanics/linear-elasticity/",
   "/theory/solid-mechanics/equilibrium-and-weak-form/",
+  "/theory/solid-mechanics/plane-stress-and-plane-strain/",
 ];
 const NUMERICAL_PAGES = [
   "/theory/numerical-methods/elements-and-quadrature/",
   "/theory/numerical-methods/assembly/",
   "/theory/numerical-methods/loads-and-constraints/",
+  "/theory/numerical-methods/symmetry/",
+  "/theory/numerical-methods/couplings/",
   "/theory/numerical-methods/linear-solve/",
+  "/theory/numerical-methods/multigrid/",
+  "/theory/numerical-methods/bodies-held-by-contact/",
 ];
 const RESULT_PAGES = [
   "/theory/results/displacement-and-stress/",
+  "/theory/results/nodal-and-element-results/",
   "/theory/results/interpretation-and-convergence/",
 ];
 const SHELL_PAGES = [
   "/theory/shells/formulation/",
   "/theory/shells/solid-coupling/",
 ];
+const BEAM_PAGES = ["/theory/beams/formulation/"];
 const OPTIMIZATION_PAGES = [
   "/theory/optimization/simp/",
   "/theory/optimization/constraints-and-convergence/",
@@ -52,6 +59,7 @@ const PAGES = [
   ...RESULT_PAGES,
   ...VERIFICATION_PAGES,
   ...SHELL_PAGES,
+  ...BEAM_PAGES,
   ...OPTIMIZATION_PAGES,
 ];
 
@@ -65,7 +73,7 @@ test.describe("static theory content", () => {
       const response = await page.goto(path);
       expect(response?.status()).toBe(200);
       expect(await response?.text()).toContain("<h1>");
-      await expect(page).toHaveTitle(/KoFEM Theory Guide/);
+      await expect(page).toHaveTitle(/ \| KoFEM( Theory Guide)?$/);
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         "href",
         `https://kofem.org${path}`,
@@ -305,6 +313,7 @@ for (const width of [320, 390, 1440]) {
       READING_PAGE,
       ...VERIFICATION_PAGES,
       ...SHELL_PAGES,
+      ...BEAM_PAGES,
       ...OPTIMIZATION_PAGES,
     ]) {
       await page.goto(path);
@@ -439,7 +448,7 @@ test("operator articles connect notation, worked equations and reading order", a
 test("solid-mechanics articles check the elastic law and the weak form", async ({
   page,
 }) => {
-  const [elasticity, weakForm] = SOLID_PAGES;
+  const [elasticity, weakForm, plane] = SOLID_PAGES;
   await page.goto(elasticity);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Linear elasticity",
@@ -472,6 +481,29 @@ test("solid-mechanics articles check the elastic law and the weak form", async (
     }),
   ).toContainText("0.7143 mm");
   await expect(page.locator("#decision")).toBeVisible();
+  await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
+    "href",
+    plane,
+  );
+
+  await page.goto(plane);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Plane stress and plane strain",
+  );
+  for (const name of [/^Plane stress D/, /^Plane strain D/])
+    await expect(page.getByRole("region", { name }).locator("mtr")).toHaveCount(
+      3,
+    );
+  // The worked example's rows come from the recorded 2D solves.
+  await expect(
+    page.getByRole("row").filter({
+      has: page.getByRole("rowheader", {
+        name: "Quadratic, 24 × 32 cells",
+        exact: true,
+      }),
+    }),
+  ).toContainText("297.74");
+  await expect(page.locator("#out-of-plane-loads")).toBeVisible();
   await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
     "href",
     NUMERICAL_PAGES[0],
@@ -591,7 +623,7 @@ test("loads and constraints give checkable worked examples and evidence", async 
 test("linear solve links the residual calculation, settings and failure evidence", async ({
   page,
 }) => {
-  const [, , loads, solve] = NUMERICAL_PAGES;
+  const [, , , , couplings, solve, multigrid] = NUMERICAL_PAGES;
   await page.goto(solve);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Linear solve",
@@ -622,23 +654,109 @@ test("linear solve links the residual calculation, settings and failure evidence
   );
   await expect(page.locator('.pager a[rel="prev"]')).toHaveAttribute(
     "href",
-    loads,
+    couplings,
   );
   await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
     "href",
-    RESULT_PAGES[0],
+    multigrid,
   );
-  await page.goto(loads);
+  // The preconditioner list links the multigrid article.
+  await expect(page.locator(`main > ul a[href="${multigrid}"]`)).toHaveCount(1);
+  await page.goto(couplings);
   await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
     "href",
     solve,
   );
 });
 
+test("multigrid explains the coarse levels with a checked bar and a refinement study", async ({
+  page,
+}) => {
+  const [, , , , , solve, multigrid, heldByContact] = NUMERICAL_PAGES;
+  await page.goto(multigrid);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Algebraic multigrid",
+  );
+  const smoothed = page.getByRole("region", {
+    name: /^Transpose of the smoothed prolongator/,
+  });
+  await expect(smoothed.locator("mtr")).toHaveCount(2);
+  await expect(smoothed.locator("mtr").first().locator("mtd")).toHaveText([
+    "2/3",
+    "1",
+    "2/3",
+    "1/3",
+    "0",
+    "0",
+  ]);
+  const coarse = page.getByRole("region", {
+    name: /^Smoothed coarse matrix/,
+  });
+  await expect(coarse.locator("mtr").first().locator("mtd").first()).toHaveText(
+    "8/9",
+  );
+  // The refinement table: one row per mesh, multigrid far below Gauss–Seidel.
+  const study = page.getByRole("region", {
+    name: /^Iterations under mesh refinement/,
+  });
+  const rows = study.locator("tbody tr");
+  await expect(rows).toHaveCount(4);
+  for (const row of await rows.all()) {
+    const cells = row.locator("td");
+    const gaussSeidel = Number(await cells.nth(3).textContent());
+    const multigridIterations = Number(await cells.nth(4).textContent());
+    expect(multigridIterations).toBeLessThan(gaussSeidel / 2);
+  }
+  await expect(
+    page.locator('main a[href*="crates/kofem-fem/src/amg.rs"]').first(),
+  ).toHaveAttribute("href", /blob\/[a-f0-9]{40}\/crates\/kofem-fem\//);
+  await expect(page.locator('.pager a[rel="prev"]')).toHaveAttribute(
+    "href",
+    solve,
+  );
+  await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
+    "href",
+    heldByContact,
+  );
+});
+
+test("bodies held only by contact explains the springs, the held check and its limits", async ({
+  page,
+}) => {
+  const [, , , , , , multigrid, heldByContact] = NUMERICAL_PAGES;
+  await page.goto(heldByContact);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Bodies held only by contact",
+  );
+  for (const [id, heading] of [
+    ["springs", "Weak springs"],
+    ["release", "Taking the springs out of the answer"],
+    ["held", "Held, or driven away"],
+    ["stability", "Stability without the springs"],
+    ["limits", "Limits"],
+  ]) {
+    await expect(page.locator(`#${id}`)).toHaveText(heading);
+  }
+  await expect(
+    page.locator('main a[href*="crates/kofem-fem/src/loose_body.rs"]').first(),
+  ).toHaveAttribute("href", /blob\/[a-f0-9]{40}\/crates\/kofem-fem\//);
+  await expect(
+    page.locator('main a[href="https://arxiv.org/abs/2201.01095"]'),
+  ).toHaveCount(1);
+  await expect(page.locator('.pager a[rel="prev"]')).toHaveAttribute(
+    "href",
+    multigrid,
+  );
+  await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
+    "href",
+    RESULT_PAGES[0],
+  );
+});
+
 test("stress recovery separates solver samples from displayed averages", async ({
   page,
 }) => {
-  const [stress, interpretation] = RESULT_PAGES;
+  const [stress, averaging, interpretation] = RESULT_PAGES;
   await page.goto(stress);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Displacement and stress",
@@ -661,9 +779,12 @@ test("stress recovery separates solver samples from displayed averages", async (
   await expect(
     page.locator('main a[href="/examples/plate-with-hole/"]'),
   ).not.toHaveCount(0);
+  await expect(
+    page.locator(`main p a[href^="${averaging}"]`).first(),
+  ).toBeVisible();
   await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
     "href",
-    interpretation,
+    averaging,
   );
   await page.goto(interpretation);
   await expect(page.locator("#singularities")).toHaveText(
@@ -672,8 +793,67 @@ test("stress recovery separates solver samples from displayed averages", async (
   await expect(page.locator("main")).toContainText("same physical location");
   await expect(page.locator('.pager a[rel="prev"]')).toHaveAttribute(
     "href",
+    averaging,
+  );
+});
+
+test("nodal and element results explain what KoFEM samples and averages", async ({
+  page,
+}) => {
+  const [stress, averaging, interpretation] = RESULT_PAGES;
+  await page.goto(averaging);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Nodal and element results",
+  );
+  await expect(page.locator("main h2")).toHaveText([
+    "Displacement lives at the nodes",
+    "Stress belongs to the element",
+    "Where element stress is most accurate",
+    "Each element’s values at its corners",
+    "Settling the values at a node",
+    "Averaging threshold and bodies",
+    "What reads the plotted field",
+    "Reading the jumps",
+    "How other programs do it",
+    "Implementation and references",
+  ]);
+  await expect(
+    page.getByRole("region", {
+      name: /How KoFEM finds each element.s stress at its corners/,
+    }),
+  ).toContainText("area × thickness");
+  // The four ways of reading a 2D model's peak stress, from the recorded
+  // Kirsch solves, side by side at the same number of unknowns.
+  const methods = page.locator("main figure.theory-figure").filter({
+    has: page.getByRole("img", {
+      name: /^Error of the hoop stress at the hole of the Kirsch plate/,
+    }),
+  });
+  await expect(methods).toBeVisible();
+  await expect(methods.locator("figcaption")).toContainText("same nodes");
+  await expect(
+    page
+      .locator('main a[href*="crates/kofem-fem/src/safety_factor.rs"]')
+      .first(),
+  ).toHaveAttribute("href", /blob\/[a-f0-9]{40}\//);
+  await expect(page.locator("main")).not.toContainText("not yet available");
+  await expect(
+    page.getByRole("region", {
+      name: /How Abaqus\/CAE, code_aster and CalculiX/,
+    }),
+  ).toContainText("Abaqus");
+  await expect(page.locator('.pager a[rel="prev"]')).toHaveAttribute(
+    "href",
     stress,
   );
+  await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
+    "href",
+    interpretation,
+  );
+  await page.goto("/theory/");
+  await expect(
+    page.locator(`.theory-topics a[href="${averaging}"]`),
+  ).toBeVisible();
 });
 
 test("the unit comparison is separate and explains SI stress defaults", async ({
@@ -758,6 +938,45 @@ test("result viewers show the solved example in 3D with its colour bar", async (
   await viewer.getByRole("button", { name: "Reset view" }).click();
 });
 
+test("coupling viewers cut the solved model and show the coupling's legs", async ({
+  page,
+}) => {
+  await page.goto("/theory/numerical-methods/couplings/");
+  const viewer = page.locator("#viewer-coupling-screw-kinematic");
+  // Without script the static figure shows the same section, with the legend.
+  await expect(viewer.locator(".viewer-legend")).toContainText("MPa");
+  await expect(viewer.locator(".viewer-stage > img")).toHaveAttribute(
+    "src",
+    "/theory/viewers/coupling-screw-kinematic.png",
+  );
+  await viewer.scrollIntoViewIfNeeded();
+  const canvas = viewer.locator("canvas");
+  await expect(canvas).toBeVisible();
+  // The section starts where the static figure cuts: through the screw axis.
+  const axis = viewer.getByLabel("Section", { exact: true });
+  await expect(axis).toHaveValue("1");
+  const position = viewer.getByLabel("Section position");
+  await expect(position).toBeVisible();
+  const cut = await canvas.screenshot();
+  // y = 0 is the middle of the slider; move the plane a quarter of the way in.
+  await position.fill(
+    String(Number(await position.getAttribute("max")) * 0.25),
+  );
+  await position.dispatchEvent("input");
+  await expect
+    .poll(async () => (await canvas.screenshot()).equals(cut))
+    .toBe(false);
+  // Off shows the whole model, and the position has nothing to move.
+  await axis.selectOption("off");
+  await expect(position).toBeDisabled();
+  // The pair shares one colour scale, so the two can be compared by colour.
+  expect(
+    await page
+      .locator("#viewer-coupling-screw-distributing .viewer-legend")
+      .textContent(),
+  ).toBe(await viewer.locator(".viewer-legend").textContent());
+});
+
 test("verified reading path reaches reproducible displacement and stress evidence", async ({
   page,
 }) => {
@@ -818,7 +1037,7 @@ test("optimization chapter links theory, worked numbers, benchmarks and limits",
   await expect(loop.locator('a[href="/theory/optimization.json"]')).toHaveCount(
     1,
   );
-  await expect(loop).toContainText("available for shell or coupled models");
+  await expect(loop).toContainText("available for shell, coupled or 2D models");
   await expect(loop).toContainText("global optimum");
 
   await page.goto("/theory/optimization/interpreting-designs/");
@@ -826,7 +1045,7 @@ test("optimization chapter links theory, worked numbers, benchmarks and limits",
   await expect(interpret.locator("#reanalysis")).toBeVisible();
   for (const limit of [
     "Keep-in and keep-out selections finer than a region.",
-    "Shell and coupled stress constraints.",
+    "Shell, coupled and 2D stress constraints.",
   ])
     await expect(interpret).toContainText(limit);
   await expect(page.locator('.pager a[rel="next"]')).toHaveCount(0);

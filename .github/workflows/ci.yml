@@ -24,7 +24,7 @@ env:
 # - Jobs install nothing from apt at run time. Tools come from pinned release
 #   binaries (scripts/install-tools.sh), lockfiles, or the dependency image.
 # - `ci` at the end is the one status check to require on a branch. Coverage
-#   is reported next to it and never blocks a merge or a publish.
+#   is not measured here: coverage.yml reports it nightly from develop.
 
 jobs:
   # A pull request that only touches prose skips the suites. Everything else,
@@ -68,6 +68,21 @@ jobs:
             echo "code=false" >> "$GITHUB_OUTPUT"
             echo "Only prose changed: the build and test jobs are skipped."
           fi
+
+  # Any secret in the history fails the run (gitleaks, see
+  # scripts/install-tools.sh). A pull request is checked out as its merge
+  # into the base, so this covers every commit it adds. Prose too: it runs
+  # whatever the path filter says.
+  secrets:
+    name: Secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: bash scripts/install-tools.sh
+      - run: just check-secrets
 
   # The product version, from web/package.json — also checks that Cargo.toml and
   # CHANGELOG.md agree with it, so a half-done release PR fails here.
@@ -252,14 +267,15 @@ jobs:
   # hash of the engine sources, so one published from develop is exactly the one
   # main would publish — main finds it and has nothing to do.
   publish-engine:
-    name: Publish engine release
+    name: Publish engine to GHCR
     needs: [engine-id, wasm]
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     permissions:
-      contents: write
+      contents: read
+      packages: write
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -270,46 +286,18 @@ jobs:
           name: kofem-wasm-pkg
           path: engine-dist/
 
-      # Releases are content-addressed, so an existing tag already holds a binary
-      # built from these exact sources — re-uploading would only churn it.
-      - name: Publish release if absent
+      # Leaves an engine already published under this ID alone: it was built
+      # from these exact sources.
+      - name: Publish the engine if absent
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.engine-id.outputs.id }}
+          KOFEM_ENGINE_ID: ${{ needs.engine-id.outputs.id }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already published — nothing to do."
-            exit 0
-          fi
+          KOFEM_ENGINE_IMAGE="ghcr.io/${OWNER,,}/kofem-engine" \
+            bash scripts/publish-wasm-engine.sh engine-dist
 
-          cd engine-dist
-          sha256sum kofem_wasm_emcc.js kofem_wasm_emcc.wasm > SHA256SUMS
-
-          # Marked as a prerelease so these build artifacts never take over the
-          # "Latest release" banner from an actual product release.
-          if gh release create "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "WASM engine $TAG" \
-            --prerelease \
-            --notes "Compiled KoFEM WASM engine, built from \`engine/\` at ${GITHUB_SHA}.
-
-          Installed automatically by \`scripts/fetch-wasm-engine.sh\`, which resolves this
-          tag from the engine sources in your checkout — you should not need to download
-          these files by hand." \
-            kofem_wasm_emcc.js kofem_wasm_emcc.wasm SHA256SUMS; then
-            exit 0
-          fi
-
-          # Two pushes carrying the same engine sources can race here. Losing the
-          # race is fine — the winner published a binary built from those same
-          # sources. Anything else is a real failure.
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG was published concurrently — nothing to do."
-            exit 0
-          fi
-          echo "ERROR: publishing $TAG failed and no release exists." >&2
-          exit 1
 
   # --- Web frontend ---------------------------------------------------------
   # The web gates run as parallel jobs: the static checks, the node-side tests,
@@ -378,8 +366,14 @@ jobs:
   # heavy STEP-to-result flows (`pipeline`); see web/playwright.config.ts.
   # A test that fails and then passes on retry is reported as flaky, with its
   # trace in the uploaded report, and does not fail the job.
+  #
+  # Playwright cuts shards by test count, in file order, not by time. The
+  # `pipeline` project holds the example rebuilds (examples-by-hand.spec.ts):
+  # about half its time in adjacent tests of up to seven minutes each. Six
+  # shards keep any run of adjacent tests within one shard well inside the
+  # timeout (KOF-668); `ui` tests take seconds, and two shards suffice.
   e2e:
-    name: Browser tests (${{ matrix.project }} ${{ matrix.shard }}/2)
+    name: Browser tests (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: [wasm, rust]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -388,8 +382,15 @@ jobs:
       # Every shard reports, so one failure does not hide another.
       fail-fast: false
       matrix:
-        project: [ui, pipeline]
-        shard: [1, 2]
+        include:
+          - { project: ui, shard: 1, shards: 2 }
+          - { project: ui, shard: 2, shards: 2 }
+          - { project: pipeline, shard: 1, shards: 6 }
+          - { project: pipeline, shard: 2, shards: 6 }
+          - { project: pipeline, shard: 3, shards: 6 }
+          - { project: pipeline, shard: 4, shards: 6 }
+          - { project: pipeline, shard: 5, shards: 6 }
+          - { project: pipeline, shard: 6, shards: 6 }
 
     env:
       KOFEM_WASM_SKIP_FETCH: 1
@@ -405,7 +406,7 @@ jobs:
         timeout-minutes: 5
 
       - name: Browser tests
-        run: just test-e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
+        run: just test-e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
 
       # The HTML report with the trace of every retried test, and the raw
       # results. Kept for green runs too: a flaky test leaves the job green.
@@ -439,6 +440,15 @@ jobs:
       - name: Set up the web app (engine + Rust module artifacts, Bun, just)
         uses: ./.github/actions/setup-web
 
+      # The image serves the dataset's example files itself; the build takes
+      # them from the build context "dataset" (web/Dockerfile).
+      - name: Fetch the example dataset
+        run: just fetch-dataset
+
+      # The image is built from web/ alone, without the source its pages cite.
+      - name: Index the cited source lines
+        run: cd web && bun run source:lines
+
       - name: Set up Playwright Chromium
         uses: ./.github/actions/setup-playwright
         timeout-minutes: 5
@@ -455,14 +465,22 @@ jobs:
       - name: Smoke-test production image
         run: |
           VERSION=v${{ needs.version.outputs.version }}-$(git rev-parse --short HEAD)
-          # Same stamp as publish-image, so its build is all cache hits.
-          if [ "${GITHUB_REF}" = "refs/heads/develop" ]; then VERSION="${VERSION/-/-dev-}"; fi
+          # Same stamp and feature flags as publish-image, so its build is all
+          # cache hits: the :dev image has the dev-only feature flags, every
+          # other build is a production build without them.
+          FEATURE_FLAGS=""
+          if [ "${GITHUB_REF}" = "refs/heads/develop" ]; then
+            VERSION="${VERSION/-/-dev-}"
+            FEATURE_FLAGS="on"
+          fi
           docker buildx build \
             --load \
             --platform linux/amd64 \
             --file ./web/Dockerfile \
             --build-context gallery=./examples/gallery/site \
+            --build-context dataset=./examples/dataset/site \
             --build-arg VITE_GIT_VERSION=${VERSION} \
+            --build-arg VITE_FEATURE_FLAGS=${FEATURE_FLAGS} \
             --cache-from=type=gha \
             --cache-to=type=gha,mode=max \
             --tag kofem-web:smoke \
@@ -497,16 +515,48 @@ jobs:
             exit 1
           fi
 
+      # The operator's legal pages are mounted at start (KOF-659): served on
+      # /impressum/ and /privacy/ in place of the placeholders, and a missing
+      # folder refuses to start rather than publish the placeholders.
+      - name: Smoke-test legal pages
+        run: |
+          curl -sf http://localhost:10000/impressum/ | grep -q 'has not published a legal notice'
+          curl -sf http://localhost:10000/privacy/ | grep -q 'has not published a privacy notice'
+          docker run -d --name kofem-smoke-legal \
+            -v "$PWD/web/tests/fixtures/legal:/etc/kofem/legal:ro" \
+            -e KOFEM_LEGAL=/etc/kofem/legal -p 10002:10000 kofem-web:smoke
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:10002/ >/dev/null && break
+            sleep 1
+          done
+          impressum=$(curl -sf http://localhost:10002/impressum/) || { docker logs kofem-smoke-legal; exit 1; }
+          privacy=$(curl -sf http://localhost:10002/privacy/)
+          printf '%s' "$impressum" | grep -q 'Example Street 1'
+          printf '%s' "$privacy" | grep -q 'privacy@example.org'
+          if printf '%s%s' "$impressum" "$privacy" | grep -q 'has not published'; then
+            echo "ERROR: the mounted notices did not replace the placeholders" >&2
+            exit 1
+          fi
+          set +e
+          timeout 30 docker run --rm -e KOFEM_LEGAL=/etc/kofem/legal kofem-web:smoke
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ] || [ "$status" -eq 124 ]; then
+            echo "ERROR: a missing legal folder must stop the container (exit $status)" >&2
+            exit 1
+          fi
+
       - name: Tear down smoke container
         if: always()
-        run: docker rm -f kofem-smoke kofem-smoke-dev || true
+        run: docker rm -f kofem-smoke kofem-smoke-dev kofem-smoke-legal || true
 
   # The one check to require before merging: green only when every gate above
-  # passed (or was skipped because only prose changed). Coverage is not a gate.
+  # passed (or was skipped because only prose changed).
   ci:
     name: ci
     needs:
       - changes
+      - secrets
       - version
       - rust
       - clang-tidy
@@ -540,59 +590,6 @@ jobs:
             exit 1
           fi
 
-  # Coverage of the browser suite, from an instrumented build run for that
-  # purpose, reported to DeepSource. It is not a gate: the tests are judged by
-  # the jobs above, on the build users get, and neither a flaky run here nor a
-  # DeepSource outage may turn a pull request or a publish red. Dependency
-  # updates carry no coverage report.
-  coverage:
-    name: Coverage
-    needs: [wasm, rust]
-    if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
-    runs-on: ubuntu-24.04
-    # The whole suite in one job, on the slower instrumented build.
-    timeout-minutes: 60
-    continue-on-error: true
-    env:
-      KOFEM_WASM_SKIP_FETCH: 1
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up the web app (engine + Rust module artifacts, Bun, just)
-        uses: ./.github/actions/setup-web
-
-      - name: Set up Playwright Chromium
-        uses: ./.github/actions/setup-playwright
-        timeout-minutes: 5
-
-      # Whether the tests pass is not this job's question; the recipe reports
-      # what they covered either way.
-      - name: Browser tests on the instrumented build, and their coverage
-        run: just coverage
-
-      # A pinned release binary, checked against its published SHA-256. The
-      # checkout is GitHub's merge commit, which DeepSource does not know, so
-      # the report names the pull request's head commit.
-      - name: Report coverage to DeepSource
-        env:
-          DEEPSOURCE_DSN: ${{ secrets.DEEPSOURCE_DSN }}
-          GHA_HEAD_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-          DEEPSOURCE_CLI_VERSION: 0.10.2
-          DEEPSOURCE_CLI_SHA256: 031efbf3326b26af63bbb962a093f4d532fa1a096aa9fd4b08095f2aa85042a8
-        run: |
-          # Empty on a push to main or develop, where HEAD is the commit itself.
-          if [ -z "$GHA_HEAD_COMMIT_SHA" ]; then unset GHA_HEAD_COMMIT_SHA; fi
-          archive="deepsource_${DEEPSOURCE_CLI_VERSION}_linux_x86_64.tar.gz"
-          curl -fsSL --retry 3 --retry-delay 2 --max-time 120 -o "$RUNNER_TEMP/$archive" \
-            "https://github.com/DeepSourceCorp/cli/releases/download/v${DEEPSOURCE_CLI_VERSION}/$archive"
-          echo "${DEEPSOURCE_CLI_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check
-          mkdir -p "$RUNNER_TEMP/deepsource"
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/deepsource" deepsource
-          sed 's|^SF:|SF:web/|' web/coverage/lcov.info > web/coverage/lcov.deepsource.info
-          "$RUNNER_TEMP/deepsource/deepsource" report --analyzer test-coverage --key javascript \
-            --value-file web/coverage/lcov.deepsource.info
-
   # Publish the image: main = :latest, develop = :dev; nothing for any other
   # branch or PR. Only after every gate passed on this commit, so a broken
   # commit never ships an image. The smoke test's build left its layers in the
@@ -615,19 +612,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download WASM artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: kofem-wasm-pkg
-          path: web/src/wasm/pkg/
+      # The same inputs as the `image` smoke test that gated this: both WASM
+      # modules from this run's artifacts, and the pinned example dataset
+      # (fetched with Bun and just, from the cache the smoke test filled).
+      - name: Set up the web app (engine + Rust module artifacts, Bun, just)
+        uses: ./.github/actions/setup-web
 
-      # The Docker build's pre-hook needs the Rust module beside the engine,
-      # exactly as in the `image` smoke test (via setup-web) that gated this.
-      - name: Download the Rust finite-element module
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: kofem-fem-pkg
-          path: web/src/wasm/fem/
+      - name: Fetch the example dataset
+        run: just fetch-dataset
+
+      # The image is built from web/ alone, without the source its pages cite.
+      - name: Index the cited source lines
+        run: cd web && bun run source:lines
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -651,11 +647,13 @@ jobs:
             echo "main build: pushing :latest"
             PUSH_FLAG="--push"
             TAG_ARGS="--tag ${IMAGE}:latest --tag ${IMAGE}:${VERSION}"
+            FEATURE_FLAGS=""
           elif [ "${GITHUB_REF}" = "refs/heads/develop" ]; then
             VERSION="${VERSION/-/-dev-}"
             echo "develop build: pushing :dev"
             PUSH_FLAG="--push"
             TAG_ARGS="--tag ${IMAGE}:dev --tag ${IMAGE}:${VERSION}"
+            FEATURE_FLAGS="on"
           else
             echo "ERROR: publish-image runs only for main and develop, not ${GITHUB_REF}" >&2
             exit 1
@@ -666,7 +664,9 @@ jobs:
             --platform linux/amd64 \
             --file ./web/Dockerfile \
             --build-context gallery=./examples/gallery/site \
+            --build-context dataset=./examples/dataset/site \
             --build-arg VITE_GIT_VERSION=${VERSION} \
+            --build-arg VITE_FEATURE_FLAGS=${FEATURE_FLAGS} \
             --cache-from=type=gha \
             --cache-to=type=gha,mode=max \
             --metadata-file "$RUNNER_TEMP/image-metadata.json" \

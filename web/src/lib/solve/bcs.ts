@@ -15,17 +15,22 @@ import type {
   SurfaceLoad,
 } from "../../workers/solverTypes.js";
 import type { VertexIndexer } from "../solveMeshPacking.js";
-import { coupledLoads as packCoupledLoads } from "../solveLoads.js";
+import {
+  coupledLoads as packCoupledLoads,
+  type ShellFacets,
+} from "../solveLoads.js";
+import { prescribedValueOf } from "./messageDefaults.js";
+import type { BeamEndFace } from "./beams.js";
 
-// solve_shell's essential BCs. `fixed_*` always mean u = 0; a driven DOF is a
-// `prescribed_dofs` entry (inhomogeneous essential BC, KOF-210).
+// The shell solve's essential BCs. `fixed_*` always mean u = 0; a driven DOF is
+// a `prescribed_dofs` entry (inhomogeneous essential BC, KOF-210).
 export interface ShellDirichlet {
   fixed_vertices: number[];
   fixed_dofs: { vertex: number; dofs: number[] }[];
   prescribed_dofs: { vertex: number; dof: number; value: number }[];
 }
 
-// solve_coupled's essential BCs, as flat DOF indices 6·pool+dof.
+// The coupled solve's essential BCs, as flat DOF indices 6·pool+dof.
 export interface CoupledDirichlet {
   fixed_dofs: number[];
   prescribed_dofs: number[];
@@ -80,8 +85,7 @@ export function shellDirichlet(
         `shell solve: constraint on node ${c.nodeId} names DOF ${c.dof} — valid shell DOFs are 0..5`,
       );
     const vertex = vid(c.nodeId, "constraint");
-    // eslint-disable-next-line kofem/no-silent-fallback -- a constraint without prescribedValue is a homogeneous fixed BC, i.e. u = 0 by definition
-    const value = c.prescribedValue ?? 0;
+    const value = prescribedValueOf(c);
     if (value !== 0) {
       prescribed_dofs.push({ vertex, dof: c.dof, value });
       continue;
@@ -107,33 +111,35 @@ function fixedAndPrescribedError(nodeId: number, dof: number, value: number) {
 // (6-DOF) stiffness — the auto-shell and mixed paths supply it differently, but
 // the rule is the same.
 //
-// `isRefPoint` marks the pool nodes that are a coupling's REFERENCE POINT. Those
-// carry six real DOFs (shell_core gives a coupling reference its rotations), so
-// an Rx/Ry/Rz constraint on one is a genuine rotational restraint and is passed
-// through instead of dropped — clamping a kinematic reference point is how a
-// bolted connection is stated. Everywhere else a rotational constraint is still
-// dropped: the shell nodes take their rotational clamp from the all-three-
-// translations rule below, and a solid node has no rotational DOF to restrain.
+// `ownsRotations` marks the pool nodes whose rotations are DOFs of their own: a
+// coupling's REFERENCE POINT (shell_core gives a coupling reference its
+// rotations) and a beam node. An Rx/Ry/Rz constraint on one is a genuine
+// rotational restraint and is passed through instead of dropped — clamping a
+// kinematic reference point is how a bolted connection is stated, and a clamp
+// on a beam end face arrives with its rotations (withBeamEndClamps).
+// Everywhere else a rotational constraint is still dropped: the shell nodes
+// take their rotational clamp from the all-three-translations rule below, and
+// a solid node has no rotational DOF to restrain.
 //
-// A non-zero prescribed value leaves through `prescribed_dofs`/`prescribed_vals`
-// (the coupled engine's inhomogeneous essential BCs), never through fixed_dofs,
-// which always mean u = 0 (KOF-210). A driven node is NOT given the
-// all-translations-clamped rotational treatment: a face pulled to a displacement
-// is not thereby built in, and clamping its rotations would over-stiffen it.
+// A non-zero prescribed value leaves through
+// `prescribed_dofs`/`prescribed_vals` (the coupled solve's inhomogeneous
+// essential BCs), never through fixed_dofs, which always mean u = 0 (KOF-210).
+// A driven node is NOT given the all-translations-clamped rotational treatment:
+// a face pulled to a displacement is not thereby built in, and clamping its
+// rotations would over-stiffen it.
 export function coupledFixedDofs(
   constraints: Constraint[],
   poolOf: (nodeId: number) => number,
   isShell: (poolIndex: number) => boolean,
-  isRefPoint: (poolIndex: number) => boolean,
+  ownsRotations: (poolIndex: number) => boolean,
 ): CoupledDirichlet {
   const fixedByPool = new Map<number, Set<number>>();
   const drivenPools = new Set<number>();
   const prescribed = new Map<number, number>();
   for (const c of constraints) {
     const pi = poolOf(c.nodeId);
-    // eslint-disable-next-line kofem/no-silent-fallback -- a constraint without prescribedValue is a homogeneous fixed BC, i.e. u = 0 by definition
-    const value = c.prescribedValue ?? 0;
-    if (c.dof > 2 && !isRefPoint(pi)) {
+    const value = prescribedValueOf(c);
+    if (c.dof > 2 && !ownsRotations(pi)) {
       // A rotational CLAMP is dropped here by design (see above), but a driven
       // rotation has no such substitute — dropping it is the silent pin-to-zero
       // this path was fixed for (KOF-210). Say so instead.
@@ -177,7 +183,7 @@ export function coupledFixedDofs(
     // built-in one. Check Rx/Ry/Rz to clamp a reference point.
     if (
       isShell(pi) &&
-      !isRefPoint(pi) &&
+      !ownsRotations(pi) &&
       !drivenPools.has(pi) &&
       dofs.has(0) &&
       dofs.has(1) &&
@@ -195,19 +201,33 @@ export function coupledFixedDofs(
 }
 
 // Point + surface loads as 6·pool+dof nodal forces, with surface-load faces
-// positioned from the store nodes.
+// positioned from the store nodes. `hasRotations` marks the pool nodes that
+// take a nodal moment: shell and beam nodes and coupling reference points.
+// `shellFacets` are the store's shell facets, which an edge load acts
+// through; `beamEndOf` gives the end face of a beam ending at a node, for a
+// load on it.
 export function coupledLoads(
   loads: Load[],
   surfaceLoads: SurfaceLoad[] | undefined,
   poolOf: (nodeId: number) => number,
-  isRefPoint: (poolIndex: number) => boolean,
+  hasRotations: (poolIndex: number) => boolean,
   nodes: Node[],
   vid: VertexIndexer,
+  shellFacets: ShellFacets,
+  beamEndOf?: (nodeId: number) => BeamEndFace | undefined,
 ): { load_dofs: number[]; load_vals: number[] } {
-  return packCoupledLoads(loads, surfaceLoads, poolOf, isRefPoint, (nodeId) => {
-    const node = nodes[vid(nodeId, "surface load face")];
-    return [node.x, node.y, node.z];
-  });
+  return packCoupledLoads(
+    loads,
+    surfaceLoads,
+    poolOf,
+    hasRotations,
+    (nodeId) => {
+      const node = nodes[vid(nodeId, "surface load face")];
+      return [node.x, node.y, node.z];
+    },
+    shellFacets,
+    beamEndOf,
+  );
 }
 
 // Surface loads with every face of a solid (CTETRA) element wound outward, for
@@ -266,7 +286,7 @@ export function solidFacesOutward(
   }));
 }
 
-// Fold coupled-form (6·vertex+dof) essential BCs into solve_shell's form: a
+// Fold coupled-form (6·vertex+dof) essential BCs into the shell solve's form: a
 // vertex with all six DOFs fixed → fixed_vertices, partial → fixed_dofs, and
 // driven DOFs kept separate as prescribed_dofs (KOF-210).
 export function coupledToShellDirichlet(
@@ -285,33 +305,42 @@ export function coupledToShellDirichlet(
   };
 }
 
-// Fold coupled-form (6·vertex+dof) loads into solve_shell's point_loads: the
-// three force components per vertex, summed. Moments (DOF 3..5) never reach
-// here — a pure shell has no reference point to receive them.
+// Fold coupled-form (6·vertex+dof) loads into the shell solve's point_loads:
+// the three force components per vertex, summed, and the three moment
+// components where there are any — every shell vertex carries rotations, so a
+// nodal moment is applied, not dropped (KOF-411).
 export function coupledToShellPointLoads(
   load_dofs: number[],
   load_vals: number[],
-): { vertex: number; force: [number, number, number] }[] {
-  const forceByVertex = new Map<number, [number, number, number]>();
+): {
+  vertex: number;
+  force: [number, number, number];
+  moment?: [number, number, number];
+}[] {
+  const byVertex = new Map<
+    number,
+    { force: [number, number, number]; moment: [number, number, number] }
+  >();
   for (let k = 0; k < load_dofs.length; k++) {
     const vertex = Math.floor(load_dofs[k] / 6);
     const comp = load_dofs[k] % 6;
-    let acc = forceByVertex.get(vertex);
+    let acc = byVertex.get(vertex);
     if (!acc) {
-      acc = [0, 0, 0];
-      forceByVertex.set(vertex, acc);
+      acc = { force: [0, 0, 0], moment: [0, 0, 0] };
+      byVertex.set(vertex, acc);
     }
-    if (comp <= 2) acc[comp] += load_vals[k];
+    if (comp <= 2) acc.force[comp] += load_vals[k];
+    else acc.moment[comp - 3] += load_vals[k];
   }
-  return [...forceByVertex.entries()].map(([vertex, force]) => ({
+  return [...byVertex.entries()].map(([vertex, { force, moment }]) => ({
     vertex,
     force,
+    ...(moment.some((value) => value !== 0) ? { moment } : {}),
   }));
 }
 
 // Surface-load faces are node-id lists from the store; remap each to the
-// engine's vertex indices so the solid engine's boundary-element matcher finds
-// them.
+// solve's vertex indices so the solid solve's boundary-face matcher finds them.
 export function surfaceLoadsToVertices(
   surfaceLoads: SurfaceLoad[] | undefined,
   vid: VertexIndexer,

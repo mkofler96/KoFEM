@@ -1,8 +1,16 @@
-# Build context is ./web, plus the named context "gallery" = ./examples/gallery/site
-# (the /examples/ gallery, which lives outside web/). See .github/workflows/ci.yml,
+# Build context is ./web, plus two named contexts for the /examples/ files,
+# which live outside web/: "gallery" = ./examples/gallery/site and "dataset" =
+# ./examples/dataset/site, the example dataset's files too large for git
+# (fetch them first with `just fetch-dataset`). The image serves both itself,
+# so a visitor never reaches the dataset's host. The source the example and
+# theory pages cite (crates/ among it) is outside web/ too, so its line index,
+# web/source-lines.json, is written beforehand. See .github/workflows/ci.yml,
 # "docker" steps:
 #
-#   docker build --build-context gallery=./examples/gallery/site ./web
+#   just fetch-dataset && (cd web && bun run source:lines)
+#   docker build --build-context gallery=./examples/gallery/site \
+#     --build-context dataset=./examples/dataset/site \
+#     --build-arg VITE_GIT_VERSION=local-$(git rev-parse --short HEAD) ./web
 #
 # Stage 1: Build the static frontend bundle.
 #
@@ -20,7 +28,7 @@
 # from this line (.github/actions/setup-web) and `just setup` compares the
 # local Bun with it, so the image, CI and a developer's machine cannot drift
 # apart unnoticed.
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS builder
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS builder
 
 WORKDIR /app
 
@@ -31,23 +39,29 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
 # Copy the rest of the source. src/wasm/pkg must already hold the compiled engine
-# (a build output published as a GitHub Release rather than committed, KOF-186)
+# (a build output published to GHCR rather than committed, KOF-186)
 # and src/wasm/fem the Rust finite-element module, so populate both first:
 #
 #   bash scripts/fetch-wasm-engine.sh && bash scripts/build-fem-wasm.sh &&
-#     docker build --build-context gallery=./examples/gallery/site ./web
+#     just fetch-dataset && (cd web && bun run source:lines) && docker build --build-context gallery=./examples/gallery/site \
+#     --build-context dataset=./examples/dataset/site \
+#     --build-arg VITE_GIT_VERSION=local-$(git rev-parse --short HEAD) ./web
 #
 # The `bun run build` below would normally prepare them via its package.json
 # pre-hook, but the build context is web/ alone and the repo's scripts/ is not in
 # it; the hook detects that and uses what was copied in (and fails if the Rust
-# module is missing). No Emscripten or Rust needed inside the image.
+# module or the source line index is missing). No Emscripten or Rust needed inside the image.
 COPY . .
-# vite.config.ts reads the gallery from ../examples/gallery/site.
+# vite.config.ts reads the example files from ../examples/gallery/site and
+# ../examples/dataset/site.
 COPY --from=gallery . /examples/gallery/site
+COPY --from=dataset . /examples/dataset/site
 
-# Optional version stamp injected by CI. Vite exposes VITE_* vars to the
-# bundle via import.meta.env at build time.
-ARG VITE_GIT_VERSION=local
+# Version stamp, injected by CI. Vite exposes VITE_* vars to the bundle via
+# import.meta.env at build time. The context has no .git, so the commit hash
+# that ends it is the commit the example and theory pages link their source
+# at (source-links.mjs); the build fails without one.
+ARG VITE_GIT_VERSION
 ENV VITE_GIT_VERSION=$VITE_GIT_VERSION
 
 # Optional Google Analytics (GA4) measurement ID, e.g. G-XXXXXXXXXX. When empty
@@ -55,6 +69,10 @@ ENV VITE_GIT_VERSION=$VITE_GIT_VERSION
 # build. When set, GA4 loads only after the visitor accepts the consent banner.
 ARG VITE_GA_ID=
 ENV VITE_GA_ID=$VITE_GA_ID
+
+# "on" for the :dev image (vite-feature-flags.ts)
+ARG VITE_FEATURE_FLAGS=
+ENV VITE_FEATURE_FLAGS=$VITE_FEATURE_FLAGS
 
 RUN bun run build
 
@@ -69,7 +87,7 @@ RUN find dist/assets -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.css' 
 
 
 # Stage 2: Serve the static bundle with Nginx.
-FROM nginx:alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606
+FROM nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 
@@ -91,11 +109,15 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 # engines.
 ENV KOFEM_CHANNEL=""
 
+# The operator's legal pages (README.md, "Run it with Docker").
+ENV KOFEM_LEGAL=""
+
 # Run before nginx starts (the base image executes /docker-entrypoint.d/*.sh in
 # name order).
 COPY docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/30-kofem-channel.sh
+COPY docker-entrypoint.d/35-kofem-legal.sh /docker-entrypoint.d/35-kofem-legal.sh
 COPY docker-entrypoint.d/40-kofem-ga-config.sh /docker-entrypoint.d/40-kofem-ga-config.sh
-RUN chmod +x /docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/40-kofem-ga-config.sh
+RUN chmod +x /docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/35-kofem-legal.sh /docker-entrypoint.d/40-kofem-ga-config.sh
 
 EXPOSE 10000
 

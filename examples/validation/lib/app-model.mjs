@@ -145,8 +145,9 @@ export function readAnalysisSetup(vtu) {
 const COMPONENT = { Ux: 0, Uy: 1, Uz: 2 };
 
 /**
- * A displacement read-out of the app's Result summary ("Max Ux", "Min Uy",
- * "Max |U|"), printed as the app prints it: toExponential(3) and the unit.
+ * A displacement read-out of the app's Min and max rows ("Max ux", "Min uy",
+ * "Max |u|"; `field` names it as a case does: "Ux", "Uy", "Uz" or "|U|"),
+ * printed as the app prints it: toExponential(3) and the unit.
  */
 export function appReadout(result, field, stat) {
   const d = result.displacements;
@@ -176,32 +177,93 @@ export function appReadout(result, field, stat) {
 export function buildAnalysisSetup(build, title) {
   return {
     format: "kofem-analysis",
-    version: 1,
+    version: 2,
     modelName: title,
     mode: "solve",
     viewRepr: "surface",
     resultType: "Displacement (magnitude)",
     elementTypes: build.elements.map((e) => e.type),
-    materials: build.materials,
+    // A material's law only when it is not linear elastic, as the app writes
+    // it (lib/analysisFile.ts fileMaterial).
+    materials: build.materials.map(({ law, ...material }) =>
+      law === "linearElastic" ? material : { ...material, law },
+    ),
     properties: build.properties,
     bcGroups: build.bcGroups,
     loadGroups: build.loadGroups,
     tieGroups: build.tieGroups,
     couplingGroups: [],
+    temperature: build.temperature,
     nextBcGroupId: build.bcGroups.length + 1,
     nextLoadGroupId: build.loadGroups.length + 1,
     nextTieGroupId: build.tieGroups.length + 1,
     nextCouplingGroupId: 1,
+    // Contacts (KOF-485), only with some, as the app writes them
+    // (serializeAnalysis).
+    ...(build.contactGroups.length > 0
+      ? {
+          contactGroups: build.contactGroups.map(
+            ({ finiteSliding, ...group }) =>
+              finiteSliding ? { ...group, sliding: "finite" } : group,
+          ),
+          nextContactGroupId: build.contactGroups.length + 1,
+        }
+      : {}),
+    // The Solve panel's large deformation, only when on, as the app writes
+    // it (serializeAnalysis).
+    ...(build.solvePayload?.largeDeformation
+      ? { largeDeformation: build.solvePayload.largeDeformation }
+      : {}),
     nextFaceEntryId: build.nextFaceEntryId,
     nextMatId: build.materials.length + 1,
     stepSurface: build.stepSurface,
     volMesh: null,
     surfaceTriangles: build.surfaceTriangles,
     surfaceFaceIds: build.surfaceFaceIds,
+    ...(build.midSurfaceLinks
+      ? { midSurfaceLinks: build.midSurfaceLinks }
+      : {}),
+    ...(build.shellRoutes.length > 0 ? { shellRoutes: build.shellRoutes } : {}),
+    // A 2D model's section (KOF-522): its bodies, plane and edges.
+    ...(build.planeMesh ? { planeMesh: build.planeMesh } : {}),
     elementOrder: build.meshSettings.order,
+    // The Mesh step's face sizes (KOF-394), as the store holds them, so a
+    // re-mesh of the opened example keeps them. Only written when there are
+    // some, as the app writes them.
+    ...(build.meshSettings.localSizes.length > 0
+      ? {
+          faceSizes: build.meshSettings.localSizes.map(({ faceIds, size }) => ({
+            faceIds,
+            size: String(size),
+          })),
+        }
+      : {}),
     ...(build.optimization
       ? optimizeSetup(build.optimization.settings)
-      : { handCheck: build.handCheck }),
+      : build.handCheck
+        ? { handCheck: build.handCheck }
+        : {}),
+    // Last, as serializeAnalysis writes it.
+    meshSizes: buildMeshSizes(build.meshSettings),
+  };
+}
+
+// The sizes the mesh was made with, in the shape parseMeshSizes
+// (web/src/lib/volumeMesh.ts) returns.
+function buildMeshSizes({
+  maxElementSize,
+  minElementSize,
+  localSizes,
+  regionSizes,
+}) {
+  const faces = {};
+  for (const { faceIds, size } of localSizes)
+    for (const id of faceIds) faces[id] = size;
+  return {
+    max: maxElementSize,
+    min: minElementSize,
+    regions: { ...regionSizes },
+    faces,
   };
 }
 
@@ -221,16 +283,21 @@ function optimizeSetup(settings) {
       moveLimit: String(settings.moveLimit),
       maxIterations: String(settings.maxIterations),
       tolerance: String(settings.tolerance),
+      projection: settings.projection,
+      keepLoadsAndSupportsSolid: settings.keepLoadsAndSupportsSolid,
     },
   };
 }
 
-// The element types a recipe build makes: Netgen's tetrahedra, and the shell
-// facets the app idealises a Shell body into (web/src/lib/analysisFile.ts
-// vtkCellType).
+// The element types a recipe build makes: Netgen's tetrahedra, the shell
+// facets the app idealises a Shell body into, the beam elements on a Beam
+// region's axis and the triangles of a 2D model
+// (web/src/lib/analysisFile.ts vtkCellType).
 const VTK_CELL = {
   CTETRA: { nodes: 4, type: 10 }, // VTK_TETRA
   CTRIA3: { nodes: 3, type: 5 }, // VTK_TRIANGLE
+  CBEAM: { nodes: 2, type: 3 }, // VTK_LINE
+  CPLANE3: { nodes: 3, type: 5 }, // VTK_TRIANGLE
 };
 
 /** The .vtu of a recipe build, unsolved: no result arrays. */
@@ -239,7 +306,7 @@ export function buildAnalysisFile(build, title) {
   for (const e of elements)
     if (VTK_CELL[e.type]?.nodes !== e.nodeIds.length)
       throw new Error(
-        `analysis file: element ${e.id} is a ${e.nodeIds.length}-node ${e.type}, not a 4-node tetrahedron or a 3-node shell facet`,
+        `analysis file: element ${e.id} is a ${e.nodeIds.length}-node ${e.type}, not a 4-node tetrahedron, a 3-node shell facet, a 2-node beam or a 3-node 2D triangle`,
       );
   let offset = 0;
   const offsets = elements.map((e) => (offset += e.nodeIds.length));
@@ -316,20 +383,89 @@ export function buildResultSurface(build, field, nodalVonMises) {
   };
 }
 
+// The distinct edges of elements with `corners` nodes, each edge between
+// every two of its corners: where a quadratic element adds a node.
+function edgeCount(elements, corners) {
+  const edges = new Set();
+  for (const { nodeIds: t } of elements)
+    for (let i = 0; i < corners; i++)
+      for (let j = i + 1; j < corners; j++)
+        edges.add(t[i] < t[j] ? `${t[i]},${t[j]}` : `${t[j]},${t[i]}`);
+  return edges.size;
+}
+
+// The element types whose nodes carry six DOFs, each with the name its count
+// has in the mesh stats of a build that joins them to tetrahedra.
+const SIX_DOF_ELEMENTS = { CTRIA3: "shellFacets", CBEAM: "beamElements" };
+
 /**
- * Elements, nodes and DOFs of a recipe build — a quadratic tetrahedron adds a
- * node on every edge, a shell node carries six DOFs — and the mesher settings,
- * so the page states them.
+ * Elements, nodes and DOFs of a recipe build — a quadratic tetrahedron or 2D
+ * triangle adds a node on every edge, a shell node carries six DOFs, a 2D
+ * node two — and the mesher settings, so the page states them.
  */
 export function buildMeshStats(build) {
   const { order, maxElementSize, minElementSize } = build.meshSettings;
   const types = new Set(build.elements.map((e) => e.type));
-  if (types.size !== 1 || !(types.has("CTETRA") || types.has("CTRIA3")))
+  const sixDof = Object.keys(SIX_DOF_ELEMENTS).filter((type) =>
+    types.has(type),
+  );
+  const mixed =
+    types.has("CTETRA") &&
+    sixDof.length > 0 &&
+    types.size === 1 + sixDof.length;
+  if (
+    !mixed &&
+    (types.size !== 1 ||
+      !(types.has("CTETRA") || types.has("CTRIA3") || types.has("CPLANE3")))
+  )
     throw new Error(
-      `mesh stats: a recipe build is all tetrahedra or all shell facets, got ${[...types].join(", ")}`,
+      `mesh stats: a recipe build is all tetrahedra, all shell facets, shell facets or beams with tetrahedra, or all 2D triangles, got ${[...types].join(", ")}`,
     );
+  if (mixed) {
+    // Shells or beams joined to tetrahedra, linear beside shells, linear or
+    // quadratic beside beams: a node of a shell facet or a beam carries six
+    // DOFs, any other three, and a quadratic tetrahedron adds a node on
+    // every edge.
+    const tets = build.elements.filter((e) => e.type === "CTETRA");
+    const edgeNodes = order === 2 ? edgeCount(tets, 4) : 0;
+    const sixDofNodes = new Set(
+      build.elements
+        .filter((e) => sixDof.includes(e.type))
+        .flatMap((e) => e.nodeIds),
+    );
+    const count = (type) =>
+      build.elements.filter((e) => e.type === type).length;
+    return {
+      order,
+      elementType: ["CTETRA", ...sixDof].join("+"),
+      elements: build.elements.length,
+      tetrahedra: count("CTETRA"),
+      ...Object.fromEntries(
+        sixDof.map((type) => [SIX_DOF_ELEMENTS[type], count(type)]),
+      ),
+      vertices: build.nodes.length,
+      nodes: build.nodes.length + edgeNodes,
+      dofs: 3 * (build.nodes.length + edgeNodes) + 3 * sixDofNodes.size,
+      maxElementSize,
+      minElementSize,
+    };
+  }
+  if (types.has("CPLANE3")) {
+    const nodes =
+      build.nodes.length + (order === 2 ? edgeCount(build.elements, 3) : 0);
+    return {
+      order,
+      elementType: "CPLANE3",
+      elements: build.elements.length,
+      vertices: build.nodes.length,
+      nodes,
+      dofs: 2 * nodes,
+      maxElementSize,
+      minElementSize,
+    };
+  }
   if (types.has("CTRIA3")) {
-    // A DKT/CST facet is linear whatever order the mesh panel shows.
+    // A shell facet has corner nodes only, whatever order the mesh panel shows.
     const shellNodes = build.nodes.length;
     return {
       order: 1,
@@ -342,15 +478,8 @@ export function buildMeshStats(build) {
       minElementSize,
     };
   }
-  let nodes = build.nodes.length;
-  if (order === 2) {
-    const edges = new Set();
-    for (const { nodeIds: t } of build.elements)
-      for (let i = 0; i < 4; i++)
-        for (let j = i + 1; j < 4; j++)
-          edges.add(t[i] < t[j] ? `${t[i]},${t[j]}` : `${t[j]},${t[i]}`);
-    nodes += edges.size;
-  }
+  const nodes =
+    build.nodes.length + (order === 2 ? edgeCount(build.elements, 4) : 0);
   return {
     order,
     elementType: "CTETRA",

@@ -34,6 +34,7 @@ setup:
     bash scripts/install-tools.sh
     cd web && bun install --frozen-lockfile
     cd web && bun run wasm:fem
+    just fetch-dataset
     cd web && bun run wasm:fetch
 
 # Formatters, linters and type checks for Rust and the web app.
@@ -50,6 +51,14 @@ check-web:
     cd web && bun run lint
     cd web && bun run format:check
 
+# gitleaks over every commit in the checkout: fails on any secret, redacted.
+# Colour off for its git calls: gitleaks 8.30.1 reads no diff from coloured
+# output (color.ui or color.diff = always) and then reports no leaks.
+check-secrets:
+    GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=never \
+        GIT_CONFIG_KEY_1=color.diff GIT_CONFIG_VALUE_1=never \
+        gitleaks git --redact --no-banner --verbose
+
 # clang-tidy on the C++ engine (needs the Emscripten toolchain).
 check-cpp:
     bash scripts/clang-tidy.sh
@@ -65,11 +74,11 @@ test-rust *args:
     cargo test {{ if args == "" { "--workspace" } else { "" } }} "$@"
 
 # TypeScript logic and both WebAssembly modules, without a browser.
-test-web *args: _wasm
+test-web *args: _wasm fetch-dataset
     cd web && bun test --parallel "$@"
 
 # The app in a browser (Playwright builds and serves it).
-test-e2e *args:
+test-e2e *args: fetch-dataset
     cd web && bunx playwright test "$@"
 
 # A failing test does not stop the report: coverage is not a gate.
@@ -79,6 +88,19 @@ coverage:
     cd web && rm -rf .nyc_output coverage
     -cd web && COVERAGE=1 NODE_OPTIONS=--max-old-space-size=6144 bunx playwright test
     cd web && bun run coverage:report
+
+# Example files too large for git, from the Hugging Face dataset pinned in examples/dataset.json.
+fetch-dataset:
+    bun scripts/example-dataset.mjs fetch
+
+# Pin a commit, branch or tag of the dataset (after publishing to it), then fetch.
+pin-dataset revision="main":
+    bun scripts/example-dataset.mjs pin "$1"
+    just fetch-dataset
+
+# Rebuild the dataset's simulations and compare them with the pinned ones.
+check-simulations: _wasm fetch-dataset
+    cd web && bun ../examples/simulations/generate.mjs --check
 
 # The C++ engine (fetched) and the Rust module (built) under web/src/wasm.
 _wasm:

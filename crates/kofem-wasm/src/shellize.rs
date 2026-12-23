@@ -9,13 +9,18 @@
 
 use std::collections::BTreeSet;
 
+use kofem_fem::count_as_f64;
+use kofem_fem::index_as_u32;
 use kofem_shellize::coupled_model::{CoupledModel, ExplicitCoupledModel};
 use kofem_shellize::geometry::Vec3;
+use kofem_shellize::mid_surface::SHELL_BODY_WALL_SHARE;
+use kofem_shellize::walls::{MAX_WALL, MAX_WALL_SLACK};
 use kofem_shellize::{
     build_coupled_model, build_explicit_coupled_model, build_shell_transition_model,
-    detect_curved_walls, extract_thin_wall_shells, shell_body_tets, shell_wall_tets,
-    CouplingOptions, CouplingSet, ExtractOptions, ShellExtraction, ShellizeError, ShellizeMesh,
-    TieCouplingDrop, TieCouplingReport, TieSide, TieSurfaces, Wall,
+    detect_curved_walls, detect_wall_pairs, extract_thin_wall_shells, face_props, shell_body_tets,
+    shell_wall_tets, CouplingKind, CouplingOptions, CouplingSet, ExtractOptions, ShellExtraction,
+    ShellNodeLocator, ShellizeError, ShellizeMesh, TieCouplingDrop, TieCouplingReport, TieSide,
+    TieSurfaces, Wall,
 };
 use wasm_bindgen::prelude::*;
 
@@ -23,17 +28,8 @@ fn to_js(error: &ShellizeError) -> JsError {
     JsError::new(&error.to_string())
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "every index came in as a u32 or was created from one; the module's 4 GB memory \
-              cannot hold 2^32 vertices"
-)]
-fn index_u32(index: usize) -> u32 {
-    index as u32
-}
-
 fn indices(values: impl IntoIterator<Item = usize>) -> Vec<u32> {
-    values.into_iter().map(index_u32).collect()
+    values.into_iter().map(index_as_u32).collect()
 }
 
 fn flat<const N: usize>(groups: &[[usize; N]]) -> Vec<u32> {
@@ -132,7 +128,9 @@ pub struct ShellSet {
 #[wasm_bindgen]
 impl ShellSet {
     /// Rebuild a shell set from its flat form (`wall_normal` holds x,y,z per
-    /// wall); `shell_body` is `undefined` for an empty extraction.
+    /// wall, `wall_curved` 1 for a curved wall and 0 for a planar one,
+    /// `wall_partner` the face opposite the kept one);
+    /// `shell_body` is `undefined` for an empty extraction.
     ///
     /// # Errors
     /// The first malformed array or out-of-range index.
@@ -147,6 +145,8 @@ impl ShellSet {
         wall_normal: &[f64],
         wall_thickness: &[f64],
         wall_body: &[i32],
+        wall_curved: &[u8],
+        wall_partner: &[i32],
         vertices: &[f64],
         triangles: &[u32],
         thicknesses: &[f64],
@@ -157,8 +157,15 @@ impl ShellSet {
         if wall_normal.len() != 3 * count
             || wall_thickness.len() != count
             || wall_body.len() != count
+            || wall_curved.len() != count
+            || wall_partner.len() != count
         {
             return Err(JsError::new("wall arrays disagree on the number of walls"));
+        }
+        if let Some(flag) = wall_curved.iter().find(|&&flag| flag > 1) {
+            return Err(JsError::new(&format!(
+                "wall curved flag must be 0 or 1, got {flag}"
+            )));
         }
         let walls = (0..count)
             .map(|i| Wall {
@@ -170,6 +177,8 @@ impl ShellSet {
                 ],
                 thickness: wall_thickness[i],
                 body: wall_body[i],
+                curved: wall_curved[i] == 1,
+                partner: wall_partner[i],
             })
             .collect();
         let shells = ShellExtraction::from_parts(
@@ -223,6 +232,22 @@ impl ShellSet {
         self.shells.walls.iter().map(|wall| wall.body).collect()
     }
 
+    #[wasm_bindgen(getter, js_name = wallPartner)]
+    #[must_use]
+    pub fn wall_partner(&self) -> Vec<i32> {
+        self.shells.walls.iter().map(|wall| wall.partner).collect()
+    }
+
+    #[wasm_bindgen(getter, js_name = wallCurved)]
+    #[must_use]
+    pub fn wall_curved(&self) -> Vec<u8> {
+        self.shells
+            .walls
+            .iter()
+            .map(|wall| u8::from(wall.curved))
+            .collect()
+    }
+
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn vertices(&self) -> Vec<f64> {
@@ -254,9 +279,39 @@ impl ShellSet {
     }
 }
 
+/// The thickest wall that counts as thin for a body marked Shell:
+/// `max(maxWall, bodyShare × the body's bounding-box diagonal) × (1 + slack)`. The engine's
+/// CAD mid-surface (KOF-498) takes the same rule, so the app passes it these
+/// numbers rather than keeping its own.
+#[wasm_bindgen]
+pub struct ThinWallRule {
+    max_wall: f64,
+    body_share: f64,
+    slack: f64,
+}
+
+getters!(ThinWallRule {
+    "maxWall" => max_wall: f64,
+    "bodyShare" => body_share: f64,
+    "slack" => slack: f64,
+});
+
+/// The thin-wall rule of [`extract_thin_wall_shells`] for bodies marked Shell.
+#[wasm_bindgen(js_name = shellThinWallRule)]
+#[must_use]
+pub fn shell_thin_wall_rule() -> ThinWallRule {
+    ThinWallRule {
+        max_wall: MAX_WALL,
+        body_share: SHELL_BODY_WALL_SHARE,
+        slack: MAX_WALL_SLACK,
+    }
+}
+
 /// Detect the thin walls and collapse them to a mid-surface. `shell_body_ids`
 /// names the bodies marked Shell (`undefined` lets the largest wall's body
 /// win); the result's `shellBody` is `undefined` when no wall was found.
+/// `max_wall` is the thickest wall in mm ([`shell_thin_wall_rule`] reports the
+/// app's).
 ///
 /// # Errors
 /// An internal inconsistency in the wall bookkeeping.
@@ -277,8 +332,8 @@ pub fn extract_shells(
     Ok(ShellSet { shells })
 }
 
-/// Curved thin walls (a tube, a sheet-metal bend), one entry per wall:
-/// measurement for the linear thin-wall check, not idealised as shells.
+/// Curved thin walls (a tube, a sheet-metal bend), one entry per wall, as the
+/// linear thin-wall check measures them.
 #[wasm_bindgen]
 pub struct CurvedWallSet {
     face: Vec<i32>,
@@ -294,7 +349,42 @@ getters!(CurvedWallSet {
     "body" => body: Vec<i32>,
 });
 
-/// The curved thin walls of every body, no thicker than `max_wall`.
+/// Planar thin walls (opposite planar face pairs), one entry per wall: the
+/// kept face, the face opposite it, the kept face's unit normal (x, y, z per
+/// wall), the thickness and the body, as the linear thin-wall check measures
+/// them. Detection only, so it never refuses a body.
+#[wasm_bindgen]
+pub struct PlanarWallSet {
+    keep: Vec<i32>,
+    partner: Vec<i32>,
+    normal: Vec<f64>,
+    thickness: Vec<f64>,
+    body: Vec<i32>,
+}
+
+getters!(PlanarWallSet {
+    "keep" => keep: Vec<i32>,
+    "partner" => partner: Vec<i32>,
+    "normal" => normal: Vec<f64>,
+    "thickness" => thickness: Vec<f64>,
+    "body" => body: Vec<i32>,
+});
+
+/// The planar thin walls of every body, no thicker than `max_wall` in mm.
+#[wasm_bindgen(js_name = detectPlanarWalls)]
+#[must_use]
+pub fn planar_walls(mesh: &ShellizeInput, max_wall: f64) -> PlanarWallSet {
+    let walls = detect_wall_pairs(&mesh.mesh, &face_props(&mesh.mesh), max_wall);
+    PlanarWallSet {
+        keep: walls.iter().map(|wall| wall.keep).collect(),
+        partner: walls.iter().map(|wall| wall.partner).collect(),
+        normal: walls.iter().flat_map(|wall| wall.normal).collect(),
+        thickness: walls.iter().map(|wall| wall.thickness).collect(),
+        body: walls.iter().map(|wall| wall.body).collect(),
+    }
+}
+
+/// The curved thin walls of every body, no thicker than `max_wall` in mm.
 #[wasm_bindgen(js_name = detectCurvedWalls)]
 #[must_use]
 pub fn curved_walls(mesh: &ShellizeInput, max_wall: f64) -> CurvedWallSet {
@@ -366,9 +456,16 @@ fn split_csr(
 
 #[wasm_bindgen]
 impl CouplingInput {
+    /// `separate_bodies` are the bodies the shells must not join
+    /// (`CouplingOptions::separate_bodies`).
+    ///
     /// # Errors
     /// Malformed CSR offsets, or tie arrays of different lengths.
     #[wasm_bindgen(constructor)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen constructor takes flat typed arrays, one per field"
+    )]
     pub fn new(
         tie_names: Vec<String>,
         tie_vertices_a: &[u32],
@@ -377,6 +474,7 @@ impl CouplingInput {
         tie_offsets_b: &[u32],
         tie_max_separation: &[f64],
         reference_points: &[u32],
+        separate_bodies: &[i32],
     ) -> Result<CouplingInput, JsError> {
         let surfaces_a = split_csr(tie_vertices_a, tie_offsets_a, "tie surface A")?;
         let surfaces_b = split_csr(tie_vertices_b, tie_offsets_b, "tie surface B")?;
@@ -409,6 +507,7 @@ impl CouplingInput {
                     .iter()
                     .map(|&vertex| vertex as usize)
                     .collect(),
+                separate_bodies: separate_bodies.to_vec(),
                 ..CouplingOptions::default()
             },
         })
@@ -439,7 +538,88 @@ impl From<&CouplingSet> for CouplingArrays {
     }
 }
 
-/// What each tie connection contributed, one entry per connection. A drop is
+/// A coupling set on its own, as `dropCouplingsOnFixedNodes` returns it.
+#[wasm_bindgen]
+pub struct CouplingSetResult {
+    coupling: CouplingArrays,
+}
+
+#[wasm_bindgen]
+impl CouplingSetResult {
+    #[wasm_bindgen(getter, js_name = couplingRef)]
+    #[must_use]
+    pub fn coupling_ref(&self) -> Vec<u32> {
+        self.coupling.reference.clone()
+    }
+    #[wasm_bindgen(getter, js_name = couplingOffsets)]
+    #[must_use]
+    pub fn coupling_offsets(&self) -> Vec<u32> {
+        self.coupling.offsets.clone()
+    }
+    #[wasm_bindgen(getter, js_name = couplingSolid)]
+    #[must_use]
+    pub fn coupling_solid(&self) -> Vec<u32> {
+        self.coupling.partner.clone()
+    }
+    #[wasm_bindgen(getter, js_name = couplingMpc)]
+    #[must_use]
+    pub fn coupling_mpc(&self) -> Vec<i32> {
+        self.coupling.kind.clone()
+    }
+    #[wasm_bindgen(getter, js_name = couplingWeights)]
+    #[must_use]
+    pub fn coupling_weights(&self) -> Vec<f64> {
+        self.coupling.weights.clone()
+    }
+    #[wasm_bindgen(getter, js_name = couplingDofMask)]
+    #[must_use]
+    pub fn coupling_dof_mask(&self) -> Vec<u32> {
+        self.coupling.dof_mask.clone()
+    }
+}
+
+/// The coupling set `reference`/`offsets`/`partner` with per-reference `kind`
+/// codes and `dof_mask`s and per-partner `weights`, without the couplings that
+/// a fixed DOF (numbered 6·node + component) conflicts with
+/// ([`CouplingSet::drop_on_fixed_nodes`]).
+///
+/// # Errors
+/// An unknown kind code, arrays that break the CSR layout, or a fixed
+/// footprint node.
+#[wasm_bindgen(js_name = dropCouplingsOnFixedNodes)]
+pub fn drop_couplings_on_fixed_nodes(
+    reference: &[u32],
+    offsets: &[u32],
+    partner: &[u32],
+    kind: &[i32],
+    weights: &[f64],
+    dof_mask: &[u32],
+    fixed_dofs: &[u32],
+) -> Result<CouplingSetResult, JsError> {
+    let as_indices = |values: &[u32]| values.iter().map(|&value| value as usize).collect();
+    let set = CouplingSet {
+        reference: as_indices(reference),
+        offsets: as_indices(offsets),
+        partner: as_indices(partner),
+        kind: kind
+            .iter()
+            .map(|&code| CouplingKind::from_code(code))
+            .collect::<Result<_, _>>()
+            .map_err(|error| to_js(&error))?,
+        weights: weights.to_vec(),
+        dof_mask: dof_mask.to_vec(),
+    };
+    set.validate().map_err(|error| to_js(&error))?;
+    let kept = set
+        .drop_on_fixed_nodes(fixed_dofs)
+        .map_err(|error| to_js(&error))?;
+    Ok(CouplingSetResult {
+        coupling: CouplingArrays::from(&kept),
+    })
+}
+
+/// What each tie connection contributed, one entry per connection, with the
+/// count of picked vertices it could not reach (no node in the pool). A drop is
 /// encoded as its kind (`""` when the tie coupled), its surface side (`""`
 /// unless the kind is `no-pool-nodes`) and three numbers whose meaning follows
 /// the kind: out-of-reach (searched, 0, 0), beyond-search-distance (gap,
@@ -451,6 +631,7 @@ struct TieReports {
     coupled: Vec<u32>,
     partners: Vec<u32>,
     shared: Vec<u32>,
+    unmapped: Vec<u32>,
     gap: Vec<f64>,
     drop_kind: Vec<String>,
     drop_side: Vec<String>,
@@ -458,10 +639,6 @@ struct TieReports {
     problems: Vec<String>,
 }
 
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "a reference count far below 2^52, carried as a float in a mixed array"
-)]
 fn drop_wire(drop: Option<TieCouplingDrop>) -> (&'static str, &'static str, [f64; 3]) {
     match drop {
         None => ("", "", [0.0; 3]),
@@ -481,7 +658,7 @@ fn drop_wire(drop: Option<TieCouplingDrop>) -> (&'static str, &'static str, [f64
             ("beyond-search-distance", "", [gap, reach, 0.0])
         }
         Some(TieCouplingDrop::TooFewPartners { refs, radius }) => {
-            ("too-few-partners", "", [refs as f64, radius, 0.0])
+            ("too-few-partners", "", [count_as_f64(refs), radius, 0.0])
         }
     }
 }
@@ -492,9 +669,10 @@ impl From<&[TieCouplingReport]> for TieReports {
         for report in reports {
             let (kind, side, values) = drop_wire(report.drop);
             wire.names.push(report.name.clone());
-            wire.coupled.push(index_u32(report.coupled));
-            wire.partners.push(index_u32(report.partners));
-            wire.shared.push(index_u32(report.shared));
+            wire.coupled.push(index_as_u32(report.coupled));
+            wire.partners.push(index_as_u32(report.partners));
+            wire.shared.push(index_as_u32(report.shared));
+            wire.unmapped.push(index_as_u32(report.unmapped));
             wire.gap.push(report.gap);
             wire.drop_kind.push(kind.to_owned());
             wire.drop_side.push(side.to_owned());
@@ -558,6 +736,12 @@ macro_rules! coupling_and_tie_getters {
             #[must_use]
             pub fn tie_shared(&self) -> Vec<u32> {
                 self.ties.shared.clone()
+            }
+            /// Picked vertices of each tie with no node in the solved model.
+            #[wasm_bindgen(getter, js_name = tieUnmapped)]
+            #[must_use]
+            pub fn tie_unmapped(&self) -> Vec<u32> {
+                self.ties.unmapped.clone()
             }
             #[wasm_bindgen(getter, js_name = tieGap)]
             #[must_use]
@@ -761,4 +945,28 @@ pub fn explicit_coupled_model(
     )
     .map_err(|error| to_js(&error))?;
     Ok(ExplicitCoupledResult::from(&model))
+}
+
+// ── Nearest mid-surface node ──────────────────────────────────────────────────
+
+/// The mid-surface node nearest each query point, by index into `vertices`:
+/// where a Shell body's supports, loads and results move between its solid
+/// nodes and its shell. `vertices` holds x, y, z per mid-surface node,
+/// `triangles` three node indices per facet, `queries` x, y, z per point.
+///
+/// # Errors
+/// A malformed or non-finite array, a facet naming a missing node, or a
+/// mid-surface with no node or no facet.
+#[wasm_bindgen(js_name = nearestShellNodes)]
+pub fn nearest_shell_nodes(
+    vertices: &[f64],
+    triangles: &[u32],
+    queries: &[f64],
+) -> Result<Vec<u32>, JsError> {
+    let locator =
+        ShellNodeLocator::from_flat(vertices, triangles).map_err(|error| to_js(&error))?;
+    let nearest = locator
+        .nearest_to_each(queries)
+        .map_err(|error| to_js(&error))?;
+    Ok(indices(nearest))
 }

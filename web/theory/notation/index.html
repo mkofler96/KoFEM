@@ -198,7 +198,7 @@
       .docs-group {
         margin: 14px 0 0;
       }
-      .docs-group summary {
+      .docs-group > summary {
         position: relative;
         list-style: none;
         cursor: pointer;
@@ -207,30 +207,36 @@
         font-weight: 600;
         color: var(--text);
       }
-      .docs-group summary::-webkit-details-marker {
+      .docs-group > summary::-webkit-details-marker {
         display: none;
       }
-      .docs-group summary::before {
+      .docs-group > summary::before {
         content: "";
         position: absolute;
         left: 10px;
-        top: 13px;
+        top: 50%;
         width: 6px;
         height: 6px;
         border-right: 1.5px solid var(--muted);
         border-bottom: 1.5px solid var(--muted);
-        transform: rotate(-45deg);
+        transform: translateY(-50%) rotate(-45deg);
         transition: transform 0.15s;
       }
-      .docs-group[open] summary::before {
-        transform: rotate(45deg);
-        top: 11px;
+      .docs-group[open] > summary::before {
+        transform: translateY(-50%) rotate(45deg);
       }
-      .docs-group summary:hover {
+      .docs-group > summary:hover {
         background: var(--panel);
       }
       .docs-group ul {
         margin: 2px 0 6px 16px;
+      }
+      .docs-group .docs-group {
+        margin: 0 0 0 16px;
+      }
+      .docs-group .docs-group > summary {
+        font-weight: 500;
+        color: var(--body);
       }
       .docs-toc {
         font-size: 13.5px;
@@ -252,7 +258,7 @@
         margin: 0 0 24px;
         font-size: 15px;
       }
-      .docs-menu summary {
+      .docs-menu > summary {
         padding: 9px 14px;
         color: var(--text);
         font-weight: 500;
@@ -561,14 +567,9 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
+      .dash {
+        width: 16px;
+        border-top: 2px dashed var(--muted);
       }
       figure.chart picture.conv img {
         max-width: 560px;
@@ -631,15 +632,15 @@
         border-radius: 8px;
         margin-bottom: 10px;
       }
-      .examples h3 {
+      .examples :is(h3, h4) {
         font-size: 16.5px;
         margin: 0 0 4px;
       }
-      main .examples h3 a {
+      main .examples :is(h3, h4) a {
         color: var(--text);
         text-decoration: none;
       }
-      .examples h3 a:hover {
+      .examples :is(h3, h4) a:hover {
         color: var(--accent);
       }
       .examples p {
@@ -723,11 +724,7 @@
           color: var(--muted);
         }
         figure.diagram {
-          overflow-x: auto;
           padding: 10px 8px 8px;
-        }
-        figure.diagram > picture.fig img {
-          min-width: 540px;
         }
       }
     </style>
@@ -747,10 +744,13 @@
       <nav class="site-links" aria-label="Main navigation">
         <a href="/examples/">Examples</a>
         <a href="/theory/" aria-current="page">Theory</a>
+        <a href="/notes/">Notes</a>
         <details class="site-more">
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -761,7 +761,7 @@
         <a class="site-github" href="https://github.com/mkofler96/KoFEM" target="_blank" rel="noopener" aria-label="KoFEM on GitHub">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.37.5 0 5.78 0 12.29c0 5.2 3.44 9.6 8.21 11.16.6.11.82-.25.82-.56 0-.28-.01-1.02-.02-2-3.34.71-4.04-1.58-4.04-1.58-.55-1.37-1.34-1.74-1.34-1.74-1.08-.72.08-.71.08-.71 1.2.08 1.83 1.21 1.83 1.21 1.07 1.79 2.81 1.27 3.5.97.11-.76.42-1.27.76-1.56-2.67-.3-5.47-1.3-5.47-5.78 0-1.28.47-2.32 1.24-3.14-.12-.3-.54-1.52.12-3.16 0 0 1.01-.32 3.3 1.2a11.6 11.6 0 0 1 6 0c2.29-1.52 3.3-1.2 3.3-1.2.66 1.64.24 2.86.12 3.16.77.82 1.24 1.86 1.24 3.14 0 4.49-2.81 5.47-5.49 5.76.43.36.81 1.08.81 2.18 0 1.58-.01 2.85-.01 3.24 0 .31.22.68.83.56A12.02 12.02 0 0 0 24 12.29C24 5.78 18.63.5 12 .5z"></path></svg>
         </a>
-        <a class="site-launch" href="/app/">Start Solver <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M3 9 9 3M3 3h6v6"></path></svg></a>
+        <a class="site-launch" href="/app/">Start Solver</a>
       </nav>
     </header>
     <div class="docs theory-docs">
@@ -771,15 +771,17 @@
     </details><details class="docs-group" open>
       <summary>Notation and operators</summary><ul><li><a href="/theory/notation/" aria-current="page">Notation</a></li><li><a href="/theory/operators/gradient-divergence/">Gradient and divergence</a></li><li><a href="/theory/operators/tensor-products/">Tensor products and contractions</a></li><li><a href="/theory/operators/integration-by-parts/">Integration and the weak form</a></li><li><a href="/theory/operators/reference-mapping/">Reference elements and Jacobians</a></li></ul>
     </details><details class="docs-group">
-      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li></ul>
+      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
-      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
+      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
       <summary>Verification</summary><ul><li><a href="/theory/verification/axial-bar/">Axial-bar verification</a></li><li><a href="/theory/verification/strategy/">Verification strategy</a></li></ul>
     </details><details class="docs-group">
       <summary>Shells</summary><ul><li><a href="/theory/shells/formulation/">Shell formulation</a></li><li><a href="/theory/shells/solid-coupling/">Solid–shell coupling</a></li></ul>
+    </details><details class="docs-group">
+      <summary>Beams</summary><ul><li><a href="/theory/beams/formulation/">Beams</a></li></ul>
     </details><details class="docs-group">
       <summary>Optimization</summary><ul><li><a href="/theory/optimization/simp/">SIMP</a></li><li><a href="/theory/optimization/constraints-and-convergence/">Constraints and convergence</a></li><li><a href="/theory/optimization/interpreting-designs/">Interpreting optimized designs</a></li></ul>
     </details></nav>
@@ -791,15 +793,17 @@
     </details><details class="docs-group" open>
       <summary>Notation and operators</summary><ul><li><a href="/theory/notation/" aria-current="page">Notation</a></li><li><a href="/theory/operators/gradient-divergence/">Gradient and divergence</a></li><li><a href="/theory/operators/tensor-products/">Tensor products and contractions</a></li><li><a href="/theory/operators/integration-by-parts/">Integration and the weak form</a></li><li><a href="/theory/operators/reference-mapping/">Reference elements and Jacobians</a></li></ul>
     </details><details class="docs-group">
-      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li></ul>
+      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
-      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li></ul>
+      <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/symmetry/">Symmetry conditions</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li><li><a href="/theory/numerical-methods/bodies-held-by-contact/">Bodies held only by contact</a></li></ul>
     </details><details class="docs-group">
-      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
+      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
       <summary>Verification</summary><ul><li><a href="/theory/verification/axial-bar/">Axial-bar verification</a></li><li><a href="/theory/verification/strategy/">Verification strategy</a></li></ul>
     </details><details class="docs-group">
       <summary>Shells</summary><ul><li><a href="/theory/shells/formulation/">Shell formulation</a></li><li><a href="/theory/shells/solid-coupling/">Solid–shell coupling</a></li></ul>
+    </details><details class="docs-group">
+      <summary>Beams</summary><ul><li><a href="/theory/beams/formulation/">Beams</a></li></ul>
     </details><details class="docs-group">
       <summary>Optimization</summary><ul><li><a href="/theory/optimization/simp/">SIMP</a></li><li><a href="/theory/optimization/constraints-and-convergence/">Constraints and convergence</a></li><li><a href="/theory/optimization/interpreting-designs/">Interpreting optimized designs</a></li></ul>
     </details></nav>
@@ -889,7 +893,7 @@
     <div class="table-wrap" tabindex="0" role="region" aria-label="Shell quantities; scroll horizontally if needed">
     <table class="notation-table"><caption>Shell quantities</caption>
       <thead><tr><th scope="col">Symbol</th><th scope="col">Meaning and type</th><th scope="col">Units</th></tr></thead>
-      <tbody><tr id="shell-thickness"><th scope="row"><math><mi>t</mi></math></th><td>Positive section thickness; it may vary per facet. Membrane stiffness scales with thickness and bending stiffness with its cube.</td><td>mm</td></tr><tr id="shell-rotation"><th scope="row"><math><mi>θ</mi></math></th><td>Small rotation vector, with three coefficients per shell node. Local <math><msub><mi>θ</mi><mi>x</mi></msub><mo>,</mo><msub><mi>θ</mi><mi>y</mi></msub></math> describe bending; <math><msub><mi>θ</mi><mi>z</mi></msub></math> is the numerically stabilized drilling rotation about the facet normal. Rotation components and force moments use the right-hand rule.</td><td>rad (1)</td></tr><tr id="shell-curvature"><th scope="row"><math><mi>κ</mi></math></th><td>Three-component engineering curvature vector, ordered <span class="math-nowrap"><math><mi>x</mi><mi>x</mi><mo>,</mo><mi>y</mi><mi>y</mi><mo>,</mo><mi>x</mi><mi>y</mi></math>;</span> the last component includes both twisting derivatives. In the centred section law <math><mi>ε</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>z</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>=</mo></math>​<span class="math-nowrap"><math><msub><mi>ε</mi><mi>m</mi></msub><mo>+</mo><mi>z</mi><mi>κ</mi></math>,</span> <math><msub><mi>ε</mi><mi>m</mi></msub></math> is membrane engineering strain.</td><td>1/mm</td></tr><tr id="shell-force-resultant"><th scope="row"><math><mi>n</mi></math></th><td>Local three-component in-plane force resultant <math><mi>n</mi><mo>=</mo></math>​<span class="math-nowrap"><math><msubsup><mo largeop="true">∫</mo><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mi>t</mi><mo lspace="0" rspace="0">/</mo><mn>2</mn></mrow><mrow><mi>t</mi><mo lspace="0" rspace="0">/</mo><mn>2</mn></mrow></msubsup><msub><mi>σ</mi><mi>p</mi></msub><mspace width="0.17em"/><mi>d</mi><mi>z</mi></math>,</span> ordered <span class="math-nowrap"><math><mi>x</mi><mi>x</mi><mo>,</mo><mi>y</mi><mi>y</mi><mo>,</mo><mi>x</mi><mi>y</mi></math>.</span> Here <math><msub><mi>σ</mi><mi>p</mi></msub></math> is plane-stress vector <span class="math-nowrap"><math><mo stretchy="false" lspace="0" rspace="0">(</mo><msub><mi>σ</mi><mrow><mi>x</mi><mi>x</mi></mrow></msub><mo>,</mo><msub><mi>σ</mi><mrow><mi>y</mi><mi>y</mi></mrow></msub><mo>,</mo><msub><mi>τ</mi><mrow><mi>x</mi><mi>y</mi></mrow></msub><mo stretchy="false" lspace="0" rspace="0">)</mo></math>.</span> Lowercase <math><mi>n</mi></math> is a section resultant, distinct from the bold boundary normal.</td><td>N/mm</td></tr><tr id="shell-moment-resultant"><th scope="row"><math><mi>m</mi></math></th><td>Local moment resultant per unit length <math><mi>m</mi><mo>=</mo></math>​<span class="math-nowrap"><math><msubsup><mo largeop="true">∫</mo><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mi>t</mi><mo lspace="0" rspace="0">/</mo><mn>2</mn></mrow><mrow><mi>t</mi><mo lspace="0" rspace="0">/</mo><mn>2</mn></mrow></msubsup><mi>z</mi><msub><mi>σ</mi><mi>p</mi></msub><mspace width="0.17em"/><mi>d</mi><mi>z</mi></math>,</span> in the same order. Its sign depends on the facet normal and thickness coordinate. A total nodal moment instead has units N·mm and is work-conjugate to a rotation.</td><td>N·mm/mm</td></tr></tbody>
+      <tbody><tr id="shell-thickness"><th scope="row"><math><mi>t</mi></math></th><td>Positive section thickness; it may vary per facet. Membrane stiffness scales with thickness and bending stiffness with its cube.</td><td>mm</td></tr><tr id="shell-rotation"><th scope="row"><math><mi>θ</mi></math></th><td>Small rotation vector, with three coefficients per shell node. Local <math><msub><mi>θ</mi><mi>x</mi></msub><mo>,</mo><msub><mi>θ</mi><mi>y</mi></msub></math> describe bending; <math><msub><mi>θ</mi><mi>z</mi></msub></math> is the drilling rotation, the membrane's in-plane rotation about the surface normal. Rotation components and force moments use the right-hand rule.</td><td>rad (1)</td></tr><tr id="shell-curvature"><th scope="row"><math><mi>κ</mi></math></th><td>Three-component engineering curvature vector, ordered <span class="math-nowrap"><math><mi>x</mi><mi>x</mi><mo>,</mo><mi>y</mi><mi>y</mi><mo>,</mo><mi>x</mi><mi>y</mi></math>;</span> the last component includes both twisting derivatives. In the centred section law <math><mi>ε</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>z</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>=</mo></math>​<span class="math-nowrap"><math><msub><mi>ε</mi><mi>m</mi></msub><mo>+</mo><mi>z</mi><mi>κ</mi></math>,</span> <math><msub><mi>ε</mi><mi>m</mi></msub></math> is membrane engineering strain.</td><td>1/mm</td></tr><tr id="shell-force-resultant"><th scope="row"><math><mi>n</mi></math></th><td>Local three-component in-plane force resultant <math><mi>n</mi><mo>=</mo></math>​<span class="math-nowrap"><math><msubsup><mo largeop="true">∫</mo><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mi>t</mi><mo lspace="0" rspace="0">/</mo><mn>2</mn></mrow><mrow><mi>t</mi><mo lspace="0" rspace="0">/</mo><mn>2</mn></mrow></msubsup><msub><mi>σ</mi><mi>p</mi></msub><mspace width="0.17em"/><mi>d</mi><mi>z</mi></math>,</span> ordered <span class="math-nowrap"><math><mi>x</mi><mi>x</mi><mo>,</mo><mi>y</mi><mi>y</mi><mo>,</mo><mi>x</mi><mi>y</mi></math>.</span> Here <math><msub><mi>σ</mi><mi>p</mi></msub></math> is plane-stress vector <span class="math-nowrap"><math><mo stretchy="false" lspace="0" rspace="0">(</mo><msub><mi>σ</mi><mrow><mi>x</mi><mi>x</mi></mrow></msub><mo>,</mo><msub><mi>σ</mi><mrow><mi>y</mi><mi>y</mi></mrow></msub><mo>,</mo><msub><mi>τ</mi><mrow><mi>x</mi><mi>y</mi></mrow></msub><mo stretchy="false" lspace="0" rspace="0">)</mo></math>.</span> Lowercase <math><mi>n</mi></math> is a section resultant, distinct from the bold boundary normal.</td><td>N/mm</td></tr><tr id="shell-moment-resultant"><th scope="row"><math><mi>m</mi></math></th><td>Local moment resultant per unit length <math><mi>m</mi><mo>=</mo></math>​<span class="math-nowrap"><math><msubsup><mo largeop="true">∫</mo><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mi>t</mi><mo lspace="0" rspace="0">/</mo><mn>2</mn></mrow><mrow><mi>t</mi><mo lspace="0" rspace="0">/</mo><mn>2</mn></mrow></msubsup><mi>z</mi><msub><mi>σ</mi><mi>p</mi></msub><mspace width="0.17em"/><mi>d</mi><mi>z</mi></math>,</span> in the same order. Its sign depends on the facet normal and thickness coordinate. A total nodal moment instead has units N·mm and is work-conjugate to a rotation.</td><td>N·mm/mm</td></tr></tbody>
     </table></div>
     <p>Resultants above explain the section law; the current static output
       returns translations and surface-maximum von Mises, not separate
@@ -993,13 +997,13 @@
       component as <span class="math-nowrap"><math><msub><mi>σ</mi><mrow><mi>x</mi><mi>y</mi></mrow></msub></math>.</span> Local shell axes follow the facet, not global <span class="math-nowrap"><math><mi>x</mi><mo>,</mo><mi>y</mi><mo>,</mo><mi>z</mi></math>.</span></p>
     <p>Von Mises stress uses the deviatoric tensor <math><msub><mi>s</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><msub><mi>σ</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>−</mo><mi mathvariant="normal">tr</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>σ</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><msub><mi>δ</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo lspace="0" rspace="0">/</mo><mn>3</mn></math>:</span></p>
     <div class="equation" tabindex="0" role="region" aria-label="Von Mises stress is the square root of three halves times the double contraction of deviatoric stress; scroll horizontally if needed"><math display="block"><msub><mi>σ</mi><mrow><mi mathvariant="normal">vm</mi></mrow></msub><mo>=</mo><msqrt><mrow><mfrac><mrow><mn>3</mn></mrow><mrow><mn>2</mn></mrow></mfrac><msub><mi>s</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><msub><mi>s</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow></msqrt><mo lspace="0" rspace="0">.</mo></math></div>
-    <p>The solid output samples it at each element centre. Shell output takes
+    <p>The solid output takes it at each element corner, from that corner’s tensor. Shell output takes
       the greater value at the two surfaces, including membrane and bending.
       Coupled output keeps separate solid and shell element values. Smoothed
       viewport colours are derived values, not additional solved unknowns.</p>
 
     <h2 id="kofem-units">KoFEM units and a dimensional check</h2>
-    <p>At the reviewed revision, the app labels and defaults use mm for length,
+    <p>When reviewed, the app labels and defaults use mm for length,
       displacement and shell thickness; N for force; N·mm for moment; and
       MPa (N/mm²) for Young’s modulus, pressure and stress. Mass density is
       labelled tonne/mm³. Default steel has <math><mi>E</mi><mo>=</mo></math>​<span class="math-nowrap"><math><mn>210000</mn><mtext> MPa</mtext></math>,</span> <math><mi>ν</mi><mo>=</mo></math>​<math><mn>0.3</mn></math> and
@@ -1064,28 +1068,27 @@
     </ul>
 
     <h2 id="references">Sources and further reading</h2>
-    <p>Product conventions reviewed on 2 November 2026 at
-      <a href="https://github.com/mkofler96/KoFEM/tree/141be83ea768df22cd7471409fb0f389d6de502f"><code>141be83ea768df22cd7471409fb0f389d6de502f</code></a>.
-      Solver sources link the Rust module at a later revision.
+    <p>Product conventions reviewed on 2 November 2026.
+      The source links show the code this site was built from.
       These sources establish storage, unit and sign conventions; they do not
       establish the accuracy of every model or stress concentration.</p>
     <ol class="refs">
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/141be83ea768df22cd7471409fb0f389d6de502f/web/src/store/materialSlice.ts">Material defaults</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/141be83ea768df22cd7471409fb0f389d6de502f/web/src/components/panel/MaterialsPanel.tsx">material input labels</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/141be83ea768df22cd7471409fb0f389d6de502f/web/src/store/boundaryGroups.ts">load quantities</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/141be83ea768df22cd7471409fb0f389d6de502f/web/src/lib/resultField.ts">result units and averaging</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/materialSlice.ts">Material defaults</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/panel/MaterialsPanel.tsx">material input labels</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/boundaryGroups.ts">load quantities</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/resultField.ts">result units and averaging</a>.</li>
       <li>Payloads:
-        <a href="https://github.com/mkofler96/KoFEM/blob/141be83ea768df22cd7471409fb0f389d6de502f/web/src/lib/solveMeshPacking.ts">solid coordinates and materials</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/141be83ea768df22cd7471409fb0f389d6de502f/web/src/lib/solve/shell.ts">shell</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/141be83ea768df22cd7471409fb0f389d6de502f/web/src/lib/solve/coupled.ts">coupled</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/141be83ea768df22cd7471409fb0f389d6de502f/web/src/lib/coupledMaterials.ts">coupled materials</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/stress.rs#L59">Solid strain, stress and results</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/surface.rs#L4">solid pressure and traction</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/shell/element.rs#L26">shell strain and local axes</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/141be83ea768df22cd7471409fb0f389d6de502f/web/src/lib/solveLoads.ts">shell pressure orientation</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/shell/stress.rs#L20">shell outputs</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-wasm/src/mixed.rs#L228">coupled outputs</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/topology/stress.rs#L29">six-component stress order</a>.</li>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solveMeshPacking.ts">solid coordinates and materials</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/shell.ts">shell</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/coupled.ts">coupled</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/coupledMaterials.ts">coupled materials</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#__KOFEM_LINE_OF__pub%20fn%20von_mises(mesh%3A">Solid strain, stress and results</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#__KOFEM_LINE_OF__%2F%2F!%20Surface%20loads">solid pressure and traction</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/element.rs#__KOFEM_LINE_OF__%2F%2F%2F%20Local%20orthonormal">shell strain and local axes</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solveLoads.ts">shell pressure orientation</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/stress.rs#__KOFEM_LINE_OF__pub%20fn%20shell_von_mises(mesh%3A">shell outputs</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-wasm/src/mixed.rs#__KOFEM_LINE_OF__%23%5Bwasm_bindgen(js_name%20%3D%20vonMisesTets)%5D">coupled outputs</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/stress.rs#__KOFEM_LINE_OF__%2F%2F%2F%20Voigt%20components%3A">six-component stress order</a>.</li>
       <li>Bathe, <cite>Finite Element Procedures</cite> (1996), continuum mechanics
         and displacement-based finite element formulations.</li>
       <li><a href="/theory/foundations/consistent-units/#references">Consistent-unit references</a>,
@@ -1103,7 +1106,10 @@
         <a href="/">Home</a>
         <a href="/examples/">Examples</a>
         <a href="/theory/">Theory</a>
+        <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

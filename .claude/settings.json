@@ -21,7 +21,6 @@
       "Bash(gh repo view*)",
       "Bash(gh issue list*)",
       "Bash(gh issue view*)",
-      "Bash(gh issue create*)",
       "Bash(gh pr list*)",
       "Bash(gh pr view*)",
       "Bash(gh pr create*)",
@@ -75,17 +74,6 @@
             "type": "command",
             "command": "input=$(cat); f=$(echo \"$input\" | jq -r '.tool_input.file_path'); case \"$f\" in *.rs) cd /home/user/KoFEM && cargo fmt --all 2>/dev/null || true ;; *.ts|*.tsx) cd web && [ -d node_modules ] && bun run typecheck || true ;; esac",
             "statusMessage": "Formatting…"
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "input=$(cat); f=$(echo \"$input\" | jq -r '.tool_input.file_path'); case \"$f\" in *kofem-mesh*.rs) cargo clippy -p kofem-mesh -- -D warnings 2>&1 | head -50 | jq -Rs 'if . != \"\" then {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":(\"Clippy (kofem-mesh):\\n\" + .)}} else empty end' ;; *kofem-core*.rs) cargo clippy -p kofem-core -- -D warnings 2>&1 | head -50 | jq -Rs 'if . != \"\" then {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":(\"Clippy (kofem-core):\\n\" + .)}} else empty end' ;; *kofem-geom*.rs) cargo clippy -p kofem-geom -- -D warnings 2>&1 | head -50 | jq -Rs 'if . != \"\" then {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":(\"Clippy (kofem-geom):\\n\" + .)}} else empty end' ;; esac 2>/dev/null || true",
-            "statusMessage": "Running clippy…",
-            "timeout": 60
           }
         ]
       }

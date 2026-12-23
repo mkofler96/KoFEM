@@ -27,17 +27,25 @@ the Evidence, and judge the risk from Merge Danger, before opening the diff.
 3. Make the change, then run the repo checks for the areas you touched
    (`AGENTS.md` → Build and checks). Re-run the step-2 test and save the green
    output.
-4. **UI changes: screenshots before the PR, not after review.** If a user can
-   see the change, take before/after screenshots with Playwright (the `run`
-   skill, or `web/tests/*.spec.ts` patterns) at desktop and phone width (about
-   1440 and 390 px). Take the "before" from `develop`. Upload them to the
-   Linear issue's evidence comment, editing one comment in place. GitHub does
-   not always accept images, so Linear is the record: the PR links to that
-   comment and needs no images of its own. Look at each screenshot; they have
-   found layout bugs that the tests did not.
+4. **Build the review HTML before the PR, not after review.** Every PR gets
+   one self-contained, static HTML page with its evidence, published as the
+   PR's `Review` artifact (the pull request's **Artifacts** tab). See
+   [Review HTML](#review-html). If a user can see the change, it must hold
+   before/after screenshots taken with Playwright (the `run` skill, or
+   `web/tests/*.spec.ts` patterns) at desktop and phone width (about 1440
+   and 390 px), the "before" from `develop`. Look at each screenshot; they
+   have found layout bugs that the tests did not.
 5. Write the body with the template below and open the PR against `develop`.
    Title: imperative, user-facing, no issue key. Do not touch `CHANGELOG.md`.
-   For a UI change, do not open the PR until step 4 is done.
+   Then publish the page from step 4 for the PR's head right away (see
+   [Review HTML](#review-html), steps 3 and 4), before you report the PR as
+   ready. If publishing fails, replace the `## Review` section's line with
+   `Not published: <reason>`, mark its checklist item N/A with the reason,
+   and send the file to the user.
+6. **After every push**, publish the page again for the new head (see
+   [Review HTML](#review-html), steps 3 and 4). Do this for every push,
+   including a merge or a fix that seems not to change the evidence: each
+   version names the commit it shows.
 
 ## Template
 
@@ -66,14 +74,20 @@ Fixes KOF-nn
 <trimmed output showing the pass>
 ```
 
-<UI change: link to the Linear evidence comment with before/after screenshots at desktop and phone width>
-
 <checks run: e.g. `just check && just test-web && just test-e2e` — pass>
+
+## Review
+
+The `Review` artifact in this PR's Artifacts tab, for the head commit.
 
 ## Key Changes
 
 - **engine:** …
 - **web:** …
+
+## Sources
+
+- <what in the diff relies on it>: <author, title, year, equation or section> — <open link>
 
 ## Merge Danger
 
@@ -90,12 +104,27 @@ Fixes KOF-nn
 - [ ] **No silent fallbacks** — no code path substitutes a plausible default when data is missing, invalid, or mismatched, instead of raising a clear error.
 - [ ] Every input accepted by the UI or an API is actually consumed downstream
 - [ ] All applicable solver paths covered (solid / shell / coupled), or N/A
-- [ ] **UI change:** before/after screenshots (desktop and phone width) are on the Linear issue and linked above, or N/A
+- [ ] **Sources:** every paper, book, standard or other implementation the change relies on is listed above and cited where it is used, or N/A
+- [ ] The `Review` artifact is published for the current head, or N/A with the reason
+- [ ] **Product principle:** every new notice, setting or warning changes a decision the user makes; displayed text is minimal, with explanations on hover, or N/A
+- [ ] **UI change:** the review HTML holds before/after screenshots at desktop and phone width, or N/A
 ~~~
 
-Keep `Fixes KOF-nn` only when the PR resolves that issue; otherwise write
-`Refs KOF-nn`. Keep the Checklist from `.github/pull_request_template.md` in
-sync with this template if either changes.
+Write `Fixes KOF-nn` for every issue whose scope the PR delivers, even when
+follow-ups are split into new issues. Write `Refs KOF-nn` for an issue that
+stays open because work in its own scope remains; nothing closes it. For
+that issue, add or update a `## Remaining` section in its description when
+you open the PR: what is left, and links to the PRs that did the rest, this
+one included. The PR that finishes the issue deletes the section and writes
+`Fixes` (`Refs` if synced).
+
+Before writing `Fixes`, check the issue's attachments with `get_issue`. If
+one is a GitHub issue (`github.com/mkofler96/KoFEM/issues/…`), write
+`Refs KOF-nn`: Linear would close the GitHub issue on merge, and only the
+maintainer closes GitHub issues. Never write `Fixes #nn` or `Closes #nn`.
+
+Keep the Checklist from `.github/pull_request_template.md` in sync with this
+template if either changes.
 
 ## Sections
 
@@ -242,8 +271,8 @@ Concrete evidence that the change works. Always show a before and after, and
 name the base commit the "before" ran on.
 
 Screenshots are S-tier when the change is visual, and required for any UI
-change. Put them on the Linear issue's evidence comment and link it; do not
-rely on images in the PR body.
+change. Put them in the review HTML; do not rely on images in the PR body.
+The PR body carries the trimmed text proof too, for GitHub readers.
 
 Execution-based evidence is A-tier: test results, console output, solver logs.
 Show the exact test that failed on `develop` and passes on the branch. Trim
@@ -258,6 +287,77 @@ green build and tests after removal.
 
 Never claim a check passed that you did not run. If a check could not run in
 your environment (e.g. no WASM build), say so in Evidence.
+
+### Review HTML
+
+One page per revision, holding the evidence a reviewer needs and nothing the
+PR page already shows. It is the PR's only evidence record. Write its
+content with the [`review-page`](../review-page/SKILL.md) skill (template,
+worked example, check script).
+
+1. **Write it.** One static UTF-8 `.html` file, saved in the scratchpad and
+   never committed. Inline all CSS and embed images as `data:` URIs (JPEG
+   keeps screenshots small). Artifacts must be static and self-contained:
+   the publish is refused if the page has a `<script>`, so there are no
+   scripts, event handlers or toggles. Show before and after side by side,
+   desktop and phone one after the other, and fold long output in
+   `<details>`, which needs no script. Start with the first substantive
+   section: no page header, PR stats, footer or files table, since the PR
+   page shows those. It must read well at phone width.
+2. **Fill it.** For each piece of evidence, say what the reader is looking at
+   and what it proves, for example: "Auto-shell now detects the I-beam
+   flanges as thin-walled (t/L = 0.04, below the 0.1 threshold). Left:
+   previous solid mesh, 48k tets. Right: mixed CTRIA3+CTETRA, 3.1k elements,
+   tip deflection within 2% of the solid reference." Include the red and
+   green runs, the numbers that show the fix, and for a UI change the
+   before/after screenshots side by side at both widths. Leave out progress
+   narration, routine green-run screenshots and CI failure screenshots (those
+   stay as the run's GitHub Actions artifact).
+3. **Check it** with the `review-page` skill's `check-page.mjs`, then look
+   at its desktop and phone screenshots.
+4. **Publish it** as the PR's `Review` artifact, tied to the commit the
+   evidence ran on (normally the head):
+
+   ```bash
+   jq -n --rawfile body review.html --arg sha "$(git rev-parse HEAD)" \
+     '{type: "embedded_html", body: $body, commit_oid: $sha}' \
+     | gh api -X PUT repos/mkofler96/KoFEM/pulls/<n>/artifacts/Review --input - \
+     --jq '"\(.name) #\(.number) at \(.commit_oid)"'
+   ```
+
+   Always the name `Review`: publishing under the same name adds a version
+   and keeps the earlier ones, each tied to its commit, so there is nothing
+   to remove. A `403` names what the content check refused; fix the page
+   (step 1) and publish again. `GET repos/mkofler96/KoFEM/pulls/<n>/artifacts`
+   lists what the PR holds. The REST reference is
+   <https://docs.github.com/en/rest/pulls/artifacts>.
+
+The Artifacts tab is a GitHub preview: a reader turns it on once under
+**Feature preview** → **Pull Request Artifacts**.
+
+### Sources
+
+List every paper, book, standard, website or other implementation that the
+code, a test or a page in the diff relies on: an equation, an algorithm, a
+reference value, a benchmark. Name it precisely enough to find the exact
+place (equation, table, section or file at a commit), say which part of the
+diff relies on it, and link an openly accessible copy (open access, author
+copy, preprint, open repository). If the only copy is closed, say so instead
+of a link; never link a copy that gets around a paywall or licence. The same
+source must also be cited where the code uses it (`AGENTS.md` → Implementation).
+
+Write `None` with the reason when nothing in the diff rests on an outside
+source, for example UI wiring or a refactor that keeps the maths unchanged.
+A source the PR only moves, unchanged, need not be listed.
+
+```markdown
+- `crates/kofem-fem/src/topology/filter.rs` density filter: Andreassen et al.,
+  "Efficient topology optimization in MATLAB using 88 lines of code", 2011,
+  their H and Hs — <open link to the authors' copy>
+- `crates/kofem-fem/src/shell/element.rs` DKT bending: Batoz, Bathe & Ho,
+  "A study of three-node triangular plate bending elements", 1980 — closed
+  (publisher only)
+```
 
 ### Merge Danger
 

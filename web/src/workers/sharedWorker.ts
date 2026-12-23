@@ -6,34 +6,46 @@
 // responses back to the correct Promise via a pending-call map.
 
 import { durationBucket, trackOnce } from "../lib/analytics";
-import { isFailureStage, WorkerTaskError } from "../lib/workerError";
+import {
+  isFailureStage,
+  rustFailureClass,
+  WorkerCrashError,
+  WorkerResetError,
+  WorkerTaskError,
+} from "../lib/workerError";
 import { askCgContinuation, dismissCgContinuation } from "./cgContinuation";
 import type { CgLimitProgress } from "../lib/solve/contracts.js";
+import type { StreamedIteration } from "../lib/solve/topOptRust.js";
+import type { StageProgress } from "./solverTypes";
+import { useEngineStatus, type EngineFailureStage } from "../store/engineStore";
+import { useLocaleStore } from "../i18n/useLocale";
+import type { Locale } from "../i18n/locale";
 import {
-  failureHint,
-  useEngineStatus,
-  type EngineFailureStage,
-} from "../store/engineStore";
+  advanceWorkerRun,
+  appendWorkerLog,
+  type LogChannel,
+} from "../hooks/useWorkerLogs";
 
 let _worker: Worker | null = null;
 let _msgId = 0;
 let _cgTaskId: number | null = null;
+// The requests in the worker, in the order they were sent. Each keeps its
+// message until it is answered, for restartWorker() to send it again, and the
+// log its lines and stages go to (KOF-622).
 const _pending = new Map<
   number,
-  { resolve: (v: unknown) => void; reject: (e: Error) => void }
+  {
+    message: { id: number; type: string; payload: unknown; locale: Locale };
+    log: LogChannel | null;
+    resolve: (v: unknown) => void;
+    reject: (e: Error) => void;
+  }
 >();
-let _logCallback: ((message: string) => void) | null = null;
-
-export function setLogCallback(cb: ((message: string) => void) | null) {
-  _logCallback = cb;
-}
 
 // Intermediate results a long-running call streams before it resolves — today
-// only the topology optimizer's per-iteration density (KOF-240).
-export interface WorkerProgress {
-  it: number;
-  density: Float64Array;
-}
+// only the topology optimizer's per-iteration design (KOF-240), complete
+// enough to keep when the run is cancelled (KOF-629).
+export type WorkerProgress = StreamedIteration;
 let _progressCallback: ((progress: WorkerProgress) => void) | null = null;
 
 export function setProgressCallback(
@@ -55,7 +67,7 @@ function failEngine(stage: EngineFailureStage, detail: string) {
     failure: {
       stage,
       detail,
-      hint: failureHint(stage, detail, navigator.onLine),
+      online: navigator.onLine,
     },
   });
 }
@@ -98,16 +110,25 @@ function createWorker(): Worker {
       scope.__workerCoverage__.push(workerCov);
       return;
     }
-    const { id, ok, log, progress, engineStatus, cgLimit, ...rest } =
-      e.data as {
-        id: number;
-        ok?: boolean;
-        log?: string;
-        progress?: WorkerProgress;
-        engineStatus?: EngineStatusMessage;
-        cgLimit?: { requestId: number; progress: CgLimitProgress };
-        [k: string]: unknown;
-      };
+    const {
+      id,
+      ok,
+      log,
+      progress,
+      stageProgress,
+      engineStatus,
+      cgLimit,
+      ...rest
+    } = e.data as {
+      id: number;
+      ok?: boolean;
+      log?: string;
+      progress?: WorkerProgress;
+      stageProgress?: StageProgress;
+      engineStatus?: EngineStatusMessage;
+      cgLimit?: { requestId: number; progress: CgLimitProgress };
+      [k: string]: unknown;
+    };
     if (cgLimit !== undefined) {
       if (!_pending.has(id) || _worker !== worker) return;
       _cgTaskId = id;
@@ -133,11 +154,20 @@ function createWorker(): Worker {
       applyEngineStatus(engineStatus);
       return;
     }
+    if (stageProgress !== undefined) {
+      // A stage of a request no longer pending (resetWorker ended it) is
+      // dropped.
+      const request = _worker === worker ? _pending.get(id) : undefined;
+      if (request?.log) advanceWorkerRun(request.log, stageProgress);
+      return;
+    }
     if (log !== undefined) {
-      // Always emit to browser console so Playwright and DevTools see it
-      // regardless of which panel is active (log callback may be null).
+      // Every line reaches the browser console, where Playwright and DevTools
+      // see it. A line of the engine starting (id 0) belongs to no run, and
+      // one of a request resetWorker ended to no run still wanted.
       console.log("[wasm]", log);
-      _logCallback?.(log);
+      const request = _worker === worker ? _pending.get(id) : undefined;
+      if (request?.log) appendWorkerLog(request.log, log);
       return;
     }
     if (progress !== undefined) {
@@ -167,19 +197,28 @@ function createWorker(): Worker {
     if (ok) {
       pending.resolve(rest);
     } else {
-      // eslint-disable-next-line kofem/no-silent-fallback -- fallback text for a failure that arrived without a message; this is the error path itself, not solver data
+      // A failure that arrived without a message still needs a text.
       const msg = (rest.error as string | undefined) ?? "Worker error";
+      // Only a message the worker sent can be a translation.
+      const english = (rest.english as string | undefined) ?? msg;
       console.error("[worker] task failed:", msg);
       const { stage } = rest;
+      const rustClass = rustFailureClass(rest);
       if (stage === undefined || isFailureStage(stage))
-        pending.reject(new WorkerTaskError(msg, stage ?? null));
-      else
+        pending.reject(
+          new WorkerTaskError(msg, stage ?? null, english, rustClass),
+        );
+      else {
+        const unknownStep = ` (the worker also reported an unknown step "${String(stage)}")`;
         pending.reject(
           new WorkerTaskError(
-            `${msg} (the worker also reported an unknown step "${String(stage)}")`,
+            `${msg}${unknownStep}`,
             null,
+            `${english}${unknownStep}`,
+            rustClass,
           ),
         );
+      }
     }
   };
 
@@ -187,8 +226,8 @@ function createWorker(): Worker {
     dismissCgContinuation();
     _cgTaskId = null;
     console.error("[worker] crashed:", e.message, e);
-    // eslint-disable-next-line kofem/no-silent-fallback -- fallback text for a worker that died without a message; this is the error path itself, not solver data
-    const err = new Error(e.message ?? "Worker crashed");
+    // A worker that died without a message still needs a text.
+    const err = new WorkerCrashError(e.message ?? "Worker crashed");
     for (const p of _pending.values()) p.reject(err);
     _pending.clear();
     // An uncaught error does not end a worker by itself; end it, so the
@@ -217,9 +256,15 @@ function getWorker(): Worker {
   return _worker;
 }
 
+/**
+ * Send a request to the worker. Its log lines and stages go to the `log` of
+ * the run that sends it, whichever panel is open; with null, to the browser
+ * console only.
+ */
 export function sendToWorker<T = unknown>(
   type: string,
   payload: unknown,
+  log: LogChannel | null,
 ): Promise<T> {
   // A failed engine stays failed until retryEngine(); a request must not
   // silently start a second attempt behind the status bar's back.
@@ -232,8 +277,17 @@ export function sendToWorker<T = unknown>(
     );
   return new Promise<T>((resolve, reject) => {
     const id = ++_msgId;
-    _pending.set(id, { resolve: (v) => resolve(v as T), reject });
-    getWorker().postMessage({ id, type, payload });
+    // The worker has no storage to read the language chosen in Settings from;
+    // the refusals and errors it builds are in the language sent along.
+    const { locale } = useLocaleStore.getState();
+    const message = { id, type, payload, locale };
+    _pending.set(id, {
+      message,
+      log,
+      resolve: (v) => resolve(v as T),
+      reject,
+    });
+    getWorker().postMessage(message);
   });
 }
 
@@ -244,7 +298,8 @@ export function sendToWorker<T = unknown>(
  */
 export function startEngine(): void {
   if (_worker || useEngineStatus.getState().failure) return;
-  getWorker().postMessage({ id: 0, type: "init" });
+  const { locale } = useLocaleStore.getState();
+  getWorker().postMessage({ id: 0, type: "init", locale });
 }
 
 /** The status bar's Retry: a fresh worker and a fresh engine load. */
@@ -253,20 +308,36 @@ export function retryEngine(): void {
   resetWorker();
 }
 
-// Terminate and recreate the worker. Call this after volume meshing so that
-// later engine calls start from a clean module, without Netgen's Ng_Init()
-// global C++ state. Any in-flight requests are rejected. The
-// replacement starts loading at once, so the next request — the solve after a
-// mesh — finds it compiled instead of waiting for it.
-export function resetWorker(): void {
+// End the worker and start the next one. The replacement starts loading at
+// once, so the next request — the solve after a mesh — finds it compiled
+// instead of waiting for it.
+function replaceWorker(): void {
   dismissCgContinuation();
   _cgTaskId = null;
   if (_worker) {
     _worker.terminate();
     _worker = null;
   }
-  for (const p of _pending.values())
-    p.reject(new Error("Worker reset — restart your operation"));
-  _pending.clear();
   startEngine();
+}
+
+/**
+ * End whatever the worker is doing: the user cancelled it, or the model it
+ * works on is gone. Every request in flight is rejected.
+ */
+export function resetWorker(): void {
+  for (const p of _pending.values()) p.reject(new WorkerResetError());
+  _pending.clear();
+  replaceWorker();
+}
+
+/**
+ * Continue in a clean engine module, after Netgen has run: its Ng_Init() leaves
+ * global C++ state behind. Call it once the mesh request is answered. The
+ * requests still waiting behind it are none of the mesh's business and move to
+ * the new worker (KOF-617).
+ */
+export function restartWorker(): void {
+  replaceWorker();
+  for (const { message } of _pending.values()) getWorker().postMessage(message);
 }

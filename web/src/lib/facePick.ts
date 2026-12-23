@@ -4,6 +4,9 @@
 // Pure face-picking algorithm — no React / Three.js dependency.
 // Used by MeshScene.tsx and by unit tests.
 
+import { tr } from "../i18n/useLocale";
+import { namesMessages } from "../i18n/messages/names";
+
 export const FLAT_ANGLE = (15 * Math.PI) / 180; // flat: all neighbors within 15° of seed
 export const CURVE_ANGLE = (89 * Math.PI) / 180; // curved: stop only at near-perpendicular feature edges
 export const COS_FLAT = Math.cos(FLAT_ANGLE);
@@ -57,6 +60,8 @@ export interface PickedFace {
   label: string;
   // Set when the pick selected a whole CAD face (CAD face ID mode).
   cadFaceId?: number;
+  // The body it was picked on, for a face between two bodies (pickedSolid).
+  solidId?: number;
 }
 
 // Two picked faces are the same when they reference the same set of nodes.
@@ -73,9 +78,9 @@ export function sameFaceNodes(a: number[], b: number[]): boolean {
  *
  * Re-selecting an item that is already in the selection removes it instead of
  * adding a duplicate (#264); otherwise it is appended. Items are identified by
- * their node-id set (see `sameFaceNodes`). The result is relabeled
- * "<noun> 1..N" by position so labels stay contiguous after a toggle. `noun`
- * is "Face" for region picks and "Edge" for polyline picks.
+ * their CAD face when they have one, else by their node-id set (see
+ * `sameFaceNodes`). The result is relabeled "Face 1..N" (or Edge, Node, by
+ * `geometry`) by position so labels stay contiguous after a toggle.
  *
  * `floodFillTri` is the clicked triangle of a face pick that had no CAD face
  * behind it. The flood fill's region depends on its seed (on a finely
@@ -89,11 +94,16 @@ export function sameFaceNodes(a: number[], b: number[]): boolean {
 export function toggleFaceSelection(
   current: PickedFace[],
   picked: PickedFace,
-  noun: SelectionNoun = "Face",
+  geometry: PickGeometry,
   floodFillTri?: Tri,
 ): PickedFace[] {
+  // A whole CAD face is that face: a shell's upper and lower faces resolve
+  // to the same facets, so the same nodes (KOF-498). A face between two
+  // bodies is that face on the body it was picked on (KOF-541).
   let existingIdx = current.findIndex((f) =>
-    sameFaceNodes(f.nodeIds, picked.nodeIds),
+    picked.cadFaceId !== undefined
+      ? f.cadFaceId === picked.cadFaceId && f.solidId === picked.solidId
+      : sameFaceNodes(f.nodeIds, picked.nodeIds),
   );
   if (existingIdx < 0 && floodFillTri !== undefined) {
     existingIdx = current.findIndex(
@@ -108,8 +118,22 @@ export function toggleFaceSelection(
       : [...current, picked];
   return next.map((f, i) => ({
     ...f,
-    label: selectionLabel(noun, i + 1, f.nodeIds.length),
+    label: selectionLabel(geometry, f, i + 1),
   }));
+}
+
+// The axis a picked face is snapped to, and whether it faces that axis's
+// positive end: the largest component of the clicked surface's normal.
+export function snapToAxis(normal: { x: number; y: number; z: number }): {
+  axis: "X" | "Y" | "Z";
+  isMax: boolean;
+} {
+  const ax = Math.abs(normal.x),
+    ay = Math.abs(normal.y),
+    az = Math.abs(normal.z);
+  if (ax >= ay && ax >= az) return { axis: "X", isMax: normal.x > 0 };
+  if (ay >= ax && ay >= az) return { axis: "Y", isMax: normal.y > 0 };
+  return { axis: "Z", isMax: normal.z > 0 };
 }
 
 // What a click selects. "face" is a surface region, "edge" the boundary
@@ -117,23 +141,72 @@ export function toggleFaceSelection(
 // facet.
 export type PickGeometry = "face" | "edge" | "point";
 
-export type SelectionNoun = "Face" | "Edge" | "Node";
+// The name a committed selection is saved under, "Face 1" / "Node 2", in the
+// language the app speaks when it is picked (KOF-470).
+export function pickName(geometry: PickGeometry, index: number): string {
+  const names = tr(namesMessages);
+  if (geometry === "face") return names.face(index);
+  if (geometry === "edge") return names.edge(index);
+  return names.node(index);
+}
 
-export const SELECTION_NOUN: Record<PickGeometry, SelectionNoun> = {
-  face: "Face",
-  edge: "Edge",
-  point: "Node",
-};
+// The number a picked selection is named by (KOF-632): a whole CAD face by
+// its CAD face, as the status bar names it, and a node by its mesh node, so
+// the same name is the same place in every group, while it is picked and in
+// the report. Only an edge, or a face flooded on a mesh without CAD faces,
+// is numbered by its `place` (from 1) in its group.
+function pickNumber(
+  geometry: PickGeometry,
+  selection: { nodeIds: readonly number[]; cadFaceId?: number },
+  place: number,
+): number {
+  if (geometry === "face" && selection.cadFaceId !== undefined)
+    return selection.cadFaceId;
+  if (geometry === "point" && selection.nodeIds.length === 1)
+    return selection.nodeIds[0];
+  return place;
+}
 
-// "Face 1 (37 nodes)" / "Node 2 (1 node)". Written in one place because both
-// the viewport's live labels and the panel's committed entries use it, and a
-// selection that reads differently in the two is the same selection twice.
-export function selectionLabel(
-  noun: SelectionNoun,
-  index: number,
-  nNodes: number,
+// The name a selection is saved under (pickName, pickNumber).
+export function selectionName(
+  geometry: PickGeometry,
+  selection: { nodeIds: readonly number[]; cadFaceId?: number },
+  place: number,
 ): string {
-  return `${noun} ${index} (${nNodes} node${nNodes === 1 ? "" : "s"})`;
+  return pickName(geometry, pickNumber(geometry, selection, place));
+}
+
+// The name a group's face list shows for its `index`-th entry (KOF-622), in
+// the language the app speaks now, so a model saved in English lists
+// "Fläche 1" in German. The saved label stays as it was saved. An entry saved
+// before the pick was recorded (BcFaceEntry) may be a face or an edge: its
+// saved label is all that says which.
+export function faceEntryName(
+  entry: {
+    label: string;
+    nodeIds: readonly number[];
+    geometry?: PickGeometry;
+    cadFaceId?: number;
+  },
+  index: number,
+): string {
+  if (entry.geometry === undefined) return entry.label;
+  return selectionName(entry.geometry, entry, index + 1);
+}
+
+// "Face 4 (37 nodes)" / "Node 2 (1 node)", a selection while it is picked,
+// named as selectionName names it.
+export function selectionLabel(
+  geometry: PickGeometry,
+  selection: { nodeIds: readonly number[]; cadFaceId?: number },
+  place: number,
+): string {
+  const names = tr(namesMessages);
+  const n = pickNumber(geometry, selection, place);
+  const nodes = selection.nodeIds.length;
+  if (geometry === "face") return names.faceSelection(n, nodes);
+  if (geometry === "edge") return names.edgeSelection(n, nodes);
+  return names.nodeSelection(n, nodes);
 }
 
 export function buildEdgeToTris(triangles: Tri[]): Map<string, number[]> {
@@ -344,7 +417,7 @@ function edgeKey(a: number, b: number): string {
 
 /**
  * Boundary edges of a surface mesh: the triangle edges used by exactly one
- * facet. This is the used-once extraction of `extractBoundaryTriFaceIds` one
+ * facet. This is the used-once rule of the outer faces (`meshOuterFaces`) one
  * dimension down — for a shell sheet it yields the outer rim and any hole rims;
  * for a closed solid boundary (every edge shared by two facets) it is empty.
  * Returned as `[min, max]` node-id pairs (matching `edgeToTris` keys).
@@ -602,4 +675,22 @@ export function pickPointNodeId(
     }
   }
   return new Set([nearest]);
+}
+
+/**
+ * The body (CAD solid) a picked surface triangle lies on, from the bodies
+ * whose tetrahedra own it (surfaceTriangleOwners, 0 for none): the one shown
+ * owner. Undefined when no shown body owns it, or two do — a face between two
+ * bodies, both on screen, is inside the part and belongs to neither alone.
+ * Recorded on a pick of an interface face so the entry keeps to its body's
+ * side once the interface is removed (KOF-541, BcFaceEntry.solidId).
+ */
+export function pickedSolid(
+  owners: readonly number[],
+  hiddenSolids: ReadonlySet<number>,
+): number | undefined {
+  const shown = new Set(
+    owners.filter((body) => body !== 0 && !hiddenSolids.has(body)),
+  );
+  return shown.size === 1 ? [...shown][0] : undefined;
 }

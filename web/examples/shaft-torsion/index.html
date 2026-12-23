@@ -44,9 +44,10 @@
             "image": [
               "https://kofem.org/examples/shaft-torsion.png",
               "https://kofem.org/examples/shaft-torsion/shaft-torsion-diagram.png",
-              "https://kofem.org/examples/shaft-torsion/shaft-torsion-mesh-convergence.png"
+              "https://kofem.org/examples/shaft-torsion/shaft-torsion-mesh-convergence.png",
+              "https://kofem.org/examples/shaft-torsion/shaft-torsion-convergence-rate.png"
             ],
-            "dateModified": "2026-11-13",
+            "dateModified": "2026-12-21",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -236,7 +237,7 @@
       .docs-group {
         margin: 14px 0 0;
       }
-      .docs-group summary {
+      .docs-group > summary {
         position: relative;
         list-style: none;
         cursor: pointer;
@@ -245,30 +246,36 @@
         font-weight: 600;
         color: var(--text);
       }
-      .docs-group summary::-webkit-details-marker {
+      .docs-group > summary::-webkit-details-marker {
         display: none;
       }
-      .docs-group summary::before {
+      .docs-group > summary::before {
         content: "";
         position: absolute;
         left: 10px;
-        top: 13px;
+        top: 50%;
         width: 6px;
         height: 6px;
         border-right: 1.5px solid var(--muted);
         border-bottom: 1.5px solid var(--muted);
-        transform: rotate(-45deg);
+        transform: translateY(-50%) rotate(-45deg);
         transition: transform 0.15s;
       }
-      .docs-group[open] summary::before {
-        transform: rotate(45deg);
-        top: 11px;
+      .docs-group[open] > summary::before {
+        transform: translateY(-50%) rotate(45deg);
       }
-      .docs-group summary:hover {
+      .docs-group > summary:hover {
         background: var(--panel);
       }
       .docs-group ul {
         margin: 2px 0 6px 16px;
+      }
+      .docs-group .docs-group {
+        margin: 0 0 0 16px;
+      }
+      .docs-group .docs-group > summary {
+        font-weight: 500;
+        color: var(--body);
       }
       .docs-toc {
         font-size: 13.5px;
@@ -290,7 +297,7 @@
         margin: 0 0 24px;
         font-size: 15px;
       }
-      .docs-menu summary {
+      .docs-menu > summary {
         padding: 9px 14px;
         color: var(--text);
         font-weight: 500;
@@ -599,14 +606,9 @@
       .swatch.s2 {
         background: var(--s2);
       }
-      .dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        border: 2px solid var(--muted);
-      }
-      .dot.under {
-        background: var(--muted);
+      .dash {
+        width: 16px;
+        border-top: 2px dashed var(--muted);
       }
       figure.chart picture.conv img {
         max-width: 560px;
@@ -669,15 +671,15 @@
         border-radius: 8px;
         margin-bottom: 10px;
       }
-      .examples h3 {
+      .examples :is(h3, h4) {
         font-size: 16.5px;
         margin: 0 0 4px;
       }
-      main .examples h3 a {
+      main .examples :is(h3, h4) a {
         color: var(--text);
         text-decoration: none;
       }
-      .examples h3 a:hover {
+      .examples :is(h3, h4) a:hover {
         color: var(--accent);
       }
       .examples p {
@@ -761,11 +763,7 @@
           color: var(--muted);
         }
         figure.diagram {
-          overflow-x: auto;
           padding: 10px 8px 8px;
-        }
-        figure.diagram > picture.fig img {
-          min-width: 540px;
         }
       }
     </style>
@@ -776,6 +774,9 @@
           document.documentElement.setAttribute("data-theme", "dark");
       } catch (e) {}
     </script>
+    <link href="/result-viewer.css" rel="stylesheet" />
+    <script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/controls/OrbitControls.js":"/vendor/three/OrbitControls.js"}}</script>
+    <script type="module" src="/theory/viewer.js"></script>
   </head>
   <body>
     <header class="site-navigation">
@@ -783,10 +784,13 @@
       <nav class="site-links" aria-label="Main navigation">
         <a href="/examples/" aria-current="page">Examples</a>
         <a href="/theory/">Theory</a>
+        <a href="/notes/">Notes</a>
         <details class="site-more">
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
+            <a href="/terms/">Terms</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -797,7 +801,7 @@
         <a class="site-github" href="https://github.com/mkofler96/KoFEM" target="_blank" rel="noopener" aria-label="KoFEM on GitHub">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.37.5 0 5.78 0 12.29c0 5.2 3.44 9.6 8.21 11.16.6.11.82-.25.82-.56 0-.28-.01-1.02-.02-2-3.34.71-4.04-1.58-4.04-1.58-.55-1.37-1.34-1.74-1.34-1.74-1.08-.72.08-.71.08-.71 1.2.08 1.83 1.21 1.83 1.21 1.07 1.79 2.81 1.27 3.5.97.11-.76.42-1.27.76-1.56-2.67-.3-5.47-1.3-5.47-5.78 0-1.28.47-2.32 1.24-3.14-.12-.3-.54-1.52.12-3.16 0 0 1.01-.32 3.3 1.2a11.6 11.6 0 0 1 6 0c2.29-1.52 3.3-1.2 3.3-1.2.66 1.64.24 2.86.12 3.16.77.82 1.24 1.86 1.24 3.14 0 4.49-2.81 5.47-5.49 5.76.43.36.81 1.08.81 2.18 0 1.58-.01 2.85-.01 3.24 0 .31.22.68.83.56A12.02 12.02 0 0 0 24 12.29C24 5.78 18.63.5 12 .5z"></path></svg>
         </a>
-        <a class="site-launch" href="/app/">Start Solver <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M3 9 9 3M3 3h6v6"></path></svg></a>
+        <a class="site-launch" href="/app/">Start Solver</a>
       </nav>
     </header>
     <div class="docs">
@@ -807,24 +811,85 @@
         </ul>
         <details class="docs-group" data-section="validation" open>
           <summary>Validation</summary>
-          <ul>
+          <details class="docs-group" data-group="analytical" open>
+            <summary>Analytical solutions</summary>
+            <ul>
             <li><a href="/examples/axial-bar/">Axial bar in tension</a></li>
             <li><a href="/examples/surface-pressure/">Bar under end pressure</a></li>
             <li><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></li>
+            <li><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></li>
             <li><a href="/examples/beam-torsion/">Square beam under torsion</a></li>
             <li><a href="/examples/shaft-torsion/" aria-current="page">Hollow shaft under torsion</a></li>
             <li><a href="/examples/plate-with-hole/">Plate with a hole</a></li>
             <li><a href="/examples/plate-with-hole-shell/">Plate with a hole (shells)</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="cook">
+            <summary>Cook's membrane</summary>
+            <ul>
             <li><a href="/examples/cooks-membrane/">Cook's membrane</a></li>
+            <li><a href="/examples/cooks-membrane-incompressible/">Cook's membrane, nearly incompressible</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="ties">
+            <summary>Tied meshes</summary>
+            <ul>
             <li><a href="/examples/tie-patch-test/">Tie patch test</a></li>
             <li><a href="/examples/tie-lame-cylinder/">Tied thick-walled cylinder</a></li>
             <li><a href="/examples/tie-cantilever/">Tied cantilever beam</a></li>
-          </ul>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="mixed">
+            <summary>Shells joined to solids</summary>
+            <ul>
+            <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="nafems">
+            <summary>NAFEMS benchmarks</summary>
+            <ul>
+            <li><a href="/examples/nafems-le1/">LE1: elliptic membrane</a></li>
+            <li><a href="/examples/nafems-le2/">LE2: cylindrical shell patch</a></li>
+            <li><a href="/examples/nafems-le3/">LE3: hemisphere with point loads</a></li>
+            <li><a href="/examples/nafems-le4/">LE4: hyperbolic shell</a></li>
+            <li><a href="/examples/nafems-le5/">LE5: Z-section cantilever</a></li>
+            <li><a href="/examples/nafems-le6/">LE6: skew plate</a></li>
+            <li><a href="/examples/nafems-le7/">LE7: cylinder with hemispherical cap</a></li>
+            <li><a href="/examples/nafems-le8/">LE8: axisymmetric shell under pressure</a></li>
+            <li><a href="/examples/nafems-le10/">LE10: thick plate under pressure</a></li>
+            <li><a href="/examples/nafems-le11/">LE11: solid cylinder/taper/sphere, temperature loading</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="shell">
+            <summary>Shell obstacle course</summary>
+            <ul>
+            <li><a href="/examples/scordelis-lo-roof/">Scordelis–Lo roof</a></li>
+            <li><a href="/examples/pinched-cylinder/">Pinched cylinder with end diaphragms</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="plane">
+            <summary>2D models</summary>
+            <ul>
+            <li><a href="/examples/plate-with-hole-2d/">Plate with a hole in 2D</a></li>
+            <li><a href="/examples/lame-cylinder-2d/">Thick-walled cylinder in 2D</a></li>
+            <li><a href="/examples/nafems-le1-2d/">NAFEMS LE1 in 2D: elliptic membrane</a></li>
+            </ul>
+          </details>
         </details>
         <details class="docs-group" data-section="examples">
           <summary>Examples</summary>
           <ul>
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
+            <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
+            <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
       </nav>
@@ -837,30 +902,91 @@
         </ul>
         <details class="docs-group" data-section="validation" open>
           <summary>Validation</summary>
-          <ul>
+          <details class="docs-group" data-group="analytical" open>
+            <summary>Analytical solutions</summary>
+            <ul>
             <li><a href="/examples/axial-bar/">Axial bar in tension</a></li>
             <li><a href="/examples/surface-pressure/">Bar under end pressure</a></li>
             <li><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></li>
+            <li><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></li>
             <li><a href="/examples/beam-torsion/">Square beam under torsion</a></li>
             <li><a href="/examples/shaft-torsion/" aria-current="page">Hollow shaft under torsion</a></li>
             <li><a href="/examples/plate-with-hole/">Plate with a hole</a></li>
             <li><a href="/examples/plate-with-hole-shell/">Plate with a hole (shells)</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="cook">
+            <summary>Cook's membrane</summary>
+            <ul>
             <li><a href="/examples/cooks-membrane/">Cook's membrane</a></li>
+            <li><a href="/examples/cooks-membrane-incompressible/">Cook's membrane, nearly incompressible</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="ties">
+            <summary>Tied meshes</summary>
+            <ul>
             <li><a href="/examples/tie-patch-test/">Tie patch test</a></li>
             <li><a href="/examples/tie-lame-cylinder/">Tied thick-walled cylinder</a></li>
             <li><a href="/examples/tie-cantilever/">Tied cantilever beam</a></li>
-          </ul>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="mixed">
+            <summary>Shells joined to solids</summary>
+            <ul>
+            <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="nafems">
+            <summary>NAFEMS benchmarks</summary>
+            <ul>
+            <li><a href="/examples/nafems-le1/">LE1: elliptic membrane</a></li>
+            <li><a href="/examples/nafems-le2/">LE2: cylindrical shell patch</a></li>
+            <li><a href="/examples/nafems-le3/">LE3: hemisphere with point loads</a></li>
+            <li><a href="/examples/nafems-le4/">LE4: hyperbolic shell</a></li>
+            <li><a href="/examples/nafems-le5/">LE5: Z-section cantilever</a></li>
+            <li><a href="/examples/nafems-le6/">LE6: skew plate</a></li>
+            <li><a href="/examples/nafems-le7/">LE7: cylinder with hemispherical cap</a></li>
+            <li><a href="/examples/nafems-le8/">LE8: axisymmetric shell under pressure</a></li>
+            <li><a href="/examples/nafems-le10/">LE10: thick plate under pressure</a></li>
+            <li><a href="/examples/nafems-le11/">LE11: solid cylinder/taper/sphere, temperature loading</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="shell">
+            <summary>Shell obstacle course</summary>
+            <ul>
+            <li><a href="/examples/scordelis-lo-roof/">Scordelis–Lo roof</a></li>
+            <li><a href="/examples/pinched-cylinder/">Pinched cylinder with end diaphragms</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="plane">
+            <summary>2D models</summary>
+            <ul>
+            <li><a href="/examples/plate-with-hole-2d/">Plate with a hole in 2D</a></li>
+            <li><a href="/examples/lame-cylinder-2d/">Thick-walled cylinder in 2D</a></li>
+            <li><a href="/examples/nafems-le1-2d/">NAFEMS LE1 in 2D: elliptic membrane</a></li>
+            </ul>
+          </details>
         </details>
         <details class="docs-group" data-section="examples">
           <summary>Examples</summary>
           <ul>
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
+            <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
+            <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
+            <li><a href="/examples/hook-interlock/">Hook interlock, held by contact</a></li>
           </ul>
         </details>
         <button type="button" class="theme-toggle" hidden>Dark theme</button>
         </div>
       </details>
-      <p class="crumbs"><a href="/examples/#validation">Validation</a> / 5 of 11</p>
+      <p class="crumbs"><a href="/examples/#validation">Validation</a> / <a href="/examples/#analytical">Analytical solutions</a> / 6 of 8</p>
       <h1>Hollow shaft under torsion</h1>
       <div class="lede">
         <p>Torsion of a circular tube is the shaft problem from every
@@ -871,10 +997,13 @@
         represents a curved boundary.</p>
       </div>
       
-      <figure class="result">
-        <img src="/examples/shaft-torsion.png" width="1200" height="900" alt="Hollow shaft under torsion: displacement magnitude |u| on the deformed shape, displacements drawn 500 times enlarged" />
-        <div class="colorbar"><span>0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span>0.0750&nbsp;mm</span></div>
-        <figcaption>Displacement magnitude |U|, deformed shape, displacements drawn 500 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
+      <figure class="result result-viewer" data-viewer="/examples/shaft-torsion.result.json" data-aspect="1200 / 900">
+        <div class="viewer-stage">
+          <img src="/examples/shaft-torsion.png" width="1200" height="900" alt="Hollow shaft under torsion: displacement magnitude |u| on the deformed shape, displacements drawn 500 times enlarged" />
+          <p class="viewer-hint" hidden></p>
+        </div>
+        <div class="colorbar"><span data-legend="min">0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span data-legend="max">0.0730&nbsp;mm</span></div>
+        <figcaption><span data-legend="name">Displacement magnitude |u|</span>, deformed shape, displacements drawn 500 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
       <div class="table-wrap">
@@ -890,8 +1019,8 @@
           <tbody>
             <tr>
               <td class="num">1.4489&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-              <td class="num"><strong data-testid="fe-value">1.4774&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</strong></td>
-              <td class="num">+1.97&nbsp;%<br /><span class="band pass">within ±5&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">1.4605&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</strong></td>
+              <td class="num">+0.80&nbsp;%<br /><span class="band pass">within ±5&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -948,7 +1077,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 10 mm maximum element size: 9,570 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>18,898 nodes, 56,694 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-45b08a9e444e); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-3397ae8ea1eb</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-3804bda828b3">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The tube is the STEP file a user imports, meshed by Netgen with
@@ -968,19 +1097,49 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>angle of twist θ</td></tr>
           <tr><th scope="row">Reference</th><td>θ = T·L / (G·J) = 1.4489&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad <span class="meta">(Gere &amp; Goodno, Mechanics of Materials)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>1.4774&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td></tr>
-          <tr><th scope="row">Difference</th><td>+1.97&nbsp;% <span class="band pass">within ±5&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>1.4605&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td></tr>
+          <tr><th scope="row">Difference</th><td>+0.80&nbsp;% <span class="band pass">within ±5&nbsp;%</span></td></tr>
         </table>
       </div>
       <p>Quadratic elements: linear tetrahedra are too stiff in torsion with two elements through the wall.</p>
       <section class="study" id="convergence" data-study="shaft-torsion">
         <h3>Mesh convergence: Hollow shaft, P1 vs. P2</h3>
         <figure class="chart">
-          <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span><span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
+          <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/shaft-torsion/shaft-torsion-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/shaft-torsion/shaft-torsion-mesh-convergence.png" width="440" height="250" alt="Hollow shaft, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/shaft-torsion/shaft-torsion-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/shaft-torsion/shaft-torsion-mesh-convergence.png" width="440" height="250" alt="Hollow shaft, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
         <p>Quadratic elements approach the reference from above as the polygons of the circles close in on them. Linear elements are too stiff in torsion and approach from below, so their errors partly cancel.</p>
+        <h4>Convergence rate</h4>
+        <figure class="chart">
+          <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span><span class="key"><span class="dash"></span>expected slope</span></div>
+          <picture class="figure-image theme-light conv"><source srcset="/examples/shaft-torsion/shaft-torsion-convergence-rate.svg" type="image/svg+xml" /><img src="/examples/shaft-torsion/shaft-torsion-convergence-rate.png" width="440" height="250" alt="Hollow shaft, P1 vs. P2: discretisation error against element size, logarithmic axes, with the expected slopes dashed" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/shaft-torsion/shaft-torsion-convergence-rate-dark.svg" type="image/svg+xml" /><img src="/examples/shaft-torsion/shaft-torsion-convergence-rate.png" width="440" height="250" alt="Hollow shaft, P1 vs. P2: discretisation error against element size, logarithmic axes, with the expected slopes dashed" loading="lazy" decoding="async" /></picture>
+          <figcaption>Error against the finest P2 mesh (5 mm, 1.4516&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad), fitted over the 3 finest meshes of each order coarser than that. Element size from the element count, h ∝ N<sup>−1/3</sup>.</figcaption>
+        </figure>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Order</th>
+                <th scope="col" class="num">Observed rate</th>
+                <th scope="col" class="num">Expected rate</th>
+              </tr>
+            </thead>
+            <tbody>
+                <tr>
+                  <td>P1 (linear)</td>
+                  <td class="num">1.43</td>
+                  <td class="num">1.42</td>
+                </tr>
+                <tr>
+                  <td>P2 (quadratic)</td>
+                  <td class="num">2.54</td>
+                  <td class="num">1.42</td>
+                </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Expected: an energy-type result converges at 2p on a smooth solution (P1: 2, P2: 4), but the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r<sup>λ</sup> with λ = 0.71, which caps it at 2λ = 1.42. The error shrinks as h<sup>rate</sup>. <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/examples/validation/lib/rates.mjs">Method</a>.</p>
         <details>
           <summary>Data</summary>
           <div class="table-wrap">
@@ -999,57 +1158,57 @@
                   <td>P1 (linear)</td>
                   <td>20 mm</td>
                   <td class="num">2,907</td>
-                  <td class="num">1.3568&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">−6.35&nbsp;%</td>
+                  <td class="num">1.3589&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">−6.21&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>10 mm</td>
                   <td class="num">9,432</td>
                   <td class="num">1.3632&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">−5.91&nbsp;%</td>
+                  <td class="num">−5.92&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>7.5 mm</td>
                   <td class="num">23,373</td>
-                  <td class="num">1.4226&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">−1.82&nbsp;%</td>
+                  <td class="num">1.4217&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">−1.88&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>20 mm</td>
                   <td class="num">17,274</td>
-                  <td class="num">1.5289&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">+5.53&nbsp;%</td>
+                  <td class="num">1.5051&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">+3.88&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>15 mm</td>
                   <td class="num">23,487</td>
-                  <td class="num">1.4919&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">+2.97&nbsp;%</td>
+                  <td class="num">1.4722&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">+1.61&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>10 mm (this example)</td>
                   <td class="num">56,694</td>
-                  <td class="num">1.4774&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">+1.97&nbsp;%</td>
+                  <td class="num">1.4605&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">+0.80&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>7.5 mm</td>
                   <td class="num">153,312</td>
-                  <td class="num">1.4687&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">+1.37&nbsp;%</td>
+                  <td class="num">1.4552&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">+0.44&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>5 mm</td>
                   <td class="num">345,183</td>
-                  <td class="num">1.4593&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
-                  <td class="num">+0.72&nbsp;%</td>
+                  <td class="num">1.4516&thinsp;×&thinsp;10<sup>−3</sup>&nbsp;rad</td>
+                  <td class="num">+0.19&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1058,7 +1217,7 @@
       </section>
 
       <h2 id="discussion">Discussion</h2>
-        <p>KoFEM's twist differs from the reference by +1.97&nbsp;%.
+        <p>KoFEM's twist differs from the reference by +0.80&nbsp;%.
         Most of that is geometry. The polar moment of a regular
         <math><mi>n</mi></math>-gon inscribed in a circle of radius <math><mi>r</mi></math> is</p>
         <math display="block"><msub><mi>J</mi><mrow><mi>n</mi></mrow></msub><mo>=</mo><mfrac><mrow><mi>n</mi><msup><mi>r</mi><mn>4</mn></msup></mrow><mrow><mn>12</mn></mrow></mfrac><mspace width="0.1667em"/><mi>sin</mi><mspace width="0.1667em"/><mfrac><mrow><mn>2</mn><mi>π</mi></mrow><mrow><mi>n</mi></mrow></mfrac><mrow><mo stretchy="true" lspace="0" rspace="0">(</mo><mn>2</mn><mo>+</mo><mi>cos</mi><mspace width="0.1667em"/><mfrac><mrow><mn>2</mn><mi>π</mi></mrow><mrow><mi>n</mi></mrow></mfrac><mo stretchy="true" lspace="0" rspace="0">)</mo></mrow><mo>≈</mo><mfrac><mrow><mi>π</mi><msup><mi>r</mi><mn>4</mn></msup></mrow><mrow><mn>2</mn></mrow></mfrac><mrow><mo stretchy="true" lspace="0" rspace="0">(</mo><mn>1</mn><mo>−</mo><mfrac><mrow><msup><mi>h</mi><mn>2</mn></msup></mrow><mrow><mn>3</mn><msup><mi>r</mi><mn>2</mn></msup></mrow></mfrac><mo stretchy="true" lspace="0" rspace="0">)</mo></mrow><mo>,</mo></math>
@@ -1079,27 +1238,27 @@
               <tr>
                 <td class="num">20 mm</td>
                 <td class="num">+3.92&nbsp;%</td>
-                <td class="num">+5.53&nbsp;%</td>
+                <td class="num">+3.88&nbsp;%</td>
               </tr>
               <tr>
                 <td class="num">15 mm</td>
                 <td class="num">+2.21&nbsp;%</td>
-                <td class="num">+2.97&nbsp;%</td>
+                <td class="num">+1.61&nbsp;%</td>
               </tr>
               <tr class="ci">
                 <td class="num">10 mm</td>
                 <td class="num">+0.98&nbsp;%</td>
-                <td class="num">+1.97&nbsp;%</td>
+                <td class="num">+0.80&nbsp;%</td>
               </tr>
               <tr>
                 <td class="num">7.5 mm</td>
                 <td class="num">+0.55&nbsp;%</td>
-                <td class="num">+1.37&nbsp;%</td>
+                <td class="num">+0.44&nbsp;%</td>
               </tr>
               <tr>
                 <td class="num">5 mm</td>
                 <td class="num">+0.25&nbsp;%</td>
-                <td class="num">+0.72&nbsp;%</td>
+                <td class="num">+0.19&nbsp;%</td>
               </tr>
             </tbody>
           </table>
@@ -1112,7 +1271,7 @@
         but more slowly than the polygon error.</p>
         <p>Linear tetrahedra behave differently. With two elements through
         the wall they are far too stiff in torsion, and come out
-        −5.91&nbsp;% on the same mesh. They approach the reference
+        −5.92&nbsp;% on the same mesh. They approach the reference
         from below while the polygon pushes the other way, so a linear mesh
         that lands near the reference does so by cancellation, not
         convergence. Quadratic elements converge steadily, which is why this
@@ -1122,8 +1281,8 @@
       <p>
         In the app: <a href="/app/?example=shaft-torsion" data-testid="reproduce-open">open the model</a>,
         then Studies → Static 1 → Run static solve, select the result plot and set Field to
-        Displacement (magnitude). The Result summary shows
-        <span class="readout" data-testid="app-readout" data-field="Displacement (magnitude)" data-stat="Max |U|" data-value="7.500e-2 mm">Max |U| 7.500e-2 mm</span>.
+        Displacement (magnitude). Under Min and max, the panel shows
+        <span class="readout" data-testid="app-readout" data-field="Displacement (magnitude)" data-stat="Max |u|" data-value="7.302e-2 mm">Max |u| 7.302e-2 mm</span>.
       </p>
       <p>Or build it yourself, as this page's number was built:</p>
       <ol class="steps">
@@ -1170,7 +1329,10 @@
         <a href="/">Home</a>
         <a href="/examples/">Examples</a>
         <a href="/theory/">Theory</a>
+        <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
+        <a href="/terms/">Terms</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>

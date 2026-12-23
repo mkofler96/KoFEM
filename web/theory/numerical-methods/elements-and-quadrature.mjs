@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
-import { codeSource, mfemSource } from "./sources.mjs";
+import { mfemSource } from "./sources.mjs";
 import { figure } from "../figures/index.mjs";
 
 export default {
@@ -19,6 +20,7 @@ export default {
     ["element-loads", "Element load vectors"],
     ["size-and-order", "Mesh size versus element order"],
     ["thin-walls", "Thin walls and linear tetrahedra"],
+    ["incompressible", "Nearly incompressible materials"],
     ["implementation", "KoFEM implementation"],
     ["references", "Sources and further reading"],
   ],
@@ -277,7 +279,7 @@ export default {
       measured h- and order-study on tetrahedra, solving the same beam at
       order 1 and order 2.</p>
     <p>KoFEM currently returns solid displacement at element
-      corners only, and one von Mises stress at each element centre. The
+      corners only, and the stress tensor at each element corner. The
       order-2 edge coefficients are solved but are not part of the returned
       field; see
       <a href="/theory/results/displacement-and-stress/">Displacement and stress</a>.</p>
@@ -297,7 +299,27 @@ export default {
     <p><strong>Measured in KoFEM.</strong> An internal study of a 3 mm
       sheet-metal bracket found that order 2 on the same tetrahedral mesh about doubled the
       maximum displacement. Halving the order-1 element size changed it by
-      only 2.6%. KoFEM does not currently warn about this case.</p>
+      only 2.6%. The CalculiX manual says the same of its four-node
+      tetrahedron: it "tends to be too stiff in bending, e.g. for slender
+      beams or thin plates under bending"
+      (<a href="http://www.dhondt.de/ccx_2.21.pdf">CalculiX CrunchiX User's
+      Manual 2.21</a>, §6.2.6, p. 99).</p>
+    <p><strong>How KoFEM checks.</strong> A wall that only stretches or
+      shears is carried exactly by order-1 elements, however few span it, so
+      the check reads the solved result. For each wall of a solid body it
+      splits the strain on the two faces into stretching, their mean, and
+      bending, half their difference, and takes the wall's bending energy.
+      On a cantilever plate, ${tex("n")} order-1 elements through the
+      thickness bend ${tex("r(n) = n^2/(n^2 + 4.1)")} as far as converged
+      elements (one element: 20%; four: 80%), so the converged solve would
+      hold ${tex("U_b(1 - r)/r")} more energy than the ${tex("U_b")} the wall
+      shows. KoFEM warns after the solve when that lacks at least 20% of the
+      model's compliance over all its walls, the shortfall of four elements through a wall in
+      pure bending, and suggests order 2 or a shell
+      (${sourceLink("web/src/lib/solve/thinWall.ts", "export const THIN_WALL_SHORTFALL", "thinWall.ts")},
+      ${sourceLink("crates/kofem-fem/src/wall_bending.rs", "pub fn wall_bending(", "wall_bending.rs")}).
+      A thin wall that the load stretches, twists as a tube, or holds across
+      its thickness raises no warning.</p>
     <p>For a thin-walled or bending-dominated solid:</p>
     <ul>
       <li>compare order 1 with order 2 on the same mesh before trusting the
@@ -305,6 +327,27 @@ export default {
       <li>refine through the thickness, not just along the surface; and</li>
       <li>consider a shell idealisation of the wall.</li>
     </ul>
+
+    <h2 id="incompressible">Nearly incompressible materials</h2>
+    <p>Rubber and other elastomers have ${tex("ν")} close to ½: changing their
+      volume takes far more stress than changing their shape. The solution
+      then has almost no volume change, ${tex("\\nabla \\cdot \\mathbf{u} \\approx 0")}.
+      A linear tetrahedron has one constant strain, so this asks every
+      element to keep its own volume. A tetrahedral mesh has about as many
+      elements as unknowns, so few displacement fields satisfy all those
+      constraints, and the mesh comes out far too stiff. This is volumetric
+      locking, and refining the mesh removes it only slowly.</p>
+    <p><strong>Measured in KoFEM.</strong> The
+      <a href="/examples/cooks-membrane-incompressible/">nearly incompressible
+      Cook's membrane</a> (${tex("ν = 0.4999")}, plane strain) deflects less
+      than 60% of the reference with linear tetrahedra. Quadratic tetrahedra on
+      the same element size are within 1%. CI checks both numbers on every
+      change.</p>
+    <p>KoFEM solves standard displacement elements only. It has no mixed,
+      B-bar or reduced-integration elements, which are the usual cures. The
+      Solve panel's pre-flight check warns when a solid body whose material
+      has ${tex("ν")} above 0.45 is meshed with linear elements. For such a material, mesh with quadratic elements and compare two
+      element sizes.</p>
 
     <h2 id="implementation">KoFEM implementation</h2>
     <p>KoFEM’s solid solve runs in its own Rust finite-element module. It
@@ -314,20 +357,20 @@ export default {
       <li>The app offers <em>Linear (1st order)</em> and
         <em>Quadratic (2nd order)</em>; the worker sends that order to the
         solid solve
-        (${codeSource("web/src/workers/solver.worker.ts", 770, "solver.worker.ts")}).</li>
+        (${sourceLink("web/src/workers/solver.worker.ts", "// stay fully constrained. Defaults to 1 (linear)", "solver.worker.ts")}).</li>
       <li>The Rust module adds the order-2 edge, face and centre nodes from the
         vertices; element geometry comes from vertex positions only
-        (${codeSource("crates/kofem-fem/src/mesh.rs", 278, "mesh.rs")}).</li>
+        (${sourceLink("crates/kofem-fem/src/mesh.rs", "/// The same mesh with elements of `order`. Quadratic elements", "mesh.rs")}).</li>
       <li>Per-element ${tex("λ")} and ${tex("μ")} are computed from each body’s ${tex("E")} and ${tex("ν")}, and the
         element stiffness is integrated with the rules in the table above
-        (${codeSource("crates/kofem-fem/src/element.rs", 133, "element.rs")};
+        (${sourceLink("crates/kofem-fem/src/element.rs", "pub fn tet4_stiffness(corners:", "element.rs")};
         ${mfemSource("fem/bilininteg.cpp", 3054, "MFEM default rule")}).</li>
       <li>Surface loads on triangular and quadrilateral faces are integrated
         as described above
-        (${codeSource("crates/kofem-fem/src/surface.rs", 229, "surface.rs")};
+        (${sourceLink("crates/kofem-fem/src/surface.rs", "pub fn apply(", "surface.rs")};
         ${mfemSource("fem/lininteg.cpp", 387, "MFEM face rule")} for quadrilaterals).</li>
       <li>The mixed solid–shell solve reuses this solid stiffness at order 1
-        (${codeSource("crates/kofem-fem/src/coupled_static.rs", 406, "coupled_static.rs")}).</li>
+        (${sourceLink("crates/kofem-fem/src/coupled_static.rs", "pub fn solve_coupled_static(", "coupled_static.rs")}).</li>
     </ul>
     <p>How these element contributions combine into one system is explained in
       <a href="/theory/numerical-methods/assembly/">Assembly</a>.</p>

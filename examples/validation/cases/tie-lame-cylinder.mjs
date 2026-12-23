@@ -150,7 +150,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Bore radial displacement",
+      quantityKey: "boreRadialDisplacement",
       probe: { kind: "displacement", component: 0, at: [a, 0, 0], unit: "mm" },
       formula: "u(a), Lamé rings tied at r = c",
       reference: tiedLame().bore,

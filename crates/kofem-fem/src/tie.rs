@@ -24,6 +24,9 @@
 //! are all tied — follow the master field too, at the mean of their
 //! vertices' projections, so the whole surface follows, not just its corners.
 //!
+//! Across a gap g the tie adds the master faces' rotation, `+ Θ × g` (see
+//! [`crate::coupling::CouplingKind::Tie`]).
+//!
 //! The ties are eliminated as master–slave equations by the coupled solve's
 //! reduction `K_r = TᵀKT` ([`crate::coupled_static`]), so the reduced system
 //! stays symmetric positive definite and the same CG solve and
@@ -31,22 +34,20 @@
 //! its support: a DOF cannot be both prescribed and dependent, and the
 //! support is the stronger statement. A master may itself be a slave of
 //! another tie; such chains are substituted out, and a cycle is refused.
-//!
-//! Ported from the C++ engine's tie path (PR #547: `tie_constraints.cpp` and
-//! `fe_node_ties` in `solve_mfem.cpp`), which it replaces.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::amg::LevelInfo;
 use crate::cg::{solve_pcg_with, CgSettings};
+use crate::count::{count_as_f64, index_as_u32};
 use crate::coupled_static::{
-    prepare_mixed_static, CoupledReduction, MixedPreconditioner, PreparedMixed,
+    prepare_mixed_static, CoupledReduction, MixedParts, MixedPreconditioner, PreparedMixed,
 };
 use crate::coupling::{Coupling, CouplingKind, DOFS_PER_NODE};
 use crate::error::FemError;
 use crate::mesh::{local_edge, local_hex_edge, ElementOrder, TetMesh, FACES_OF_HEX};
 use crate::sparse::CsrMatrix;
-use crate::static_solve::{extend_to_edge_nodes, PreconditionerChoice, PreparedStatic};
+use crate::static_solve::{extend_to_boundary_nodes, PreconditionerChoice, PreparedStatic};
 
 /// Shape functions sum to one exactly; this only absorbs the round-off of
 /// computing them in the caller.
@@ -73,6 +74,10 @@ pub struct VertexTies {
     /// The interface (tie connection) of each tie; all 0 unless set by
     /// [`VertexTies::with_interfaces`].
     interface_of: Vec<u32>,
+    /// The master surfaces, as the corners of their element faces and the
+    /// interface each belongs to; empty unless set by
+    /// [`VertexTies::with_master_faces`].
+    master_faces: Vec<(Vec<usize>, u32)>,
 }
 
 fn tie_error(reason: String) -> FemError {
@@ -166,7 +171,69 @@ impl VertexTies {
             vertex_count,
             interface_of: vec![0; ties.len()],
             ties,
+            master_faces: Vec::new(),
         })
+    }
+
+    /// The same ties with the surfaces they follow: face k of the master
+    /// surfaces has the `sizes[k]` (3 or 4) corner vertices that follow in
+    /// `corners`, and is the master side of interface `interfaces[k]` (see
+    /// [`VertexTies::with_interfaces`]). A tie across a gap measures Θ on the
+    /// faces of its own interface around its masters ([`CouplingKind::Tie`]);
+    /// without them, on its masters alone.
+    ///
+    /// # Errors
+    /// [`FemError::Tie`] for sizes and corners that do not describe one list
+    /// of triangles and quadrilaterals, a corner outside the mesh, or not one
+    /// interface per face.
+    pub fn with_master_faces(
+        mut self,
+        sizes: &[u32],
+        corners: &[u32],
+        interfaces: &[u32],
+    ) -> Result<Self, FemError> {
+        if interfaces.len() != sizes.len() {
+            return Err(tie_error(format!(
+                "{} interfaces for {} master faces",
+                interfaces.len(),
+                sizes.len()
+            )));
+        }
+        let mut faces = Vec::with_capacity(sizes.len());
+        let mut start = 0usize;
+        for &size in sizes {
+            if !(3..=4).contains(&size) {
+                return Err(tie_error(format!(
+                    "a master face has {size} corners — a face is a triangle or a quadrilateral"
+                )));
+            }
+            let end = start + size as usize;
+            let Some(face) = corners.get(start..end) else {
+                return Err(tie_error(format!(
+                    "{} master face corners for faces of {} corners in all",
+                    corners.len(),
+                    sizes.iter().map(|&size| size as usize).sum::<usize>()
+                )));
+            };
+            if let Some(&corner) = face
+                .iter()
+                .find(|&&corner| corner as usize >= self.vertex_count)
+            {
+                return Err(tie_error(format!(
+                    "master face corner {corner} is outside the mesh"
+                )));
+            }
+            faces.push(face.iter().map(|&corner| corner as usize).collect());
+            start = end;
+        }
+        if start != corners.len() {
+            return Err(tie_error(format!(
+                "{} master face corners for faces of {start} corners in all",
+                corners.len()
+            )));
+        }
+        self.master_faces = faces.into_iter().zip(interfaces.iter().copied()).collect();
+        Ok(self)
     }
 
     /// The same ties, each assigned to an interface (`interfaces[k]` for tie
@@ -214,7 +281,8 @@ struct MasterFace {
     nodes: Vec<usize>,
 }
 
-/// The faces used by one element only, with their nodes.
+/// The faces used by one element only, with their nodes; a hex/tet
+/// interface is inside the body ([`crate::transition`]).
 fn boundary_faces(mesh: &TetMesh) -> Vec<MasterFace> {
     let quadratic = mesh.order() == ElementOrder::Quadratic;
     let mut all: Vec<(Vec<u32>, MasterFace)> = Vec::new();
@@ -223,6 +291,12 @@ fn boundary_faces(mesh: &TetMesh) -> Vec<MasterFace> {
         for skip in 0..4 {
             let local: Vec<usize> = (0..4).filter(|&corner| corner != skip).collect();
             let corners: Vec<usize> = local.iter().map(|&corner| tet[corner] as usize).collect();
+            let key = [0, 1, 2].map(|side| tet[local[side]]);
+            let mut key = key;
+            key.sort_unstable();
+            if mesh.is_interface_triangle(key) {
+                continue;
+            }
             let mut face_nodes = corners.clone();
             if quadratic {
                 for side in 0..3 {
@@ -240,16 +314,21 @@ fn boundary_faces(mesh: &TetMesh) -> Vec<MasterFace> {
         }
     }
     for (index, hex) in mesh.hexes().iter().enumerate() {
-        let nodes = mesh.element_nodes(mesh.tets().len() + index);
         for (face, local) in FACES_OF_HEX.iter().enumerate() {
+            if mesh.is_interface_face(index, face) {
+                continue;
+            }
             let corners: Vec<usize> = local.iter().map(|&corner| hex[corner] as usize).collect();
             let mut face_nodes = corners.clone();
             if quadratic {
                 for side in 0..4 {
                     let edge = local_hex_edge(local[side], local[(side + 1) % 4]);
-                    face_nodes.push(nodes[8 + edge] as usize);
+                    face_nodes.push(mesh.hex_edge_node(index, edge) as usize);
                 }
-                face_nodes.push(nodes[20 + face] as usize);
+                let face_node = mesh.hex_face_node(index, face).unwrap_or_else(|| {
+                    unreachable!("only an interface face, skipped above, has no node")
+                });
+                face_nodes.push(face_node as usize);
             }
             all.push((
                 sorted_key(&corners),
@@ -277,7 +356,7 @@ fn boundary_faces(mesh: &TetMesh) -> Vec<MasterFace> {
 }
 
 fn sorted_key(corners: &[usize]) -> Vec<u32> {
-    let mut key: Vec<u32> = corners.iter().map(|&corner| to_u32(corner)).collect();
+    let mut key: Vec<u32> = corners.iter().map(|&corner| index_as_u32(corner)).collect();
     key.sort_unstable();
     key
 }
@@ -359,11 +438,7 @@ pub fn node_ties(mesh: &TetMesh, ties: &VertexTies) -> Result<Vec<NodeTie>, FemE
         else {
             continue;
         };
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "an edge or face has 2 or 4 corners"
-        )]
-        let share = 1.0 / targets.len() as f64;
+        let share = 1.0 / count_as_f64(targets.len());
         let mut target = [0.0; 3];
         for point in &targets {
             for (axis, value) in target.iter_mut().enumerate() {
@@ -659,13 +734,120 @@ fn distance(lhs: [f64; 3], rhs: [f64; 3]) -> f64 {
     dot(offset, offset).sqrt()
 }
 
-fn to_u32(index: usize) -> u32 {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "node indices of a TetMesh fit in u32 (MAX_NODES)"
-    )]
-    let narrow = index as u32;
-    narrow
+/// The master surfaces of a mesh's ties ([`VertexTies::with_master_faces`])
+/// as boundary faces of the mesh, with all their nodes and their interface,
+/// indexed by every node of theirs.
+struct RotationPatches {
+    faces: Vec<(MasterFace, u32)>,
+    /// The master faces holding each node, by node index.
+    faces_of: Vec<Vec<usize>>,
+    /// The interface of each tied vertex; the edge and face nodes a quadratic
+    /// tie adds lie on the tied surface of one interface ([`node_ties`]), so
+    /// they take their first vertex's.
+    interface_of_vertex: Vec<Option<u32>>,
+    /// The corners of each edge, then each hex face, of the mesh: the edge and
+    /// face nodes are numbered after the vertices in this order.
+    added_corners: Vec<u32>,
+}
+
+/// The master surfaces of `ties` on `mesh` (see [`RotationPatches`]).
+///
+/// # Errors
+/// [`FemError::Tie`] for a master face that is not a free element face of
+/// the mesh.
+fn rotation_patches(mesh: &TetMesh, ties: &VertexTies) -> Result<RotationPatches, FemError> {
+    let mut wanted: HashMap<Vec<u32>, u32> = HashMap::new();
+    for (corners, interface) in &ties.master_faces {
+        wanted.insert(sorted_key(corners), *interface);
+    }
+    let faces: Vec<(MasterFace, u32)> = boundary_faces(mesh)
+        .into_iter()
+        .filter_map(|face| {
+            let interface = *wanted.get(&sorted_key(&face.corners))?;
+            Some((face, interface))
+        })
+        .collect();
+    let found: HashSet<Vec<u32>> = faces
+        .iter()
+        .map(|(face, _)| sorted_key(&face.corners))
+        .collect();
+    if let Some(missing) = wanted.keys().find(|key| !found.contains(*key)) {
+        return Err(tie_error(format!(
+            "the master face with corners {missing:?} is not a free element face of the mesh"
+        )));
+    }
+    let mut faces_of = vec![Vec::new(); mesh.node_count()];
+    for (index, (face, _)) in faces.iter().enumerate() {
+        for &node in &face.nodes {
+            faces_of[node].push(index);
+        }
+    }
+    let mut interface_of_vertex = vec![None; mesh.vertex_count()];
+    for (tie, &interface) in ties.ties.iter().zip(&ties.interface_of) {
+        interface_of_vertex[tie.node] = Some(interface);
+    }
+    let added_corners = mesh
+        .edges()
+        .iter()
+        .map(|edge| edge[0])
+        .chain(mesh.faces().iter().map(|face| face[0]))
+        .collect();
+    Ok(RotationPatches {
+        faces,
+        faces_of,
+        interface_of_vertex,
+        added_corners,
+    })
+}
+
+impl RotationPatches {
+    /// The interface of tied node `node`: its own as a vertex, its first
+    /// vertex's as an edge or face node.
+    fn interface(&self, node: usize) -> Option<u32> {
+        let vertices = self.interface_of_vertex.len();
+        let vertex = if node < vertices {
+            node
+        } else {
+            self.added_corners[node - vertices] as usize
+        };
+        self.interface_of_vertex[vertex]
+    }
+
+    /// The coupled nodes of `tie`'s coupling and their weights: its masters
+    /// with their weights, then, with weight zero, the other nodes of the
+    /// master faces of its interface around its masters. Those only measure
+    /// the master surface's rotation, which [`CouplingKind::Tie`] carries
+    /// across a gap: the tie's own masters alone may sit at one point or on
+    /// one line (a projection onto a corner or an edge). The faces are the
+    /// master surface's as the caller gives it, and its own interface's only,
+    /// not every boundary face at a master: a side face — another
+    /// connection's master face at an edge included — would add the body's
+    /// strain beside the surface to the rotation, and a slave-side face would
+    /// make two slaves where the surfaces share nodes measure each other's
+    /// rotation, a cycle.
+    fn around(&self, tie: NodeTie) -> (Vec<usize>, Vec<f64>) {
+        let interface = self.interface(tie.node);
+        let NodeTie {
+            node,
+            mut masters,
+            mut weights,
+        } = tie;
+        let named = masters.len();
+        let around = (0..named).flat_map(|position| {
+            self.faces_of[masters[position]]
+                .iter()
+                .filter(|&&face| Some(self.faces[face].1) == interface)
+                .flat_map(|&face| self.faces[face].0.nodes.iter().copied())
+        });
+        let others: Vec<usize> = around.collect();
+        for other in others {
+            if other != node && !masters.contains(&other) {
+                masters.push(other);
+                weights.push(0.0);
+            }
+        }
+        (masters, weights)
+    }
 }
 
 /// What the elimination did with the ties, for the solve log.
@@ -751,6 +933,65 @@ pub fn translations(dofs: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+/// The ties of `ties` on `mesh` as the couplings the coupled reduction
+/// eliminates ([`node_ties`], then one [`CouplingKind::Tie`] per tied node).
+/// A slave DOF a support prescribes (`fixed_dofs` over 3·node + component,
+/// directly or extended to an edge node) keeps its support and is not tied.
+///
+/// # Errors
+/// Ties that do not fit the mesh (see [`node_ties`]), a master face that is
+/// not a free element face of it, or a fixed DOF out of range.
+pub fn tie_couplings(
+    mesh: &TetMesh,
+    ties: &VertexTies,
+    fixed_dofs: &[u32],
+    fixed_values: &[f64],
+) -> Result<(Vec<Coupling>, TieReport), FemError> {
+    let dof_count = mesh.dof_count();
+    if let Some(&dof) = fixed_dofs.iter().find(|&&dof| dof as usize >= dof_count) {
+        return Err(FemError::DofOutOfRange {
+            dof,
+            count: dof_count,
+        });
+    }
+    let patches = rotation_patches(mesh, ties)?;
+    let ties = node_ties(mesh, ties)?;
+    let mut dofs = fixed_dofs.to_vec();
+    let mut values = fixed_values.to_vec();
+    extend_to_boundary_nodes(mesh, 3, fixed_dofs, fixed_values, &mut dofs, &mut values);
+    let mut prescribed = vec![false; dof_count];
+    for &dof in &dofs {
+        prescribed[dof as usize] = true;
+    }
+    let mut report = TieReport {
+        tied_nodes: ties.len(),
+        ..TieReport::default()
+    };
+    let mut couplings = Vec::with_capacity(ties.len());
+    for tie in ties {
+        let mut dof_mask = 0u8;
+        for component in 0..3 {
+            if prescribed[3 * tie.node + component] {
+                report.prescribed += 1;
+            } else {
+                dof_mask |= 1 << component;
+                report.eliminated += 1;
+            }
+        }
+        if dof_mask != 0 {
+            let reference = tie.node;
+            let (nodes, weights) = patches.around(tie);
+            couplings.push(Coupling {
+                reference,
+                nodes,
+                weights,
+                kind: CouplingKind::Tie { dof_mask },
+            });
+        }
+    }
+    Ok((couplings, report))
+}
+
 /// Check one tied load case and set up its reduced system for CG: the
 /// uncoupled solve's inputs (`fixed_dofs`/`fixed_values` and `forces` over
 /// 3·node + component, vertex conditions extended to the edge nodes as
@@ -786,45 +1027,8 @@ pub fn prepare_tied_static(
             values: fixed_values.len(),
         });
     }
-    if let Some(&dof) = fixed_dofs.iter().find(|&&dof| dof as usize >= dof_count) {
-        return Err(FemError::DofOutOfRange {
-            dof,
-            count: dof_count,
-        });
-    }
-    let ties = node_ties(mesh, ties)?;
-    let mut dofs = fixed_dofs.to_vec();
-    let mut values = fixed_values.to_vec();
-    extend_to_edge_nodes(mesh, fixed_dofs, fixed_values, &mut dofs, &mut values);
-    let mut prescribed = vec![false; dof_count];
-    for &dof in &dofs {
-        prescribed[dof as usize] = true;
-    }
-    let mut report = TieReport {
-        tied_nodes: ties.len(),
-        ..TieReport::default()
-    };
-    let mut couplings = Vec::with_capacity(ties.len());
-    for tie in ties {
-        let mut dof_mask = 0u8;
-        for component in 0..3 {
-            if prescribed[3 * tie.node + component] {
-                report.prescribed += 1;
-            } else {
-                dof_mask |= 1 << component;
-                report.eliminated += 1;
-            }
-        }
-        if dof_mask != 0 {
-            couplings.push(Coupling {
-                reference: tie.node,
-                nodes: tie.masters,
-                weights: tie.weights,
-                kind: CouplingKind::Tie { dof_mask },
-            });
-        }
-    }
-    let wide = |dof: u32| to_u32(DOFS_PER_NODE * (dof as usize / 3) + dof as usize % 3);
+    let (couplings, report) = tie_couplings(mesh, ties, fixed_dofs, fixed_values)?;
+    let wide = |dof: u32| index_as_u32(DOFS_PER_NODE * (dof as usize / 3) + dof as usize % 3);
     let wide_dofs: Vec<u32> = fixed_dofs.iter().map(|&dof| wide(dof)).collect();
     let mut wide_forces = vec![0.0; DOFS_PER_NODE * mesh.node_count()];
     for (dof, &force) in forces.iter().enumerate() {
@@ -837,7 +1041,7 @@ pub fn prepare_tied_static(
     } = prepare_mixed_static(
         mesh,
         stiffness,
-        None,
+        MixedParts::default(),
         &couplings,
         &wide_dofs,
         fixed_values,

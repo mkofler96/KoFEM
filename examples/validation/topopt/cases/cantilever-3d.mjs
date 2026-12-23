@@ -72,6 +72,8 @@ export function buildCantilever(nx, ny, nz) {
       moveLimit: MOVE_LIMIT,
       maxIterations: MAX_ITERATIONS,
       tolerance: TOLERANCE,
+      keepLoadsAndSupportsSolid: false,
+      projection: false,
     },
   };
 }

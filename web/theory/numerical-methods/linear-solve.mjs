@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
-import { codeSource } from "./sources.mjs";
 import { figure } from "../figures/index.mjs";
 
 export default {
@@ -74,7 +74,8 @@ export default {
         rigid-body motions, and applies one V-cycle per CG step, with a
         forward Gauss–Seidel sweep before and a backward sweep after each
         coarse correction. The coarsest level is solved directly when it
-        is small enough.</li>
+        is small enough. <a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a>
+        explains how the levels are built.</li>
       <li><strong>Gauss–Seidel</strong>: one symmetric Gauss–Seidel sweep,
         a forward and a backward pass, per application. These local sweeps
         reduce error cheaply but remove long-range, slowly varying errors
@@ -268,24 +269,24 @@ export default {
     <h2 id="implementation">KoFEM implementation</h2>
     <p>KoFEM’s solid solve runs in its Rust finite-element module.</p>
     <ul>
-      <li>${codeSource("crates/kofem-fem/src/static_solve.rs", 102, "prepare_static")}
+      <li>${sourceLink("crates/kofem-fem/src/static_solve.rs", "pub fn prepare_static(", "prepare_static")}
         eliminates the constraints and builds the chosen preconditioner;
-        ${codeSource("crates/kofem-fem/src/amg.rs", 4, "the multigrid")} and
-        ${codeSource("crates/kofem-fem/src/amg.rs", 87, "the Gauss–Seidel sweep")}
+        ${sourceLink("crates/kofem-fem/src/amg.rs", "//! Smoothed-aggregation", "the multigrid")} and
+        ${sourceLink("crates/kofem-fem/src/amg.rs", "pub struct SymmetricGaussSeidel {", "the Gauss–Seidel sweep")}
         apply them.</li>
-      <li>${codeSource("crates/kofem-fem/src/cg.rs", 129, "Preconditioned CG")}
+      <li>${sourceLink("crates/kofem-fem/src/cg.rs", "pub fn advance(", "Preconditioned CG")}
         runs in resumable steps and tests the
-        ${codeSource("crates/kofem-fem/src/cg.rs", 26, "residual-norm stopping rule")}.
-        ${codeSource("web/src/lib/solve/amg.ts", 184, "amg.ts")} sets the tolerance
+        ${sourceLink("crates/kofem-fem/src/cg.rs", "pub enum StoppingRule", "residual-norm stopping rule")}.
+        ${sourceLink("web/src/lib/solve/amg.ts", "const RELATIVE_TOLERANCE", "amg.ts")} sets the tolerance
         and the default budget.</li>
-      <li>${codeSource("web/src/lib/solve/cgRun.ts", 42, "iterateToConvergence")}
+      <li>${sourceLink("web/src/lib/solve/cgRun.ts", "export async function", "iterateToConvergence")}
         logs progress every ten iterations and owns the budgets; the
-        ${codeSource("crates/kofem-fem/src/cg.rs", 218, "progress policy")}
+        ${sourceLink("crates/kofem-fem/src/cg.rs", "pub fn still_descending(&self,", "progress policy")}
         decides whether to offer more.
-        ${codeSource("web/src/workers/solver.worker.ts", 90, "The worker")}
-        and ${codeSource("web/src/components/CgContinuationDialog.tsx", 48, "continuation dialog")}
+        ${sourceLink("web/src/workers/solver.worker.ts", "function onCgLimit(progress:", "The worker")}
+        and ${sourceLink("web/src/components/CgContinuationDialog.tsx", "<h2 id=\"cg-limit-title\">", "continuation dialog")}
         connect it to the app. The worker
-        ${codeSource("web/src/workers/solver.worker.ts", 1131, "returns errors to the caller")}
+        ${sourceLink("web/src/workers/solver.worker.ts", "function reportTaskError(", "returns errors to the caller")}
         rather than returning a partial field.</li>
     </ul>
     <p>The worked example above was checked independently of the

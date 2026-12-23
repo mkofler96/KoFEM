@@ -1,0 +1,17 @@
+[package]
+name = "kofem-netgen-wasm"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Browser bindings (wasm-bindgen) for meshing with netgen-rs, a module of its own"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kofem-netgen = { workspace = true }
+wasm-bindgen = { workspace = true }
+
+[lints]
+workspace = true

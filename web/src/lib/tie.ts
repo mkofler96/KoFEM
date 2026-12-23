@@ -30,6 +30,9 @@
 //              line, not over the whole cylinder).
 
 import { SpatialGrid } from "./spatialGrid.js";
+import { intlTag, tr } from "../i18n/useLocale.js";
+import { formatFixed } from "../i18n/numbers.js";
+import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
 
 export type TieExtent = "full" | "region";
 export type TieMethod = "mpc" | "merge";
@@ -136,6 +139,47 @@ export function bodyMembership(
       set.add(el.propertyId);
     }
   return bodies;
+}
+
+// Why a connection can tie nothing, or null when it can (KOF-627): Surface A
+// empty; Surface B empty on faces of one body, which have no interface to
+// split; or both surfaces the same faces of one body. Refused before the
+// solve, so the error names the cause rather than what follows from it.
+export function tieRefusal(
+  ties: readonly TieDefinition[],
+  elements: TieElement[],
+): string | null {
+  if (ties.length === 0) return null;
+  const bodyOf = bodyMembership(elements);
+  const text = tr(boundaryChecksMessages);
+  for (const tie of ties) {
+    if (nodeIdsOf(tie.facesA).size === 0) return text.tieNoSurfaceA(tie.name);
+    const { a, b } = tieSides(tie, bodyOf);
+    if (a.length > 0 && b.length > 0) continue;
+    return nodeIdsOf(tie.facesB).size === 0
+      ? text.tieOneBody(tie.name)
+      : text.tieSameFaces(tie.name);
+  }
+  return null;
+}
+
+// The regions (property ids) each tie joins, for the bodies a tie holds
+// together (unconnectedBodies in lib/interfaces.ts); none for a tie that can
+// tie nothing (tieRefusal).
+export function tiedBodies(
+  ties: readonly TieDefinition[],
+  elements: TieElement[],
+): number[][] {
+  if (ties.length === 0) return [];
+  const bodyOf = bodyMembership(elements);
+  return ties.map((tie) => {
+    const { a, b } = tieSides(tie, bodyOf);
+    if (a.length === 0 || b.length === 0) return [];
+    const regions = new Set<number>();
+    for (const id of [...a, ...b])
+      for (const body of bodyOf.get(id) ?? []) regions.add(body);
+    return [...regions].sort((first, second) => first - second);
+  });
 }
 
 // The two node sets a connection actually joins.
@@ -293,8 +337,7 @@ function pairOneTie(
       const node = nodeById.get(id);
       if (!node)
         throw new Error(
-          `Tie "${tie.name}" references node ${id}, which is not in the mesh — ` +
-            "re-pick its surfaces after remeshing",
+          tr(boundaryChecksMessages).tieNodeMissing(tie.name, id),
         );
       out.push(node);
     }
@@ -570,9 +613,11 @@ export function assertValidTiedMesh(
       ...(pairsOfTie.get(tieName) ?? []).map((pair) => pair.distance),
     );
     throw new Error(
-      `Tie "${tieName}" pulls nodes up to ${gap.toFixed(2)} mm apart together, ` +
-        `which ${problem}. Tie surfaces that touch or nearly touch, or set the ` +
-        "connection to a region with a search distance below the element size.",
+      tr(boundaryChecksMessages).tiePullsApart(
+        tieName,
+        formatFixed(gap, 2, intlTag()),
+        problem,
+      ),
     );
   };
 
@@ -590,10 +635,7 @@ export function assertValidTiedMesh(
 
   for (const { tied, tieName } of touched)
     if (new Set(tied.nodeIds).size !== tied.nodeIds.length)
-      refuse(
-        tieName,
-        "merges two nodes of one element and collapses it to zero volume",
-      );
+      refuse(tieName, tr(boundaryChecksMessages).tieCollapsesElement);
 
   const faceUse = new Map<string, { count: number; tieName: string }>();
   for (const { tied, tieName } of touched)
@@ -608,11 +650,7 @@ export function assertValidTiedMesh(
     }
   for (const use of faceUse.values())
     if (use.count > 2)
-      refuse(
-        use.tieName,
-        "leaves an element face shared by three elements, so the mesh is no " +
-          "longer a valid solid",
-      );
+      refuse(use.tieName, tr(boundaryChecksMessages).tieSharedFace);
 
   for (const { original, tied, tieName } of touched)
     for (const corner of elementShape(original).corners) {
@@ -626,7 +664,7 @@ export function assertValidTiedMesh(
         volumeBefore !== 0 &&
         Math.sign(volumeAfter) !== Math.sign(volumeBefore)
       )
-        refuse(tieName, "turns elements next to the weld inside out");
+        refuse(tieName, tr(boundaryChecksMessages).tieInsideOut);
     }
 }
 

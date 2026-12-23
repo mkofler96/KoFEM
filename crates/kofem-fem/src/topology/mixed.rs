@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! SIMP on the shell and coupled shell/solid design domains: Kirchhoff shell
-//! facets and, for a coupled model, linear tets over the same node pool,
-//! joined by couplings. Port of the C++ engine's `topology_shell.cpp`.
+//! facets and, for a coupled model, linear tets over the same node pool, joined
+//! by couplings.
 //!
 //! One density field spans the whole design domain, tets first, then facets.
 //! The couplings are not design variables: they are eliminated by the
@@ -16,13 +16,14 @@
 
 use crate::assembly::node_neighbours;
 use crate::cg::{solve_pcg_with, CgSettings, StoppingRule};
-use crate::coupled_static::{prepare_mixed_static, MixedPreconditioner, ShellPart};
+use crate::count::count_as_f64;
+use crate::coupled_static::{prepare_mixed_static, MixedParts, MixedPreconditioner, ShellPart};
 use crate::coupling::{Coupling, DOFS_PER_NODE};
 use crate::element::tet4_stiffness;
 use crate::error::FemError;
 use crate::mesh::{signed_volume, ElementOrder, TetMesh};
 use crate::shell::assembly::{shell_node_neighbours, SHELL_NODE_DOFS};
-use crate::shell::{facet_stiffness, prepare_shell_static, ShellMesh};
+use crate::shell::{prepare_shell_static, ShellMesh};
 use crate::sparse::CsrMatrix;
 
 use super::optimize::DesignModel;
@@ -43,11 +44,10 @@ pub struct MixedSolver {
 }
 
 impl Default for MixedSolver {
-    /// IC(0) at 1e-5, the engine's shell SIMP solve
-    /// (`ShellTopOptConfig::cg_rtol`): as void regions form, the conditioning
-    /// of a thin-wall system worsens until a tighter target runs the CG budget
-    /// out mid-run (KOF-245), while the sensitivities, quadratic in u, stay
-    /// accurate to about the tolerance.
+    /// IC(0) at 1e-5: as void regions form, the conditioning of a thin-wall
+    /// system worsens until a tighter target runs the CG budget out mid-run
+    /// (KOF-245), while the sensitivities, quadratic in u, stay accurate to
+    /// about the tolerance.
     fn default() -> Self {
         Self {
             preconditioner: MixedPreconditioner::IncompleteCholesky,
@@ -59,12 +59,11 @@ impl Default for MixedSolver {
 /// The CG budget of one solve: as the static shell solve sizes it.
 fn cg_budget(dofs: usize) -> usize {
     #[allow(
-        clippy::cast_precision_loss,
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "a positive iteration count far below 2^52"
     )]
-    let scaled = (400.0 * (dofs as f64).cbrt()) as usize;
+    let scaled = (400.0 * count_as_f64(dofs).cbrt()) as usize;
     scaled.max(20_000)
 }
 
@@ -180,11 +179,13 @@ impl MixedSimpModel {
         let neighbours = shell_node_neighbours(mesh);
         let pattern = CsrMatrix::from_node_blocks(&neighbours, SHELL_NODE_DOFS);
         let mut positions = Vec::new();
+        let drilling_axes = mesh.drilling_normals();
         for (facet, nodes) in mesh.triangles().iter().enumerate() {
             let corners = mesh.corners(facet);
             let thickness = mesh.thickness(facet);
             self.stiffness.extend_from_slice(
-                facet_stiffness(&corners, thickness, mesh.material(facet)).as_flattened(),
+                mesh.facet_stiffness(facet, &drilling_axes[facet])
+                    .as_flattened(),
             );
             self.dofs.extend(nodes.iter().flat_map(|&node| {
                 (0..SHELL_NODE_DOFS)
@@ -305,9 +306,12 @@ impl MixedSimpModel {
             let mut prepared = prepare_mixed_static(
                 mesh,
                 &solid,
-                shell
-                    .as_ref()
-                    .map(|(mesh, stiffness)| ShellPart { mesh, stiffness }),
+                MixedParts {
+                    shell: shell
+                        .as_ref()
+                        .map(|(mesh, stiffness)| ShellPart { mesh, stiffness }),
+                    beam: None,
+                },
                 &self.couplings,
                 &self.fixed_dofs,
                 &zeros,
@@ -324,7 +328,7 @@ impl MixedSimpModel {
             let (mesh, stiffness) =
                 shell.ok_or_else(|| topology_error("the design domain has no elements"))?;
             let mut prepared =
-                prepare_shell_static(mesh, &stiffness, &self.fixed_dofs, &zeros, &self.forces)?;
+                prepare_shell_static(mesh, stiffness, &self.fixed_dofs, &zeros, &self.forces)?;
             let (dofs, outcome) = solve_pcg_with(
                 prepared.prepared.system.as_mut(),
                 &prepared.prepared.rhs,
@@ -419,6 +423,48 @@ impl DesignModel for MixedSimpModel {
 
     fn dof_count(&self) -> usize {
         Self::dof_count(self)
+    }
+
+    fn node_count(&self) -> usize {
+        self.node_count
+    }
+
+    /// Once per DOF the element has at the node.
+    fn element_nodes(&self, element: usize) -> impl Iterator<Item = usize> + '_ {
+        self.element_dofs(element)
+            .iter()
+            .map(|&dof| dof / DOFS_PER_NODE)
+    }
+
+    /// Tets and facets are linear: every node is a corner.
+    fn element_corners(&self, element: usize) -> Vec<usize> {
+        let mut nodes: Vec<usize> = self.element_nodes(element).collect();
+        nodes.dedup();
+        nodes
+    }
+
+    fn loaded_and_held_nodes(&self) -> (Vec<bool>, Vec<bool>) {
+        let mut held = vec![false; self.dof_count()];
+        for &dof in &self.fixed_dofs {
+            held[dof as usize] = true;
+        }
+        super::loaded_and_held(
+            self.node_count,
+            DOFS_PER_NODE,
+            |dof| held[dof],
+            &self.forces,
+        )
+    }
+
+    fn coupled_node_groups(&self) -> Vec<Vec<usize>> {
+        self.couplings
+            .iter()
+            .map(|coupling| {
+                std::iter::once(coupling.reference)
+                    .chain(coupling.nodes.iter().copied())
+                    .collect()
+            })
+            .collect()
     }
 
     fn evaluate_compliance(

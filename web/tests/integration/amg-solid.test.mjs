@@ -11,19 +11,19 @@
 // point load, a pressure and a total-force surface load — with linear and
 // with quadratic elements. Node ids are offset
 // from vertex indices, as in saved analyses, so the id → vertex mapping is
-// exercised too. A hand-built CHEXA beam, alone and with CTETRA at its root,
-// then checks hexahedra and loads on quadrilateral faces the same way.
+// exercised too. A hand-built CHEXA beam then checks hexahedra and loads on
+// quadrilateral faces the same way.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking.ts";
-import { buildSolidEngineInputs } from "../../src/lib/solve/solid.ts";
-import { routeSolve } from "../../src/lib/solve/route.ts";
+import { buildSolidEngineInputs } from "../support/solid-engine-inputs.ts";
+import { routeVolume } from "../../src/lib/solve/route.ts";
 import {
-  amgFallbackPreconditioner,
   amgUnavailableReason,
+  solvePreconditioner,
   solveSolidInRust,
 } from "../../src/lib/solve/amg.ts";
 import { boxHexMesh } from "../../../examples/validation/lib/mesh.mjs";
@@ -57,6 +57,14 @@ const maxDifference = (lhs, rhs) => {
   }
   return { peak, relative: difference / peak };
 };
+
+// How far an order-2 solve may differ from the stored MFEM one (KOF-414).
+// MFEM extended a support to every edge node between two held vertices, those
+// through the interior too, and to no hex face node. Rust holds the edge and
+// face nodes of the supported faces only, so the two fields differ near the
+// supports by a few per cent (more in the stress of an element on a clamped
+// hex face); the crate tests pin the rule itself.
+const ORDER_2_SUPPORT_RULE = { motion: 0.05, vonMises: 0.1 };
 
 // Mesh the wall bracket at `maxElementSize` (mm) and build the store model on
 // it: the same bodies, supports and loads at any mesh size.
@@ -197,18 +205,8 @@ const beamNodes = beam.vertices.map((vertex, index) => ({
   y: vertex[1],
   z: vertex[2],
 }));
-const KUHN = [
-  [0, 1, 3, 7],
-  [0, 3, 2, 7],
-  [0, 2, 6, 7],
-  [0, 6, 4, 7],
-  [0, 4, 5, 7],
-  [0, 5, 1, 7],
-];
-const HEX_OF_CUBE_CORNER = [0, 1, 3, 2, 4, 5, 7, 6];
-function beamModel(tetRoot) {
+function beamModel() {
   const hexElements = [];
-  const tetElements = [];
   const top = [];
   const tip = [];
   const onPlane = (axis, value) => (vertex) =>
@@ -217,28 +215,15 @@ function beamModel(tetRoot) {
     const propertyId = beam.vertices[hex[0]][0] < 50 ? 1 : 2;
     const tipFace = [1, 2, 6, 5].map((corner) => hex[corner]);
     if (tipFace.every(onPlane(0, 100))) tip.push(tipFace);
-    if (tetRoot && propertyId === 1) {
-      for (const tet of KUHN) {
-        const corners = tet.map((corner) => hex[HEX_OF_CUBE_CORNER[corner]]);
-        tetElements.push({ type: "CTETRA", nodeIds: corners, propertyId });
-        for (let skip = 0; skip < 4; skip++) {
-          const face = corners.filter((_, corner) => corner !== skip);
-          if (face.every(onPlane(2, 10))) top.push(face);
-        }
-      }
-    } else {
-      hexElements.push({ type: "CHEXA", nodeIds: hex, propertyId });
-      const topFace = [4, 5, 6, 7].map((corner) => hex[corner]);
-      if (topFace.every(onPlane(2, 10))) top.push(topFace);
-    }
+    hexElements.push({ type: "CHEXA", nodeIds: hex, propertyId });
+    const topFace = [4, 5, 6, 7].map((corner) => hex[corner]);
+    if (topFace.every(onPlane(2, 10))) top.push(topFace);
   });
-  const beamElements = [...hexElements, ...tetElements].map(
-    (element, index) => ({
-      ...element,
-      id: index + 1,
-      nodeIds: element.nodeIds.map((vertex) => vertex + ID),
-    }),
-  );
+  const beamElements = hexElements.map((element, index) => ({
+    ...element,
+    id: index + 1,
+    nodeIds: element.nodeIds.map((vertex) => vertex + ID),
+  }));
   const beamConstraints = [];
   for (const node of beamNodes) {
     if (Math.abs(node.x) < 1e-9)
@@ -336,44 +321,63 @@ describe("wall bracket: Rust AMG against MFEM", () => {
       ).not.toBeNull();
     });
 
-    // Without AMG, a solid model solves with Gauss–Seidel; shells, bodies solved
-    // as shells and couplings take the shell/coupled solvers' incomplete
-    // Cholesky. The fallback follows routeSolve, so the two cannot drift.
-    const fallbackFor = (over) =>
-      amgFallbackPreconditioner(routeSolve({ ...model, ...over }));
+    // With Gauss–Seidel requested, a solid model solves with it, couplings
+    // included; shells and bodies solved as shells have no Gauss–Seidel, so
+    // the request is refused rather than swapped (KOF-415, KOF-561). The
+    // answer follows the route, so the two cannot drift.
+    const fallbackFor = (over) => {
+      const routed = { ...model, ...over };
+      return solvePreconditioner(
+        "gauss-seidel",
+        routeVolume(routed),
+        amgUnavailableReason({
+          elements: routed.elements,
+          properties: routed.properties,
+          elementOrder: 1,
+          couplingCount: routed.couplings?.length ?? 0,
+        }),
+        routed.elements,
+      );
+    };
 
-    test("a solid model falls back to Gauss–Seidel", () => {
+    test("a solid model solves with Gauss–Seidel", () => {
       expect(fallbackFor({})).toBe("gauss-seidel");
     });
 
-    test("a model with a coupling falls back to incomplete Cholesky", () => {
+    test("a solid model with a coupling solves with Gauss–Seidel", () => {
       expect(
         fallbackFor({
           couplings: [
             { name: "c", kind: "kinematic", referencePoint: 1, nodes: [2] },
           ],
         }),
-      ).toBe("incomplete-cholesky");
+      ).toBe("gauss-seidel");
     });
 
-    test("a body solved as a shell falls back to incomplete Cholesky", () => {
-      expect(
+    test("a body solved as a shell refuses Gauss–Seidel", () => {
+      expect(() =>
         fallbackFor({
           properties: model.properties.map((property, index) =>
             index === 0 ? { ...property, discretization: "shell" } : property,
           ),
         }),
-      ).toBe("incomplete-cholesky");
+      ).toThrow(
+        "Gauss–Seidel is not available for this model (it does not support shells).",
+      );
     });
 
-    test("a shell-element model falls back to incomplete Cholesky", () => {
-      expect(
+    test("a shell-element model refuses Gauss–Seidel", () => {
+      expect(() =>
         fallbackFor({
           elements: [
             { id: 1, type: "CTRIA3", nodeIds: [1, 2, 3], propertyId: 1 },
           ],
+          // The solid model's loaded faces are not on this facet (KOF-411).
+          surfaceLoads: [],
         }),
-      ).toBe("incomplete-cholesky");
+      ).toThrow(
+        "Gauss–Seidel is not available for this model (it does not support shells).",
+      );
     });
   });
 
@@ -411,6 +415,7 @@ describe("wall bracket: Rust AMG against MFEM", () => {
 
   // Both solvers add the edge nodes themselves and extend the supports to them;
   // the prescribed displacement, roller and both surface loads all reach them.
+  // They differ in which edge nodes a support holds (ORDER_2_SUPPORT_RULE).
   // On a coarser mesh, since MFEM's Gauss–Seidel CG is slow at order 2.
   describe("quadratic elements: the same model at order 2", () => {
     let mfemQuadratic = null;
@@ -456,7 +461,7 @@ describe("wall bracket: Rust AMG against MFEM", () => {
       );
     });
 
-    test("displacements agree with MFEM", () => {
+    test("displacements agree with MFEM up to the support rule", () => {
       const difference = maxDifference(
         mfemQuadratic.displacements,
         amgQuadratic.displacements,
@@ -464,10 +469,10 @@ describe("wall bracket: Rust AMG against MFEM", () => {
       expect(
         difference.relative,
         `order 2: displacements differ by ${difference.relative} relative`,
-      ).toBeLessThan(1e-5);
+      ).toBeLessThan(ORDER_2_SUPPORT_RULE.motion);
     });
 
-    test("von Mises stresses agree with MFEM", () => {
+    test("von Mises stresses agree with MFEM up to the support rule", () => {
       const difference = maxDifference(
         mfemQuadratic.von_mises,
         amgQuadratic.vonMises,
@@ -475,7 +480,7 @@ describe("wall bracket: Rust AMG against MFEM", () => {
       expect(
         difference.relative,
         `order 2: von Mises stresses differ by ${difference.relative} relative`,
-      ).toBeLessThan(1e-4);
+      ).toBeLessThan(ORDER_2_SUPPORT_RULE.vonMises);
     });
   });
 
@@ -524,24 +529,16 @@ describe("wall bracket: Rust AMG against MFEM", () => {
     });
   });
 
-  test("a surface load selecting only interior or stale faces is refused, as in MFEM", async () => {
-    const loaded = model.surfaceLoads[0].faces;
-    let refusal = "";
+  // MFEM refused a load none of whose faces is on the boundary, and skipped
+  // the faces off it otherwise, spreading a total force over the rest. Rust
+  // refuses both (KOF-411).
+  const refusalOf = async (faces) => {
     try {
       await solveSolidInRust(
         fem,
         {
           ...model,
-          surfaceLoads: [
-            {
-              type: "pressure",
-              faces: [model.elements[0].nodeIds.slice(0, 3)].filter(
-                (face) =>
-                  !loaded.some((candidate) => candidate.join() === face.join()),
-              ),
-              pressure: 1,
-            },
-          ],
+          surfaceLoads: [{ type: "force", faces, force: [0, 0, -100] }],
         },
         1,
         "amg",
@@ -552,11 +549,45 @@ describe("wall bracket: Rust AMG against MFEM", () => {
         ignoreProgress,
       );
     } catch (error) {
-      refusal = String(error);
+      return String(error);
     }
-    // The first tet's first face is interior on almost every mesh; if it happens
-    // to be on the boundary the load is simply applied, which is also correct.
-    if (refusal !== "") expect(refusal).toMatch(/no force at all/);
+    return "";
+  };
+  // An interior face: one of the first tet's faces shared with another tet.
+  // A function, not a value: the model is loaded in beforeAll.
+  const interiorFace = () => {
+    const faceKey = (face) => [...face].sort((a, b) => a - b).join();
+    const owners = new Map();
+    for (const element of model.elements)
+      for (const face of [
+        [0, 1, 2],
+        [0, 1, 3],
+        [0, 2, 3],
+        [1, 2, 3],
+      ]) {
+        const key = faceKey(face.map((corner) => element.nodeIds[corner]));
+        owners.set(key, (owners.get(key) ?? 0) + 1);
+      }
+    const interior = [0, 1, 2, 3]
+      .map((skip) => model.elements[0].nodeIds.filter((_, at) => at !== skip))
+      .find((face) => owners.get(faceKey(face)) === 2);
+    expect(interior).toBeDefined();
+    return interior;
+  };
+
+  test("a surface load selecting only interior faces is refused", async () => {
+    expect(await refusalOf([interiorFace()])).toMatch(
+      /surface load 0: 1 of the 1 selected face\(s\) are not on the mesh boundary/,
+    );
+  });
+
+  test("a surface load with one interior face among boundary faces is refused, not concentrated", async () => {
+    const loaded = model.surfaceLoads[0].faces;
+    expect(await refusalOf([...loaded, interiorFace()])).toMatch(
+      new RegExp(
+        `surface load 0: 1 of the ${loaded.length + 1} selected face\\(s\\) are not on the mesh boundary`,
+      ),
+    );
   });
 
   // A budget of 5 iterations runs out long before convergence while the residual
@@ -632,19 +663,25 @@ describe("wall bracket: Rust AMG against MFEM", () => {
     });
   });
 
-  // ── Hexahedra (CHEXA), alone and mixed with tetrahedra ──────────────────────
+  // ── Hexahedra (CHEXA) ────────────────────────────────────────────────────────
   // A hand-built store model as the app holds it: a 100 × 10 × 10 mm beam of
-  // CHEXA elements, and the same beam with its root half split into CTETRA
-  // (listed after the hexes, so element order ≠ solve order). Two bodies,
-  // node ids offset from vertex indices, a clamp, a roller, a prescribed
-  // displacement, a point load, a pressure on quadrilateral (and triangular)
-  // faces and a total force on the tip quadrilaterals. Both solvers number the
-  // elements tets first, then hexes; their results must agree at orders 1 and 2.
-  describe.each([
-    ["CHEXA beam", false],
-    ["CHEXA + CTETRA beam", true],
-  ])("%s", (_name, tetRoot) => {
-    const store = beamModel(tetRoot);
+  // CHEXA elements. Two bodies, node ids offset from vertex indices, a clamp,
+  // a roller, a prescribed displacement, a point load, a pressure on
+  // quadrilateral faces and a total force on the tip quadrilaterals; the two
+  // solvers' results must agree at orders 1 and 2. Mixed tet/hex models are
+  // not compared: MFEM's hex/tet interface did not conform (KOF-433);
+  // hex-tet-interface.test.mjs checks them against exact fields.
+  describe("CHEXA beam", () => {
+    const store = beamModel();
+    // Whether each element, in solve order (tets first, then hexes), has a
+    // node on the clamp x = 0.
+    const xOf = new Map(store.nodes.map((node) => [node.id, node.x]));
+    const clamped = [
+      ...store.elements.filter((element) => element.type === "CTETRA"),
+      ...store.elements.filter((element) => element.type === "CHEXA"),
+    ].map((element) =>
+      element.nodeIds.some((id) => Math.abs(xOf.get(id)) < 1e-9),
+    );
 
     test("AMG accepts hexahedra", () => {
       expect(
@@ -670,6 +707,7 @@ describe("wall bracket: Rust AMG against MFEM", () => {
       );
     });
 
+    // Order 2 up to the support rule (ORDER_2_SUPPORT_RULE).
     test.each([1, 2])("order %i agrees with MFEM", async (order) => {
       const beamVid = buildVertexIndexer(store.nodes);
       const beamInputs = buildSolidEngineInputs(store, beamVid);
@@ -702,18 +740,27 @@ describe("wall bracket: Rust AMG against MFEM", () => {
         reference.von_mises.length,
       );
       const motion = maxDifference(reference.displacements, rust.displacements);
-      const vonMises = maxDifference(reference.von_mises, rust.vonMises);
+      // At order 2 the clamped hexes' centre stress changes most (MFEM's free
+      // face centre relieved them), so compare the elements off the clamp.
+      const offClamp = (values) =>
+        order === 2 ? values.filter((_, index) => !clamped[index]) : values;
+      const vonMises = maxDifference(
+        offClamp(reference.von_mises),
+        offClamp(rust.vonMises),
+      );
       expect(beamLog.join("\n"), "the solve log names the hexahedra").toMatch(
         /hexahedra/,
       );
+      const bound =
+        order === 2 ? ORDER_2_SUPPORT_RULE : { motion: 1e-5, vonMises: 1e-4 };
       expect(
         motion.relative,
         `displacements differ by ${motion.relative} relative`,
-      ).toBeLessThan(1e-5);
+      ).toBeLessThan(bound.motion);
       expect(
         vonMises.relative,
         `von Mises differs by ${vonMises.relative} relative`,
-      ).toBeLessThan(1e-4);
+      ).toBeLessThan(bound.vonMises);
     });
   });
 });

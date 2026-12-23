@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useMemo } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useModelStore } from "../../store/modelStore";
 import {
@@ -9,15 +10,29 @@ import {
   pickEdgeSeed,
   pickPointNodeId,
   nearestReferencePoint,
+  pickedSolid,
   toggleFaceSelection,
-  SELECTION_NOUN,
+  snapToAxis,
 } from "../../lib/facePick";
+import { cadShellPick } from "../../lib/cadShell";
+import { surfaceTriangleOwners } from "../../lib/interfaceSplit";
+import { useFemModule } from "../../hooks/useFemModule";
 import type { BoundaryMeshTopo, Vec3 } from "../../lib/facePick";
 import { rimEdgeKey, type ShellRim } from "../../lib/shellRim";
+import { freeBeamEndFaceNodes } from "../../lib/beamBodies";
+import {
+  bodyOfTriangle,
+  type Property,
+  type StepTessellation,
+} from "../../store/geometrySlice";
+import { tr } from "../../i18n/useLocale";
+import { beamMessages } from "../../i18n/messages/beams";
 
-// Picking handler for the pickable boundary surfaces (undeformed solid and
-// deformed result surface). Returns undefined outside pick mode so the meshes
-// carry no onClick at all.
+// Picking handler for the undeformed boundary surface: clicks are matched
+// against undeformed node positions, so the deformed result surface never
+// carries it (a pick session ends when the app leaves Supports & Loads,
+// KOF-407). Returns undefined outside pick mode so the mesh carries no onClick
+// at all.
 //
 // Face mode selects a surface region: when OCC face IDs are available (STEP mesh
 // via Netgen) an instant face-ID lookup (topologically exact on any CAD face),
@@ -40,6 +55,64 @@ export function useFacePick(
   const setSelectedFace = useModelStore((s) => s.setSelectedFace);
   const setPendingFaces = useModelStore((s) => s.setPendingFaces);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
+  const interfaces = useModelStore((s) => s.interfaces);
+  const nodes = useModelStore((s) => s.nodes);
+  const elements = useModelStore((s) => s.elements);
+  const surfaceTriangles = useModelStore((s) => s.surfaceTriangles);
+  const hiddenBodyIds = useModelStore((s) => s.hiddenBodyIds);
+  const properties = useModelStore((s) => s.properties);
+  const { ready: femReady } = useFemModule();
+
+  // The faces between two bodies, and which bodies own each surface triangle
+  // (Rust surface_owners), once per mesh: only a model with interfaces needs
+  // them.
+  const interfaceFaces = useMemo(
+    () => new Set((interfaces ?? []).flatMap((i) => i.faceIds)),
+    [interfaces],
+  );
+  const sides = useMemo(() => {
+    if (interfaceFaces.size === 0 || !surfaceTriangles || !femReady)
+      return null;
+    const key = (t: readonly number[]) =>
+      [...t].sort((p, q) => p - q).join(",");
+    return {
+      triangleAt: new Map(surfaceTriangles.map((t, at) => [key(t), at])),
+      owners: surfaceTriangleOwners(
+        nodes.map((n) => n.id),
+        elements,
+        surfaceTriangles,
+      ),
+      key,
+    };
+  }, [interfaceFaces, surfaceTriangles, femReady, nodes, elements]);
+  const hiddenSolids = useMemo(
+    () =>
+      new Set([
+        ...hiddenBodyIds,
+        ...properties.filter((p) => p.suppressed).map((p) => p.id),
+      ]),
+    [hiddenBodyIds, properties],
+  );
+
+  // A whole face between two bodies (an interface face) remembers the body it
+  // was picked on, so it keeps to that body's side of the face once the
+  // interface is removed (KOF-541). Undefined for any other face.
+  function interfaceFaceSolid(
+    cadFaceId: number,
+    triangle: [number, number, number],
+  ): number | undefined {
+    if (!interfaceFaces.has(cadFaceId)) return undefined;
+    if (!sides)
+      throw new Error(
+        "Picked an interface face before the Rust module could tell its side",
+      );
+    const at = sides.triangleAt.get(sides.key(triangle));
+    if (at === undefined) return undefined;
+    return pickedSolid(
+      [sides.owners[2 * at], sides.owners[2 * at + 1]],
+      hiddenSolids,
+    );
+  }
 
   function handleFacePick(e: ThreeEvent<MouseEvent>) {
     if (!pickMode || e.faceIndex == null || !boundaryMeshTopo) return;
@@ -94,22 +167,7 @@ export function useFacePick(
     // that selection becomes solver input. Substituting +Y for a missing normal
     // would silently snap the pick to the wrong face — drop the pick instead.
     if (!e.face) return;
-    const normal = e.face.normal.clone().normalize();
-    const ax = Math.abs(normal.x),
-      ay = Math.abs(normal.y),
-      az = Math.abs(normal.z);
-    let axis: "X" | "Y" | "Z";
-    let isMax: boolean;
-    if (ax >= ay && ax >= az) {
-      axis = "X";
-      isMax = normal.x > 0;
-    } else if (ay >= ax && ay >= az) {
-      axis = "Y";
-      isMax = normal.y > 0;
-    } else {
-      axis = "Z";
-      isMax = normal.z > 0;
-    }
+    const { axis, isMax } = snapToAxis(e.face.normal);
 
     // Current selection = accumulated pending faces plus the active one.
     // Re-selecting an already-picked face toggles it off instead of adding a
@@ -127,6 +185,10 @@ export function useFacePick(
         : pickGeometry === "edge" && rimNodes
           ? rimFace
           : undefined;
+    const solidId =
+      pickGeometry === "face" && cadFaceId !== undefined
+        ? interfaceFaceSolid(cadFaceId, boundaryMeshTopo.triangles[startIdx])
+        : undefined;
     const next = toggleFaceSelection(
       current,
       {
@@ -135,8 +197,9 @@ export function useFacePick(
         isMax,
         label: "",
         ...(cadFaceId !== undefined ? { cadFaceId } : {}),
+        ...(solidId !== undefined ? { solidId } : {}),
       },
-      SELECTION_NOUN[pickGeometry],
+      pickGeometry,
       // A flood-fill face pick toggles off a selection containing the clicked
       // triangle, even when this seed grew a different region (KOF-211).
       pickGeometry === "face" && cadFaceId === undefined
@@ -150,6 +213,96 @@ export function useFacePick(
   }
 
   return pickMode ? handleFacePick : undefined;
+}
+
+// Picking on the CAD faces drawn over the mesh for a Shell body on the CAD
+// mid-surface path (KOF-498) and a Beam body (KOF-552), which have no surface
+// mesh of their own there. A beam's side face is refused: loads on it are not
+// modelled. A click on another face reaches the mesh behind.
+export function useCadFacePick():
+  ((cadFaceId: number, e: ThreeEvent<MouseEvent>) => void) | undefined {
+  const pickMode = useModelStore((s) => s.pickMode);
+  const pickGeometry = useModelStore((s) => s.pickGeometry);
+  const links = useModelStore((s) => s.midSurfaceLinks);
+  const nodes = useModelStore((s) => s.nodes);
+  const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
+  const surfaceFaceIds = useModelStore((s) => s.surfaceFaceIds);
+  const stepSurface = useModelStore((s) => s.stepSurface);
+  const selectedFace = useModelStore((s) => s.selectedFace);
+  const pendingFaces = useModelStore((s) => s.pendingFaces);
+  const setSelectedFace = useModelStore((s) => s.setSelectedFace);
+  const setPendingFaces = useModelStore((s) => s.setPendingFaces);
+  const setPickRefusal = useModelStore((s) => s.setPickRefusal);
+  const beamEnds = useMemo(
+    () => freeBeamEndFaceNodes({ nodes, elements, surfaceFaceIds }, properties),
+    [nodes, elements, surfaceFaceIds, properties],
+  );
+  const beamFaces = useMemo(
+    () => beamBodyFaces(stepSurface, properties, surfaceFaceIds),
+    [stepSurface, properties, surfaceFaceIds],
+  );
+  if (!pickMode || pickGeometry === "point") return undefined;
+  if (!links && beamEnds.size === 0) return undefined;
+
+  const select = (
+    pick: { nodeIds: number[]; geometry: typeof pickGeometry },
+    cadFaceId: number,
+    e: ThreeEvent<MouseEvent>,
+  ) => {
+    if (pick.geometry !== pickGeometry || !e.face) return;
+    e.stopPropagation();
+    const current = selectedFace
+      ? [...pendingFaces, selectedFace]
+      : pendingFaces;
+    const next = toggleFaceSelection(
+      current,
+      {
+        nodeIds: pick.nodeIds,
+        ...snapToAxis(e.face.normal),
+        label: "",
+        cadFaceId,
+      },
+      pickGeometry,
+    );
+    setPendingFaces(next.slice(0, -1));
+    setSelectedFace(next.length > 0 ? next[next.length - 1] : null);
+  };
+
+  return (cadFaceId, e) => {
+    const end = beamEnds.get(cadFaceId);
+    if (end !== undefined) {
+      select({ nodeIds: end, geometry: "face" }, cadFaceId, e);
+      return;
+    }
+    if (beamFaces.has(cadFaceId)) {
+      e.stopPropagation();
+      setPickRefusal(tr(beamMessages).sideFacePick);
+      return;
+    }
+    if (!links) return;
+    const pick = cadShellPick(links, elements, cadFaceId);
+    if (pick) select(pick, cadFaceId, e);
+  };
+}
+
+// The CAD faces only a beam stands for: no solid region's mesh covers them.
+function beamBodyFaces(
+  stepSurface: StepTessellation | null,
+  properties: readonly Property[],
+  surfaceFaceIds: readonly number[] | null,
+): Set<number> {
+  const beams = new Set(
+    properties.filter((p) => p.beamBody !== undefined).map((p) => p.id),
+  );
+  const faces = new Set<number>();
+  if (beams.size === 0 || !stepSurface?.faceIds) return faces;
+  const solid = new Set(surfaceFaceIds ?? []);
+  stepSurface.faceIds.forEach((face, t) => {
+    if (beams.has(bodyOfTriangle(stepSurface, t)) && !solid.has(face))
+      faces.add(face);
+  });
+  return faces;
 }
 
 // Picking handler for a coupling's REFERENCE POINT marker — the second of the
@@ -182,7 +335,7 @@ export function useReferencePointPick():
     const next = toggleFaceSelection(
       current,
       { nodeIds: [nodeId], axis: "X", isMax: true, label: "" },
-      SELECTION_NOUN.point,
+      "point",
     );
     setPendingFaces(next.slice(0, -1));
     setSelectedFace(next.length > 0 ? next[next.length - 1] : null);

@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use crate::count::{count_as_f64, index_as_u32};
 use crate::element::{
     cube_rule, hex8_reference_gradients, hex_jacobian, HEX27_RULE_POINTS, HEX8_RULE_POINTS,
 };
 use crate::error::FemError;
-use crate::material::Isotropic;
+use crate::material::{Isotropic, MaterialLaw};
+use crate::piece::{Piece, PieceGeometry, PieceRef};
+use crate::transition::{find_interface_faces, split_hexes, InterfaceFace, Split};
 
 /// Polynomial order of the displacement field on each element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,8 +17,8 @@ pub enum ElementOrder {
     Linear,
     /// Lagrange elements of order 2: 10-node tetrahedra (corners and edge
     /// midpoints) and 27-node hexahedra (corners, edge midpoints, face centres
-    /// and the centre). The extra nodes are generated from the corner mesh, as
-    /// MFEM's order-2 H1 space does, so the caller still passes vertices only.
+    /// and the centre). The extra nodes are generated from the corner mesh, one
+    /// per distinct edge, face and cell, so the caller passes vertices only.
     Quadratic,
 }
 
@@ -45,9 +48,9 @@ impl ElementShape {
 pub const EDGES_OF_TET: [[usize; 2]; 6] = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
 
 /// Local corner pairs of the twelve hex edges, in the order the mid-edge nodes
-/// of a 27-node element follow its eight corners. Corners are numbered as in
-/// MFEM and a Nastran CHEXA: the bottom face 0–3 counter-clockwise, then the
-/// top face 4–7 above it.
+/// of a 27-node element follow its eight corners. Corners are numbered as in a
+/// Nastran CHEXA: the bottom face 0–3 counter-clockwise, then the top face 4–7
+/// above it.
 pub const EDGES_OF_HEX: [[usize; 2]; 12] = [
     [0, 1],
     [1, 2],
@@ -96,18 +99,23 @@ pub fn local_hex_edge(first: usize, second: usize) -> usize {
         .unwrap_or_else(|| unreachable!("corners {first} and {second} do not form a hex edge"))
 }
 
-/// Solid mesh of tetrahedra and hexahedra with one material per element,
-/// validated on construction: every index is in range and every element has
-/// volume. (The name predates the hexahedra.)
+/// The nodes of a solid mesh of tetrahedra and hexahedra, and which nodes
+/// each element has, validated on construction: every index is in range and
+/// every element has volume. It holds no material, so its node numbering is
+/// the solve's whatever the bodies are made of ([`TetMesh`] adds them).
 ///
-/// Elements are numbered tets first, then hexes — the order of the MFEM
-/// engine's `mesh.attributes` and of its per-element results. Nodes carry the
-/// DOFs (3·node + component). The vertices come first, in input order; a
-/// quadratic mesh appends one node per distinct edge, then one per distinct
-/// hex face, then one per hex centre, so the first 3·`vertex_count` entries
-/// of a displacement vector are always the vertex displacements.
+/// Elements are numbered tets first, then hexes. Nodes carry the DOFs
+/// (3·node + component). The vertices come first, in input order; a quadratic
+/// mesh appends one node per distinct edge, then one per distinct hex face,
+/// then one per hex centre, so the first 3·`vertex_count` entries of a
+/// displacement vector are always the vertex displacements.
+///
+/// A hex with a face that meets two tet triangles is solved as a transition
+/// element ([`crate::transition`]): its pieces ([`SolidNodes::pieces`]) add a
+/// node at its centre (a quadratic hex has one) and, at order 2, nodes inside
+/// it, numbered after all the others.
 #[derive(Debug, Clone)]
-pub struct TetMesh {
+pub struct SolidNodes {
     order: ElementOrder,
     /// Vertices, then (quadratic) edge midpoints, face centres and hex centres.
     nodes: Vec<[f64; 3]>,
@@ -123,16 +131,42 @@ pub struct TetMesh {
     /// Sorted corner vertices of each hex face node, face k being node
     /// `vertex_count + edges.len() + k`.
     faces: Vec<[u32; 4]>,
+    used: Vec<bool>,
+    /// The hex faces that meet two tet triangles, sorted by hex and face.
+    interfaces: Vec<InterfaceFace>,
+    /// Both triangles of every interface face, each sorted, the list sorted.
+    interface_triangles: Vec<[u32; 3]>,
+    /// The hexes solved as transition elements, sorted by element.
+    splits: Vec<Split>,
+    /// The first node a transition adds, and the hex each added node is in.
+    first_transition_node: usize,
+    transition_hex: Vec<usize>,
+}
+
+/// Solid mesh of tetrahedra and hexahedra with one material per element: its
+/// [`SolidNodes`], which it dereferences to, and the material of each element,
+/// tets first, in the order of the per-element results. (The name predates the
+/// hexahedra.)
+#[derive(Debug, Clone)]
+pub struct TetMesh {
+    nodes: SolidNodes,
     material_of_element: Vec<u32>,
     materials: Vec<Isotropic>,
-    used: Vec<bool>,
+}
+
+impl std::ops::Deref for TetMesh {
+    type Target = SolidNodes;
+
+    fn deref(&self) -> &SolidNodes {
+        &self.nodes
+    }
 }
 
 impl TetMesh {
-    /// Build a linear tetrahedral mesh from flat arrays: `vertices` as x,y,z
-    /// triples, `tets` as four vertex indices each, `material_of_tet` as an
-    /// index into `materials`. Vertex winding does not matter.
-    /// [`TetMesh::with_order`] turns it into a quadratic mesh.
+    /// Build a linear mesh: `vertices` as x,y,z triples, `tets` as four vertex
+    /// indices each, `material_of_tet` as an index into `materials`. Vertex
+    /// winding does not matter. [`TetMesh::with_order`] turns it into a
+    /// quadratic mesh.
     ///
     /// # Errors
     /// A [`FemError`] naming the first malformed array, index or element.
@@ -145,15 +179,13 @@ impl TetMesh {
         Self::with_hexahedra(vertices, tets, &[], material_of_tet, materials)
     }
 
-    /// Build a linear mesh of tetrahedra and hexahedra: `hexes` as eight
-    /// vertex indices each, in MFEM / CHEXA order (the bottom face, then the
-    /// top face above it), and `material_of_element` with one index into
-    /// `materials` per element, tets first. Either element array may be
-    /// empty. A hex may be mirrored (all its Jacobians negative), as a tet may
-    /// have either winding, but not folded.
+    /// Build a linear mesh of tetrahedra and hexahedra ([`SolidNodes::new`])
+    /// with `material_of_element`, one index into `materials` per element,
+    /// tets first.
     ///
     /// # Errors
-    /// A [`FemError`] naming the first malformed array, index or element.
+    /// A [`FemError`] naming the first malformed array, index or element, or
+    /// a material count or index that does not fit the elements.
     pub fn with_hexahedra(
         vertices: &[f64],
         tets: &[u32],
@@ -161,6 +193,93 @@ impl TetMesh {
         material_of_element: &[u32],
         materials: Vec<Isotropic>,
     ) -> Result<Self, FemError> {
+        let nodes = SolidNodes::new(vertices, tets, hexes)?;
+        let element_count = nodes.element_count();
+        if material_of_element.len() != element_count {
+            return Err(FemError::MaterialIdCount {
+                count: material_of_element.len(),
+                elements: element_count,
+            });
+        }
+        let tet_count = nodes.tets.len();
+        if let Some((tet, &material)) = material_of_element[..tet_count]
+            .iter()
+            .enumerate()
+            .find(|&(_, &material)| material as usize >= materials.len())
+        {
+            return Err(FemError::MaterialOutOfRange {
+                tet,
+                material,
+                count: materials.len(),
+            });
+        }
+        if let Some((hex, &material)) = material_of_element[tet_count..]
+            .iter()
+            .enumerate()
+            .find(|&(_, &material)| material as usize >= materials.len())
+        {
+            return Err(FemError::HexMaterialOutOfRange {
+                hex,
+                material,
+                count: materials.len(),
+            });
+        }
+        Ok(Self {
+            nodes,
+            material_of_element: material_of_element.to_vec(),
+            materials,
+        })
+    }
+
+    /// The same mesh with elements of `order` ([`SolidNodes::with_order`]).
+    ///
+    /// # Errors
+    /// As [`SolidNodes::with_order`].
+    pub fn with_order(self, order: ElementOrder) -> Result<Self, FemError> {
+        Ok(Self {
+            nodes: self.nodes.with_order(order)?,
+            ..self
+        })
+    }
+
+    /// Make `laws[m]` the law of material m (KOF-503): the materials' E and ν
+    /// stay, only the law changes.
+    ///
+    /// # Errors
+    /// [`FemError::MaterialLawCount`] unless there is one law per material;
+    /// the laws are then left as they were.
+    pub fn set_material_laws(&mut self, laws: &[MaterialLaw]) -> Result<(), FemError> {
+        if laws.len() != self.materials.len() {
+            return Err(FemError::MaterialLawCount {
+                laws: laws.len(),
+                materials: self.materials.len(),
+            });
+        }
+        for (material, law) in self.materials.iter_mut().zip(laws) {
+            *material = material.with_law(*law);
+        }
+        Ok(())
+    }
+
+    /// The material of `element` (tets first, then hexes).
+    #[must_use]
+    pub fn material(&self, element: usize) -> &Isotropic {
+        &self.materials[self.material_of_element[element] as usize]
+    }
+}
+
+impl SolidNodes {
+    /// Build a linear mesh of tetrahedra and hexahedra from flat arrays:
+    /// `vertices` as x,y,z triples, `tets` as four vertex indices each and
+    /// `hexes` as eight, in CHEXA order (the bottom face, then the top face
+    /// above it). Either element array may be empty. Vertex winding does not
+    /// matter: a hex may be mirrored (all its Jacobians negative), as a tet
+    /// may, but not folded. [`SolidNodes::with_order`] turns it into a
+    /// quadratic mesh.
+    ///
+    /// # Errors
+    /// A [`FemError`] naming the first malformed array, index or element.
+    pub fn new(vertices: &[f64], tets: &[u32], hexes: &[u32]) -> Result<Self, FemError> {
         if !vertices.len().is_multiple_of(3) {
             return Err(FemError::VertexArrayLength {
                 len: vertices.len(),
@@ -191,14 +310,6 @@ impl TetMesh {
         let points: Vec<[f64; 3]> = vertices.as_chunks::<3>().0.to_vec();
         let tet_elements: Vec<[u32; 4]> = tets.as_chunks::<4>().0.to_vec();
         let hex_elements: Vec<[u32; 8]> = hexes.as_chunks::<8>().0.to_vec();
-        let element_count = tet_elements.len() + hex_elements.len();
-        if material_of_element.len() != element_count {
-            return Err(FemError::MaterialIdCount {
-                count: material_of_element.len(),
-                elements: element_count,
-            });
-        }
-
         for (tet, ids) in tet_elements.iter().enumerate() {
             if let Some(&vertex) = ids.iter().find(|&&vertex| vertex as usize >= points.len()) {
                 return Err(FemError::VertexOutOfRange {
@@ -207,42 +318,12 @@ impl TetMesh {
                     count: points.len(),
                 });
             }
-            let material = material_of_element[tet];
-            if material as usize >= materials.len() {
-                return Err(FemError::MaterialOutOfRange {
-                    tet,
-                    material,
-                    count: materials.len(),
-                });
-            }
             let corners = ids.map(|vertex| points[vertex as usize]);
             if signed_volume(&corners).abs() <= degenerate_volume(&corners) {
                 return Err(FemError::DegenerateTet { tet });
             }
         }
-        for (hex, ids) in hex_elements.iter().enumerate() {
-            if let Some(&vertex) = ids.iter().find(|&&vertex| vertex as usize >= points.len()) {
-                return Err(FemError::HexVertexOutOfRange {
-                    hex,
-                    vertex,
-                    count: points.len(),
-                });
-            }
-            let material = material_of_element[tet_elements.len() + hex];
-            if material as usize >= materials.len() {
-                return Err(FemError::HexMaterialOutOfRange {
-                    hex,
-                    material,
-                    count: materials.len(),
-                });
-            }
-            if !hex_is_valid(
-                &ids.map(|vertex| points[vertex as usize]),
-                ElementOrder::Linear,
-            ) {
-                return Err(FemError::DegenerateHex { hex });
-            }
-        }
+        check_hexes(&points, &hex_elements)?;
 
         // Meshers can leave vertices that no element uses (Netgen does). They
         // carry no stiffness, so the solve must hold them explicitly.
@@ -250,8 +331,10 @@ impl TetMesh {
         for &vertex in tets.iter().chain(hexes) {
             used[vertex as usize] = true;
         }
+        let interfaces = find_interface_faces(&tet_elements, &hex_elements)?;
+        let interface_triangles = sorted_triangles(&interfaces, &hex_elements);
 
-        Ok(Self {
+        Self {
             order: ElementOrder::Linear,
             vertex_count: points.len(),
             nodes: points,
@@ -260,10 +343,14 @@ impl TetMesh {
             hexes: hex_elements,
             edges: Vec::new(),
             faces: Vec::new(),
-            material_of_element: material_of_element.to_vec(),
-            materials,
             used,
-        })
+            interfaces,
+            interface_triangles,
+            splits: Vec::new(),
+            first_transition_node: 0,
+            transition_hex: Vec::new(),
+        }
+        .with_transitions()
     }
 
     /// The same mesh with elements of `order`. Quadratic elements get one node
@@ -289,12 +376,38 @@ impl TetMesh {
             edges: Vec::new(),
             faces: Vec::new(),
             used: self.used[..self.vertex_count].to_vec(),
+            splits: Vec::new(),
+            first_transition_node: 0,
+            transition_hex: Vec::new(),
             ..self
         };
         match order {
-            ElementOrder::Linear => Ok(linear),
-            ElementOrder::Quadratic => linear.into_quadratic(),
+            ElementOrder::Linear => linear.with_transitions(),
+            ElementOrder::Quadratic => linear.into_quadratic()?.with_transitions(),
         }
+    }
+
+    /// Split the hexes with an interface face into their pieces, adding their
+    /// nodes after all the others.
+    fn with_transitions(mut self) -> Result<Self, FemError> {
+        if self.interfaces.is_empty() {
+            return Ok(self);
+        }
+        let first_node = self.nodes.len();
+        let transitions = split_hexes(&self.interfaces, &self, first_node);
+        let node_count = first_node + transitions.added.len();
+        if node_count > MAX_NODES {
+            return Err(FemError::TooManyNodes {
+                count: node_count,
+                max: MAX_NODES,
+            });
+        }
+        self.nodes.extend(transitions.added);
+        self.used.resize(node_count, true);
+        self.splits = transitions.splits;
+        self.first_transition_node = first_node;
+        self.transition_hex = transitions.added_in;
+        Ok(self)
     }
 
     fn into_quadratic(self) -> Result<Self, FemError> {
@@ -317,18 +430,7 @@ impl TetMesh {
             .collect();
         edges.sort_unstable();
         edges.dedup();
-        let face_key = |hex: &[u32; 8], face: [usize; 4]| {
-            let mut key = face.map(|corner| hex[corner]);
-            key.sort_unstable();
-            key
-        };
-        let mut faces: Vec<[u32; 4]> = self
-            .hexes
-            .iter()
-            .flat_map(|hex| FACES_OF_HEX.map(|face| face_key(hex, face)))
-            .collect();
-        faces.sort_unstable();
-        faces.dedup();
+        let faces = self.face_node_keys();
         let first_face = self.vertex_count + edges.len();
         let first_centre = first_face + faces.len();
         let node_count = first_centre + self.hexes.len();
@@ -351,7 +453,7 @@ impl TetMesh {
         };
         let face_node = |hex: &[u32; 8], face: [usize; 4]| -> u32 {
             let index = faces
-                .binary_search(&face_key(hex, face))
+                .binary_search(&sorted_face(hex, face))
                 .unwrap_or_else(|_| unreachable!("every hex face was collected"));
             node_number(first_face + index)
         };
@@ -367,8 +469,12 @@ impl TetMesh {
             for [first, second] in EDGES_OF_HEX {
                 element_nodes.push(edge_node(hex[first], hex[second]));
             }
-            for face in FACES_OF_HEX {
-                element_nodes.push(face_node(hex, face));
+            for (face, local) in FACES_OF_HEX.into_iter().enumerate() {
+                element_nodes.push(if self.is_interface_face(index, face) {
+                    NO_NODE
+                } else {
+                    face_node(hex, local)
+                });
             }
             element_nodes.push(node_number(first_centre + index));
         }
@@ -394,6 +500,25 @@ impl TetMesh {
         })
     }
 
+    /// The sorted corners of every distinct hex face that gets a node at
+    /// order 2, sorted: all but the interface faces, which are split between
+    /// the tets beside them and the transition's pieces.
+    fn face_node_keys(&self) -> Vec<[u32; 4]> {
+        let mut faces: Vec<[u32; 4]> = self
+            .hexes
+            .iter()
+            .enumerate()
+            .flat_map(|(hex, corners)| {
+                (0..6)
+                    .filter(move |&face| !self.is_interface_face(hex, face))
+                    .map(move |face| sorted_face(corners, FACES_OF_HEX[face]))
+            })
+            .collect();
+        faces.sort_unstable();
+        faces.dedup();
+        faces
+    }
+
     #[must_use]
     pub fn order(&self) -> ElementOrder {
         self.order
@@ -404,7 +529,8 @@ impl TetMesh {
         self.vertex_count
     }
 
-    /// Vertices plus, for a quadratic mesh, edge, face and centre nodes.
+    /// Vertices plus, for a quadratic mesh, edge, face and centre nodes, and
+    /// the nodes transition elements add.
     #[must_use]
     pub fn node_count(&self) -> usize {
         self.nodes.len()
@@ -484,9 +610,30 @@ impl TetMesh {
 
     /// The nodes of `element`: its corners, then (quadratic) its edge nodes in
     /// [`EDGES_OF_TET`] / [`EDGES_OF_HEX`] order and, for a hex, its face
-    /// nodes in [`FACES_OF_HEX`] order and its centre node.
+    /// nodes in [`FACES_OF_HEX`] order and its centre node. A transition hex
+    /// ([`crate::transition`]) lists its corners, then the other nodes its
+    /// pieces use, once each: its interface faces have no node.
     #[must_use]
     pub fn element_nodes(&self, element: usize) -> &[u32] {
+        match self.split_of(element) {
+            Some(split) => &split.nodes,
+            None => self.layout(element),
+        }
+    }
+
+    /// The corner vertices of `element`: 4 for a tet, 8 for a hex.
+    #[must_use]
+    pub fn element_corners(&self, element: usize) -> &[u32] {
+        let corners = match self.shape(element) {
+            ElementShape::Tetrahedron => 4,
+            ElementShape::Hexahedron => 8,
+        };
+        &self.layout(element)[..corners]
+    }
+
+    /// The element's nodes in its shape's order; [`NO_NODE`] in the slot of
+    /// an interface face.
+    fn layout(&self, element: usize) -> &[u32] {
         let tet_nodes = ElementShape::Tetrahedron.node_count(self.order);
         let (start, count) = if element < self.tets.len() {
             (tet_nodes * element, tet_nodes)
@@ -498,6 +645,46 @@ impl TetMesh {
             )
         };
         &self.element_nodes[start..start + count]
+    }
+
+    /// Of a quadratic mesh: the node on edge `edge` ([`EDGES_OF_HEX`]) of
+    /// hexahedron `hex`.
+    pub(crate) fn hex_edge_node(&self, hex: usize, edge: usize) -> u32 {
+        debug_assert_eq!(self.order, ElementOrder::Quadratic);
+        self.layout(self.tets.len() + hex)[8 + edge]
+    }
+
+    /// Of a quadratic mesh: the node of face `face` ([`FACES_OF_HEX`]) of
+    /// hexahedron `hex`, none for an interface face.
+    pub(crate) fn hex_face_node(&self, hex: usize, face: usize) -> Option<u32> {
+        debug_assert_eq!(self.order, ElementOrder::Quadratic);
+        let node = self.layout(self.tets.len() + hex)[20 + face];
+        (node != NO_NODE).then_some(node)
+    }
+
+    /// Of a quadratic mesh: the centre node of hexahedron `hex`.
+    pub(crate) fn hex_centre_node(&self, hex: usize) -> u32 {
+        debug_assert_eq!(self.order, ElementOrder::Quadratic);
+        self.layout(self.tets.len() + hex)[26]
+    }
+
+    /// The nodes hexahedron `hex` has of its own (corners, and at order 2 its
+    /// edge, face and centre nodes), whether or not it is split.
+    pub(crate) fn own_hex_nodes(&self, hex: usize) -> impl Iterator<Item = u32> + '_ {
+        self.layout(self.tets.len() + hex)
+            .iter()
+            .copied()
+            .filter(|&node| node != NO_NODE)
+    }
+
+    /// Of a quadratic mesh: the node of the edge between two vertices, if the
+    /// mesh has that edge.
+    pub(crate) fn edge_node(&self, first: u32, second: u32) -> Option<u32> {
+        let pair = [first.min(second), first.max(second)];
+        self.edges
+            .binary_search(&pair)
+            .ok()
+            .map(|index| index_as_u32(self.vertex_count + index))
     }
 
     /// Corner coordinates of tetrahedron `tet` (also element `tet`).
@@ -512,12 +699,154 @@ impl TetMesh {
         self.hexes[hex].map(|vertex| self.nodes[vertex as usize])
     }
 
-    /// The material of `element` (tets first, then hexes).
+    /// The hex faces that meet two tet triangles, sorted by hex and face;
+    /// each such hex is solved as a transition element.
     #[must_use]
-    pub fn material(&self, element: usize) -> &Isotropic {
-        &self.materials[self.material_of_element[element] as usize]
+    pub fn interface_faces(&self) -> &[InterfaceFace] {
+        &self.interfaces
+    }
+
+    /// Whether face `face` ([`FACES_OF_HEX`] order) of hexahedron `hex` meets
+    /// two tet triangles: then it is inside the body.
+    #[must_use]
+    pub fn is_interface_face(&self, hex: usize, face: usize) -> bool {
+        self.interfaces
+            .binary_search_by_key(&(hex, face), |interface| (interface.hex, interface.face))
+            .is_ok()
+    }
+
+    /// Whether the tet triangle with the (sorted) corners `key` lies on an
+    /// interface face: then it is inside the body.
+    #[must_use]
+    pub fn is_interface_triangle(&self, key: [u32; 3]) -> bool {
+        self.interface_triangles.binary_search(&key).is_ok()
+    }
+
+    fn split_of(&self, element: usize) -> Option<&Split> {
+        self.splits
+            .binary_search_by_key(&element, |split| split.element)
+            .ok()
+            .map(|index| &self.splits[index])
+    }
+
+    /// The pieces `element` is solved as ([`crate::piece`]): the element
+    /// itself, or the pieces of a transition element.
+    #[must_use]
+    pub fn pieces(&self, element: usize) -> Pieces<'_> {
+        if let Some(split) = self.split_of(element) {
+            Pieces(PiecesOf::Split {
+                pieces: split.pieces.iter(),
+                order: self.order,
+            })
+        } else {
+            Pieces(PiecesOf::Whole {
+                mesh: self,
+                element: Some(element),
+            })
+        }
+    }
+
+    /// `element` as its own one piece.
+    fn whole_piece(&self, element: usize) -> PieceRef<'_> {
+        let geometry = match self.shape(element) {
+            ElementShape::Tetrahedron => PieceGeometry::Tetrahedron(self.corners(element)),
+            ElementShape::Hexahedron => {
+                PieceGeometry::Hexahedron(self.hex_corners(element - self.tets.len()))
+            }
+        };
+        PieceRef {
+            geometry,
+            nodes: self.layout(element),
+            order: self.order,
+            blends: &[],
+        }
+    }
+
+    /// Every node a transition element adds, with the corners of its hex.
+    pub fn transition_nodes(&self) -> impl Iterator<Item = (usize, &[u32; 8])> + '_ {
+        self.transition_hex
+            .iter()
+            .enumerate()
+            .map(|(index, &hex)| (self.first_transition_node + index, &self.hexes[hex]))
     }
 }
+
+/// The pieces of one element ([`SolidNodes::pieces`]).
+pub struct Pieces<'a>(PiecesOf<'a>);
+
+enum PiecesOf<'a> {
+    Whole {
+        mesh: &'a SolidNodes,
+        element: Option<usize>,
+    },
+    Split {
+        pieces: std::slice::Iter<'a, Piece>,
+        order: ElementOrder,
+    },
+}
+
+impl<'a> Iterator for Pieces<'a> {
+    type Item = PieceRef<'a>;
+
+    fn next(&mut self) -> Option<PieceRef<'a>> {
+        match &mut self.0 {
+            PiecesOf::Whole { mesh, element } => {
+                element.take().map(|element| mesh.whole_piece(element))
+            }
+            PiecesOf::Split { pieces, order } => pieces.next().map(|piece| PieceRef {
+                geometry: piece.geometry,
+                nodes: &piece.nodes,
+                order: *order,
+                blends: &piece.blends,
+            }),
+        }
+    }
+}
+
+/// Check that every hex names vertices that exist, and has volume.
+fn check_hexes(points: &[[f64; 3]], hex_elements: &[[u32; 8]]) -> Result<(), FemError> {
+    for (hex, ids) in hex_elements.iter().enumerate() {
+        if let Some(&vertex) = ids.iter().find(|&&vertex| vertex as usize >= points.len()) {
+            return Err(FemError::HexVertexOutOfRange {
+                hex,
+                vertex,
+                count: points.len(),
+            });
+        }
+        if !hex_is_valid(
+            &ids.map(|vertex| points[vertex as usize]),
+            ElementOrder::Linear,
+        ) {
+            return Err(FemError::DegenerateHex { hex });
+        }
+    }
+    Ok(())
+}
+
+/// The corners `face` of `hex`, sorted.
+fn sorted_face(hex: &[u32; 8], face: [usize; 4]) -> [u32; 4] {
+    let mut key = face.map(|corner| hex[corner]);
+    key.sort_unstable();
+    key
+}
+
+/// Both triangles of every interface face, each sorted, the list sorted.
+fn sorted_triangles(interfaces: &[InterfaceFace], hexes: &[[u32; 8]]) -> Vec<[u32; 3]> {
+    let mut triangles: Vec<[u32; 3]> = interfaces
+        .iter()
+        .flat_map(|interface| interface.triangles(&hexes[interface.hex]))
+        .map(|mut triangle| {
+            triangle.sort_unstable();
+            triangle
+        })
+        .collect();
+    triangles.sort_unstable();
+    triangles
+}
+
+/// The layout slot of a hex face without a node: an interface face, which
+/// the tets beside it and the transition's pieces split.
+const NO_NODE: u32 = u32::MAX;
 
 /// Largest node count whose DOF numbers (3·node + component) fit in `u32`,
 /// the index type of the sparse matrix columns and of the JS interface.
@@ -554,11 +883,7 @@ fn mean_point(points: &[[f64; 3]], corners: &[u32]) -> [f64; 3] {
             *total += points[vertex as usize][axis];
         }
     }
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "an entity has at most eight corners"
-    )]
-    let count = corners.len() as f64;
+    let count = count_as_f64(corners.len());
     sum.map(|total| total / count)
 }
 
@@ -568,7 +893,7 @@ fn mean_point(points: &[[f64; 3]], corners: &[u32]) -> [f64; 3] {
 /// where its stress is recovered. Either sign is accepted (a mirrored hex is
 /// valid). Corners are not checked: a wedge written as a hex with a collapsed
 /// edge, or a hex with a slightly non-convex face, has a vanishing or turned
-/// Jacobian only there, and integrates (in MFEM too) like any other element.
+/// Jacobian only there, and integrates like any other element.
 fn hex_is_valid(corners: &[[f64; 3]; 8], order: ElementOrder) -> bool {
     let threshold = degenerate_volume(corners);
     let mut signs = [0_i8; 2];

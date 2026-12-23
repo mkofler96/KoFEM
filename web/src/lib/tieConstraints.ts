@@ -33,6 +33,8 @@
 // one would leave fine-side nodes free to pass through the coarse faces.
 
 import { SpatialGrid, type Point3 } from "./spatialGrid.js";
+import { tr } from "../i18n/useLocale.js";
+import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
 import {
   bodyMembership,
   tieLimit,
@@ -56,6 +58,20 @@ export interface TieConstraint {
   distance: number;
 }
 
+// One element face of a connection's master side, as corner node ids.
+export interface TieMasterFace {
+  // Name of the connection whose master side it is.
+  tie: string;
+  ids: number[];
+}
+
+// The constraint ties of a model, with the master faces they follow: the
+// solve needs both.
+export interface ConstraintTies {
+  ties: TieConstraint[];
+  masterFaces: TieMasterFace[];
+}
+
 // One element face on a tied surface: its nodes in cyclic order (3 or 4), their
 // positions, and the centroid of the element it bounds (to orient its normal
 // outwards — the face lists of the elements are not consistently wound).
@@ -75,7 +91,8 @@ export interface MortarRow {
 
 // Dual mortar weights of the slave faces' nodes over the master faces within
 // `limit` (Infinity for the whole surface), by slave node id. A node the master
-// surface covers less than half of has no row and is not tied.
+// surface covers less than half of has no row and is not tied; the tie's report
+// counts it (ConstraintTieReport.nUncovered).
 export type MortarWeights = (
   slaveFaces: MortarFace[],
   masterFaces: MortarFace[],
@@ -87,6 +104,14 @@ export type MortarWeights = (
 // the projection, whose links end where each node projects.
 export type TieWeighting =
   { kind: "projection" } | { kind: "mortar"; weights: MortarWeights };
+
+// What one constraint tie did. `nUncovered` counts the slave nodes within
+// reach that the mortar weights left untied, because the master surface covers
+// less than half of their multiplier support (the ragged edge of a partial
+// contact); the solve says so rather than dropping them silently.
+export interface ConstraintTieReport extends TieReport {
+  nUncovered: number;
+}
 
 interface Triangle {
   ids: [number, number, number];
@@ -383,10 +408,15 @@ export function tieConstraints(
   ties: TieDefinition[],
   weighting: TieWeighting,
   taken: ReadonlySet<number> = new Set(),
-): { constraints: TieConstraint[]; reports: TieReport[] } {
+): {
+  constraints: TieConstraint[];
+  reports: ConstraintTieReport[];
+  masterFaces: TieMasterFace[];
+} {
   const constraints: TieConstraint[] = [];
-  const reports: TieReport[] = [];
-  if (ties.length === 0) return { constraints, reports };
+  const reports: ConstraintTieReport[] = [];
+  const masterFaces: TieMasterFace[] = [];
+  if (ties.length === 0) return { constraints, reports, masterFaces };
 
   const nodeById = new Map<number, TieNode>();
   for (const node of nodes) nodeById.set(node.id, node);
@@ -399,18 +429,18 @@ export function tieConstraints(
       const node = nodeById.get(id);
       if (!node)
         throw new Error(
-          `Tie "${tie.name}" references node ${id}, which is not in the mesh — ` +
-            "re-pick its surfaces after remeshing",
+          tr(boundaryChecksMessages).tieNodeMissing(tie.name, id),
         );
       return [node.x, node.y, node.z];
     };
 
     const { a, b, nShared } = tieSides(tie, bodyOf);
-    const report: TieReport = {
+    const report: ConstraintTieReport = {
       name: tie.name,
       nPaired: 0,
       nShared,
       maxDistance: 0,
+      nUncovered: 0,
     };
     reports.push(report);
     if (a.length === 0 || b.length === 0) continue;
@@ -439,6 +469,8 @@ export function tieConstraints(
     else if (trianglesA.length === 0) slaveSide = 0;
     else slaveSide = meanArea(trianglesA) <= meanArea(trianglesB) ? 0 : 1;
     const slaveIds = slaveSide === 0 ? a : b;
+    for (const face of (slaveSide === 0 ? surfaceB : surfaceA).faces)
+      masterFaces.push({ tie: tie.name, ids: face.ids });
     const search = new SurfaceSearch(slaveSide === 0 ? trianglesB : trianglesA);
 
     const limit = tieLimit(tie);
@@ -462,7 +494,10 @@ export function tieConstraints(
         // A node at the ragged edge of a partial contact, whose multiplier
         // support the master surface barely covers, is not tied.
         const row = mortar.get(slaveId);
-        if (!row) continue;
+        if (!row) {
+          report.nUncovered++;
+          continue;
+        }
         masterIds = row.masterIds;
         weights = row.weights;
       } else {
@@ -490,5 +525,5 @@ export function tieConstraints(
       report.maxDistance = Math.max(report.maxDistance, hit.distance);
     }
   }
-  return { constraints, reports };
+  return { constraints, reports, masterFaces };
 }

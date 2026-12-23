@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatExact } from "../../i18n/numbers";
 import { useState } from "react";
 import {
   useModelStore,
@@ -19,6 +20,13 @@ import { useTiePairs } from "../../hooks/useTiePairs";
 import { parseTieDistance, toFaceEntries } from "./bcFormUtils";
 import { PickedFaceList, TieExtentInputs } from "./BcLoadFormControls";
 import { TieValueForm } from "./GroupValueForms";
+import { requestDelete } from "../../store/confirmDelete";
+import { intlTag, tr, useT } from "../../i18n/useLocale";
+import { boundaryMessages } from "../../i18n/messages/boundary";
+import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
+import { HintIcon } from "./HintIcon";
+import { faceEntryName } from "../../lib/facePick";
+import { GroupNameField, removeFaceAsking } from "./GroupCard";
 import styles from "./Panel.module.css";
 import {
   focusedId,
@@ -27,11 +35,6 @@ import {
   useStartOnAdd,
   type SectionFocus,
 } from "./sectionFocus";
-
-const SIDE_LABEL: Record<TieSide, string> = {
-  a: "Surface A",
-  b: "Surface B",
-};
 
 // A connection with no Surface B is one picked interface split by body — see
 // applyTie.
@@ -42,13 +45,17 @@ export function isSelfSplitTie(group: TieGroup): boolean {
 // One-line summary of what a connection couples and how far it reaches: the
 // node pairs a node-merge welds, or the nodes a constraint ties.
 export function tieGroupMeta(group: TieGroup, nPaired: number): string {
+  const text = tr(boundaryMessages);
   const extent =
     group.extent === "full"
-      ? "full surface"
-      : `within ${group.searchDistance} mm`;
-  const split = isSelfSplitTie(group) ? " · split by body" : "";
-  const joined = group.method === "merge" ? "node pair" : "tied node";
-  return `${extent}${split} · ${nPaired} ${joined}${nPaired === 1 ? "" : "s"}`;
+      ? text.tieMetaFull
+      : text.tieMetaWithin(formatExact(group.searchDistance, intlTag()));
+  const split = isSelfSplitTie(group) ? ` · ${text.tieMetaSplit}` : "";
+  const joined =
+    group.method === "merge"
+      ? text.tieMetaNodePairs(nPaired)
+      : text.tieMetaTiedNodes(nPaired);
+  return `${extent}${split} · ${joined}`;
 }
 
 // Tie connections section: pick the two surfaces a connection joins, choose
@@ -70,6 +77,7 @@ export function TieSection({
   const createTieGroup = useModelStore((s) => s.createTieGroup);
   const addFaceToTieGroup = useModelStore((s) => s.addFaceToTieGroup);
   const updateTieGroup = useModelStore((s) => s.updateTieGroup);
+  const renameTieGroup = useModelStore((s) => s.renameTieGroup);
   const removeFaceFromTieGroup = useModelStore((s) => s.removeFaceFromTieGroup);
   const deleteTieGroup = useModelStore((s) => s.deleteTieGroup);
   const {
@@ -80,6 +88,11 @@ export function TieSection({
     endPick,
   } = usePickedFaces(onError);
   const { reports } = useTiePairs();
+  const text = useT(boundaryMessages);
+  const sideLabel: Record<TieSide, string> = {
+    a: text.surfaceA,
+    b: text.surfaceB,
+  };
 
   // Connection whose values are being edited inline (✎), if any.
   const [editingTieId, setEditingTieId] = useState<number | null>(
@@ -87,7 +100,9 @@ export function TieSection({
   );
   const [method, setMethod] = useState<TieMethod>(DEFAULT_TIE_METHOD);
   const [extent, setExtent] = useState<TieExtent>("full");
-  const [distance, setDistance] = useState(String(DEFAULT_TIE_DISTANCE));
+  const [distance, setDistance] = useState(
+    formatExact(DEFAULT_TIE_DISTANCE, intlTag()),
+  );
 
   const targetTieGroup =
     pickTargetGroupId !== null
@@ -112,6 +127,8 @@ export function TieSection({
       const faceEntries = toFaceEntries(
         allPickedFaces,
         tieFaces(targetTieGroup, pickTieSide).length,
+        // A tie joins surfaces: its picks are faces.
+        "face",
       );
       for (const faceEntry of faceEntries)
         addFaceToTieGroup(targetTieGroup.id, pickTieSide, faceEntry);
@@ -127,7 +144,7 @@ export function TieSection({
     const facesA = pickedOf("a");
     const facesB = pickedOf("b");
     if (facesA.length === 0) {
-      onError("A tie needs at least one picked face on Surface A");
+      onError(text.tieNeedsSurfaceA);
       return;
     }
     let searchDistance = 0;
@@ -137,8 +154,8 @@ export function TieSection({
       searchDistance = parsed;
     }
     createTieGroup(
-      toFaceEntries(facesA, 0),
-      toFaceEntries(facesB, 0),
+      toFaceEntries(facesA, 0, "face"),
+      toFaceEntries(facesB, 0, "face"),
       extent,
       searchDistance,
       method,
@@ -154,7 +171,7 @@ export function TieSection({
           data-testid="add-tie"
           onClick={() => startTiePick(null, "a")}
         >
-          + Add Tie
+          {text.addTie}
         </button>
       )}
 
@@ -163,10 +180,21 @@ export function TieSection({
           <div className={styles.pickPanelHeader}>
             <span className={styles.pickPanelTitle}>
               {targetTieGroup
-                ? `Add face to ${targetTieGroup.name}`
-                : "New Tie"}
+                ? text.addFaceTo(targetTieGroup.name)
+                : text.newTie}
+              {!targetTieGroup && pickedOf("b").length === 0 && (
+                <HintIcon
+                  symbol="ⓘ"
+                  hint={text.noteSurfaceBEmpty}
+                  tone="hint"
+                />
+              )}
             </span>
-            <button className={styles.iconBtn} onClick={endPick} title="Cancel">
+            <button
+              className={styles.iconBtn}
+              onClick={endPick}
+              title={text.cancel}
+            >
               ✕
             </button>
           </div>
@@ -176,7 +204,7 @@ export function TieSection({
           <div
             className={styles.segToggle}
             role="group"
-            aria-label="Tie surface"
+            aria-label={text.tieSurface}
           >
             {(["a", "b"] as const).map((side) => (
               <button
@@ -187,13 +215,17 @@ export function TieSection({
                 aria-pressed={pickTieSide === side}
                 onClick={() => setPickTieSide(side)}
               >
-                {SIDE_LABEL[side]}
+                {sideLabel[side]}
                 {pickedOf(side).length > 0 ? ` (${pickedOf(side).length})` : ""}
               </button>
             ))}
           </div>
 
-          <PickedFaceList faces={allPickedFaces} onRemove={removePickedFace} />
+          <PickedFaceList
+            faces={allPickedFaces}
+            onRemove={removePickedFace}
+            geometry="face"
+          />
 
           {!targetTieGroup && (
             <>
@@ -205,17 +237,6 @@ export function TieSection({
                 onExtentChange={setExtent}
                 onDistanceChange={setDistance}
               />
-              <div className={styles.pickNote}>
-                {extent === "full"
-                  ? "the whole of the two surfaces is tied"
-                  : "only nodes within the search distance are tied"}
-              </div>
-              {pickedOf("b").length === 0 && (
-                <div className={styles.pickNote}>
-                  leave Surface B empty to tie one picked interface, split
-                  between the two bodies that meet on it
-                </div>
-              )}
             </>
           )}
 
@@ -224,7 +245,7 @@ export function TieSection({
             data-testid="apply-tie"
             onClick={applyTie}
           >
-            {targetTieGroup ? "Add Face" : "Apply Tie"}
+            {targetTieGroup ? text.addFaces(1) : text.applyTie}
           </button>
         </div>
       )}
@@ -233,7 +254,7 @@ export function TieSection({
         !showsItem(focus, group.id) ? null : (
           <div className={styles.bcGroup} key={group.id}>
             <div className={styles.bcGroupHeader}>
-              <span className={styles.tieDot} />
+              <BoundarySymbolIcon symbol="tie" />
               <span className={styles.bcGroupName}>{group.name}</span>
               <span className={styles.bcGroupMeta}>
                 {tieGroupMeta(group, reports[index].nPaired)}
@@ -241,7 +262,7 @@ export function TieSection({
               <div className={styles.treeItemActions}>
                 <button
                   className={styles.iconBtn}
-                  title="Edit tie"
+                  title={text.editTie}
                   onClick={() =>
                     setEditingTieId(editingTieId === group.id ? null : group.id)
                   }
@@ -250,13 +271,20 @@ export function TieSection({
                 </button>
                 <button
                   className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                  title="Delete tie"
-                  onClick={() => deleteTieGroup(group.id)}
+                  title={text.deleteTie}
+                  onClick={() =>
+                    requestDelete(group.name, () => deleteTieGroup(group.id))
+                  }
                 >
                   ✕
                 </button>
               </div>
             </div>
+            <GroupNameField
+              key={group.id}
+              name={group.name}
+              onRename={(name) => renameTieGroup(group.id, name)}
+            />
 
             {editingTieId === group.id && (
               <TieValueForm
@@ -285,26 +313,38 @@ export function TieSection({
                 <div className={styles.tieSideRow}>
                   <span className={styles.bcFaceIndent}>└</span>
                   <span className={styles.tieSideLabel}>
-                    {isSelfSplitTie(group) ? "Interface" : SIDE_LABEL[side]}
+                    {isSelfSplitTie(group) ? text.interface : sideLabel[side]}
                   </span>
                   <button
                     className={styles.iconBtn}
-                    title={`Add face to ${SIDE_LABEL[side]}`}
+                    title={text.addFaceTo(sideLabel[side])}
                     data-testid={`tie-add-face-${group.id}-${side}`}
                     onClick={() => startTiePick(group.id, side)}
                   >
                     +
                   </button>
                 </div>
-                {tieFaces(group, side).map((face) => (
+                {tieFaces(group, side).map((face, i) => (
                   <div key={face.id} className={styles.bcFaceRow}>
                     <span className={styles.bcFaceIndent}>└</span>
-                    <span className={styles.bcFaceName}>{face.label}</span>
+                    <span className={styles.bcFaceName}>
+                      {faceEntryName(face, i)}
+                    </span>
                     <button
                       className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                      title="Remove face"
+                      title={text.removeFace}
+                      data-testid={`tie-remove-face-${group.id}-${side}-${face.id}`}
                       onClick={() =>
-                        removeFaceFromTieGroup(group.id, side, face.id)
+                        removeFaceAsking(
+                          tieFaces(group, side),
+                          face.id,
+                          (faceId) =>
+                            removeFaceFromTieGroup(group.id, side, faceId),
+                          () =>
+                            requestDelete(group.name, () =>
+                              removeFaceFromTieGroup(group.id, side, face.id),
+                            ),
+                        )
                       }
                     >
                       ×

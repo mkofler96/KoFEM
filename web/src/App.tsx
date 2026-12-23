@@ -6,20 +6,30 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { TopBar } from "./components/topbar/TopBar";
 import { Sidebar } from "./components/panel/Sidebar";
 import { ModelTree } from "./components/panel/ModelTree";
+import { StartPanel } from "./components/panel/StartPanel";
 import { useTreeSelectionSync } from "./components/panel/modelTreeItems";
 import { Viewport } from "./components/viewport/Viewport";
 import { StatusBar } from "./components/statusbar/StatusBar";
 import { CgContinuationDialog } from "./components/CgContinuationDialog";
+import { ConfirmDeleteDialog } from "./components/ConfirmDeleteDialog";
+import { TermsDialog } from "./components/TermsDialog";
+import { LoadFailedDialog } from "./components/LoadFailedDialog";
+import { UpdatePrompt } from "./components/update/UpdatePrompt";
 import { useModelStore } from "./store/modelStore";
-import { SMALL_SCREEN_QUERY } from "./store/viewSlice";
+import { SMALL_SCREEN_QUERY, showStartScreen } from "./store/viewSlice";
 import { useMediaQuery } from "./hooks/useMediaQuery";
-import { isExampleId, openExample } from "./lib/examples";
+import { isExampleId, openExample, refuseExampleId } from "./lib/examples";
+import { guardUnsavedWork } from "./lib/unsavedWork";
+import { cancelOutdatedRuns } from "./workers/cancelRun";
 import {
-  currentWorkflow,
   durationBucket,
   track,
+  workflowParams,
   trackOnce,
+  writeConsentBanner,
 } from "./lib/analytics";
+import { useT } from "./i18n/useLocale";
+import { consentMessages } from "./i18n/messages/consent";
 import styles from "./App.module.css";
 
 // `/app/?example=<id>` loads an example shipped in examples/gallery/site/.
@@ -28,7 +38,7 @@ function useExampleFromUrl() {
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("example");
     const controller = new AbortController();
-    if (id && !isExampleId(id)) window.alert(`Invalid example id: "${id}"`);
+    if (id && !isExampleId(id)) refuseExampleId(id);
     else if (id) openExample(id, controller.signal);
     return () => controller.abort();
   }, []);
@@ -52,24 +62,39 @@ function useWorkflowAnalytics() {
       s.mode === "results" && (Boolean(s.result) || Boolean(s.densityResult)),
   );
   useEffect(() => {
-    if (inResults) track("results_viewed", { workflow: currentWorkflow() });
+    if (inResults) track("results_viewed", workflowParams());
   }, [inResults]);
+}
+
+// The cookie banner in the app's language, rewritten when it changes.
+function useConsentBannerLanguage() {
+  const text = useT(consentMessages);
+  useEffect(() => writeConsentBanner(text), [text]);
 }
 
 function Workspace() {
   useWorkflowAnalytics();
+  useConsentBannerLanguage();
   useExampleFromUrl();
+  useEffect(guardUnsavedWork, []);
+  useEffect(cancelOutdatedRuns, []);
   useTreeSelectionSync();
   // Model tree left, viewport centre, properties right. Small screens have no
   // room for the tree column; the properties drawer carries it instead.
   const small = useMediaQuery(SMALL_SCREEN_QUERY);
+  const onStartScreen = useModelStore(showStartScreen);
   return (
     <div className={styles.layout}>
       <TopBar />
       <div className={styles.main}>
-        {!small && (
+        {!small && !onStartScreen && (
           <div className={styles.treeColumn}>
             <ModelTree />
+          </div>
+        )}
+        {!small && onStartScreen && (
+          <div className={styles.startColumn}>
+            <StartPanel />
           </div>
         )}
         <main className={styles.viewport}>
@@ -79,6 +104,10 @@ function Workspace() {
       </div>
       <StatusBar />
       <CgContinuationDialog />
+      <ConfirmDeleteDialog />
+      <TermsDialog />
+      <LoadFailedDialog />
+      <UpdatePrompt />
     </div>
   );
 }

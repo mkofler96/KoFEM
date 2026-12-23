@@ -23,6 +23,7 @@ import {
   buildExplicitCoupledModel,
   dropCouplingsOnFixedNodes,
   extractThinWallShells,
+  shellThinWallRule,
   shellWallTets,
   tieCouplingProblem,
 } from "../../src/lib/shellize.ts";
@@ -54,10 +55,12 @@ function vertexPool() {
   return { verts, add };
 }
 
-// ── Fixture: a solid base block with a shell panel floating above it ──────────
-// The shell nodes are a separate node set (as the wall collapse produces), so
-// buildCoupledModel must tie them to the solid with a shell<->solid coupling.
-function baseAndPanel() {
+// ── Fixture: a solid base block with a 2 mm wall meshed onto its top ──────────
+// The wall (body 99) is shelled: its tets are the wall tets, and its shell
+// nodes are a separate node set at its mid-plane (as the wall collapse
+// produces), so buildCoupledModel must tie them to the block it was meshed to
+// with a shell<->solid coupling.
+function baseAndWall() {
   const { verts, add: addV } = vertexPool();
   const tet = [];
   const body = [];
@@ -67,10 +70,14 @@ function baseAndPanel() {
     dx = 5,
     dy = 5,
     dz = 5;
-  const gid = (ix, iy, iz) => addV(ix * dx, iy * dy, -5 + iz * dz);
+  const wallThickness = 2;
+  const wallTets = new Set();
+  // Layers: the block's nz cells from z = -5, then the wall from z = 0.
+  const zOf = (iz) => (iz <= nz ? -5 + iz * dz : wallThickness);
+  const gid = (ix, iy, iz) => addV(ix * dx, iy * dy, zOf(iz));
   for (let ix = 0; ix < nx; ix++)
     for (let iy = 0; iy < ny; iy++)
-      for (let iz = 0; iz < nz; iz++) {
+      for (let iz = 0; iz <= nz; iz++) {
         const cell = [
           gid(ix, iy, iz),
           gid(ix + 1, iy, iz),
@@ -88,22 +95,24 @@ function baseAndPanel() {
             cell[corners[2]],
             cell[corners[3]],
           );
-          body.push(0);
+          if (iz === nz) wallTets.add(body.length);
+          body.push(iz === nz ? 99 : 0);
         }
       }
   const mesh = { V: verts, tet, body, surfTri: [], surfFace: [] };
 
-  // Shell panel just above the block (its own nodes).
+  // The wall's mid-surface shell (its own nodes).
   const { verts: shellVerts, add: addS } = vertexPool();
   const shellTris = [],
     shellThk = [],
     shellTriSrc = [];
   for (let ix = 0; ix < nx; ix++)
     for (let iy = 0; iy < ny; iy++) {
-      const qa = addS(ix * dx, iy * dy, 1),
-        qb = addS((ix + 1) * dx, iy * dy, 1),
-        qc = addS((ix + 1) * dx, (iy + 1) * dy, 1),
-        qd = addS(ix * dx, (iy + 1) * dy, 1);
+      const mid = wallThickness / 2;
+      const qa = addS(ix * dx, iy * dy, mid),
+        qb = addS((ix + 1) * dx, iy * dy, mid),
+        qc = addS((ix + 1) * dx, (iy + 1) * dy, mid),
+        qd = addS(ix * dx, (iy + 1) * dy, mid);
       shellTris.push(qa, qb, qc, qa, qc, qd);
       // Two SECTIONS: the first half of the panel is 2 mm, the rest 4 mm.
       const thk = ix < nx / 2 ? 2 : 4;
@@ -120,7 +129,7 @@ function baseAndPanel() {
     shellSrc,
     shellTriSrc,
   };
-  return { mesh, shells };
+  return { mesh, shells, wallTets };
 }
 
 // The shell idealisation runs in the Rust module (crates/kofem-shellize).
@@ -132,8 +141,8 @@ describe("shellize coupling plumbing", () => {
   let model = null;
   let nSolidPool = null;
   beforeAll(() => {
-    const { mesh, shells } = baseAndPanel();
-    model = buildCoupledModel(mesh, shells, new Set());
+    const { mesh, shells, wallTets } = baseAndWall();
+    model = buildCoupledModel(mesh, shells, wallTets);
     nSolidPool = model.solidPool.size;
   });
 
@@ -366,6 +375,7 @@ describe("tie connections between solid bodies", () => {
       expect(report.nPartners).toBeGreaterThan(0);
       expect(Math.abs(report.gap - GAP)).toBeLessThan(1e-9);
       expect(report.drop).toBeUndefined();
+      expect(report.nUnmapped).toBe(0);
     });
 
     test("a tie that coupled is not a problem", () => {
@@ -448,6 +458,7 @@ describe("tie connections between solid bodies", () => {
       const report = orphan.tieReports[0];
       expect(report.drop?.kind).toBe("no-pool-nodes");
       expect(report.drop.side).toBe("B");
+      expect(report.nUnmapped).toBe(1);
       const problem = tieCouplingProblem(report);
       expect(problem).toContain('Tie "Stale pick"');
       // The side that has nothing is the side the sentence must say is empty —
@@ -456,6 +467,27 @@ describe("tie connections between solid bodies", () => {
       expect(problem).toContain(
         "picked surface B has no node in the solved model",
       );
+    });
+
+    // Picked nodes in no element of the solved model are counted, so the solve
+    // can say how many the tie could not reach; the rest still couple.
+    test("picked nodes with no node in the solved model are counted", () => {
+      const partial = buildExplicitCoupledModel(
+        verts,
+        solidTets,
+        [],
+        [],
+        tieOf(
+          "Partly stale",
+          surfaceA,
+          [...surfaceB, verts.length / 3 + 5, verts.length / 3 + 6],
+          Infinity,
+        ),
+      );
+      const report = partial.tieReports[0];
+      expect(report.nCoupled).toBe(surfaceB.length);
+      expect(report.nUnmapped).toBe(2);
+      expect(tieCouplingProblem(report)).toBeUndefined();
     });
 
     // Two surfaces that are the SAME nodes are already rigidly joined through the
@@ -602,6 +634,7 @@ describe("thin walls within one body", () => {
   // must report "no shell body" rather than inventing one.
   test("extractThinWallShells reports no shell body when no wall pair is found", () => {
     const noWalls = extractThinWallShells(oneBody, {
+      maxWall: shellThinWallRule().max_wall,
       shellBodyIds: new Set([1]),
     });
     expect(noWalls.shellBody).toBe(-1);

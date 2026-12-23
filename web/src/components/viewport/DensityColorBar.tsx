@@ -7,32 +7,31 @@
 // a density field — the final run in Results or the live one while optimizing.
 
 import { useModelStore } from "../../store/modelStore";
-import { densityColor } from "../../lib/densityField";
+import { topOptChartVisible } from "../../store/topOptSlice";
+import { DENSITY_GRADIENT } from "../../lib/legend";
 import { useDisplayedDensity } from "./useDisplayedDensity";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatFixed } from "../../i18n/numbers";
+import { viewportMessages } from "../../i18n/messages/viewport";
 
-const GRADIENT_STOPS = 12;
 const BAR_HEIGHT = 160;
-
-const gradient = (() => {
-  const stops: string[] = [];
-  for (let i = 0; i <= GRADIENT_STOPS; i++) {
-    const frac = i / GRADIENT_STOPS;
-    stops.push(`${densityColor(frac).getStyle()} ${frac * 100}%`);
-  }
-  return `linear-gradient(to top, ${stops.join(", ")})`;
-})();
 
 export function DensityColorBar() {
   const density = useDisplayedDensity();
   const threshold = useModelStore((s) => s.densityThreshold);
+  // The convergence chart covers the 3D view; its legend goes with it.
+  const chart = useModelStore(topOptChartVisible);
+  const text = useT(viewportMessages);
+  const intl = useIntlTag();
 
-  if (density === null) return null;
+  if (density === null || chart) return null;
 
   const ticks = [1, 0.75, 0.5, 0.25, 0];
 
   return (
     <div
       data-testid="density-colorbar"
+      data-view-cover
       style={{
         position: "absolute",
         left: 12,
@@ -51,7 +50,7 @@ export function DensityColorBar() {
       }}
     >
       <div style={{ marginBottom: 6, fontWeight: 600, whiteSpace: "nowrap" }}>
-        Density ρ
+        {text.density}
       </div>
       <div style={{ display: "flex", gap: 6 }}>
         <div style={{ position: "relative", width: 16, height: BAR_HEIGHT }}>
@@ -59,7 +58,7 @@ export function DensityColorBar() {
             style={{
               width: "100%",
               height: "100%",
-              background: gradient,
+              background: DENSITY_GRADIENT,
               border: "1px solid #9ca3af",
               borderRadius: 3,
             }}
@@ -88,13 +87,13 @@ export function DensityColorBar() {
         >
           {ticks.map((v) => (
             <span key={v} style={{ whiteSpace: "nowrap", lineHeight: 1 }}>
-              {v.toFixed(2)}
+              {formatFixed(v, 2, intl)}
             </span>
           ))}
         </div>
       </div>
       <div style={{ marginTop: 6, color: "#b91c1c", whiteSpace: "nowrap" }}>
-        cutoff {threshold.toFixed(2)}
+        {text.cutoff(formatFixed(threshold, 2, intl))}
       </div>
     </div>
   );

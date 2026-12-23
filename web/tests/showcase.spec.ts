@@ -4,7 +4,7 @@
 import { test, expect } from "./coverage";
 import path from "path";
 import fs from "fs";
-import { fixturePath, gotoApp } from "./fixtures/app";
+import { fixturePath, gotoApp, startEmptyAnalysis } from "./fixtures/app";
 import { bootstrapCantilever } from "./fixtures/cantilever";
 import { openTree } from "./fixtures/tree";
 import { settleViewport } from "./fixtures/viewport";
@@ -49,8 +49,9 @@ test.describe("Full workflow showcase", () => {
     });
 
     await gotoApp(page);
+    await startEmptyAnalysis(page);
 
-    // 1. Empty app — geometry import card
+    // 1. New empty analysis — geometry import card
     await Promise.race([
       expect(page.getByRole("button", { name: "Import STEP" })).toBeVisible(),
       fatalError,
@@ -97,7 +98,7 @@ test.describe("Full workflow showcase", () => {
 
     const meshingErrorBanner = page.getByTestId("meshing-error");
     await Promise.race([
-      expect(page.getByText("Mesh OK")).toBeVisible(),
+      expect(page.getByTestId("mesh-summary")).toBeVisible(),
       meshingErrorBanner.waitFor({ state: "visible" }).then(async () => {
         throw new Error(
           `Volume meshing failed: ${await meshingErrorBanner.textContent()}`,
@@ -150,7 +151,11 @@ test.describe("Full workflow showcase", () => {
       const loadedIds = nodes.filter((n) => n[ax] > max - tol).map((n) => n.id);
       store
         .getState()
-        .createBcGroup([{ label: "Face 1", nodeIds: fixedIds }], [0, 1, 2], 0);
+        .createBcGroup(
+          [{ label: "Face 1", nodeIds: fixedIds }],
+          [0, 1, 2],
+          [0, 0, 0],
+        );
       store
         .getState()
         .createLoadGroup([{ label: "Face 1", nodeIds: loadedIds }], 1, -2000);
@@ -166,7 +171,7 @@ test.describe("Full workflow showcase", () => {
               constraints: unknown[];
               loads: unknown[];
               surfaceLoads: unknown[];
-              isRunning: boolean;
+              activeRun: { kind: string } | null;
             };
           };
         }
@@ -177,7 +182,7 @@ test.describe("Full workflow showcase", () => {
         // Force/pressure loads reach the solver as surface tractions; moments as
         // nodal forces. Count both so the gate holds for either kind.
         loads: state.loads.length + state.surfaceLoads.length,
-        isRunning: state.isRunning,
+        isRunning: state.activeRun !== null,
       };
     });
     console.log(
@@ -223,7 +228,7 @@ test.describe("Full workflow showcase", () => {
               constraints: unknown[];
               loads: unknown[];
               surfaceLoads: unknown[];
-              isRunning: boolean;
+              activeRun: { kind: string } | null;
             };
           };
         }
@@ -233,7 +238,7 @@ test.describe("Full workflow showcase", () => {
         nodes: state.nodes.length,
         constraints: state.constraints.length,
         loads: state.loads.length + state.surfaceLoads.length,
-        isRunning: state.isRunning,
+        isRunning: state.activeRun !== null,
       };
     });
     console.log(
@@ -256,7 +261,7 @@ test.describe("Full workflow showcase", () => {
     console.log(`[showcase] ${elapsed()} solver started…`);
 
     await Promise.race([
-      expect(page.getByText("Result summary")).toBeVisible(),
+      expect(page.getByText("Min and max", { exact: true })).toBeVisible(),
       fatalError,
     ]);
 
@@ -283,16 +288,18 @@ test.describe("Full workflow showcase", () => {
 
     // A filter radius sized to the beam and a small iteration cap keep the run
     // fast; the emerged shape reads clearly at these settings.
-    await page.getByLabel("Filter r_min").fill("0.15");
+    await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
     await page.getByRole("button", { name: "Advanced" }).click();
     await page.getByLabel("Max iters").fill("20");
 
     await page.getByRole("button", { name: /Run optimization/ }).click();
 
-    // Hand-off to the density Results view.
+    // Hand-off to the density Results view, which shows the density live while
+    // the run goes: wait for the finished run.
+    await expect(page.getByText("Run summary")).toBeVisible();
     await expect(page.getByText("Density threshold")).toBeVisible();
     await expect(page.getByTestId("density-colorbar")).toBeVisible();
-    await expect(page.getByTestId("convergence-plot")).toBeVisible();
+    await expect(page.getByTestId("topopt-view-chart")).toBeVisible();
 
     // A cutoff below 0.5 keeps the load-bearing material and lets the optimized
     // structure emerge from the design domain for the screenshot.

@@ -1,23 +1,35 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { ReactNode } from "react";
-import type { Study } from "../../store/modelStore";
+import { useState, type ReactNode } from "react";
+import { useModelStore } from "../../store/modelStore";
 import { useSolver } from "../../hooks/useSolver";
-import { useEngineGate } from "../../store/engineStore";
-import { LogSection } from "./LogSection";
+import { useRunGate } from "../../hooks/useRunGate";
+import { ProgressCard } from "./ProgressCard";
 import { PreflightChecks } from "./PreflightChecks";
-import { isSolverMethod, SOLVER_METHODS } from "../../lib/solve/amg";
+import {
+  isPreconditioner,
+  preconditionerName,
+  type SolverOption,
+} from "../../lib/solve/amg";
+import {
+  isLoadIncrementCount,
+  MAX_LOAD_INCREMENTS,
+} from "../../lib/solve/largeDeformation";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { parseDecimal } from "../../i18n/numbers";
+import { solveMessages } from "../../i18n/messages/solve";
+import { FailureBanner } from "./FailureBanner";
+import { ContactStabilisationRow } from "./ContactStabilisationRow";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // One static study: the pre-flight check, the solver settings and the run.
 // `header` / `footer` carry the study's own controls.
 export function SolvePanel({
-  study,
   header,
   footer,
 }: {
-  study: Study;
   header: ReactNode;
   footer: ReactNode;
 }) {
@@ -25,87 +37,144 @@ export function SolvePanel({
     solve,
     error,
     setError,
-    isRunning,
     allOk,
     checks,
     elementOrder,
-    solverMethod,
+    solverChoice,
     setSolverMethod,
-    amgUnavailable,
+    largeDeformation,
+    setLargeDeformation,
+    loadIncrements,
+    setLoadIncrements,
+    solverNote,
     logs,
   } = useSolver();
-  const engine = useEngineGate();
+  // The increment count as typed: the store takes it once it is valid.
+  const [incrementsDraft, setIncrementsDraft] = useState<string | null>(null);
+  const incrementsText = incrementsDraft ?? String(loadIncrements);
+  const intl = useIntlTag();
+  const incrementsValid = isLoadIncrementCount(
+    parseDecimal(incrementsText, intl),
+  );
+  const gate = useRunGate("solve");
+  // A study solves each level with the settings as they are then.
+  const settingsLocked = useModelStore(
+    (s) => s.activeRun?.kind === "solve" || s.activeRun?.kind === "study",
+  );
+  const text = useT(solveMessages);
+  const methodLabel = ({ method, unavailable, recommended }: SolverOption) => {
+    const name = preconditionerName(method);
+    if (unavailable !== null) return text.methodNotAvailableOption(name);
+    return recommended ? text.methodRecommended(name) : name;
+  };
 
   return (
     <div className={styles.panel}>
-      <div className={styles.tabContent}>
+      <div className={styles.tabContent} data-testid="panel-scroll">
         {header}
         {error && (
-          <div className={styles.errorBanner}>
-            <span>{error}</span>
-            <button onClick={() => setError(null)}>×</button>
-          </div>
+          <FailureBanner
+            notice={error}
+            onClose={() => setError(null)}
+            testId="solve-error"
+          />
         )}
         <PreflightChecks checks={checks} />
 
         <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
-          Solver settings
+          {text.solverSettings}
         </div>
-        <div className={styles.statRow}>
-          <span className={styles.statKey}>Step</span>
-          <span className={styles.statVal}>Static · {study.name}</span>
-        </div>
-        <div className={styles.formRow}>
-          <span className={styles.formLabel}>Solver</span>
-          <select
-            className={styles.formSelect}
-            data-testid="solver-method"
-            value={solverMethod}
-            disabled={isRunning}
-            onChange={(e) => {
-              if (isSolverMethod(e.target.value))
-                setSolverMethod(e.target.value);
-            }}
-            title="Both solve the same equations to the same accuracy. AMG multigrid needs far fewer iterations on large and thin-walled models."
-          >
-            {SOLVER_METHODS.map(({ value, label }) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-        {solverMethod === "amg" && amgUnavailable !== null && (
-          <div className={styles.formNote} data-testid="solver-method-note">
-            AMG is not available for this model ({amgUnavailable.reason}). It
-            will solve with {amgUnavailable.fallback}.
+        {solverChoice !== null && (
+          <div className={styles.formRow}>
+            <span className={styles.formLabel}>
+              {text.solver}
+              <HintIcon symbol="ⓘ" hint={text.solverHint} tone="hint" />
+            </span>
+            <select
+              className={styles.formSelect}
+              data-testid="solver-method"
+              aria-label={text.solver}
+              value={solverChoice.selected.method}
+              disabled={settingsLocked}
+              onChange={(e) => {
+                if (isPreconditioner(e.target.value))
+                  setSolverMethod(e.target.value);
+              }}
+            >
+              {solverChoice.options.map((option) => (
+                <option key={option.method} value={option.method}>
+                  {methodLabel(option)}
+                </option>
+              ))}
+            </select>
           </div>
         )}
-        <div className={styles.statRow}>
-          <span className={styles.statKey}>Output</span>
-          <span className={styles.statVal}>U, S, RF</span>
-        </div>
+        {solverNote !== null && (
+          <div className={styles.formNote} data-testid="solver-method-note">
+            {solverNote}
+          </div>
+        )}
+        <label className={styles.formRow}>
+          <span className={styles.formLabel}>{text.largeDeformation}</span>
+          <input
+            type="checkbox"
+            data-testid="large-deformation"
+            checked={largeDeformation}
+            disabled={settingsLocked}
+            onChange={(e) => setLargeDeformation(e.target.checked)}
+          />
+        </label>
+        {largeDeformation && (
+          <>
+            <div className={styles.formRow}>
+              <span className={styles.formLabel}>{text.loadIncrements}</span>
+              <input
+                className={styles.formInput}
+                type="text"
+                inputMode="numeric"
+                data-testid="load-increments"
+                value={incrementsText}
+                disabled={settingsLocked}
+                aria-invalid={!incrementsValid}
+                onChange={(e) => {
+                  const typed = e.target.value;
+                  setIncrementsDraft(typed);
+                  const count = parseDecimal(typed, intl);
+                  if (isLoadIncrementCount(count)) setLoadIncrements(count);
+                }}
+                onBlur={() => setIncrementsDraft(null)}
+              />
+            </div>
+            {!incrementsValid && (
+              <p
+                className={styles.formNote}
+                data-testid="load-increments-invalid"
+              >
+                {text.loadIncrementsInvalid(MAX_LOAD_INCREMENTS)}
+              </p>
+            )}
+            <ContactStabilisationRow />
+          </>
+        )}
         {/* The element order is set with the mesh controls (issue #286) —
             echoed here read-only so the pre-solve summary stays complete. */}
         <div className={styles.statRow}>
-          <span className={styles.statKey}>Element order</span>
+          <span className={styles.statKey}>{text.elementOrder}</span>
           <span className={styles.statVal}>
-            {elementOrder === 2
-              ? "Quadratic (2nd order)"
-              : "Linear (1st order)"}
+            {elementOrder === 2 ? text.quadratic : text.linear}
           </span>
         </div>
 
         <button
           className={styles.solveBtn}
-          disabled={!allOk || isRunning || engine.blocked}
-          title={engine.reason}
+          disabled={!allOk || solverNote !== null || gate.blocked}
+          title={gate.reason}
           onClick={solve}
         >
-          {isRunning ? "Solving…" : "▶  Run static solve"}
+          {gate.running ? text.solving : text.runStaticSolve}
         </button>
 
-        <LogSection logs={logs} busy={isRunning} />
+        <ProgressCard channel="solve" logs={logs} />
         {footer}
       </div>
     </div>

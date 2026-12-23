@@ -29,17 +29,29 @@ pub struct BoxSpec {
     pub face_base: i32,
 }
 
+pub fn boxes_labelled(specs: &[BoxSpec], label: impl Fn([[f64; 3]; 3]) -> i32) -> ShellizeMesh {
+    boxes_with(specs, label, None)
+}
+
+/// The boxes, with the body `apart`, if any, on nodes of its own: where it
+/// meets another box, each of its interface nodes is a copy of the other
+/// box's, as opening a removed interface leaves them
+/// (`kofem_fem::split_interfaces`).
 #[allow(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     reason = "test fixtures: small grids whose indices fit any integer type"
 )]
-pub fn boxes_labelled(specs: &[BoxSpec], label: impl Fn([[f64; 3]; 3]) -> i32) -> ShellizeMesh {
+pub fn boxes_with(
+    specs: &[BoxSpec],
+    label: impl Fn([[f64; 3]; 3]) -> i32,
+    apart: Option<i32>,
+) -> ShellizeMesh {
     let mut vertices: Vec<f64> = Vec::new();
-    let mut index: HashMap<[i64; 3], u32> = HashMap::new();
-    let mut vertex = |point: [f64; 3]| -> u32 {
+    let mut index: HashMap<([i64; 3], bool), u32> = HashMap::new();
+    let mut vertex = |point: [f64; 3], own: bool| -> u32 {
         // Grid points are exact multiples of 1e-6 mm here.
-        let key = point.map(|value| (value * 1e6).round() as i64);
+        let key = (point.map(|value| (value * 1e6).round() as i64), own);
         *index.entry(key).or_insert_with(|| {
             vertices.extend_from_slice(&point);
             (vertices.len() / 3 - 1) as u32
@@ -48,6 +60,7 @@ pub fn boxes_labelled(specs: &[BoxSpec], label: impl Fn([[f64; 3]; 3]) -> i32) -
     let mut tets: Vec<u32> = Vec::new();
     let mut body: Vec<i32> = Vec::new();
     for spec in specs {
+        let own = apart == Some(spec.body);
         let step =
             [0, 1, 2].map(|axis| (spec.max[axis] - spec.min[axis]) / spec.cells[axis] as f64);
         for k in 0..spec.cells[2] {
@@ -57,9 +70,12 @@ pub fn boxes_labelled(specs: &[BoxSpec], label: impl Fn([[f64; 3]; 3]) -> i32) -
                         .map(|bits| {
                             let offset = [bits & 1, (bits >> 1) & 1, (bits >> 2) & 1];
                             let cell = [i, j, k];
-                            vertex([0, 1, 2].map(|axis| {
-                                spec.min[axis] + step[axis] * (cell[axis] + offset[axis]) as f64
-                            }))
+                            vertex(
+                                [0, 1, 2].map(|axis| {
+                                    spec.min[axis] + step[axis] * (cell[axis] + offset[axis]) as f64
+                                }),
+                                own,
+                            )
                         })
                         .collect();
                     for tet in KUHN {
@@ -124,13 +140,18 @@ pub fn boxes_labelled(specs: &[BoxSpec], label: impl Fn([[f64; 3]; 3]) -> i32) -
 
 /// Boxes whose exterior triangles carry the id of the box side they lie on
 /// (`face_base + 2·axis + side`, side 1 at the max).
+pub fn boxes(specs: &[BoxSpec]) -> ShellizeMesh {
+    boxes_labelled(specs, side_label(specs))
+}
+
+/// Labels an exterior triangle with the id of the box side it lies on.
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
     reason = "an axis index below 3"
 )]
-pub fn boxes(specs: &[BoxSpec]) -> ShellizeMesh {
-    boxes_labelled(specs, |corners| {
+pub fn side_label(specs: &[BoxSpec]) -> impl Fn([[f64; 3]; 3]) -> i32 + '_ {
+    |corners| {
         specs
             .iter()
             .find_map(|spec| {
@@ -157,5 +178,5 @@ pub fn boxes(specs: &[BoxSpec]) -> ShellizeMesh {
                 })
             })
             .expect("every exterior triangle lies on a box side")
-    })
+    }
 }

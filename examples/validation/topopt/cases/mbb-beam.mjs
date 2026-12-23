@@ -96,6 +96,8 @@ export default {
       moveLimit: MOVE_LIMIT,
       maxIterations: MAX_ITERATIONS,
       tolerance: TOLERANCE,
+      keepLoadsAndSupportsSolid: false,
+      projection: false,
     };
     const { density, history, converged } = optimize(
       mesh,

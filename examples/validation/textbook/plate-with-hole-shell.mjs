@@ -4,16 +4,8 @@
 // Page text: the solid page's strip with a hole, as a shell mid-surface.
 
 import { quarterPlateFigure } from "../lib/figures.mjs";
+import { risesFromBelow, seriesErrors } from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
-
-/** The shell series of the page's convergence study (errors in %). */
-function shellErrors(study) {
-  if (!study)
-    throw new Error("plate-with-hole-shell: the page needs its study");
-  const [series] = study.series;
-  if (!series) throw new Error("plate-with-hole-shell: the study is empty");
-  return series.points.map((p) => p.errPct);
-}
 
 export default {
   description:
@@ -42,28 +34,29 @@ export default {
         its mid-surface, so there is no mid-plane to cut at. The edge
         ${tex("x = L")} is pulled with ${tex("σ b t")}, spread as a uniform
         line load ${tex("q = σ t")}.</p>
-        <p>The app builds the shell from a solid mesh: Netgen fills the
-        ${inp("t")}&nbsp;mm wall with tetrahedra, and the app replaces the
-        wall by its mid-surface. The faces through the wall, the cut edges and
+        <p>The app builds the shell from the CAD geometry: it pairs the
+        plate's two faces, ${inp("t")}&nbsp;mm apart, and meshes the surface
+        halfway between them. The faces through the wall, the cut edges and
         the hole, become the edges of the shell, so each support and the load
-        is picked as an Edge. Netgen puts at least two elements along every
-        edge, so next to the ${inp("t")}&nbsp;mm cut edge the triangle at A
-        stays about 0.6&nbsp;mm on every mesh: a smaller maximum element size
-        refines the rest of the hole but not the peak.</p>
+        is picked as an Edge. The peak sits on the hole, so the hole face gets
+        its own element size, an eighth of the plate's: the hole edge is
+        meshed at 0.125&nbsp;mm and the rest of the plate grades out to
+        1&nbsp;mm.</p>
         <p>Each of the ${row.mesh.elements.toLocaleString("en-US")} triangles
-        combines a CST membrane, with one constant strain and stress per
-        triangle, and a DKT plate-bending element; in this load case only the
-        membrane part works. Shell nodes carry six degrees of freedom. The
+        combines Felippa's OPT membrane, whose corner rotations are the
+        in-plane rotations of the field, and a DKT plate-bending element; in
+        this load case only the membrane part works. Shell nodes carry six degrees of freedom. The
         symmetry edges fix the displacement across the cut and the rotations a
         mirror plane forbids, plus ${tex("u_{z}")}, which only stops the plate
         floating: an in-plane load never moves it out of its plane.</p>`,
   discussion: ({ row, rowOf, pct, pctAbs, tex, url, study }) => {
-    const errs = shellErrors(study);
-    const lo = Math.min(...errs),
-      hi = Math.max(...errs);
-    if (!(lo < 0 && hi > 0))
+    const errs = seriesErrors("plate-with-hole-shell", study, 1);
+    if (
+      !risesFromBelow(errs) ||
+      !(Math.abs(row.errPct) < Math.abs(errs.at(-1)))
+    )
       throw new Error(
-        "plate-with-hole-shell: the page says the study scatters on both sides of 3.14; it does not",
+        "plate-with-hole-shell: the page says the study rises to 3.14 from below on every finer mesh, and that this example's mesh is closer than the finest; it is not",
       );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} is ${pct(row.errPct)} from
@@ -71,22 +64,29 @@ export default {
         stress. The <a href="${url("plate-with-hole")}">solid page</a>, with
         quadratic tetrahedra, comes out
         ${pct(rowOf("plate-with-hole").errPct)}.</p>
-        <p>The difference is in the elements. A quadratic tetrahedron's stress
-        varies inside it, so it follows the steep drop away from the hole, and
-        the solid model reads the peak slightly low on every mesh. A linear
-        triangle has one stress. At A only one or two triangles meet, so the
-        nodal value is their stress, and it lands above or below 3.14
-        depending on how the mesher cuts that corner; on the finest meshes the
-        peak moves to the next node along the hole. Over the mesh study above
-        it ranges from ${pctAbs(lo, 1)} below to ${pctAbs(hi, 1)} above,
-        without settling, which is why the band is
-        ±${row.tolPct}&nbsp;%.</p>
-        <p>For a peak stress in a flat part loaded in its plane, use solid
-        quadratic elements, or check that the shell peak stops changing on
-        finer meshes. Shells pay off when a thin wall bends: one layer of
-        shell elements bends by construction, while solid elements need
-        several layers or quadratic elements to do the same (see the
+        <p>A triangle's stress is most accurate inside it, and the triangles
+        that meet at A differ there. The plotted value at a node is a linear
+        fit to the stresses of the triangles around it, evaluated at the node
+        (patch recovery), so it is not held down to the stress a fraction of
+        an element inside the plate. In the mesh study above the whole plate
+        is refined at one element size, and ${tex("K_{\\mathrm{t}}")} rises
+        to 3.14 from below on every finer mesh, from
+        ${pctAbs(errs[0], 1)} to ${pctAbs(errs.at(-1), 1)} below it. This
+        example's own mesh, with the hole edge at an eighth of the plate's
+        size, is closer than the finest of them.</p>
+        <p>For a peak stress, refine where the stress peaks: an element size
+        on the face that carries the peak moves the reading far more than a
+        finer mesh everywhere. Shells pay off when a thin wall bends: one
+        layer of shell elements bends by construction, while solid elements
+        need several layers or quadratic elements to do the same (see the
         <a href="${url("cantilever-beam")}">cantilever</a>).</p>`;
   },
-  references: [REF.kirsch, REF.howland, REF.peterson, REF.batoz, REF.cmpw],
+  references: [
+    REF.kirsch,
+    REF.howland,
+    REF.peterson,
+    REF.batoz,
+    REF.felippa2003,
+    REF.cmpw,
+  ],
 };

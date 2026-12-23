@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Problem reports (KOF-202): a ZIP the user downloads and emails to the
-// maintainer. KoFEM sends nothing itself — it saves the file and opens the
-// user's email program with the address, a subject and a short body filled in;
-// the user attaches the ZIP and sends it.
+// Problem reports (KOF-202): a ZIP the user may download and attach to the
+// email they send to REPORT_EMAIL (lib/feedback). KoFEM sends nothing itself,
+// and saves the file only when the user asks for it (KOF-380).
 //
 // A report holds everything needed to reproduce the problem:
 //
@@ -28,12 +27,13 @@ import {
   type AnalysisState,
 } from "./analysisFile";
 import type { GeometryFormat } from "../store/geometrySlice";
+import { NotKofemFileError } from "./notKofemFile";
 import type { TreeGroup } from "../store/viewSlice";
 import type { Diagnostics } from "./feedback";
 import { createZip, readZip, type ZipEntry } from "./zip";
-
-// Where reports go. Public: the app shows it and puts it in the mail link.
-export const REPORT_EMAIL = "support@kofem.org";
+import { modelFileStem } from "./downloadName";
+import { tr } from "../i18n/useLocale";
+import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
 
 export const REPORT_FORMAT = "kofem-report";
 export const REPORT_VERSION = 1;
@@ -46,8 +46,6 @@ const CAD_FILES: Record<GeometryFormat, string> = {
 };
 // The newest log lines kept per log (mesh, solve, optimize).
 export const MAX_LOG_LINES = 500;
-
-const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/iu;
 
 export interface ReportManifest {
   readonly format: typeof REPORT_FORMAT;
@@ -154,45 +152,13 @@ function pad(n: number): string {
 
 /** e.g. kofem-report-bracket-20261110-2114.zip, in local time. */
 export function reportFileName(modelName: string, created: Date): string {
-  const base = modelName.trim().replace(/[^\w-]+/gu, "_");
+  const base = modelFileStem(modelName);
   const stamp =
     `${created.getFullYear()}${pad(created.getMonth() + 1)}${pad(created.getDate())}` +
     `-${pad(created.getHours())}${pad(created.getMinutes())}`;
-  return base === ""
+  return base === null
     ? `kofem-report-${stamp}.zip`
     : `kofem-report-${base}-${stamp}.zip`;
-}
-
-/**
- * The mailto: link that opens the user's email program with the report
- * address, a subject and a body that asks for the steps and names the file to
- * attach. Refuses to build a link without a usable address.
- */
-export function reportMailtoUrl(
-  fileName: string,
-  appVersion: string,
-  address: string = REPORT_EMAIL,
-): string {
-  if (!EMAIL_RE.test(address))
-    throw new Error(
-      `reportMailtoUrl: "${address}" is not an email address — set REPORT_EMAIL in lib/bugReport.ts`,
-    );
-  const subject = `KoFEM problem report (${appVersion})`;
-  const body = [
-    "What happened:",
-    "",
-    "",
-    "What did you expect instead:",
-    "",
-    "",
-    "Steps to reproduce:",
-    "",
-    "",
-    `Please attach the report: ${fileName} (saved to your downloads).`,
-  ].join("\n");
-  // encodeURIComponent, not URLSearchParams: mail programs show a "+" from
-  // form encoding literally instead of as a space.
-  return `mailto:${address}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 export interface OpenedReport {
@@ -211,15 +177,30 @@ const TREE_GROUPS: TreeGroup[] = [
   "results",
 ];
 
+// What a manifest field holds, each with the refusal of a field that does
+// not hold it.
+type FieldKind = "step" | "date" | "text" | "textOrNull" | "boolean";
+
+function fieldRefusal(kind: FieldKind, key: string): string {
+  const refuse = tr(fileRefusalMessages);
+  const message = {
+    step: refuse.manifestNotStep,
+    date: refuse.manifestNotDate,
+    text: refuse.manifestNotText,
+    textOrNull: refuse.manifestNotTextOrNull,
+    boolean: refuse.manifestNotBoolean,
+  }[kind];
+  return message(REPORT_MANIFEST, key);
+}
+
 function field<T>(
   obj: Record<string, unknown>,
   key: string,
   ok: (v: unknown) => v is T,
-  what: string,
+  kind: FieldKind,
 ): T {
   const value = obj[key];
-  if (!ok(value))
-    throw new Error(`${REPORT_MANIFEST}: "${key}" is missing or not ${what}`);
+  if (!ok(value)) throw new Error(fieldRefusal(kind, key));
   return value;
 }
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -232,29 +213,42 @@ function parseManifest(text: string): ReportManifest {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error(`${REPORT_MANIFEST} is not valid JSON`);
+    throw new NotKofemFileError(
+      tr(fileRefusalMessages).manifestNotJson(REPORT_MANIFEST),
+    );
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
-    throw new Error(`${REPORT_MANIFEST} is not a JSON object`);
+    throw new NotKofemFileError(
+      tr(fileRefusalMessages).manifestNotObject(REPORT_MANIFEST),
+    );
   const obj = raw as Record<string, unknown>;
   if (obj.format !== REPORT_FORMAT)
-    throw new Error("not a KoFEM problem report (wrong format marker)");
+    throw new NotKofemFileError(tr(fileRefusalMessages).reportWrongFormat);
   if (obj.version !== REPORT_VERSION)
     throw new Error(
-      `report version ${String(obj.version)} is not supported (this KoFEM reads version ${REPORT_VERSION})`,
+      tr(fileRefusalMessages).reportVersion(
+        String(obj.version),
+        REPORT_VERSION,
+      ),
     );
   const step = field(
     obj,
     "step",
     (v): v is TreeGroup => TREE_GROUPS.includes(v as TreeGroup),
-    "a model step",
+    "step",
   );
   if (obj.analysis !== REPORT_ANALYSIS)
     throw new Error(
-      `${REPORT_MANIFEST}: "analysis" must be ${REPORT_ANALYSIS}`,
+      tr(fileRefusalMessages).manifestEntry(
+        REPORT_MANIFEST,
+        "analysis",
+        REPORT_ANALYSIS,
+      ),
     );
   if (obj.log !== REPORT_LOG)
-    throw new Error(`${REPORT_MANIFEST}: "log" must be ${REPORT_LOG}`);
+    throw new Error(
+      tr(fileRefusalMessages).manifestEntry(REPORT_MANIFEST, "log", REPORT_LOG),
+    );
   let cad: ReportManifest["cad"];
   if (obj.cad === null) cad = null;
   else {
@@ -266,22 +260,26 @@ function parseManifest(text: string): ReportManifest {
       entry.file !== CAD_FILES[format]
     )
       throw new Error(
-        `${REPORT_MANIFEST}: "cad" must be null or name ${CAD_FILES.step} or ${CAD_FILES.iges} with its format`,
+        tr(fileRefusalMessages).manifestCad(
+          REPORT_MANIFEST,
+          CAD_FILES.step,
+          CAD_FILES.iges,
+        ),
       );
     cad = { file: CAD_FILES[format], format };
   }
   return {
     format: REPORT_FORMAT,
     version: REPORT_VERSION,
-    created: field(obj, "created", isString, "a date"),
+    created: field(obj, "created", isString, "date"),
     appVersion: field(obj, "appVersion", isString, "text"),
-    engineId: field(obj, "engineId", isStringOrNull, "text or null"),
+    engineId: field(obj, "engineId", isStringOrNull, "textOrNull"),
     browser: field(obj, "browser", isString, "text"),
     os: field(obj, "os", isString, "text"),
-    webAssembly: field(obj, "webAssembly", isBoolean, "true or false"),
+    webAssembly: field(obj, "webAssembly", isBoolean, "boolean"),
     webGl: field(obj, "webGl", isString, "text"),
     step,
-    lastError: field(obj, "lastError", isStringOrNull, "text or null"),
+    lastError: field(obj, "lastError", isStringOrNull, "textOrNull"),
     analysis: REPORT_ANALYSIS,
     cad,
     log: REPORT_LOG,
@@ -294,26 +292,27 @@ export async function parseReport(bytes: Uint8Array): Promise<OpenedReport> {
   try {
     entries = await readZip(bytes);
   } catch (err) {
-    throw new Error(`not a KoFEM problem report: ${(err as Error).message}`, {
-      cause: err,
-    });
+    throw new NotKofemFileError(
+      tr(fileRefusalMessages).reportUnreadable((err as Error).message),
+    );
   }
   const byName = new Map(entries.map((e) => [e.name, e.data]));
   const manifestBytes = byName.get(REPORT_MANIFEST);
   if (!manifestBytes)
-    throw new Error(`not a KoFEM problem report (no ${REPORT_MANIFEST})`);
+    throw new NotKofemFileError(
+      tr(fileRefusalMessages).reportNoManifest(REPORT_MANIFEST),
+    );
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const manifest = parseManifest(decoder.decode(manifestBytes));
 
   const expected = [REPORT_MANIFEST, REPORT_ANALYSIS, REPORT_LOG];
   if (manifest.cad) expected.push(manifest.cad.file);
   for (const name of expected)
-    if (!byName.has(name)) throw new Error(`the report is missing ${name}`);
+    if (!byName.has(name))
+      throw new Error(tr(fileRefusalMessages).reportMissing(name));
   const extra = entries.map((e) => e.name).filter((n) => !expected.includes(n));
   if (extra.length > 0)
-    throw new Error(
-      `the report contains files KoFEM does not write: ${extra.join(", ")}`,
-    );
+    throw new Error(tr(fileRefusalMessages).reportExtraFiles(extra.join(", ")));
 
   const analysisBytes = byName.get(REPORT_ANALYSIS);
   const logBytes = byName.get(REPORT_LOG);
@@ -324,7 +323,10 @@ export async function parseReport(bytes: Uint8Array): Promise<OpenedReport> {
     analysis = parseAnalysisFile(decoder.decode(analysisBytes));
   } catch (err) {
     throw new Error(
-      `the report's ${REPORT_ANALYSIS} is not a valid analysis: ${(err as Error).message}`,
+      tr(fileRefusalMessages).reportAnalysisInvalid(
+        REPORT_ANALYSIS,
+        (err as Error).message,
+      ),
       { cause: err },
     );
   }
@@ -332,7 +334,9 @@ export async function parseReport(bytes: Uint8Array): Promise<OpenedReport> {
   if (manifest.cad) {
     const cadBytes = byName.get(manifest.cad.file);
     if (!cadBytes || cadBytes.length === 0)
-      throw new Error(`the report's ${manifest.cad.file} is empty`);
+      throw new Error(
+        tr(fileRefusalMessages).reportCadEmpty(manifest.cad.file),
+      );
     cad = { bytes: cadBytes, format: manifest.cad.format };
   }
   return { manifest, analysis, cad, log: decoder.decode(logBytes) };

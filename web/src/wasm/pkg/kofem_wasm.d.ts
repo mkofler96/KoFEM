@@ -91,10 +91,153 @@ export interface FemMesh {
   bodyIds: Int32Array
   surfaceTriangles: Int32Array
   surfaceFaceIds: Int32Array
+  /** One route per body in `shell_bodies`; absent when none were given. */
+  shellRoutes?: ShellRoute[]
+  /** The surface mesh of the Shell bodies on the CAD path (KOF-498), with its
+   *  own vertex numbering. The arrays above then hold only the bodies meshed
+   *  as volumes, and are empty when there are none. */
+  midSurface?: MidSurfaceMesh
 }
+
+/** The thickest wall that counts as thin: max(max_wall, body_share × the
+ *  body's bounding-box diagonal) × (1 + slack), mm. */
+export interface ThinWallRule {
+  max_wall: number
+  body_share: number
+  slack: number
+}
+
+/** How a body marked Shell is meshed (KOF-498). On the CAD path its
+ *  mid-surface comes from the paired CAD faces; a body this cannot pair keeps
+ *  the mesh-based path, and `face` is the first face that does not fit. */
+export type ShellRoute =
+  | {
+      body: number
+      path: "cad"
+      walls: {
+        kind: "planar" | "cylindrical"
+        thickness: number
+        /** 1-based face ids; `top` is the wall's top side. */
+        top: number[]
+        bottom: number[]
+        sides: number[]
+      }[]
+    }
+  | {
+      body: number
+      path: "mesh"
+      face: number
+      reason: ShellRouteReason
+    }
+
+export type ShellRouteReason =
+  | "no_thin_wall"
+  | "no_opposite_face"
+  | "varying_thickness"
+  | "unsupported_surface"
+  | "partial_overlap"
+
+/** `triangles` are wound so each normal points to its wall's top side;
+ *  `midFace` indexes `faces` per triangle; `rimEdges` holds
+ *  [a, b, sideFace] per rim edge, vertex indices and the CAD side face. */
+export interface MidSurfaceMesh {
+  vertices: Float64Array
+  triangles: Int32Array
+  midFace: Int32Array
+  /** `topAreaRatio` / `bottomAreaRatio`: the area of each source face per
+   *  unit mid-surface area (1 when flat, r_face / r_mid when cylindrical). */
+  faces: {
+    body: number
+    top: number
+    bottom: number
+    thickness: number
+    topAreaRatio: number
+    bottomAreaRatio: number
+  }[]
+  rimEdges: Int32Array
+}
+
+/** Properties of every CAD face of the cached shape, one entry per face in
+ *  face id order (index = id − 1), measured on the exact CAD surface.
+ *  `surfaceTypes`: 0 plane, 1 cylinder, 2 cone, 3 any other surface.
+ *  `areas`: face area (mm²). `directions`: three per face — a plane's outward
+ *  unit normal, a cylinder's or cone's unit axis direction (either sign), zero
+ *  for any other surface. `radii`: a cylinder's radius (mm), zero for any other
+ *  surface. */
+export interface CadFacePropertyArrays {
+  surfaceTypes: Uint8Array
+  areas: Float64Array
+  directions: Float64Array
+  radii: Float64Array
+}
+
+/** Result of {@link KofemModule.plane_basis}; decoded by web/src/lib/planeBasis.ts. */
+export interface PlaneBasisArrays {
+  vertices: Float64Array
+  uv: Float64Array
+  triangles: Int32Array
+  boundaryEdges: Int32Array
+  edgeSegments: Int32Array
+  edgeMidpoints: Float64Array
+  triangleBodies: Int32Array
+  frame: {
+    origin: [number, number, number]
+    u: [number, number, number]
+    v: [number, number, number]
+    normal: [number, number, number]
+  }
+  depth: number | null
+}
+
+/** Why {@link KofemModule.beam_region} refused a body (engine/cpp/beam_region.h). */
+export type BeamRegionReason =
+  | "no_end_faces"
+  | "ends_not_parallel"
+  | "section_changes"
+  | "side_curved"
+  | "end_split"
+  | "not_slender"
+
+/** Result of {@link KofemModule.beam_region}: a straight prism's axis, end
+ *  faces and section, or the reason the body is none. Face ids are the 1-based
+ *  CAD face ids of tessellate_step's triangleFaceIds. */
+export type BeamRegionResult =
+  | {
+      recognised: true
+      body: number
+      /** The end face where the axis starts; the lower id of the two. */
+      startFace: number
+      endFace: number
+      /** The centroids of startFace and endFace (mm). */
+      start: [number, number, number]
+      end: [number, number, number]
+      /** Unit direction from start to end. */
+      direction: [number, number, number]
+      length: number
+      /** The planar face plane_basis meshes as the section (startFace). */
+      sectionFace: number
+      sectionArea: number
+      /** The section's largest dimension (mm). */
+      sectionSize: number
+      /** length / sectionSize, at least 1. */
+      slenderness: number
+    }
+  | {
+      recognised: false
+      body: number
+      reason: BeamRegionReason
+      /** The reason in a sentence the app can show, naming the faces. */
+      message: string
+      endFaces: number[]
+      face: number | null
+    }
 
 /** Runtime interface of the initialised Emscripten/Embind module. */
 export interface KofemModule {
+  /** Decode the heap pointer Emscripten throws for an uncaught C++ exception
+   *  to its [type, what() text]; exported by EXPORT_EXCEPTION_HANDLING_HELPERS.
+   */
+  getExceptionMessage(ptr: number): [string, string]
   /** Load a STEP or IGES file and tessellate it for display.
    *  @param cad_bytes Raw STEP/IGES file bytes.
    *  @param opts_json JSON `{ deflection_relative?, linear_deflection?, angular_deflection?, format?: "step" | "iges" }`.
@@ -105,9 +248,13 @@ export interface KofemModule {
    *  using Netgen's native OCC integration.  Must call tessellate_step first.
    *  Returns `{ overlaps }` instead of a mesh when the surface mesh overlaps itself
    *  or Netgen could not mesh some faces (kind "unmeshed").
-   *  @param opts_json JSON `{ max_element_size, min_element_size, grading, second_order, elementsperedge, elementspercurve, optsteps_2d, optsteps_3d }`
+   *  @param opts_json JSON `{ max_element_size, min_element_size, grading, second_order, elementsperedge, elementspercurve, optsteps_2d, optsteps_3d, solid_max_sizes?, face_max_sizes?, shell_bodies?, thin_wall? }`;
+   *                   `thin_wall` ({@link ThinWallRule}) is required with `shell_bodies`.
    */
   generate_fem_mesh(opts_json: string): FemMesh | { overlaps: MeshOverlap[] }
+  /** The {@link ShellRoute} of each body in `shell_bodies`, without meshing.
+   *  @param opts_json JSON `{ shell_bodies: number[], thin_wall: ThinWallRule }`. */
+  plan_shell_bodies(opts_json: string): ShellRoute[]
   /** Split faces or bodies of the loaded shape with a plane (see
    *  {@link SplitGeometryOptions}) and return the edited geometry as STEP
    *  AP214 bytes. Throws, naming the face or body, when the plane leaves any
@@ -136,17 +283,39 @@ export interface KofemModule {
    *  shape, like split_geometry.
    *  @param opts_json JSON-stringified `{ faceIds: number[] }`. */
   split_cone_tips(opts_json: string): { bytes: Uint8Array }
-  /** Remove "unmeshed" faces reported by generate_fem_mesh by extending the faces
-   *  around them (OCCT defeaturing) and return the edited geometry as STEP AP214
-   *  bytes. The shape changes by about the faces' width. Throws when the gap
-   *  can't be closed. Releases the cached shape, like split_geometry.
-   *  @param opts_json JSON-stringified `{ faceIds: number[] }`. */
-  remove_faces(opts_json: string): { bytes: Uint8Array }
+  /** Repair "unmeshed" faces reported by generate_fem_mesh: a strip is
+   *  collapsed onto one of its two long edges (OCCT ShapeFix_FixSmallFace, as
+   *  Netgen's HealGeometry), any other face removed by extending the faces
+   *  around it (OCCT defeaturing). `healed` and `removed` list the faces each
+   *  way repaired. Throws, naming the face, when one is wider than `maxWidth`
+   *  or can't be repaired. Releases the cached shape, like split_geometry.
+   *  @param opts_json JSON-stringified `{ faceIds: number[], maxWidth: number }`
+   *                   (`maxWidth` in mm). */
+  repair_faces(opts_json: string): {
+    bytes: Uint8Array
+    healed: number[]
+    removed: number[]
+  }
+  /** The 2D domain of one or more bodies in one plane and its triangle mesh
+   *  (engine/cpp/plane_basis.h). */
+  plane_basis(opts_json: string): PlaneBasisArrays
+  /** Whether body `body` (1-based) of the cached shape is a straight prism,
+   *  and its axis, end faces and section (engine/cpp/beam_region.h). Throws
+   *  when no shape is cached or the body does not exist. */
+  beam_region(body: number): BeamRegionResult
+  /** Type, area and normal or axis of every CAD face of the shape
+   *  tessellate_step cached. Throws when no shape is cached. */
+  cad_face_properties(): CadFacePropertyArrays
   /** Release the OCCT shape + STEP byte cache from WASM heap.
    *  Call this after meshing is complete to free ~10–30 MB of WASM memory
    *  that is no longer needed.
    */
   free_geometry_cache(): void
+  /** The STEP face entity (the n of `#n`) each face of the loaded shape was
+   *  read from, in face-id order (entry k is face k+1); 0 where there is none:
+   *  a face the import repair rebuilt, and every face of an IGES file. The
+   *  netgen-rs mesher matches its faces to these. */
+  face_step_entities(): Int32Array
 }
 
 /** Progress of init(): bytes are the uncompressed engine size. */

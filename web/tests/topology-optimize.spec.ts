@@ -125,6 +125,8 @@ test("optimize_topology worker: density field of element length + progress logs"
           moveLimit: 0.2,
           maxIterations: 8,
           tolerance: 0.01,
+          keepLoadsAndSupportsSolid: false,
+          projection: false,
         },
       };
 
@@ -235,6 +237,8 @@ test("optimize_topology worker: shell and coupled models optimize in Rust", asyn
         moveLimit: 0.2,
         maxIterations: 6,
         tolerance: 0.01,
+        keepLoadsAndSupportsSolid: false,
+        projection: false,
       };
       const shell = (await kofem.sendToWorker("optimize_topology", {
         nodes: plate.nodes,
@@ -367,7 +371,11 @@ test("a suppressed Shell body does not block solving or optimizing the rest", as
         }
       };
       return {
-        solve: await run("solve", { ...model, solverMethod: "gauss-seidel" }),
+        solve: await run("solve", {
+          kind: "volume",
+          ...model,
+          solverMethod: "gauss-seidel",
+        }),
         optimize: await run("optimize_topology", {
           ...model,
           settings: {
@@ -378,6 +386,8 @@ test("a suppressed Shell body does not block solving or optimizing the rest", as
             moveLimit: 0.2,
             maxIterations: 2,
             tolerance: 0.01,
+            keepLoadsAndSupportsSolid: false,
+            projection: false,
           },
         }),
       };
@@ -440,6 +450,8 @@ test("optimize_topology worker: level-set method returns a nodal level set", asy
           filterRadius: 1,
           maxIterations: 40,
           tolerance: 0.01,
+          keepLoadsAndSupportsSolid: false,
+          projection: false,
         },
       })) as {
         density: Float64Array;
@@ -526,6 +538,8 @@ test("optimize_topology worker: level set with a coupling is rejected clearly", 
             filterRadius: 1,
             maxIterations: 5,
             tolerance: 0.01,
+            keepLoadsAndSupportsSolid: false,
+            projection: false,
           },
         });
         return "resolved";
@@ -599,6 +613,8 @@ test("optimize_topology worker: streams the density every iteration", async ({
           moveLimit: 0.2,
           maxIterations: 8,
           tolerance: 0.01,
+          keepLoadsAndSupportsSolid: false,
+          projection: false,
         },
       })) as { density: Float64Array; history: { it: number }[] };
       kofem.setProgressCallback(null);
@@ -689,6 +705,8 @@ test("optimize_topology worker: min_volume meets its compliance limit", async ({
             filterRadius: 1.5,
             moveLimit: 0.2,
             tolerance: 0.01,
+            keepLoadsAndSupportsSolid: false,
+            projection: false,
             ...settings,
           },
         };
@@ -807,6 +825,8 @@ test("optimize_topology worker: max-stress constraint", async ({ page }) => {
             filterRadius: 1.5,
             moveLimit: 0.2,
             tolerance: 0.01,
+            keepLoadsAndSupportsSolid: false,
+            projection: false,
             ...settings,
           },
         };

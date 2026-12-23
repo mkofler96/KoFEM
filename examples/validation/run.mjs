@@ -10,7 +10,9 @@
 // `bun run wasm:prepare` (engine + Rust module):
 //
 //   bun run validate                  # run + print table + check pages
-//   bun run validate --case <id>      # run one case (no page check)
+//   bun run validate --case <id>      # run one case and check what is
+//                                     # published for it (not the pages)
+//   bun run validate --check-pages    # check the pages, figures and sitemap (no solve)
 //   bun run validate:report           # also regenerate REPORT.md, each case's
 //                                     # analysis file, .step, .model.step and
 //                                     # figure, and the pages /examples/ and
@@ -34,6 +36,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { dirname, join, relative } from "node:path";
 import {
   CONSOLE_RULE,
@@ -41,24 +44,39 @@ import {
   consoleRow,
   fmt,
   fmtErr,
+  fmtSmallErr,
   relErrPct,
 } from "./lib/format.mjs";
 import {
   appReadout,
   buildAnalysisFile,
   buildMeshStats,
-  buildResultSurface,
 } from "./lib/app-model.mjs";
-import { buildFromRecipe, nodalVonMises, withMesh } from "./lib/pipeline.mjs";
+import {
+  buildFromRecipe,
+  rustFem,
+  studyLevelRecipe,
+  withMesh,
+} from "./lib/pipeline.mjs";
+import { analyseStudy } from "./lib/rates.mjs";
 import {
   modelStepPath,
   sameModelStep,
   writeModelStep,
 } from "./lib/model-step.mjs";
 import { engineId, femModuleId } from "./lib/provenance.mjs";
+import { viewerFile } from "./lib/viewer.mjs";
+import { solvedViews } from "./lib/result-views.mjs";
 import { resultFigure } from "./lib/render.mjs";
 import { renderExamplePage, renderIndexPage } from "./lib/page.mjs";
-import { ORDER, SITE_DIR, catalog } from "./catalog.mjs";
+import {
+  HIDDEN_FROM_START_PANEL,
+  ORDER,
+  SITE_DIR,
+  catalog,
+  siteDirOf,
+} from "./catalog.mjs";
+import { startPanel } from "./lib/start-panel.mjs";
 import {
   figureAssets,
   imageEntries,
@@ -76,33 +94,57 @@ const INDEX = join(PAGES, "index.html");
 const SITEMAP = join(repo, "web/public/sitemap.xml");
 const SITE = "https://kofem.org";
 const DATA = join(repo, "web/public/examples/results.json");
+const START_PANEL = join(repo, "web/public/examples/start-panel.json");
 const REPORT = join(here, "REPORT.md");
-// Solved surfaces of the cases, for the Theory Guide's 3D viewers.
-const SURFACE_DIR = join(here, "surfaces");
 
 // A published FE value counts as current when a fresh run reproduces it to
 // this relative tolerance — tighter than the page's five significant digits.
 const PUBLISHED_RTOL = 1e-4;
 
-const report = process.argv.includes("--report");
+const rel = (p) => relative(repo, p);
+const vtuPath = (id) => join(SITE_DIR, `${id}.vtu`);
+const pngPath = (id) => join(siteDirOf(id), `${id}.png`);
+const stepPath = (id) => join(SITE_DIR, `${id}.step`);
+
+const { values: flags } = parseArgs({
+  strict: true,
+  options: {
+    case: { type: "string" },
+    report: { type: "boolean" },
+    pages: { type: "boolean" },
+    "check-pages": { type: "boolean" },
+  },
+});
+const only = flags.case ?? null;
+const report = flags.report === true;
+const flagCount = Object.keys(flags).length;
 
 // Page text or figure changes need no new solve: render from the published
 // results.json and stop.
-if (process.argv.includes("--pages")) {
-  if (report || process.argv.includes("--case"))
+if (flags.pages) {
+  if (flagCount > 1)
     throw new Error("--pages renders from published data; use it alone");
   const published = JSON.parse(readFileSync(DATA, "utf8"));
   const written = await publishPages(published);
   console.log(
-    `Rendered ${written.pages} pages and ${written.figures} diagram/chart files from ${relative(repo, DATA)} (no solve).`,
+    `Rendered ${written.pages} pages and ${written.figures} diagram/chart files from ${rel(DATA)} (no solve).`,
   );
   process.exit(0);
 }
 
-const caseFlag = process.argv.indexOf("--case");
-const only = caseFlag >= 0 ? process.argv[caseFlag + 1] : null;
-if (caseFlag >= 0 && !only)
-  throw new Error("--case needs a case id, e.g. --case axial-bar");
+// The pages, figures and sitemap follow from the published results.json and
+// the page sources alone, so checking them needs no solve.
+if (flags["check-pages"]) {
+  if (flagCount > 1)
+    throw new Error("--check-pages needs no solve; use it alone");
+  const published = readPublished();
+  exitIfStale(published ? await stalePages(published) : [missingData()]);
+  console.log(
+    `\nThe pages, figures and sitemap match ${rel(DATA)} and their sources.`,
+  );
+  process.exit(0);
+}
+
 if (only && report)
   throw new Error("--report regenerates every page; run it without --case");
 const selected = only ? cases.filter((c) => c.id === only) : cases;
@@ -116,8 +158,20 @@ for (const c of selected) runs.push(await runCase(c));
 const rows = runs.map((r) => r.row);
 const seconds = (performance.now() - started) / 1000;
 
+// A case's further checks (cases/index.mjs `checks`), each with its error
+// and whether it is within its own tolerance.
+function checkRows(c, build) {
+  if (!c.checks) return {};
+  return {
+    checks: c.checks(build).map((check) => {
+      const errPct = relErrPct(check.fe, check.reference);
+      return { ...check, errPct, pass: Math.abs(errPct) <= check.tolPct };
+    }),
+  };
+}
+
 // The published row of a case, from its FE value, solved mesh and result.
-function caseRow(c, fe, mesh, result) {
+function caseRow(c, fe, mesh, result, picks, checks) {
   const errPct = relErrPct(fe, c.reference);
   return {
     id: c.id,
@@ -129,14 +183,18 @@ function caseRow(c, fe, mesh, result) {
     tolPct: c.tolPct,
     fe,
     errPct,
-    pass: Math.abs(errPct) <= c.tolPct,
+    pass:
+      Math.abs(errPct) <= c.tolPct &&
+      (checks.checks ?? []).every((check) => check.pass),
+    ...checks,
     mesh,
+    picks,
     inputs: c.page.inputs.map(([symbol, value, unit]) => ({
       symbol,
       value,
       unit,
     })),
-    // What the app's Result summary shows after a fresh solve of the file.
+    // What the app's Min and max rows show after a fresh solve of the file.
     ...(c.readout
       ? {
           readout: {
@@ -151,50 +209,101 @@ function caseRow(c, fe, mesh, result) {
 
 async function runCase(c) {
   const build = await buildFromRecipe(c.id, c.recipe);
-  const row = caseRow(c, build.fe, buildMeshStats(build), build.result);
+  const row = caseRow(
+    c,
+    build.fe,
+    buildMeshStats(build),
+    build.result,
+    buildPicks(build),
+    checkRows(c, build),
+  );
+  if (c.expectedFailure) row.expectedFailure = await expectedFailureRow(c);
   return { c, build, row };
 }
 
-// One level of a convergence study: the case's recipe with only the mesher
-// settings changed (`level` is the max element size, mm).
+// How the build picked each support's and load's faces, as the page's steps
+// tell a user to pick them: "face" on the mesh surface, "edge" where a shell
+// collapsed the face to its rim or a 2D section meets it in an edge.
+function buildPicks(build) {
+  const kind = (group, what) => {
+    const kinds = [...new Set(group.faces.map((f) => f.geometry))];
+    if (kinds.length !== 1 || (kinds[0] !== "face" && kinds[0] !== "edge"))
+      throw new Error(
+        `${build.id}: ${what} "${group.name}" picks ${JSON.stringify(kinds)}, not all faces or all edges`,
+      );
+    return kinds[0];
+  };
+  return {
+    supports: build.bcGroups.map((g) => kind(g, "support")),
+    loads: build.loadGroups.map((g) => kind(g, "load")),
+  };
+}
+
+// A published limitation (cases/index.mjs): the recipe at the other element
+// order, its error, and whether that error is still the recorded one.
+async function expectedFailureRow(c) {
+  const xf = c.expectedFailure;
+  const build = await buildFromRecipe(
+    c.id,
+    withMesh(c.recipe, { order: xf.order }),
+  );
+  const errPct = relErrPct(build.fe, c.reference);
+  return {
+    order: xf.order,
+    fe: build.fe,
+    errPct,
+    recordedErrPct: xf.errPct,
+    bandPct: xf.bandPct,
+    holds: Math.abs(errPct - xf.errPct) <= xf.bandPct,
+    mesh: buildMeshStats(build),
+  };
+}
+
+// One level of a convergence study: the case's recipe meshed at the one
+// element size `level` (mm) everywhere, at the series' order.
 async function studyLevel(caseId, level, order) {
   const c = cases.find((x) => x.id === caseId);
   if (!c) throw new Error(`convergence study: unknown case "${caseId}"`);
   const build = await buildFromRecipe(
     caseId,
-    withMesh(c.recipe, { maxElementSize: level, order }),
+    studyLevelRecipe(c.recipe, level, order),
   );
   return { fe: build.fe, mesh: buildMeshStats(build) };
 }
 
-// The solved boundary of a case for the Theory Guide's 3D viewer
-// (web/theory/viewers): its analysis file opens unsolved, so the viewer reads
-// the solve from here: the surface vertices only, rounded as the viewer
-// rounds them.
-function solvedSurfaceJson(id, field, surface) {
-  const round = (v, digits) => Number(v.toPrecision(digits));
-  const index = new Map();
-  const out = { id, field, positions: [], displacements: [], values: [] };
-  const triangles = surface.triangles.map((v) => {
-    if (!index.has(v)) {
-      index.set(v, index.size);
-      for (let k = 0; k < 3; k++) {
-        out.positions.push(round(surface.positions[3 * v + k], 7));
-        out.displacements.push(round(surface.displacements[3 * v + k], 5));
-      }
-      out.values.push(round(surface.scalars[v], 5));
-    }
-    return index.get(v);
-  });
-  return JSON.stringify({ ...out, triangles }) + "\n";
+// A case's figure settings, its solved boundary coloured by the figure's
+// field, and the interactive view's payload for it (lib/viewer.mjs): the same
+// boundary with both fields, the figure's first, at the figure's view and
+// enlargement `deform`.
+function caseSurface(run) {
+  const fig = run.c.figure ?? {};
+  return { fig, ...solvedViews(run.build, run.c.id, fig) };
 }
-const failed = rows.filter((r) => !r.pass).length;
+// A case fails when it leaves its tolerance, or when its expected failure is
+// no longer the recorded one.
+const failed = rows.filter(
+  (r) => !r.pass || (r.expectedFailure && !r.expectedFailure.holds),
+).length;
 
 // ── Console table ─────────────────────────────────────────────────────────────
 console.log("\nKoFEM validation suite — FE result vs. analytical reference\n");
 console.log(consoleHeader());
 console.log(CONSOLE_RULE);
-for (const r of rows) console.log(consoleRow(r));
+for (const r of rows) {
+  console.log(consoleRow(r));
+  for (const check of r.checks ?? [])
+    console.log(
+      `  └ ${check.quantity}: ${fmt(check.fe)} against ${fmt(check.reference)}, ${fmtSmallErr(check.errPct)}% (±${check.tolPct}%) ${check.pass ? "PASS" : "FAIL"}`,
+    );
+  const xf = r.expectedFailure;
+  if (xf)
+    console.log(
+      `  └ expected failure, P${xf.order}: ${fmt(xf.fe)}, ${fmtErr(xf.errPct)}% ` +
+        (xf.holds
+          ? `(recorded ${fmtErr(xf.recordedErrPct)}% ±${xf.bandPct})`
+          : `— LEFT its recorded ${fmtErr(xf.recordedErrPct)}% ±${xf.bandPct}: locking ${Math.abs(xf.errPct) < Math.abs(xf.recordedErrPct) ? "eased" : "grew"}; update the case and its page`),
+    );
+}
 console.log(CONSOLE_RULE);
 console.log(
   `${rows.length - failed}/${rows.length} passed` +
@@ -202,30 +311,14 @@ console.log(
     `  (${seconds.toFixed(1)} s)`,
 );
 
-const rel = (p) => relative(repo, p);
-const vtuPath = (id) => join(SITE_DIR, `${id}.vtu`);
-const pngPath = (id) => join(SITE_DIR, `${id}.png`);
-const stepPath = (id) => join(SITE_DIR, `${id}.step`);
-const surfacePath = (id) => join(SURFACE_DIR, `${id}.json`);
-
-if (only) process.exit(failed ? 1 : 0);
-
 if (report) {
-  // ── Analysis files, STEP files, figures, solved surfaces ───────────────────
-  mkdirSync(SURFACE_DIR, { recursive: true });
+  // ── Analysis files, STEP files, figures, interactive views ──────────────────
   for (const run of runs) {
     const { c, row } = run;
-    const fig = c.figure ?? {};
-    const field = fig.field ?? "displacement";
     writeFileSync(vtuPath(c.id), buildAnalysisFile(run.build, c.name));
     writeFileSync(stepPath(c.id), run.build.stepText);
     writeModelStep(modelStepPath(SITE_DIR, c.id), run.build.stepBytes);
-    const surface = buildResultSurface(
-      run.build,
-      field,
-      field === "vonMises" ? nodalVonMises(run.build) : null,
-    );
-    writeFileSync(surfacePath(c.id), solvedSurfaceJson(c.id, field, surface));
+    const { fig, field, surface, payload } = caseSurface(run);
     const { png, meta } = resultFigure(surface, {
       field,
       unit: fig.unit ?? (field === "vonMises" ? "MPa" : "mm"),
@@ -234,6 +327,7 @@ if (report) {
       focus: fig.focus,
     });
     writeFileSync(pngPath(c.id), png);
+    writeFileSync(viewerFile(SITE_DIR, c.id), payload(meta.deform));
     row.figure = meta;
   }
 
@@ -245,8 +339,14 @@ if (report) {
     return r;
   };
   console.log("\nConvergence studies");
-  const convergence = [];
-  for (const study of studies) {
+  // KOFEM_CONVERGENCE_FROM=<file> reuses the raw points a run kept with
+  // KOFEM_CONVERGENCE_DUMP instead of solving the studies again (the rate
+  // analysis and the pages change, the solves do not).
+  const reused = process.env.KOFEM_CONVERGENCE_FROM
+    ? JSON.parse(readFileSync(process.env.KOFEM_CONVERGENCE_FROM, "utf8"))
+    : null;
+  const convergence = reused ?? [];
+  for (const study of reused ? [] : studies) {
     const series = [];
     for (const s of study.series) {
       const ref = rowOf(s.caseId);
@@ -275,11 +375,26 @@ if (report) {
       series,
     });
   }
-  for (const s of convergence)
-    if (!s.series.some((series) => series.points.some((p) => p.ci)))
-      throw new Error(
-        `convergence study "${s.id}": no level matches the mesh its case is gated on — include it so the study connects to the published result`,
+
+  // Observed against expected rates (lib/rates.mjs, KOF-399), stored with the
+  // points they come from; the pages show them and CI re-derives them
+  // (web/tests/integration/convergence-rates.test.mjs).
+  // KOFEM_CONVERGENCE_DUMP=<file> keeps the studies' raw points, so the rate
+  // analysis can be reworked without solving them again.
+  if (process.env.KOFEM_CONVERGENCE_DUMP)
+    writeFileSync(
+      process.env.KOFEM_CONVERGENCE_DUMP,
+      JSON.stringify(convergence),
+    );
+  const fem = await rustFem();
+  for (const s of convergence) {
+    const def = studies.find((d) => d.id === s.id);
+    s.rates = analyseStudy(def, s, fem);
+    for (const r of s.rates.series)
+      console.log(
+        `  ${s.id.padEnd(16)} ${r.label.padEnd(15)} ${r.observed === null ? "no rate (error not monotone)" : `rate ${r.observed.toFixed(2)}`} (expected ${r.expected.toFixed(2)})${r.pass ? "" : "  BELOW"}`,
       );
+  }
 
   // The builds behind these numbers (lib/provenance.mjs): the C++ engine
   // meshes every case; the Rust module solves it. Like the engine id, the module id is a record, not part of
@@ -301,27 +416,49 @@ if (report) {
     `\nWrote ${rel(DATA)}, ${written.pages} pages in ${rel(PAGES)}, ${rows.length} analysis files and figures and ${written.figures} diagram/chart files in ${rel(SITE_DIR)}, ${rel(SITEMAP)} and ${rel(REPORT)}`,
   );
 } else {
-  const stale = await checkPublished();
-  if (stale.length) {
-    console.error(
-      `\nThe example pages /examples/ are out of date with this run or their sources:\n` +
-        stale.map((s) => `  • ${s}`).join("\n") +
-        `\nRegenerate the pages and commit the result:\n` +
-        `  cd web && bun run validate:report   (validate:pages if only page text or figures changed)\n` +
-        `  git add web/examples web/public/examples/results.json web/public/sitemap.xml examples/gallery/site examples/gallery/showcase examples/validation/surfaces examples/validation/REPORT.md`,
-    );
-    process.exit(1);
-  }
+  const published = readPublished();
+  exitIfStale(
+    published
+      ? [
+          ...runs.flatMap((run) => staleCase(run, published)),
+          ...(only ? [] : await stalePages(published)),
+        ]
+      : [missingData()],
+  );
   console.log(
-    `\n${rel(DATA)} matches this run, and the pages and analysis files match their sources (/examples/ is current).`,
+    only
+      ? `\n${rel(DATA)} and the analysis files match this run of case "${only}".`
+      : `\n${rel(DATA)} matches this run, and the pages and analysis files match their sources (/examples/ is current).`,
   );
 }
 
 process.exit(failed ? 1 : 0);
 
+function readPublished() {
+  return existsSync(DATA) ? JSON.parse(readFileSync(DATA, "utf8")) : null;
+}
+
+function missingData() {
+  return `${rel(DATA)} does not exist`;
+}
+
+// Report what is out of date, with how to regenerate it, and exit non-zero.
+function exitIfStale(stale) {
+  if (!stale.length) return;
+  console.error(
+    `\nThe example pages /examples/ are out of date with the published results or their sources:\n` +
+      stale.map((s) => `  • ${s}`).join("\n") +
+      `\nRegenerate the pages and commit the result:\n` +
+      `  cd web && bun run validate:report   (validate:pages if only page text or figures changed)\n` +
+      `  git add web/examples web/public/examples/results.json web/public/examples/start-panel.json web/public/sitemap.xml examples/gallery/site examples/gallery/showcase examples/validation/REPORT.md`,
+  );
+  process.exit(1);
+}
+
 /**
- * Every page, as [file, html], rendered from published data, and the figure
- * assets the pages show (web/figure-assets.mjs).
+ * Every page, as [file, html], rendered from published data, with the app's
+ * start-panel list, and the figure assets the pages show
+ * (web/figure-assets.mjs).
  */
 function renderPages(data) {
   const entries = catalog(data.cases);
@@ -332,6 +469,11 @@ function renderPages(data) {
       join(PAGES, e.id, "index.html"),
       renderExamplePage(data, entries, { studies, textbook, assets }, e.id),
     ]),
+    [
+      START_PANEL,
+      JSON.stringify(startPanel(entries, HIDDEN_FROM_START_PANEL), null, 2) +
+        "\n",
+    ],
   ];
   return { pages, assets };
 }
@@ -365,79 +507,104 @@ async function publishPages(data) {
   return { pages: pages.length, figures: figureFiles.length };
 }
 
-// Differences between the committed data, pages and analysis files and this
-// run, as messages.
-async function checkPublished() {
-  if (!existsSync(DATA)) return [`${rel(DATA)} does not exist`];
-  const published = JSON.parse(readFileSync(DATA, "utf8"));
+// Differences between a case's published row and analysis files and this run
+// of it, as messages.
+function staleCase(run, published) {
+  const { c, row: r } = run;
+  const p = published.cases.find((x) => x.id === c.id);
+  if (!p) return [`${r.name}: ${rel(DATA)} has no result for case "${c.id}"`];
   const out = [];
-  const ids = rows.map((r) => r.id).join(", ");
-  const pubIds = published.cases.map((c) => c.id).join(", ");
-  if (ids !== pubIds) return [`cases are [${ids}], the page lists [${pubIds}]`];
   const close = (a, b) =>
     Math.abs(a - b) <= PUBLISHED_RTOL * Math.max(Math.abs(a), Math.abs(b));
-  rows.forEach((r, i) => {
-    const p = published.cases[i];
-    if (!close(r.fe, p.fe))
-      out.push(`${r.name}: published ${fmt(p.fe)}, this run ${fmt(r.fe)}`);
-    if (!close(r.reference, p.reference) || r.tolPct !== p.tolPct)
-      out.push(
-        `${r.name}: reference/tolerance changed (published ${fmt(p.reference)} ±${p.tolPct}%, now ${fmt(r.reference)} ±${r.tolPct}%)`,
-      );
-    if (JSON.stringify(r.mesh) !== JSON.stringify(p.mesh))
-      out.push(
-        `${r.name}: mesh changed (published ${JSON.stringify(p.mesh)}, now ${JSON.stringify(r.mesh)})`,
-      );
-    if (JSON.stringify(r.inputs) !== JSON.stringify(p.inputs))
-      out.push(`${r.name}: inputs changed`);
-    if (JSON.stringify(r.readout) !== JSON.stringify(p.readout))
-      out.push(
-        r.readout
-          ? `${r.name}: the app shows ${r.readout.stat} ${r.readout.field} ${r.readout.value}, the page says ${p.readout?.value}`
-          : `${r.name}: the page states a Result-summary line the case no longer has`,
-      );
-  });
-  // The model the app opens must be the model this run solved.
-  for (const run of runs) {
-    const { c } = run;
-    const file = vtuPath(c.id);
-    if (!existsSync(file)) {
-      out.push(`${rel(file)} does not exist`);
-      continue;
-    }
-    // Netgen is deterministic within one engine build, so the file this run
-    // would write is byte for byte the committed one.
-    const same = (path, text) =>
-      existsSync(path) && readFileSync(path, "utf8") === text;
-    if (!same(file, buildAnalysisFile(run.build, c.name)))
-      out.push(`${rel(file)}: its model differs from case "${c.id}"`);
-    if (!same(stepPath(c.id), run.build.stepText))
-      out.push(`${rel(stepPath(c.id))} differs from case "${c.id}"'s STEP`);
-    // The geometry the app re-meshes from must be the one the .vtu's CAD
-    // face ids refer to: the import after the splits (lib/model-step.mjs).
-    const model = modelStepPath(SITE_DIR, c.id);
-    if (!sameModelStep(model, run.build.stepBytes))
-      out.push(
-        `${rel(model)} differs from case "${c.id}"'s geometry after its splits`,
-      );
-    const fig = c.figure ?? {};
-    const field = fig.field ?? "displacement";
-    const surface = buildResultSurface(
-      run.build,
-      field,
-      field === "vonMises" ? nodalVonMises(run.build) : null,
+  if (!close(r.fe, p.fe))
+    out.push(`${r.name}: published ${fmt(p.fe)}, this run ${fmt(r.fe)}`);
+  if (!close(r.reference, p.reference) || r.tolPct !== p.tolPct)
+    out.push(
+      `${r.name}: reference/tolerance changed (published ${fmt(p.reference)} ±${p.tolPct}%, now ${fmt(r.reference)} ±${r.tolPct}%)`,
     );
-    if (!same(surfacePath(c.id), solvedSurfaceJson(c.id, field, surface)))
-      out.push(`${rel(surfacePath(c.id))} differs from this run's solve`);
+  if (JSON.stringify(r.mesh) !== JSON.stringify(p.mesh))
+    out.push(
+      `${r.name}: mesh changed (published ${JSON.stringify(p.mesh)}, now ${JSON.stringify(r.mesh)})`,
+    );
+  const xf = r.expectedFailure,
+    pxf = p.expectedFailure;
+  if (Boolean(xf) !== Boolean(pxf))
+    out.push(
+      `${r.name}: ${xf ? "the page has no expected failure" : "the page shows an expected failure the case no longer has"}`,
+    );
+  else if (xf) {
+    if (!close(xf.fe, pxf.fe))
+      out.push(
+        `${r.name}, P${xf.order}: published ${fmt(pxf.fe)}, this run ${fmt(xf.fe)}`,
+      );
+    if (
+      xf.order !== pxf.order ||
+      xf.recordedErrPct !== pxf.recordedErrPct ||
+      xf.bandPct !== pxf.bandPct ||
+      JSON.stringify(xf.mesh) !== JSON.stringify(pxf.mesh)
+    )
+      out.push(`${r.name}: expected failure changed`);
   }
-  // A solved surface no case writes is left over from one.
-  if (existsSync(SURFACE_DIR))
-    for (const name of readdirSync(SURFACE_DIR))
-      if (!runs.some((run) => `${run.c.id}.json` === name))
-        out.push(`${rel(join(SURFACE_DIR, name))} belongs to no case`);
+  if (JSON.stringify(r.inputs) !== JSON.stringify(p.inputs))
+    out.push(`${r.name}: inputs changed`);
+  const checks = r.checks ?? [];
+  const publishedChecks = p.checks ?? [];
+  if (
+    checks.length !== publishedChecks.length ||
+    checks.some(
+      (check, k) =>
+        check.quantity !== publishedChecks[k].quantity ||
+        check.tolPct !== publishedChecks[k].tolPct ||
+        !close(check.fe, publishedChecks[k].fe) ||
+        !close(check.reference, publishedChecks[k].reference),
+    )
+  )
+    out.push(`${r.name}: its further checks differ from the published ones`);
+  if (JSON.stringify(r.readout) !== JSON.stringify(p.readout))
+    out.push(
+      r.readout
+        ? `${r.name}: the app shows ${r.readout.stat} ${r.readout.field} ${r.readout.value}, the page says ${p.readout?.value}`
+        : `${r.name}: the page states a Result-summary line the case no longer has`,
+    );
+  // The model the app opens must be the model this run solved.
+  const file = vtuPath(c.id);
+  if (!existsSync(file)) return [...out, `${rel(file)} does not exist`];
+  // Netgen is deterministic within one engine build, so the file this run
+  // would write is byte for byte the committed one.
+  const same = (path, text) =>
+    existsSync(path) && readFileSync(path, "utf8") === text;
+  if (!same(file, buildAnalysisFile(run.build, c.name)))
+    out.push(`${rel(file)}: its model differs from case "${c.id}"`);
+  if (!same(stepPath(c.id), run.build.stepText))
+    out.push(`${rel(stepPath(c.id))} differs from case "${c.id}"'s STEP`);
+  // The geometry the app re-meshes from must be the one the .vtu's CAD
+  // face ids refer to: the import after the splits (lib/model-step.mjs).
+  const model = modelStepPath(SITE_DIR, c.id);
+  if (!sameModelStep(model, run.build.stepBytes))
+    out.push(
+      `${rel(model)} differs from case "${c.id}"'s geometry after its splits`,
+    );
+  // The interactive view shows this run's solve, enlarged as the figure.
+  const view = viewerFile(SITE_DIR, c.id);
+  if (!p.figure) out.push(`${c.name}: the page has no figure`);
+  else if (!same(view, caseSurface(run).payload(p.figure.deform)))
+    out.push(`${rel(view)} differs from this run's solve`);
+  return out;
+}
+
+// Differences between the committed pages, figures and sitemap and what their
+// sources render from the published data, as messages.
+async function stalePages(published) {
+  const out = [];
+  const ids = cases.map((c) => c.id).join(", ");
+  const pubIds = published.cases.map((c) => c.id).join(", ");
+  if (ids !== pubIds)
+    out.push(`cases are [${ids}], the page lists [${pubIds}]`);
+  // Every page has its figure and its interactive view (a showcase's
+  // generator writes both).
   for (const id of ORDER)
-    if (!existsSync(pngPath(id)))
-      out.push(`${rel(pngPath(id))} does not exist`);
+    for (const file of [pngPath(id), viewerFile(siteDirOf(id), id)])
+      if (!existsSync(file)) out.push(`${rel(file)} does not exist`);
   // The committed HTML must be what the current sources render from the
   // committed data, so a text or layout change cannot ship without the pages.
   const { pages, assets } = renderPages(published);
@@ -511,10 +678,22 @@ function markdownReport(rs) {
     "",
     "| Case | Quantity | FE result | Reference | Error | Tol | Status |",
     "| --- | --- | ---: | ---: | ---: | ---: | :---: |",
-    ...rs.map(
-      (r) =>
-        `| ${r.name} | ${r.quantity} | ${fmt(r.fe)}${r.unit ? " " + r.unit : ""} | ${r.referenceLabel} | ${fmtErr(r.errPct)}% | ${r.tolPct}% | ${r.pass ? "✅" : "❌"} |`,
-    ),
+    ...rs.flatMap((r) => {
+      const unit = r.unit ? " " + r.unit : "";
+      const xf = r.expectedFailure;
+      return [
+        `| ${r.name} | ${r.quantity} | ${fmt(r.fe)}${unit} | ${r.referenceLabel} | ${fmtErr(r.errPct)}% | ${r.tolPct}% | ${r.pass ? "✅" : "❌"} |`,
+        ...(r.checks ?? []).map(
+          (check) =>
+            `| ${r.name} | ${check.quantity} | ${fmt(check.fe)} ${check.unit} | ${check.formula} | ${fmtSmallErr(check.errPct)}% | ${check.tolPct}% | ${check.pass ? "✅" : "❌"} |`,
+        ),
+        ...(xf
+          ? [
+              `| ${r.name}, P${xf.order} (expected failure) | ${r.quantity} | ${fmt(xf.fe)}${unit} | ${r.referenceLabel} | ${fmtErr(xf.errPct)}% | ${fmtErr(xf.recordedErrPct)} ± ${xf.bandPct}% | ${xf.holds ? "⚠️ as recorded" : "❌"} |`,
+            ]
+          : []),
+      ];
+    }),
     "",
   ].join("\n");
 }

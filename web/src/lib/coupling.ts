@@ -26,6 +26,11 @@
 // through θ_R × r); it earns its keep on a point-to-point coupling, where
 // x,y,z alone is a spherical joint and all six is a rigid link.
 
+import { tr } from "../i18n/useLocale.js";
+import { boundaryMessages } from "../i18n/messages/boundary.js";
+import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
+import { beamAxisOptions, type BeamProperty } from "./beamReference.js";
+
 // ── Model types ───────────────────────────────────────────────────────────────
 
 export type CouplingKind = "distributing" | "kinematic";
@@ -61,10 +66,15 @@ export interface CouplingDefinition {
 // All six DOFs — what a coupling with no explicit mask ties.
 export const ALL_DOFS = [0, 1, 2, 3, 4, 5];
 
-// Engine `mpc` kind code (solve_coupled): 0 distributing RBE3, 2 kinematic RBE2.
-// 1 is the shell-to-solid relaxed MPC, which is not a user-declared coupling.
+// Coupling kind code of the coupled solve (kofem-wasm `Couplings`): a
+// user-declared coupling grips a picked surface, so it is 2 kinematic RBE2 or
+// 4 distributing RBE3 over a surface, whose nodes the solve weights by their
+// share of the surface's area (the nodal shares of a uniform pressure). 0 is
+// the plain distributing coupling with equal weights, 1 the shell-to-solid
+// relaxed MPC and 3 the shell footprint; the solve's own connections use
+// those.
 export function couplingMpcCode(kind: CouplingKind): number {
-  return kind === "kinematic" ? 2 : 0;
+  return kind === "kinematic" ? 2 : 4;
 }
 
 // Bit c of the engine's dof_mask selects DOF c of every coupled node.
@@ -77,7 +87,7 @@ export function couplingDofMask(kind: CouplingKind, dofs: number[]): number {
 
 // The coupled nodes of one coupling, de-duplicated. A surface picked in two
 // faces that overlap would otherwise offer the same node twice, and a kinematic
-// coupling eliminating the same DOF twice is an error the engine refuses.
+// coupling eliminating the same DOF twice is an error the solve refuses.
 export function coupledNodeIds(coupling: CouplingDefinition): number[] {
   const ids = new Set<number>();
   for (const face of coupling.faces)
@@ -92,6 +102,12 @@ export interface ReferencePointOption {
   // What the position means, for the panel's dropdown.
   label: string;
   point: [number, number, number];
+  // The picked surface's bounding-box diagonal, the scale the point is shown
+  // to (roundedPoint).
+  size: number;
+  // The beam body whose axis the point lies on: the point is that beam's node
+  // (lib/beamReference), so it is applied exactly (appliedReferencePoint).
+  beam?: number;
 }
 
 type Vec3 = [number, number, number];
@@ -116,6 +132,18 @@ function cross(a: Vec3, b: Vec3): Vec3 {
 // count instead accumulates rounding, so the centre of a face whose coordinates
 // average exactly comes back a few ulp off — visible as 1.9999999999999998 in a
 // coordinate box the user is meant to read and re-type.
+// The diagonal of the points' bounding box; for a single point, which spans
+// none, 1, so its coordinates still round to a millionth of a millimetre.
+function boundingDiagonal(points: Vec3[]): number {
+  const span = [0, 1, 2].map(
+    (axis) =>
+      Math.max(...points.map((point) => point[axis])) -
+      Math.min(...points.map((point) => point[axis])),
+  );
+  const diagonal = Math.hypot(...span);
+  return diagonal > 0 ? diagonal : 1;
+}
+
 function centroidOf(points: Vec3[]): Vec3 {
   const total: Vec3 = [0, 0, 0];
   for (const point of points) {
@@ -185,14 +213,37 @@ function smallestEigenvector(matrix: number[][]): Vec3 {
   return [vectors[0][best], vectors[1][best], vectors[2][best]];
 }
 
-// The element boundary faces lying entirely on a picked node set — the same
-// membership test the surface loads use, so "the picked surface" means one
-// thing across the app. Triangles only: the axis fit needs facet normals, and a
-// hex face is split into its two triangles by the caller's winding either way.
-function pickedTriangles(
+// Where a picked option places the coupling. A point on a beam's axis is that
+// beam's own node, so it is applied exactly; any other is applied as the
+// coordinate boxes show it (roundedPoint), the same as if it were typed.
+export function appliedReferencePoint(option: ReferencePointOption): Vec3 {
+  return option.beam === undefined
+    ? roundedPoint(option.point, option.size)
+    : option.point;
+}
+
+// A derived reference point as the coordinate boxes show it (KOF-627): each
+// coordinate to a millionth of `size`, the picked surface's extent, so
+// round-off in the centroid (4.999999999999999) does not reach the boxes,
+// and the rounding moves the point by far less than the surface it sits on,
+// wherever the part is.
+export function roundedPoint(point: Vec3, size: number): Vec3 {
+  if (!(size > 0))
+    throw new Error(`a reference point needs a positive scale, got ${size}`);
+  const step = 10 ** (Math.floor(Math.log10(size)) - 6);
+  return point.map((value) =>
+    Number((Math.round(value / step) * step).toPrecision(15)),
+  ) as Vec3;
+}
+
+// The element faces lying entirely on a picked node set, each once, as its
+// corner nodes (a hex face keeps its four): the same membership test the
+// surface loads use, so "the picked surface" means one thing across the app
+// and the selection centre and the cylinder fit read the same faces.
+function pickedFaces(
   nodeIds: Set<number>,
   elements: CouplingElement[],
-): [number, number, number][] {
+): number[][] {
   const TET_FACES = [
     [0, 1, 2],
     [0, 1, 3],
@@ -208,30 +259,70 @@ function pickedTriangles(
     [3, 0, 4, 7],
   ];
   const seen = new Set<string>();
-  const tris: [number, number, number][] = [];
-  const add = (a: number, b: number, c: number) => {
-    const key = [a, b, c].sort((x, y) => x - y).join(",");
-    if (seen.has(key)) return;
-    seen.add(key);
-    tris.push([a, b, c]);
-  };
+  const faces: number[][] = [];
   for (const el of elements) {
-    if (el.type === "CTRIA3") {
-      if (el.nodeIds.every((n) => nodeIds.has(n)))
-        add(el.nodeIds[0], el.nodeIds[1], el.nodeIds[2]);
-      continue;
-    }
     const local =
-      el.type === "CTETRA" ? TET_FACES : el.type === "CHEXA" ? HEX_FACES : null;
-    if (!local) continue;
+      el.type === "CTRIA3"
+        ? [[0, 1, 2]]
+        : el.type === "CTETRA"
+          ? TET_FACES
+          : el.type === "CHEXA"
+            ? HEX_FACES
+            : [];
     for (const face of local) {
       const verts = face.map((i) => el.nodeIds[i]);
       if (!verts.every((n) => nodeIds.has(n))) continue;
-      add(verts[0], verts[1], verts[2]);
-      if (verts.length === 4) add(verts[0], verts[2], verts[3]);
+      const key = [...verts].sort((x, y) => x - y).join(",");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      faces.push(verts);
     }
   }
-  return tris;
+  return faces;
+}
+
+// The picked faces as triangles, a hex face as its two: the axis fit needs
+// facet normals.
+function pickedTriangles(
+  nodeIds: Set<number>,
+  elements: CouplingElement[],
+): [number, number, number][] {
+  return pickedFaces(nodeIds, elements).flatMap(
+    (face): [number, number, number][] =>
+      face.length === 4
+        ? [
+            [face[0], face[1], face[2]],
+            [face[0], face[2], face[3]],
+          ]
+        : [[face[0], face[1], face[2]]],
+  );
+}
+
+// The area centroid Σ Aₜ cₜ / Σ Aₜ of the picked faces (pickedTriangles);
+// null where they span no area (picked points or edges).
+function areaCentroid(
+  nodeIds: Set<number>,
+  elements: CouplingElement[],
+  positionOf: (id: number) => Vec3 | undefined,
+): Vec3 | null {
+  let area = 0;
+  const moment: Vec3 = [0, 0, 0];
+  for (const triangle of pickedTriangles(nodeIds, elements)) {
+    const [a, b, c] = triangle.map((id) => {
+      const position = positionOf(id);
+      if (!position)
+        throw new Error(
+          `Picked node ${id} has no position — the model is inconsistent`,
+        );
+      return position;
+    });
+    const size = 0.5 * Math.hypot(...cross(sub(b, a), sub(c, a)));
+    area += size;
+    for (let axis = 0; axis < 3; axis++)
+      moment[axis] += (size * (a[axis] + b[axis] + c[axis])) / 3;
+  }
+  if (!(area > 0)) return null;
+  return [moment[0] / area, moment[1] / area, moment[2] / area];
 }
 
 // Axis of the cylinder a picked surface lies on, or null when it is not one.
@@ -322,6 +413,9 @@ export function referencePointOptions(
   faces: { nodeIds: number[] }[],
   nodes: CouplingNode[],
   elements: CouplingElement[],
+  // The model's bodies: a beam passing the surface offers its axis point.
+  properties: readonly BeamProperty[],
+  // eslint-disable-next-line kofem/no-silent-fallback -- a tuning option of the cylinder fit, documented here; no caller passes model data through it
   { cylinderTolerance = 0.12 }: { cylinderTolerance?: number } = {},
 ): ReferencePointOption[] {
   const nodeIds = new Set<number>();
@@ -340,9 +434,21 @@ export function referencePointOptions(
   }
   if (points.length === 0) return [];
 
-  const centroid = centroidOf(points);
+  // The faces' area centroid: where the mesh puts its nodes does not move
+  // it (KOF-627). Picked points span no face; their centre is their mean.
+  const centroid =
+    areaCentroid(nodeIds, elements, positionOf) ?? centroidOf(points);
+  const size = boundingDiagonal(points);
   const options: ReferencePointOption[] = [
-    { label: "Selection centre", point: centroid },
+    { label: tr(boundaryMessages).selectionCentre, point: centroid, size },
+    // A bolt modelled as a beam through a bore or slot is tied to it at its
+    // own node there (KOF-658, lib/beamReference).
+    ...beamAxisOptions(centroid, size, properties).map(({ body, point }) => ({
+      label: tr(boundaryMessages).beamAxisPoint(body),
+      point,
+      size,
+      beam: body,
+    })),
   ];
 
   const fit = fitCylinderAxis(
@@ -371,15 +477,15 @@ export function referencePointOptions(
   // axis has no preferred sign, and a bore drilled along −Z would have its ends
   // labelled backwards by any fixed naming.
   options.push(
-    { label: "Axis end (−)", point: at(lo) },
-    { label: "Axis end (+)", point: at(hi) },
+    { label: tr(boundaryMessages).axisEndMinus, point: at(lo), size },
+    { label: tr(boundaryMessages).axisEndPlus, point: at(hi), size },
   );
   return options;
 }
 
 // ── Solver-facing coupling set ────────────────────────────────────────────────
 
-// The CSR coupling set solve_coupled takes: coupling k ties `ref[k]` to
+// The CSR coupling set the coupled solve takes: coupling k ties `ref[k]` to
 // `solid[offsets[k] .. offsets[k+1])`, with `mpc[k]` selecting the kind and
 // `dofMask[k]` the DOFs a kinematic coupling ties.
 export interface ReferenceCouplingSet {
@@ -407,7 +513,7 @@ export function buildReferenceCouplings(
   const dofMask: number[] = [];
 
   // A DOF can be eliminated by only one constraint, so a node coupled by two
-  // KINEMATIC couplings is a modelling error the engine refuses deep inside the
+  // KINEMATIC couplings is a modelling error the solve refuses deep inside the
   // reduction. Catch it here, where the coupling that caused it can be named.
   const kinematicOwner = new Map<number, string>();
 
@@ -415,21 +521,18 @@ export function buildReferenceCouplings(
     const coupled = coupledNodeIds(coupling);
     if (coupled.length === 0)
       throw new Error(
-        `Coupling "${coupling.name}" grips no node — pick the surface it couples to ` +
-          "its reference point, or delete the coupling.",
+        tr(boundaryChecksMessages).couplingGripsNothing(coupling.name),
       );
     if (coupling.kind === "distributing" && coupled.length < 3)
       throw new Error(
-        `Coupling "${coupling.name}" is distributing but grips only ${coupled.length} ` +
-          "node(s); an RBE3 average needs at least 3. Pick a larger surface, or make " +
-          "the coupling kinematic.",
+        tr(boundaryChecksMessages).couplingTooFewNodes(
+          coupling.name,
+          coupled.length,
+        ),
       );
     const mask = couplingDofMask(coupling.kind, coupling.dofs);
     if (mask === 0)
-      throw new Error(
-        `Coupling "${coupling.name}" is kinematic but ties no DOF at all — select at ` +
-          "least one of Ux…Rz.",
-      );
+      throw new Error(tr(boundaryChecksMessages).couplingNoDof(coupling.name));
 
     const refPool = poolOf(coupling.refNodeId, `coupling "${coupling.name}"`);
     for (const nodeId of coupled) {
@@ -437,9 +540,11 @@ export function buildReferenceCouplings(
         const owner = kinematicOwner.get(nodeId);
         if (owner !== undefined)
           throw new Error(
-            `Node ${nodeId} is gripped by both kinematic couplings "${owner}" and ` +
-              `"${coupling.name}" — a DOF can be eliminated by only one constraint. ` +
-              "Make one of them distributing, or pick surfaces that do not overlap.",
+            tr(boundaryChecksMessages).couplingOverlap(
+              nodeId,
+              owner,
+              coupling.name,
+            ),
           );
         kinematicOwner.set(nodeId, coupling.name);
       }

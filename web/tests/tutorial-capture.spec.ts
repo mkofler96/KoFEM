@@ -4,9 +4,9 @@
 import { test, expect } from "./coverage";
 import path from "path";
 import fs from "fs";
-import { fixturePath, gotoApp } from "./fixtures/app";
+import { fixturePath, gotoApp, startEmptyAnalysis } from "./fixtures/app";
 import { openTree } from "./fixtures/tree";
-import { settleViewport } from "./fixtures/viewport";
+import { settleViewport, viewportBox } from "./fixtures/viewport";
 
 // Captures the landing-page tutorial figures by driving the real app through a
 // full analysis, exactly like the e2e showcase. Unlike showcase.spec.ts (whose
@@ -58,6 +58,7 @@ test.describe("Tutorial figure capture", () => {
     page.on("pageerror", (err) => rejectOnError?.(err));
 
     await gotoApp(page);
+    await startEmptyAnalysis(page);
 
     // 1. Import — the empty geometry card.
     await Promise.race([
@@ -88,7 +89,7 @@ test.describe("Tutorial figure capture", () => {
     await page.getByRole("button").filter({ hasText: "Generate mesh" }).click();
     const meshErr = page.getByTestId("meshing-error");
     await Promise.race([
-      expect(page.getByText("Mesh OK")).toBeVisible(),
+      expect(page.getByTestId("mesh-summary")).toBeVisible(),
       meshErr.waitFor({ state: "visible" }).then(async () => {
         throw new Error(
           `Volume meshing failed: ${await meshErr.textContent()}`,
@@ -112,7 +113,11 @@ test.describe("Tutorial figure capture", () => {
               getState(): {
                 surfaceTriangles: [number, number, number][] | null;
                 surfaceFaceIds: number[] | null;
-                createBcGroup(f: FaceEntry[], dofs: number[], v: number): void;
+                createBcGroup(
+                  f: FaceEntry[],
+                  dofs: number[],
+                  values: number[],
+                ): void;
                 createLoadGroup(
                   f: FaceEntry[],
                   dof: number,
@@ -141,7 +146,7 @@ test.describe("Tutorial figure capture", () => {
             nodeIds: nodesOf([f]),
           })),
           [0, 1, 2],
-          0,
+          [0, 0, 0],
         );
         // dof 1 = Uy; negative force pulls the hub down.
         store
@@ -181,7 +186,7 @@ test.describe("Tutorial figure capture", () => {
 
     await page.locator('[data-testid^="tree-bc-"]').first().click();
     await Promise.race([
-      expect(page.getByTitle("Delete BC")).toBeVisible(),
+      expect(page.getByTitle("Delete support")).toBeVisible(),
       fatalError,
     ]);
     await settleViewport(page);
@@ -204,10 +209,113 @@ test.describe("Tutorial figure capture", () => {
       ).__kofemTriggerSolve?.();
     });
     await Promise.race([
-      expect(page.getByText("Result summary")).toBeVisible(),
+      expect(page.getByText("Min and max", { exact: true })).toBeVisible(),
       fatalError,
     ]);
     await settleViewport(page);
     await shot("05-results.png");
+
+    // The start screen's Tutorial tile (KOF-529): the result alone, in the
+    // examples page's 16:10 frame. The panel closes so the canvas is wide, and
+    // the overlays on it are hidden.
+    await page.evaluate(() => {
+      const state = (
+        window as unknown as {
+          __kofemStore: {
+            getState(): {
+              setShowUndeformedOverlay(v: boolean): void;
+              setShowExtremeProbes(v: boolean): void;
+              setSidebarOpen(v: boolean): void;
+              triggerFitView(): void;
+            };
+          };
+        }
+      ).__kofemStore.getState();
+      state.setShowUndeformedOverlay(false);
+      state.setShowExtremeProbes(false);
+      state.setSidebarOpen(false);
+      state.triggerFitView();
+    });
+    await page.addStyleTag({
+      content:
+        '[data-testid="colorbar"] { visibility: hidden; } canvas { background: #ffffff !important; }',
+    });
+    await settleViewport(page);
+    // Frame the part again in the canvas the closed panel widened.
+    await page.evaluate(() => {
+      (
+        window as unknown as {
+          __kofemStore: { getState(): { triggerFitView(): void } };
+        }
+      ).__kofemStore
+        .getState()
+        .triggerFitView();
+    });
+    await settleViewport(page);
+    // Frame the part itself: the bounds of the pixels that differ from the
+    // background, found in the browser from a shot of the canvas, padded and
+    // widened to 16:10. The search keeps clear of the canvas edges, where the
+    // Fit View button and the axis gizmo sit.
+    const canvas = await viewportBox(page);
+    const full = await page.screenshot({ clip: canvas });
+    const part = await page.evaluate(async (png) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const ctx = new OffscreenCanvas(img.width, img.height).getContext("2d");
+      if (!ctx) throw new Error("no 2D context");
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, img.width, img.height);
+      const edge = 56;
+      const gizmo = { x: img.width - 140, y: img.height - 140 };
+      const bgAt = (Math.floor(edge / 2) * img.width + edge) * 4;
+      const bg = [data[bgAt], data[bgAt + 1], data[bgAt + 2]];
+      let x0 = img.width;
+      let y0 = img.height;
+      let x1 = 0;
+      let y1 = 0;
+      for (let y = edge; y < img.height - edge; y++) {
+        for (let x = edge; x < img.width - edge; x++) {
+          if (x > gizmo.x && y > gizmo.y) continue;
+          const i = (y * img.width + x) * 4;
+          const diff =
+            Math.abs(data[i] - bg[0]) +
+            Math.abs(data[i + 1] - bg[1]) +
+            Math.abs(data[i + 2] - bg[2]);
+          if (diff < 24) continue;
+          x0 = Math.min(x0, x);
+          y0 = Math.min(y0, y);
+          x1 = Math.max(x1, x);
+          y1 = Math.max(y1, y);
+        }
+      }
+      if (x1 <= x0 || y1 <= y0) throw new Error("no part in the viewport");
+      return { x0, y0, x1, y1 };
+    }, full.toString("base64"));
+    const pad = 16;
+    let width = part.x1 - part.x0 + 2 * pad;
+    let height = part.y1 - part.y0 + 2 * pad;
+    if (width / height < 16 / 10) width = (height * 16) / 10;
+    else height = (width * 10) / 16;
+    // Shifted, where needed, to stay inside the canvas.
+    const clamp = (v: number, lo: number, hi: number) =>
+      Math.min(Math.max(v, lo), hi);
+    await page.screenshot({
+      path: path.resolve("public", "samples", "wall-bracket.png"),
+      clip: {
+        x: clamp(
+          canvas.x + (part.x0 + part.x1) / 2 - width / 2,
+          canvas.x,
+          canvas.x + canvas.width - width,
+        ),
+        y: clamp(
+          canvas.y + (part.y0 + part.y1) / 2 - height / 2,
+          canvas.y,
+          canvas.y + canvas.height - height,
+        ),
+        width,
+        height,
+      },
+    });
   });
 });

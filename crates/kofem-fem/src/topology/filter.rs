@@ -5,7 +5,6 @@
 //! weighting over element centroids — Sigmund's filter in the form of
 //! Andreassen et al. (2011), "Efficient topology optimization in MATLAB using
 //! 88 lines of code", Struct. Multidisc. Optim. 43:1–16 (their H and Hs).
-//! Port of the C++ engine's `topology_filter.cpp`.
 //!
 //! One symmetric weight matrix `H_ei = max(0, r_min − ‖x_e − x_i‖)` backs two
 //! modes:
@@ -18,6 +17,7 @@
 
 use std::collections::HashMap;
 
+use crate::count::count_as_f64;
 use crate::error::FemError;
 
 use super::topology_error;
@@ -42,20 +42,26 @@ pub fn mean_element_size(volumes: &[f64]) -> Result<f64, FemError> {
     {
         return Err(topology_error("an element volume is not positive"));
     }
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "an element count, far below 2^52"
-    )]
-    let mean = volumes.iter().sum::<f64>() / volumes.len() as f64;
+    let mean = volumes.iter().sum::<f64>() / count_as_f64(volumes.len());
     Ok(mean.cbrt())
 }
+
+/// The default filter radius in mean element sizes (ADR-0002).
+pub const FILTER_RADIUS_IN_ELEMENT_SIZES: f64 = 1.5;
+
+/// The default filter radius of a projected run, in mean element sizes
+/// (KOF-249). The projection removes the gray band that holds a plain
+/// design's members together and sets no member size of its own, so the
+/// filter must span more elements; the load-path check reports a converged
+/// design whose members still do not share faces.
+pub const PROJECTED_FILTER_RADIUS_IN_ELEMENT_SIZES: f64 = 2.0;
 
 /// The default filter radius: 1.5 mean element sizes (ADR-0002).
 ///
 /// # Errors
 /// As [`mean_element_size`].
 pub fn default_filter_radius(volumes: &[f64]) -> Result<f64, FemError> {
-    Ok(1.5 * mean_element_size(volumes)?)
+    Ok(FILTER_RADIUS_IN_ELEMENT_SIZES * mean_element_size(volumes)?)
 }
 
 /// One non-zero of H.

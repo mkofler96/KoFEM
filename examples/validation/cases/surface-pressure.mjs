@@ -76,7 +76,7 @@ export default {
       { name: "End pressure", kind: "pressure", faces: [loadedEnd], value: p },
     ],
     readout: {
-      quantity: "Tip displacement",
+      quantityKey: "tipDisplacement",
       probe: {
         kind: "displacement",
         component: 0,

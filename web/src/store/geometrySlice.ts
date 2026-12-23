@@ -4,15 +4,43 @@
 // Geometry slice: FEM nodes/elements, the imported CAD geometry (tessellation
 // + retained source bytes), and the meshing pipeline state.
 
+import {
+  NOTHING_WAITS,
+  nextReferenceNodeId,
+  restoreWaiting,
+} from "../lib/waitingGroups";
+import { groupsAfterEdit } from "../lib/editGroups";
 import { current } from "immer";
+import { validGroupName } from "./boundaryGroups";
 import type { ModelState, SliceCreator } from "./modelStore";
-import { addSelection } from "./viewSlice";
+import { invalidateDesign, invalidateResults } from "./invalidateResults";
+import { addSelection, noHiddenBoundary } from "./viewSlice";
 import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
 import {
+  isPlaneDiscretization,
+  planeMeshModel,
+  type BodyPlaneBasis,
+  type PlaneDiscretization,
+} from "../lib/planeModel";
+import type { PlaneBasis, PlaneBasisMesh, PlaneFrame } from "../lib/planeBasis";
+import type { PlaneEdge } from "../lib/planeLoads";
+import { freeBeamEndFaceNodes, type BeamBody } from "../lib/beamBodies";
+import { placeReferenceOnBeam } from "../lib/beamReference";
+import {
+  faceSizesMatch,
+  removeFaceRefinement,
+  saveFaceRefinement,
+} from "../lib/faceSizes";
+import { tr } from "../i18n/useLocale";
+import { parseStored } from "../i18n/numbers";
+import { meshMessages } from "../i18n/messages/mesh";
+import { editEveryView } from "./plotView";
+import {
   bodyGroupOf,
-  bodyOf,
   nextBodyNumber,
+  propertiesAfterEdit,
+  roleOf,
   solidName,
   type OptimizationRole,
 } from "../lib/regions";
@@ -21,10 +49,15 @@ import {
   DEFAULT_MIN_ELEMENT_SIZE,
   suggestElementSizes,
 } from "../lib/meshSizing";
-import type { MeshOverlap } from "../wasm/pkg/kofem_wasm";
+import type { MeshOverlap, ShellRoute } from "../wasm/pkg/kofem_wasm";
+import { shellFaceNodes, type MidSurfaceLinks } from "../lib/cadShell";
+import type { CadFaceProperties } from "../lib/cadFaceProperties";
 import {
   detectInterfaces,
   INTERFACE_TYPES,
+  interfaceMismatchMessage,
+  removedAfterMesh,
+  isInternalInterface,
   type BodyInterface,
   type InterfaceType,
 } from "../lib/interfaces";
@@ -43,10 +76,12 @@ export interface Node {
 
 // Solid elements from the OCCT → Netgen meshing pipeline: tetrahedra
 // (CTETRA) and hexahedra (CHEXA). CTRIA3 is a 3-node Kirchhoff shell triangle
-// (DKT bending + CST membrane, 6 DOF/node) solved by the Rust shell solve;
+// (DKT bending + OPT drilling membrane, 6 DOF/node) solved by the Rust shell solve;
 // shell models currently enter the app via saved analyses (.vtu), not the
-// meshing pipeline. 1D (beam) elements are not modelled.
-export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3";
+// meshing pipeline. CPLANE3 is a 3-node triangle of a 2D model (KOF-522),
+// two in-plane DOFs per node, solved by the Rust plane solve. CBEAM is a
+// two-node beam element on a Beam body's axis (KOF-552).
+export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3" | "CPLANE3" | "CBEAM";
 
 // Body → material mapping (#317/#353). One property per body of the imported
 // assembly: the property id is the 1-based body (CAD solid) index — the same
@@ -62,7 +97,21 @@ export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3";
 // element order); "shell" idealises thin walls as Kirchhoff shells on the
 // mid-surface, retaining solid sections at planar joints. Every body
 // starts "solid"; a part that is only partly thin is split into bodies first.
-export type BodyDiscretization = "shell" | "solid";
+// "planeStrain" and "planeStress" make the body a 2D model (KOF-522): its
+// section in a plane (Property.planeBasis), meshed as CPLANE3 triangles.
+// "beam": CBEAM elements on a straight region's axis (lib/beamBodies).
+export type BodyDiscretization =
+  "shell" | "solid" | "beam" | PlaneDiscretization;
+
+// Every body starts solid, so a property whose discretization nobody set is
+// a solid body.
+export function isSolidBody(
+  property: Pick<Property, "discretization">,
+): boolean {
+  return (
+    property.discretization === undefined || property.discretization === "solid"
+  );
+}
 
 export interface Property {
   id: number;
@@ -87,6 +136,22 @@ export interface Property {
   maxElementSize?: string;
   // What topology optimization may do with the region; absent is "design".
   optimizationRole?: OptimizationRole;
+  // A 2D body's basis, as measured when it was set (lib/planeModel), and its
+  // thickness (plane stress) or depth (plane strain) in mm, as typed;
+  // validated when meshing starts. Absent on every other body.
+  planeBasis?: BodyPlaneBasis;
+  planeThickness?: string;
+  // The element type the current mesh was made with, once the user has set
+  // another: only a re-mesh makes the mesh the model again (KOF-665). Absent
+  // while the mesh, if any, has the body as `discretization` says.
+  meshedAs?: BodyDiscretization;
+  // Set by the mesh: absent until a mesh made the body a beam.
+  beamBody?: BeamBody;
+  // Set on a body the mesh contained but the body table did not (meshing split
+  // a domain of an imported part, KOF-413). Its materialId is only the offer of
+  // the first material: nobody chose it, so the solve waits until the user
+  // picks a material or keeps the offered one (confirmBodyMaterial).
+  materialUnconfirmed?: true;
 }
 
 // A property the user owns: one CAD body of the imported file. Everything else
@@ -119,6 +184,20 @@ export function suppressionMismatch(
   };
 }
 
+// The bodies whose material nobody has chosen yet (Property.materialUnconfirmed).
+export function unconfirmedMaterialBodies(properties: Property[]): number[] {
+  return properties
+    .filter((p) => p.materialUnconfirmed)
+    .map((p) => p.id)
+    .sort((a, b) => a - b);
+}
+
+// The pre-flight line for bodies whose material is not confirmed, or null.
+export function unconfirmedMaterialMessage(ids: number[]): string | null {
+  if (ids.length === 0) return null;
+  return tr(meshMessages).unconfirmedMaterial(ids.length, ids.join(", "));
+}
+
 // The pre-flight line for a mesh that disagrees with the suppression, or null.
 export function suppressionMismatchMessage(
   m: {
@@ -129,24 +208,61 @@ export function suppressionMismatchMessage(
 ): string | null {
   const bodies = (ids: number[]) =>
     ids.map((id) => solidName(properties, id)).join(", ");
+  const text = tr(meshMessages);
   if (m.stillMeshed.length > 0)
-    return `Re-mesh: suppressed ${bodies(m.stillMeshed)} still in the mesh`;
-  if (m.missing.length > 0)
-    return `Re-mesh: restored ${bodies(m.missing)} not in the mesh`;
+    return text.suppressedStillMeshed(bodies(m.stillMeshed));
+  if (m.missing.length > 0) return text.restoredNotMeshed(bodies(m.missing));
   return null;
+}
+
+// Why the current mesh is not the model, or null when it is (or there is
+// none): a body suppressed or restored after meshing, or an interface removed
+// after meshing (KOF-541). Solving such a mesh would analyse
+// another assembly, so the solve, the optimization and the tree's mesh row
+// all ask here.
+export function meshStaleMessage(s: {
+  nodes: unknown[];
+  properties: Property[];
+  meshSuppressedIds: number[];
+  interfaces: BodyInterface[] | null;
+  meshRemovedInterfaceIds: number[];
+}): string | null {
+  const hasMesh = s.nodes.length > 0;
+  return (
+    suppressionMismatchMessage(
+      suppressionMismatch(s.properties, s.meshSuppressedIds, hasMesh),
+      s.properties,
+    ) ??
+    interfaceMismatchMessage(
+      removedAfterMesh(s.interfaces, s.meshRemovedInterfaceIds, hasMesh),
+      s.properties,
+    ) ??
+    elementTypeMessage(s.properties, hasMesh)
+  );
+}
+
+// The bodies whose element type the user changed after meshing. A suppressed
+// body is not in the model, whatever it was meshed as.
+function elementTypeMessage(
+  properties: Property[],
+  hasMesh: boolean,
+): string | null {
+  const changed = properties.filter(
+    (p) => p.meshedAs !== undefined && !p.suppressed,
+  );
+  if (!hasMesh || changed.length === 0) return null;
+  return tr(meshMessages).elementTypeChanged(
+    changed.map((p) => solidName(properties, p.id)).join(", "),
+  );
 }
 
 // What a mesh is made of: tetrahedra (and hexahedra) only, shell triangles
 // only, or both — a model with some bodies idealised as shells.
-export type MeshKind = "volume" | "shell" | "mixed";
-
-export const MESH_KIND_LABEL: Record<MeshKind, string> = {
-  volume: "Volume mesh",
-  shell: "Shell mesh",
-  mixed: "Mixed mesh",
-};
+// A 2D model's mesh is its CPLANE3 triangles alone ("plane").
+export type MeshKind = "volume" | "shell" | "mixed" | "plane";
 
 export function meshKind(elements: { type: ElementType }[]): MeshKind {
+  if (elements.length > 0 && elements[0].type === "CPLANE3") return "plane";
   let shell = false;
   let solid = false;
   for (const e of elements) {
@@ -157,35 +273,47 @@ export function meshKind(elements: { type: ElementType }[]): MeshKind {
   return shell ? "shell" : "volume";
 }
 
+// Element size on selected CAD faces (KOF-394), as typed: Netgen meshes the
+// faces at `size` and grades out to the body size. Face ids are 1-based CAD
+// face indices of the current geometry.
+export interface FaceSize {
+  faceIds: number[];
+  size: string;
+}
+
 // The element sizes a mesh was made with, in mm.
 export interface MeshSizes {
   max: number;
   min: number;
   // The regions meshed at a size of their own, by solid id.
   regions: Record<number, number>;
+  // The CAD faces meshed at a size of their own, by face id.
+  faces: Record<number, number>;
 }
 
 // Whether the sizes typed in the mesh settings differ from the ones the current
 // mesh was made with — the mesh then no longer shows what the settings say, and
 // Regenerate applies them. False without a mesh or when its sizes are unknown
-// (a loaded analysis). Text that is not a number counts as changed: meshing
-// rejects it with its own message.
+// (an analysis file that does not record them). Text that is not a number
+// counts as changed: meshing rejects it with its own message.
 export function meshSizesChanged(
   meshSizes: MeshSizes | null,
   maxElementSize: string,
   minElementSize: string,
   properties: Property[],
+  faceSizes: FaceSize[],
 ): boolean {
   if (!meshSizes) return false;
   if (
-    parseFloat(maxElementSize) !== meshSizes.max ||
-    parseFloat(minElementSize) !== meshSizes.min
+    parseStored(maxElementSize) !== meshSizes.max ||
+    parseStored(minElementSize) !== meshSizes.min ||
+    !faceSizesMatch(faceSizes, meshSizes.faces)
   )
     return true;
   const typed = new Map<number, number>();
   for (const p of properties.filter(isCadBody)) {
     const raw = p.maxElementSize?.trim();
-    if (raw !== undefined && raw !== "") typed.set(p.id, parseFloat(raw));
+    if (raw !== undefined && raw !== "") typed.set(p.id, parseStored(raw));
   }
   const meshed = Object.entries(meshSizes.regions);
   return (
@@ -245,19 +373,50 @@ export interface StepTessellation {
   faceIds?: number[];
 }
 
+// The 1-based body of triangle `t` of the tessellation: one accessor for the
+// one rule a tessellation saved without bodyIds follows.
+export function bodyOfTriangle(surface: StepTessellation, t: number): number {
+  // eslint-disable-next-line kofem/no-silent-fallback -- bodyIds is absent on analyses saved before per-body colours; StepTessellation documents body 1 for the whole tessellation in that case
+  return surface.bodyIds?.[t] ?? 1;
+}
+
 // A geometry the split tool can return to: the file, its view, and the body
 // table that went with it (a body split renumbers the bodies).
 export interface GeometryVersion {
   stepBytes: Uint8Array;
   geometryFormat: GeometryFormat;
   stepSurface: StepTessellation;
+  cadFaces: CadFaceProperties[];
   properties: Property[];
   interfaces: BodyInterface[] | null;
+  faceSizes: FaceSize[];
 }
 
 // How the split tool cuts: imprint the plane on the picked faces (the part stays
 // one body, the faces become several), or cut the bodies themselves in two.
 export type SplitMode = "faces" | "bodies";
+
+// What the 2D mesh is a section of (KOF-522): the bodies, their plane, and
+// the section's boundary edges on the CAD faces they lie on. The mesh's nodes
+// and elements are numbered from 0, so an edge's node ids are vertex indices
+// too.
+export interface PlaneMesh {
+  bodyIds: number[];
+  // The basis each body was meshed on, by the index of bodyIds: a basis
+  // changed since needs a new mesh.
+  bases: PlaneBasis[];
+  frame: PlaneFrame;
+  edges: PlaneEdge[];
+  // The point of its CAD edge each mesh edge on one takes its quadratic
+  // midpoint at, so the triangles follow a curved edge (KOF-635).
+  edgeMidpoints: PlaneEdgeMidpoint[];
+}
+
+export interface PlaneEdgeMidpoint {
+  a: number;
+  b: number;
+  point: [number, number, number];
+}
 
 export interface VolMesh {
   points: [number, number, number][];
@@ -268,16 +427,19 @@ export interface GeometrySlice {
   nodes: Node[];
   elements: Element[];
   properties: Property[];
+  // The name the user knows the model by: the imported CAD file's, an
+  // example's title or a saved analysis's. Downloads start with it.
   modelName: string;
   stepSurface: StepTessellation | null;
   // Raw bytes of the imported STEP file, retained so the geometry can be
   // reloaded into the mesher for a re-mesh. The worker is torn down after every
-  // mesh (resetWorker), discarding the OCCT shape it held, so re-meshing must
+  // mesh (restartWorker), discarding the OCCT shape it held, so re-meshing must
   // re-supply the original file. Not persisted in saved analyses (no STEP there).
   stepBytes: Uint8Array | null;
   // Format of the retained stepBytes — selects the OCCT reader on re-mesh.
   geometryFormat: GeometryFormat;
-  isMeshing: boolean;
+  // What each CAD face of stepBytes is (lib/cadFaceProperties), by face id − 1.
+  cadFaces: CadFaceProperties[] | null;
   volMesh: VolMesh | null;
   // Netgen surface element vertex indices (0-based, same node IDs as the volume
   // mesh) and their OCC face indices (1-based).  Both arrays have one entry per
@@ -286,6 +448,13 @@ export interface GeometrySlice {
   // sorted-vertex-key lookup to match them to tet boundary triangles correctly.
   surfaceTriangles: [number, number, number][] | null;
   surfaceFaceIds: number[] | null;
+  // The links of a Shell body's CAD mid-surface (lib/cadShell, KOF-498): each
+  // facet's top and bottom CAD face, each rim edge's side face. null when no
+  // Shell body took the CAD path.
+  midSurfaceLinks: MidSurfaceLinks | null;
+  // How the mesh meshed each body marked Shell: the CAD path, or the
+  // mesh-based one and why (empty without Shell bodies).
+  shellRoutes: ShellRoute[];
   stepImportError: string | null;
   // The body-to-body interfaces of the geometry (lib/interfaces), detected
   // whenever the geometry changes; each carries the user's interface type.
@@ -317,6 +486,11 @@ export interface GeometrySlice {
   // so are missing from it. Compared with the bodies' suppression now to tell
   // whether the mesh still matches the model (suppressionMismatch).
   meshSuppressedIds: number[];
+  // The interfaces that were removed when the current mesh was made — and so
+  // are open in it, each body on its own nodes there (KOF-541). Compared with
+  // the interfaces now to tell whether the mesh still matches the model
+  // (lib/interfaces interfaceMeshMismatch).
+  meshRemovedInterfaceIds: number[];
   // The element sizes in the mesh settings, held as typed text: a 1 mm part
   // needs 0.1 mm elements and a 2 m weldment 80 mm ones, so there is no range
   // to clamp typing to (KOF-222). Validated when meshing starts. A new geometry
@@ -324,9 +498,23 @@ export interface GeometrySlice {
   maxElementSize: string;
   minElementSize: string;
   // The sizes the current mesh was made with, to tell when the settings have
-  // moved on (meshSizesChanged). Null without a mesh, and for a loaded
-  // analysis, whose file does not record them.
+  // moved on (meshSizesChanged). Null without a mesh, and for a mesh opened
+  // from an analysis file that does not record them.
   meshSizes: MeshSizes | null;
+  // Element sizes on selected CAD faces (KOF-394). Saved with the analysis;
+  // dropped with the geometry they number the faces of.
+  faceSizes: FaceSize[];
+  // Face-size picking in the Mesh step: while on, a click on the geometry
+  // view toggles a CAD face in `faceSizePickIds`. Transient.
+  faceSizePicking: boolean;
+  faceSizePickIds: number[];
+  // Body picking for a new body refinement (KOF-560): while on, a click on
+  // the geometry view picks the clicked body as `bodySizePickId`, replacing
+  // the one picked before. Transient.
+  bodySizePicking: boolean;
+  bodySizePickId: number | null;
+  // Set while the mesh is a 2D model's (applyPlaneMesh); null otherwise.
+  planeMesh: PlaneMesh | null;
 
   addNode(node: Node): void;
   addElement(el: Element): void;
@@ -337,25 +525,48 @@ export interface GeometrySlice {
   // Solid; Shell is the user's choice per body.
   setBodies(count: number): void;
   assignBodyMaterial(propertyId: number, materialId: number): void;
+  // Keep the material a body was offered when the mesh added it (KOF-413).
+  confirmBodyMaterial(propertyId: number): void;
   setBodySuppressed(propertyId: number, suppressed: boolean): void;
+  // Leaving the 2D types drops the body's basis and thickness.
   setBodyDiscretization(propertyId: number, disc: BodyDiscretization): void;
+  // Set a 2D body's basis; the thickness becomes the measured depth, or
+  // empty when the body is no prism along the plane's normal.
+  setBodyPlaneBasis(propertyId: number, basis: BodyPlaneBasis): void;
+  setBodyPlaneThickness(propertyId: number, thickness: string): void;
   setRegionMaxElementSize(propertyId: number, size: string): void;
-  // Clear every body's and region's own max element size, so the whole model
-  // meshes at the size in the Mesh settings.
-  clearRegionMaxElementSizes(): void;
   setRegionOptimizationRole(propertyId: number, role: OptimizationRole): void;
   // Make a region of a body with several regions a body of its own: its cut
   // then becomes an interface between two bodies.
   promoteRegion(propertyId: number): void;
   setInterfaceType(interfaceId: number, type: InterfaceType): void;
+  // Stop joining the interface's bodies across its faces, for good (KOF-541).
+  // Takes effect in the mesh at the next mesh.
+  removeInterface(interfaceId: number): void;
+  // Give the interface the user's name (KOF-627). Throws on a blank name
+  // (validGroupName) or an unknown interface.
+  renameInterface(interfaceId: number, name: string): void;
   setStepSurface(tessellation: StepTessellation | null): void;
-  setStepBytes(bytes: Uint8Array | null): void;
+  setStepBytes(bytes: Uint8Array, cadFaces: CadFaceProperties[]): void;
+  setModelName(name: string): void;
   setGeometryFormat(format: GeometryFormat): void;
   setVolMesh(mesh: VolMesh | null): void;
   setSurfaceFaceIds(ids: number[] | null): void;
-  setMeshing(v: boolean): void;
   setMaxElementSize(size: string): void;
   setMinElementSize(size: string): void;
+  // Pick faces for a refinement (KOF-517), starting from `faceIds` (the faces
+  // of the refinement being edited, or none for a new one).
+  startFaceSizePicking(faceIds: number[]): void;
+  // End the picking and drop the faces picked so far.
+  stopFaceSizePicking(): void;
+  toggleFaceSizePick(faceId: number): void;
+  startBodySizePicking(): void;
+  stopBodySizePicking(): void;
+  pickBodySize(bodyId: number): void;
+  // Give the picked faces the element size `size`, as a new refinement (`key`
+  // null) or in place of the refinement `key` names, and end the picking.
+  saveFaceRefinement(key: number | null, size: string): void;
+  deleteFaceRefinement(key: number): void;
   setStepImportError(msg: string | null): void;
   // Replace the geometry with the result of an edit (a split): the new file and
   // its tessellation. The mesh, groups and results of the old geometry are
@@ -364,6 +575,7 @@ export interface GeometrySlice {
   // rebuilds it as an import would.
   applyGeometryEdit(
     bytes: Uint8Array,
+    cadFaces: CadFaceProperties[],
     tessellation: StepTessellation,
     bodyCount: number,
     // For an edit that knows where each new body came from (a split, a
@@ -374,6 +586,10 @@ export interface GeometrySlice {
     // they stay connected at the cut), or bodies of their own (a hinge repair
     // that separates them).
     piecesAs?: "regions" | "bodies",
+    // For an edit that knows which faces it left unchanged (a split): entry j
+    // is the old id of new face j+1, or 0. The supports, loads and
+    // connections on those faces are kept (lib/editGroups).
+    faceSources?: number[],
   ): void;
   undoGeometryEdit(): void;
   setSplitPicking(on: boolean): void;
@@ -386,18 +602,30 @@ export interface GeometrySlice {
   applyMeshResult(
     nodes: Node[],
     elements: Element[],
-    modelName: string,
     // The element sizes the mesh request used.
     meshSizes: MeshSizes,
     surfaceTriangles?: [number, number, number][] | null,
     surfaceFaceIds?: number[] | null,
     // Property table returned by a mesh that idealised thin walls as shells
     // (#397): the solid bodies' own properties plus one PSHELL per distinct wall
-    // thickness. Absent for a plain all-solid mesh, which leaves properties as-is.
+    // thickness. Absent for a mesh that derived nothing from the bodies: the
+    // table is then the CAD bodies alone (withoutMeshDerivations).
     properties?: Property[] | null,
     // The bodies the mesh request left out as suppressed.
     meshSuppressedIds?: number[],
+    // The Shell bodies' routes and, on the CAD path, the mid-surface links.
+    // Absent for a mesh without Shell bodies, which clears both.
+    shell?: {
+      midSurfaceLinks: MidSurfaceLinks | null;
+      shellRoutes: ShellRoute[];
+    },
+    // The interfaces the mesh opened (lib/interfaceSplit).
+    meshRemovedInterfaceIds?: number[],
   ): void;
+  // Make the 2D mesh of the 2D bodies (lib/planeBasis) the model's mesh, each
+  // triangle on its body, carrying the groups on CAD faces over to the
+  // section's edges on them.
+  applyPlaneMesh(mesh: PlaneBasisMesh, meshSizes: MeshSizes): void;
 }
 
 // One property per body, all made of the first material — the body table of a
@@ -414,6 +642,22 @@ function freshBodies(s: ModelState, count: number): Property[] {
   }));
 }
 
+// A model built without a CAD import (a test or a script driving the store)
+// has no body table from an import and nobody to ask: its bodies take the
+// first material, as a fresh import's do.
+function defaultBodiesOfModelWithoutImport(
+  properties: Property[],
+  bodyIds: number[],
+  materialId: number,
+): void {
+  for (const id of bodyIds) properties.push({ id, materialId });
+}
+
+// The remesh-notice sentence for bodies the mesh added to an imported part.
+function newBodiesNotice(ids: number[]): string {
+  return tr(meshMessages).newBodies(ids.length, ids.join(", "));
+}
+
 // Everything built ON the geometry — mesh, groups, results, transient body view
 // state — which a new or edited geometry invalidates.
 function dropAnalysis(s: ModelState): void {
@@ -422,33 +666,55 @@ function dropAnalysis(s: ModelState): void {
   s.stepImportError = null;
   s.highlightBodyId = null;
   s.highlightInterfaceId = null;
+  s.highlightTreeItem = null;
   s.hiddenBodyIds = [];
+  s.hiddenBoundary = noHiddenBoundary();
   s.nodes = [];
   s.elements = [];
   s.meshSuppressedIds = [];
+  s.meshRemovedInterfaceIds = [];
   s.meshSizes = null;
   s.surfaceTriangles = null;
   s.surfaceFaceIds = null;
+  s.midSurfaceLinks = null;
+  s.shellRoutes = [];
+  s.planeMesh = null;
+  // A basis face or cut plane being placed belongs to the geometry that is gone.
+  s.planeBasisPick = null;
+  s.planeCutDraft = null;
   s.bcGroups = [];
   s.loadGroups = [];
   s.tieGroups = [];
+  s.contactGroups = [];
   s.couplingGroups = [];
+  s.waitingGroups = NOTHING_WAITS;
   s.constraints = [];
   s.loads = [];
   s.surfaceLoads = [];
   s.nextBcGroupId = 1;
   s.nextLoadGroupId = 1;
   s.nextTieGroupId = 1;
+  s.nextContactGroupId = 1;
   s.nextCouplingGroupId = 1;
   s.nextFaceEntryId = 1;
-  s.result = null;
-  // New/edited geometry drops the element set a density was computed over
-  // (KOF-233): clear it so the Optimize/Results steps don't read as complete
-  // against a mesh that no longer exists.
-  s.densityResult = null;
+  invalidateResults(s);
+  // The study's levels were meshes of the geometry that is gone.
+  s.refinementStudy = null;
+  // New or edited geometry renumbers the CAD faces the probes are on.
+  editEveryView(s, (view) => {
+    view.probes = [];
+  });
+  s.probing = false;
   s.splitPicking = false;
   s.splitFaceIds = [];
   s.splitError = null;
+  // Face sizes name faces of the geometry that is gone.
+  s.faceSizes = [];
+  s.faceSizePicking = false;
+  s.faceSizePickIds = [];
+  // The bodies are renumbered with the geometry.
+  s.bodySizePicking = false;
+  s.bodySizePickId = null;
   s.remeshNotice = null;
   s.meshOverlaps = [];
   // A pick session picks on the mesh that is now gone — and an edit can land
@@ -471,10 +737,12 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   stepSurface: null,
   stepBytes: null,
   geometryFormat: "step",
-  isMeshing: false,
+  cadFaces: null,
   volMesh: null,
   surfaceTriangles: null,
   surfaceFaceIds: null,
+  midSurfaceLinks: null,
+  shellRoutes: [],
   stepImportError: null,
   interfaces: [],
   geometryHistory: [],
@@ -485,9 +753,16 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   remeshNotice: null,
   meshOverlaps: [],
   meshSuppressedIds: [],
+  meshRemovedInterfaceIds: [],
   maxElementSize: String(DEFAULT_MAX_ELEMENT_SIZE),
   minElementSize: String(DEFAULT_MIN_ELEMENT_SIZE),
   meshSizes: null,
+  faceSizes: [],
+  faceSizePicking: false,
+  faceSizePickIds: [],
+  bodySizePicking: false,
+  bodySizePickId: null,
+  planeMesh: null,
 
   addNode: (node) =>
     set((s) => {
@@ -510,6 +785,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       const prop = s.properties.find((p) => p.id === propertyId);
       if (!prop || !isCadBody(prop))
         throw new Error(`Cannot suppress: body ${propertyId} does not exist`);
+      if (suppressed !== (prop.suppressed === true)) invalidateResults(s);
       if (suppressed) prop.suppressed = true;
       else delete prop.suppressed;
     }),
@@ -520,7 +796,37 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         throw new Error(
           `Cannot set element type: body ${propertyId} does not exist`,
         );
+      if (disc !== prop.discretization) invalidateResults(s);
+      // eslint-disable-next-line kofem/no-silent-fallback -- absent is solid: every body starts solid (Property.discretization)
+      const meshed = prop.meshedAs ?? prop.discretization ?? "solid";
+      if (s.nodes.length === 0 || disc === meshed) delete prop.meshedAs;
+      else prop.meshedAs = meshed;
       prop.discretization = disc;
+      if (!isPlaneDiscretization(disc)) {
+        delete prop.planeBasis;
+        delete prop.planeThickness;
+      }
+    }),
+  setBodyPlaneBasis: (propertyId, basis) =>
+    set((s) => {
+      const prop = s.properties.find((p) => p.id === propertyId);
+      if (!prop || !isPlaneDiscretization(prop.discretization))
+        throw new Error(
+          `Cannot set a 2D basis: body ${propertyId} is not a 2D body`,
+        );
+      prop.planeBasis = basis;
+      prop.planeThickness = basis.depth === null ? "" : String(basis.depth);
+      invalidateResults(s);
+    }),
+  setBodyPlaneThickness: (propertyId, thickness) =>
+    set((s) => {
+      const prop = s.properties.find((p) => p.id === propertyId);
+      if (!prop || !isPlaneDiscretization(prop.discretization))
+        throw new Error(
+          `Cannot set a thickness: body ${propertyId} is not a 2D body`,
+        );
+      if (thickness !== prop.planeThickness) invalidateResults(s);
+      prop.planeThickness = thickness;
     }),
   setRegionMaxElementSize: (propertyId, size) =>
     set((s) => {
@@ -532,11 +838,6 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       if (size.trim() === "") delete prop.maxElementSize;
       else prop.maxElementSize = size;
     }),
-  clearRegionMaxElementSizes: () =>
-    set((s) => {
-      for (const prop of s.properties.filter(isCadBody))
-        delete prop.maxElementSize;
-    }),
   setRegionOptimizationRole: (propertyId, role) =>
     set((s) => {
       const prop = s.properties.find((p) => p.id === propertyId);
@@ -544,6 +845,8 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         throw new Error(
           `Cannot set the optimization role: region ${propertyId} does not exist`,
         );
+      // The static solve does not read the role.
+      if (role !== roleOf(prop)) invalidateDesign(s);
       if (role === "design") delete prop.optimizationRole;
       else prop.optimizationRole = role;
     }),
@@ -570,6 +873,39 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         throw new Error(`Cannot set interface type: unknown type "${type}"`);
       iface.type = type;
     }),
+  removeInterface: (interfaceId) =>
+    set((s) => {
+      const iface = s.interfaces?.find((i) => i.id === interfaceId);
+      if (!iface)
+        throw new Error(
+          `Cannot remove interface: interface ${interfaceId} does not exist`,
+        );
+      if (iface.removed)
+        throw new Error(
+          `Cannot remove interface: interface ${interfaceId} is removed already`,
+        );
+      // The cut between two regions of one body joins them by construction.
+      if (isInternalInterface(iface, s.properties))
+        throw new Error(
+          `Cannot remove interface: interface ${interfaceId} is the cut between two regions of one body`,
+        );
+      iface.removed = true;
+      invalidateResults(s);
+      s.highlightInterfaceId = null;
+      s.highlightTreeItem = null;
+    }),
+  // A name is not physics: the mesh and the result stand.
+  renameInterface: (interfaceId, name) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      const iface = s.interfaces?.find((i) => i.id === interfaceId);
+      if (!iface)
+        throw new Error(
+          `Cannot rename interface: interface ${interfaceId} does not exist`,
+        );
+      iface.name = valid;
+    });
+  },
   assignBodyMaterial: (propertyId, materialId) =>
     set((s) => {
       const prop = s.properties.find((p) => p.id === propertyId);
@@ -581,7 +917,9 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         throw new Error(
           `Cannot assign material: material ${materialId} does not exist`,
         );
+      if (prop.materialId !== materialId) invalidateResults(s);
       prop.materialId = materialId;
+      delete prop.materialUnconfirmed;
       // A shell-idealised body owns no elements after meshing — its walls became
       // PSHELLs, and the solve resolves their material through those. Assigning
       // to the body alone would silently leave the shells on the old material.
@@ -589,9 +927,23 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         if (section.sourceBodyId === propertyId)
           section.materialId = materialId;
     }),
-  setStepBytes: (bytes) =>
+  confirmBodyMaterial: (propertyId) =>
+    set((s) => {
+      const prop = s.properties.find((p) => p.id === propertyId);
+      if (!prop)
+        throw new Error(
+          `Cannot confirm material: body ${propertyId} does not exist`,
+        );
+      delete prop.materialUnconfirmed;
+    }),
+  setModelName: (name) =>
+    set((s) => {
+      s.modelName = name;
+    }),
+  setStepBytes: (bytes, cadFaces) =>
     set((s) => {
       s.stepBytes = bytes;
+      s.cadFaces = cadFaces;
     }),
   setGeometryFormat: (format) =>
     set((s) => {
@@ -606,6 +958,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       if (!tessellation) {
         s.stepBytes = null;
         s.geometryFormat = "step";
+        s.cadFaces = null;
       }
       // New (or cleared) geometry: body ids, the mesh and everything on it no
       // longer apply (issue #353), and the edits of the previous geometry are
@@ -626,15 +979,11 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   setVolMesh: (mesh) =>
     set((s) => {
       s.volMesh = mesh;
-      if (mesh) s.viewRepr = "volume";
+      if (mesh) s.viewRepr = "surface";
     }),
   setSurfaceFaceIds: (ids) =>
     set((s) => {
       s.surfaceFaceIds = ids;
-    }),
-  setMeshing: (v) =>
-    set((s) => {
-      s.isMeshing = v;
     }),
   setMaxElementSize: (size) =>
     set((s) => {
@@ -644,19 +993,74 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
     set((s) => {
       s.minElementSize = size;
     }),
+  startFaceSizePicking: (faceIds) =>
+    set((s) => {
+      s.faceSizePicking = true;
+      s.faceSizePickIds = [...faceIds];
+      s.bodySizePicking = false;
+      s.bodySizePickId = null;
+      s.splitPicking = false;
+    }),
+  stopFaceSizePicking: () =>
+    set((s) => {
+      s.faceSizePicking = false;
+      s.faceSizePickIds = [];
+    }),
+  toggleFaceSizePick: (faceId) =>
+    set((s) => {
+      s.faceSizePickIds = s.faceSizePickIds.includes(faceId)
+        ? s.faceSizePickIds.filter((id) => id !== faceId)
+        : [...s.faceSizePickIds, faceId];
+    }),
+  startBodySizePicking: () =>
+    set((s) => {
+      s.bodySizePicking = true;
+      s.bodySizePickId = null;
+      s.faceSizePicking = false;
+      s.faceSizePickIds = [];
+      s.splitPicking = false;
+    }),
+  stopBodySizePicking: () =>
+    set((s) => {
+      s.bodySizePicking = false;
+      s.bodySizePickId = null;
+    }),
+  pickBodySize: (bodyId) =>
+    set((s) => {
+      if (!s.bodySizePicking)
+        throw new Error(`Body ${bodyId} picked while no body is being picked`);
+      s.bodySizePickId = bodyId;
+    }),
+  saveFaceRefinement: (key, size) =>
+    set((s) => {
+      s.faceSizes = saveFaceRefinement(
+        s.faceSizes,
+        key,
+        s.faceSizePickIds,
+        size,
+      );
+      s.faceSizePickIds = [];
+      s.faceSizePicking = false;
+    }),
+  deleteFaceRefinement: (key) =>
+    set((s) => {
+      s.faceSizes = removeFaceRefinement(s.faceSizes, key);
+    }),
   setStepImportError: (msg) =>
     set((s) => {
       s.stepImportError = msg;
     }),
   applyGeometryEdit: (
     bytes,
+    cadFaces,
     tessellation,
     bodyCount,
     bodySources,
-    piecesAs = "bodies",
+    piecesAs,
+    faceSources,
   ) =>
     set((s) => {
-      if (!s.stepBytes || !s.stepSurface)
+      if (!s.stepBytes || !s.cadFaces || !s.stepSurface)
         throw new Error(
           "Cannot apply a geometry edit: no geometry is loaded to edit",
         );
@@ -665,15 +1069,19 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         stepBytes: s.stepBytes,
         geometryFormat: s.geometryFormat,
         stepSurface: s.stepSurface,
+        cadFaces: s.cadFaces,
         properties: cadBodies,
         interfaces: s.interfaces,
+        faceSizes: s.faceSizes,
       });
       s.stepBytes = bytes;
+      s.cadFaces = cadFaces;
       // The engine writes every edit as STEP, whatever the source format was.
       s.geometryFormat = "step";
       s.stepSurface = tessellation;
-      // The edit changed the faces, so the interfaces are detected afresh. Only
-      // one interface type exists, so no choice is lost.
+      // The edit changed the faces, so the interfaces are detected afresh and
+      // start bonded: like the supports and loads, which go with the analysis
+      // below, a removal named faces and bodies the edit renumbers.
       s.interfaces = detectInterfaces(tessellation);
       // An edit that maps its bodies (a Boolean, a hinge repair) carries each
       // body's settings to its new id. A face split keeps the bodies, so their
@@ -681,40 +1089,24 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       // go, with the mesh. A body split renumbers the bodies — start the table
       // over, as an import would.
       if (bodySources) {
+        // Where the pieces of one solid go is the edit's to say (KOF-432).
+        if (piecesAs === undefined)
+          throw new Error(
+            "Geometry edit: body sources given without saying whether the pieces of a solid become regions or bodies",
+          );
         if (bodySources.length !== Math.max(1, bodyCount))
           throw new Error(
             `Geometry edit: ${bodySources.length} body sources for ${bodyCount} bodies`,
           );
-        // Body numbers stay as they were: the pieces of a split solid join its
-        // body as regions, or — after a hinge repair — every piece past the
-        // first becomes a body of its own.
-        let nextBody = nextBodyNumber(cadBodies);
-        const seen = new Set<number>();
-        s.properties = bodySources.map((sourceId, j) => {
-          const source = cadBodies.find((p) => p.id === sourceId);
-          if (!source)
-            throw new Error(
-              `Geometry edit: new Body ${j + 1} comes from Body ${sourceId}, which does not exist`,
-            );
-          const extraPiece = seen.has(sourceId);
-          seen.add(sourceId);
-          const body =
-            extraPiece && piecesAs === "bodies" ? nextBody++ : bodyOf(source);
-          return { ...source, id: j + 1, body };
-        });
-        // A Boolean that fuses bodies leaves gaps in the numbering: number the
-        // bodies 1, 2, … again, in the order of their first solid.
-        const renumber = new Map<number, number>();
-        for (const p of s.properties)
-          if (!renumber.has(bodyOf(p)))
-            renumber.set(bodyOf(p), renumber.size + 1);
-        for (const p of s.properties) p.body = renumber.get(bodyOf(p));
+        s.properties = propertiesAfterEdit(cadBodies, bodySources, piecesAs);
       } else
         s.properties =
           cadBodies.length === Math.max(1, bodyCount)
             ? cadBodies
             : freshBodies(s, bodyCount);
+      const before = current(s);
       dropAnalysis(s);
+      if (faceSources) keepGroupsOnUnchangedFaces(s, before, faceSources);
       // An edit renumbers the CAD faces an example's hand check is written on.
       s.handCheck = null;
       suggestSizes(s, tessellation);
@@ -727,14 +1119,21 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       s.stepBytes = previous.stepBytes;
       s.geometryFormat = previous.geometryFormat;
       s.stepSurface = previous.stepSurface;
+      s.cadFaces = previous.cadFaces;
       s.properties = previous.properties;
       s.interfaces = previous.interfaces;
       dropAnalysis(s);
+      s.faceSizes = previous.faceSizes;
       suggestSizes(s, previous.stepSurface);
     }),
   setSplitPicking: (on) =>
     set((s) => {
       s.splitPicking = on;
+      if (on) {
+        s.faceSizePicking = false;
+        s.bodySizePicking = false;
+        s.bodySizePickId = null;
+      }
     }),
   toggleSplitFace: (faceId) =>
     set((s) => {
@@ -766,81 +1165,266 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   applyMeshResult: (
     nodes,
     elements,
-    name,
     meshSizes,
     surfaceTriangles,
     surfaceFaceIds,
     properties,
     meshSuppressedIds,
+    shell,
+    meshRemovedInterfaceIds,
   ) =>
     set((s) => {
-      s.nodes = nodes;
-      s.meshSizes = meshSizes;
-      s.meshSuppressedIds = meshSuppressedIds ?? [];
-      s.elements = elements;
-      if (properties) s.properties = properties;
-      s.surfaceTriangles = surfaceTriangles ?? null;
-      s.surfaceFaceIds = surfaceFaceIds ?? null;
-      // Groups picked on whole CAD faces follow those faces onto the new mesh
-      // (lib/remeshGroups); the rest are cleared and named in the notice. The
-      // id counters run on, so a carried group's id is never handed out again.
-      const before = current(s);
-      const carried = carryGroupsToMesh(
-        {
-          bcGroups: before.bcGroups,
-          loadGroups: before.loadGroups,
-          tieGroups: before.tieGroups,
-          couplingGroups: before.couplingGroups,
-        },
-        surfaceTriangles ?? null,
-        surfaceFaceIds ?? null,
-        new Set(nodes.map((n) => n.id)),
-        modelShellRim(
-          {
-            nodes,
-            elements,
-            surfaceTriangles: surfaceTriangles ?? null,
-            surfaceFaceIds: surfaceFaceIds ?? null,
-          },
-          before.stepSurface,
-        ).nodesByFace,
-      );
-      s.bcGroups = carried.bcGroups;
-      s.loadGroups = carried.loadGroups;
-      s.tieGroups = carried.tieGroups;
-      s.couplingGroups = [];
-      s.constraints = rebuildConstraints(carried.bcGroups);
-      s.loads = rebuildLoads(carried.loadGroups, nodes, []);
-      s.surfaceLoads = rebuildSurfaceLoads(carried.loadGroups, elements, []);
-      s.remeshNotice = remeshNotice(carried);
-      s.result = null;
-      // A fresh mesh changes the element set, so any density from a prior run is
-      // stale (KOF-233) — drop it alongside the static result.
-      s.densityResult = null;
-      s.selectedFace = null;
-      s.pendingFaces = [];
-      s.pickMode = null;
-      s.pickTargetGroupId = null;
-      s.pickTieSide = "a";
-      s.tieDraft = { a: [], b: [] };
-      s.couplingDraft = null;
-      s.modelName = name;
-      s.viewRepr = "surface";
-      s.fitViewTrigger++;
-      // Every body present in the mesh needs a material assignment. The bodies
-      // were listed at import (setBodies), so this only fills gaps — e.g. a
-      // model built without a CAD import, or a body count that changed because
-      // meshing split/merged domains unexpectedly.
-      const knownBodies = new Set(s.properties.map((p) => p.id));
-      const meshBodies = new Set(elements.map((e) => e.propertyId));
-      for (const bodyId of [...meshBodies].sort((a, b) => a - b)) {
-        if (knownBodies.has(bodyId)) continue;
-        const mat = s.materials[0];
-        if (!mat)
-          throw new Error(
-            `Cannot create a material assignment for body ${bodyId}: the model has no materials`,
-          );
-        s.properties.push({ id: bodyId, materialId: mat.id });
-      }
+      applyMesh(s, {
+        nodes,
+        elements,
+        meshSizes,
+        surfaceTriangles: surfaceTriangles ?? null,
+        surfaceFaceIds: surfaceFaceIds ?? null,
+        properties: properties ?? null,
+        meshSuppressedIds: meshSuppressedIds ?? [],
+        meshRemovedInterfaceIds: meshRemovedInterfaceIds ?? [],
+        midSurfaceLinks: shell?.midSurfaceLinks ?? null,
+        shellRoutes: shell?.shellRoutes ?? [],
+        planeMesh: null,
+      });
+    }),
+  applyPlaneMesh: (mesh, meshSizes) =>
+    set((s) => {
+      const model = planeMeshModel(mesh, s.properties);
+      applyMesh(s, {
+        ...model,
+        meshSizes,
+        properties: null,
+        meshSuppressedIds: s.properties
+          .filter((p) => isCadBody(p) && p.suppressed)
+          .map((p) => p.id),
+        meshRemovedInterfaceIds: [],
+        midSurfaceLinks: null,
+        shellRoutes: [],
+      });
     }),
 });
+
+interface MeshToApply {
+  nodes: Node[];
+  elements: Element[];
+  meshSizes: MeshSizes;
+  surfaceTriangles: [number, number, number][] | null;
+  surfaceFaceIds: number[] | null;
+  properties: Property[] | null;
+  meshSuppressedIds: number[];
+  meshRemovedInterfaceIds: number[];
+  midSurfaceLinks: MidSurfaceLinks | null;
+  shellRoutes: ShellRoute[];
+  planeMesh: PlaneMesh | null;
+}
+
+// After an edit that dropped the analysis: the groups on the faces it left
+// unchanged, back on their new face numbers and named in the notice with
+// what was cleared (lib/editGroups). The counters run on, so no id is reused.
+function keepGroupsOnUnchangedFaces(
+  s: ModelState,
+  before: ModelState,
+  faceSources: number[],
+): void {
+  const kept = groupsAfterEdit(
+    restoreWaiting(
+      {
+        bcGroups: before.bcGroups,
+        loadGroups: before.loadGroups,
+        tieGroups: before.tieGroups,
+        contactGroups: before.contactGroups,
+        couplingGroups: before.couplingGroups,
+      },
+      before.waitingGroups,
+    ),
+    faceSources,
+  );
+  s.bcGroups = kept.bcGroups;
+  s.loadGroups = kept.loadGroups;
+  s.tieGroups = kept.tieGroups;
+  s.contactGroups = kept.contactGroups;
+  s.couplingGroups = kept.couplingGroups;
+  s.nextBcGroupId = before.nextBcGroupId;
+  s.nextLoadGroupId = before.nextLoadGroupId;
+  s.nextTieGroupId = before.nextTieGroupId;
+  s.nextContactGroupId = before.nextContactGroupId;
+  s.nextCouplingGroupId = before.nextCouplingGroupId;
+  s.nextFaceEntryId = before.nextFaceEntryId;
+  s.remeshNotice = remeshNotice(kept);
+}
+
+// The bodies each CAD face of the tessellation belongs to: one, or two for a
+// face between bodies.
+function cadFaceBodies(
+  surface: StepTessellation | null,
+): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  const faceIds = surface?.faceIds;
+  if (!surface || !faceIds) return out;
+  faceIds.forEach((face, t) => {
+    const body = bodyOfTriangle(surface, t);
+    const bodies = out.get(face);
+    if (!bodies) out.set(face, [body]);
+    else if (!bodies.includes(body)) bodies.push(body);
+  });
+  return out;
+}
+
+// The CAD bodies without what a mesh derived from them: the shell sections,
+// the beam data (KOF-628) and the element type it was made with (KOF-665). A
+// mesh replaces them all, so a mesh that derives nothing leaves none of the
+// previous mesh's behind.
+export function withoutMeshDerivations(properties: Property[]): Property[] {
+  return properties.filter(isCadBody).map((p) => {
+    if (p.beamBody === undefined && p.meshedAs === undefined) return p;
+    const { beamBody: _derived, meshedAs: _previous, ...body } = p;
+    return body;
+  });
+}
+
+// Make `mesh` the model's mesh: a volume, shell or mixed mesh
+// (applyMeshResult) or a 2D model's (applyPlaneMesh).
+function applyMesh(s: ModelState, mesh: MeshToApply): void {
+  const { nodes, elements, surfaceTriangles, surfaceFaceIds } = mesh;
+  s.nodes = nodes;
+  s.meshSizes = mesh.meshSizes;
+  s.meshSuppressedIds = mesh.meshSuppressedIds;
+  s.meshRemovedInterfaceIds = mesh.meshRemovedInterfaceIds;
+  s.elements = elements;
+  s.properties = mesh.properties ?? withoutMeshDerivations(s.properties);
+  s.surfaceTriangles = surfaceTriangles;
+  s.surfaceFaceIds = surfaceFaceIds;
+  s.midSurfaceLinks = mesh.midSurfaceLinks;
+  s.shellRoutes = mesh.shellRoutes;
+  s.planeMesh = mesh.planeMesh;
+  // Groups picked on whole CAD faces follow those faces onto the new mesh
+  // (lib/remeshGroups); the rest are cleared and named in the notice. The
+  // id counters run on, so a carried group's id is never handed out again.
+  const before = current(s);
+  const rim = modelShellRim(
+    {
+      nodes,
+      elements,
+      surfaceTriangles,
+      surfaceFaceIds,
+      midSurfaceLinks: mesh.midSurfaceLinks,
+      planeEdges: mesh.planeMesh?.edges ?? null,
+    },
+    before.stepSurface,
+  ).nodesByFace;
+  // What waited for a suppressed body goes back where it was, and waits
+  // again only if its body is still left out (lib/waitingGroups).
+  const carried = carryGroupsToMesh(
+    restoreWaiting(
+      {
+        bcGroups: before.bcGroups,
+        loadGroups: before.loadGroups,
+        tieGroups: before.tieGroups,
+        couplingGroups: before.couplingGroups,
+        contactGroups: before.contactGroups,
+      },
+      before.waitingGroups,
+    ),
+    surfaceTriangles,
+    surfaceFaceIds,
+    new Set(nodes.map((n) => n.id)),
+    rim,
+    new Map([
+      ...(mesh.midSurfaceLinks
+        ? shellFaceNodes(mesh.midSurfaceLinks, elements)
+        : // A face picked on the 3D part acts in 2D on its edges in the
+          // section (lib/planeLoads): its entry moves to those edges' nodes.
+          mesh.planeMesh
+          ? rim
+          : new Map<number, number[]>()),
+      ...freeBeamEndFaceNodes(
+        { nodes, elements, surfaceFaceIds },
+        s.properties,
+      ),
+    ]),
+    elements,
+    {
+      bodies: new Set(mesh.meshSuppressedIds),
+      faceBodies: cadFaceBodies(before.stepSurface),
+    },
+  );
+  s.waitingGroups = carried.waiting;
+  // A carried coupling's reference point is a node of the new mesh too, and
+  // of the beam it lies on (lib/beamReference).
+  const placed = carried.couplingGroups.reduce(
+    (model, coupling) =>
+      placeReferenceOnBeam(
+        model,
+        coupling,
+        carried.couplingGroups,
+        s.properties,
+        nextReferenceNodeId(
+          model.nodes.map((node) => node.id),
+          carried.waiting.couplings.map((w) => w.group),
+        ),
+      ),
+    { nodes: [...nodes, ...carried.referenceNodes], elements },
+  );
+  s.nodes = placed.nodes;
+  s.elements = placed.elements;
+  s.bcGroups = carried.bcGroups;
+  s.loadGroups = carried.loadGroups;
+  s.tieGroups = carried.tieGroups;
+  s.contactGroups = carried.contactGroups;
+  s.couplingGroups = carried.couplingGroups;
+  s.constraints = rebuildConstraints(carried.bcGroups);
+  s.loads = rebuildLoads(carried.loadGroups, carried.couplingGroups);
+  s.surfaceLoads = rebuildSurfaceLoads(
+    carried.loadGroups,
+    elements,
+    carried.couplingGroups,
+    s.midSurfaceLinks,
+  );
+  s.remeshNotice = remeshNotice(carried);
+  // A mesh of its own is no refinement level: invalidateResults closes one.
+  invalidateResults(s);
+  // Probes on CAD faces follow them onto the new mesh (lib/resultProbe);
+  // one on a triangle without a CAD face is gone with its mesh.
+  editEveryView(s, (view) => {
+    view.probes = view.probes.filter((p) => p.cadFaceId !== undefined);
+  });
+  s.probing = false;
+  s.selectedFace = null;
+  s.pendingFaces = [];
+  s.pickMode = null;
+  s.pickTargetGroupId = null;
+  s.pickTieSide = "a";
+  s.tieDraft = { a: [], b: [] };
+  s.couplingDraft = null;
+  s.viewRepr = "surface";
+  s.fitViewTrigger++;
+  // Every body present in the mesh needs a material assignment. The bodies
+  // were listed at import (setBodies), so a body the table does not know
+  // came from meshing splitting a domain (KOF-413). Nobody chose its
+  // material: it is offered the first one, marked unconfirmed, and named
+  // in the notice, and the solve waits until the user chooses.
+  const knownBodies = new Set(s.properties.map((p) => p.id));
+  const newBodies = [...new Set(elements.map((e) => e.propertyId))]
+    .filter((id) => !knownBodies.has(id))
+    .sort((a, b) => a - b);
+  if (newBodies.length === 0) return;
+  const mat = s.materials[0];
+  if (!mat)
+    throw new Error(
+      `Cannot create a material assignment for body ${newBodies.join(", ")}: the model has no materials`,
+    );
+  if (s.stepBytes === null) {
+    defaultBodiesOfModelWithoutImport(s.properties, newBodies, mat.id);
+    return;
+  }
+  for (const bodyId of newBodies)
+    s.properties.push({
+      id: bodyId,
+      materialId: mat.id,
+      materialUnconfirmed: true,
+    });
+  s.remeshNotice = [s.remeshNotice, newBodiesNotice(newBodies)]
+    .filter((line) => line !== null)
+    .join(" ");
+}

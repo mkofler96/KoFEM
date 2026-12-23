@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, tex } from "../operators/math.mjs";
-import { evidence, number, source, table } from "./evidence.mjs";
+import { evidence, number, table } from "./evidence.mjs";
 import { figure } from "../figures/index.mjs";
 
 const { mbb, meshIndependence: mi } = evidence;
@@ -11,11 +12,12 @@ const count = (value) => value.toLocaleString("en-US");
 export default {
   slug: "optimization/constraints-and-convergence",
   description:
-    "What happens in each SIMP iteration: reused analysis objects, the radius filter and mesh dependence, MMA updates and move limits, stress constraints, and what convergence does and does not establish, checked on the MBB and cantilever benchmarks.",
+    "What happens in each SIMP iteration: reused analysis objects, the radius filter and mesh dependence, the projection that makes a design crisp, MMA updates and move limits, stress constraints, and what convergence does and does not establish, checked on the MBB and cantilever benchmarks.",
   sections: [
     ["iteration", "One iteration, step by step"],
     ["in-engine", "Why the loop runs in the solver module"],
     ["filtering", "Filtering, radius and mesh dependence"],
+    ["projection", "A crisp design: the Heaviside projection"],
     ["mma", "Updating densities with MMA"],
     ["stress-constraint", "Maximum-stress constraints"],
     ["termination", "When a run stops"],
@@ -47,7 +49,9 @@ export default {
       <li><strong>Evaluates</strong> compliance, volume and their
         sensitivities from that one displacement field.</li>
       <li><strong>Filters</strong> the compliance sensitivities over a radius
-        ${tex("r_{\\mathrm{min}}")}.</li>
+        ${tex("r_{\\mathrm{min}}")}, or, in a <a href="#projection">crisp
+        design</a> run, filters and projects the densities and chains every
+        sensitivity back through both.</li>
       <li><strong>Updates</strong> all active densities with one step of the
         method of moving asymptotes (MMA).</li>
       <li><strong>Reports</strong> the analysed design: compliance, volume
@@ -70,7 +74,8 @@ export default {
       state for every iteration; only the iteration report and, when asked,
       the density cross into JavaScript.</p>
     <p>The tradeoff is control. The worker steps the run to its end without
-      pausing, so cancelling a run terminates the worker and discards it.
+      pausing, so cancelling a run terminates the worker; the app keeps the
+      last streamed design, marked as cancelled and not converged.
       Progress is visible because each iteration is logged and its analysed
       density is streamed to the viewport.</p>
 
@@ -96,18 +101,66 @@ export default {
       discouraged, so ${tex("r_{\\mathrm{min}}")} acts as a minimum length
       scale only if it spans several elements. In the app,
       <strong>Filter r_min is an absolute length in model units</strong>
-      (default 1.5, i.e. 1.5&nbsp;mm in the app’s mm units), not a multiple of
-      element size. Compare it with your mesh size: a radius smaller than one
-      element leaves each element as its own only neighbour and disables the
-      filter. Values of 1.5–3 element sizes are common. The optimizer’s own
-      fallback of 1.5 × the mean element size applies only when an API caller
-      sends no positive radius.</p>
+      (mm). Left empty, it follows the mesh: 1.5 mean element sizes, or 2 for
+      a <a href="#projection">crisp design</a>, where the mean element size is
+      the cube root of the mean element volume (on a 2D model, the square root
+      of the mean triangle area). A radius you type stays as typed. Compare it
+      with your mesh size: a radius smaller than one element leaves each
+      element as its own only neighbour and disables the filter.</p>
     <p>Keeping ${tex("r_{\\mathrm{min}}")} fixed while refining the mesh is
       what can make designs mesh-independent: the resolution improves, but the
       admissible member size does not shrink. Changing
       ${tex("r_{\\mathrm{min}}")} changes the problem and therefore the design.
       Mesh independence is a property to check, not a guarantee; see the
       <a href="#benchmarks">two-resolution benchmark</a>.</p>
+
+    <h2 id="projection">A crisp design: the Heaviside projection</h2>
+    <p>A filter leaves a band of gray elements about ${tex("r_{\\mathrm{min}}")}
+      wide along every member boundary, and where a member is thin compared
+      with the radius it can stay gray throughout. <strong>Crisp design</strong>,
+      on by default for SIMP, removes that band. The design variables
+      ${tex("x")} are first averaged with the cone weights of the
+      <a href="#filtering">filter</a>, ${tex("ρ_e^{\\mathrm{f}}=\\sum_i H_{ei}v_ix_i/\\sum_i H_{ei}v_i")},
+      with ${tex("v_i")} the element volumes, and the analysed density
+      ${tex("ρ_e")} is that average pushed towards 0 or 1 by a
+      smoothed step at ${tex("η=0.5")}:</p>
+    ${equation("ρ_e=\\frac{\\mathrm{tanh}(βη)+\\mathrm{tanh}\\left(β(ρ_e^{\\mathrm{f}}-η)\\right)}{\\mathrm{tanh}(βη)+\\mathrm{tanh}\\left(β(1-η)\\right)}.", "The tanh projection of Wang, Lazarov and Sigmund in the form of Ferrari and Sigmund, eq. (9): β sets the sharpness, η the density the step is centred on")}
+    <p>At ${tex("β=1")} the projection is nearly the identity; as ${tex("β")}
+      grows it approaches a step, so every analysed element is close to solid
+      or void. Starting sharp traps the design in its first layout, so the
+      run starts at ${tex("β=1")} and doubles it, up to 32, each time the
+      design settles at the current ${tex("β")} or after 10 iterations at it.
+      Ferrari and Sigmund raise ${tex("β")} by a fixed step on a fixed
+      schedule instead; doubling reaches the final sharpness in five steps on
+      any mesh. MMA keeps its asymptotes across a change of ${tex("β")}:
+      restarting them let the first steps at a sharper projection flip whole
+      members between void and solid.</p>
+    <p>Each sensitivity is chained exactly through the projection and the
+      filter. The change that ends a stage, and the run, is measured on the
+      analysed density, as Ferrari and Sigmund do: near ${tex("β=32")} a design
+      variable can still move while its projected density no longer does. A
+      crisp run takes more iterations, which is why the app allows 100. In the
+      same mesh the design also comes out stiffer: on the 3D cantilever
+      benchmark (30 × 10 × 10 elements) the mean of ${tex("4ρ(1-ρ)")} fell from
+      0.26 to 0.013 and the compliance from 348 to 249.</p>
+    <p>The gray band also held a plain design’s members together. Without it,
+      a mesh only a few elements across a member can give a design whose
+      elements touch only at an edge or a corner: linear elements pass force
+      through the shared node, so the compliance stays low, but the shape
+      falls apart. A crisp run therefore widens the radius it picks from the
+      mesh to 2 element sizes; on a beam four cells deep, the design held
+      together at 2 and not at 1.5. After a converged run,
+      KoFEM checks the design at ${tex("ρ≥0.5")}: every load must reach a support
+      through elements that share whole faces (or through a coupling). If one
+      does not, the run says the design falls apart and asks for a larger
+      radius or a finer mesh. A run stopped at its iteration limit is still
+      gray at a lower β, so it is not checked: the limit is what it
+      reports.</p>
+    <p>A load spread over the whole design domain, such as a pressure on
+      every node of a shell, makes a thinner plate everywhere the true optimum.
+      The projection then has no member boundary to sharpen and the design
+      stays gray. The level-set method draws a sharp boundary by construction
+      and does not use the projection.</p>
 
     <h2 id="mma">Updating densities with MMA</h2>
     <p>The method of moving asymptotes (Svanberg 1987) is KoFEM’s only
@@ -150,20 +203,22 @@ export default {
       ${tex("ρ_{\\mathrm{min}}=10^{-3}")} rather than 0. The constraint
       controls a relaxed, element-centre, aggregated measure. It does not
       bound the peak stress of a smoothed, re-meshed part, and it is not
-      available for shell or coupled models.</p>
+      available for shell, coupled or 2D models.</p>
 
     <h2 id="termination">When a run stops</h2>
     <p>A run is reported as <em>converged</em> when the largest density change
-      of an MMA step is below the tolerance (default 0.01) <em>and</em> the
+      of an MMA step is below the tolerance (default 0.01), in a crisp design
+      run at the final ${tex("β=32")}, <em>and</em> the
       analysed design meets its limits within small slack: 0.5% on a
       compliance limit and on a volume cap that accompanies a stress limit, and
       2% on the true maximum relaxed stress. Otherwise it stops at the
-      iteration limit (app default 50). A minimum-volume or stress-constrained run that
-      ends above its limits returns its last design that met them. If no
+      iteration limit (app default 100). A minimum-volume, crisp design or
+      stress-constrained run that ends above its limits returns its last
+      design that met them. If no
       iteration ever met a stress limit, the run fails with an explicit error.</p>
-    <p>A minimum-compliance run without a stress limit meets its volume
-      constraint through MMA itself, so the stopping test there is the density
-      change alone. Convergence therefore means “this design stopped moving
+    <p>A minimum-compliance run without a stress limit or projection meets
+      its volume constraint through MMA itself, so the stopping test there is
+      the density change alone. Convergence therefore means “this design stopped moving
       and meets the stated limits”. It does not mean:</p>
     <ul>
       <li>the design is a global optimum, or that small densities have become
@@ -252,17 +307,21 @@ export default {
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
       <li>Sigmund (2001), <cite>A 99 line topology optimization code written in Matlab</cite>, Structural and Multidisciplinary Optimization 21, 120–127; and Andreassen et al. (2011), <cite>Efficient topology optimization in MATLAB using 88 lines of code</cite>, Structural and Multidisciplinary Optimization 43, 1–16.</li>
+      <li>Wang, Lazarov and Sigmund (2011), <cite>On projection methods, convergence and robust formulations in topology optimization</cite>, Structural and Multidisciplinary Optimization 43, 767–784 (no open copy reached), in the form given by Ferrari and Sigmund (2020), <cite>A new generation 99 line Matlab code for compliance topology optimization and its extension to 3D</cite>, Structural and Multidisciplinary Optimization, eqs. (1) and (9) and section 3 (<a href="https://arxiv.org/abs/2005.05436">arXiv:2005.05436</a>).</li>
       <li>Svanberg (1987), <cite>The method of moving asymptotes — a new method for structural optimization</cite>, International Journal for Numerical Methods in Engineering 24, 359–373.</li>
       <li>Le, Norato, Bruns, Ha and Tortorelli (2010), <cite>Stress-based topology optimization for continua</cite>, Structural and Multidisciplinary Optimization 41, 605–620; and Bruggi (2008), <cite>On an alternative approach to stress constraints relaxation in topology optimization</cite>, Structural and Multidisciplinary Optimization 36, 125–141.</li>
-      <li>${source("crates/kofem-fem/src/topology/optimize.rs", 553, "iteration loop")},
-        ${source("crates/kofem-fem/src/topology/optimize.rs", 732, "stopping rule")},
-        ${source("crates/kofem-fem/src/topology/filter.rs", 195, "sensitivity filter")},
-        ${source("crates/kofem-fem/src/topology/filter.rs", 57, "default radius")},
-        ${source("crates/kofem-fem/src/topology/mma.rs", 376, "MMA optimizer")},
-        ${source("crates/kofem-fem/src/topology/stress.rs", 271, "relaxed, aggregated stress and adjoint")},
-        ${source("web/src/lib/solve/topOptRust.ts", 75, "stress density floor")} and
-        ${source("web/src/lib/solve/topOptRust.ts", 489, "the worker’s step loop")}.</li>
-      <li>${source("web/src/store/topOptSlice.ts", 72, "app defaults")} and
-        ${source("examples/validation/topopt/README.md", 1, "benchmark descriptions and bands")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/topology/optimize.rs", "pub fn step(&mut", "iteration loop")},
+        ${sourceLink("crates/kofem-fem/src/topology/optimize.rs", "let converged =", "stopping rule")},
+        ${sourceLink("crates/kofem-fem/src/topology/filter.rs", "pub fn filter_sensitivity(&self,", "sensitivity filter")},
+        ${sourceLink("crates/kofem-fem/src/topology/filter.rs", "pub fn default_filter_radius(volumes:", "default radius")},
+        ${sourceLink("crates/kofem-fem/src/topology/projection.rs", "pub struct HeavisideProjection", "projection")},
+        ${sourceLink("crates/kofem-fem/src/topology/projection.rs", "pub struct BetaContinuation", "β continuation")},
+        ${sourceLink("crates/kofem-fem/src/topology/load_path.rs", "pub fn load_path_joined(", "load-path check")},
+        ${sourceLink("crates/kofem-fem/src/topology/mma.rs", "pub struct Mma", "MMA optimizer")},
+        ${sourceLink("crates/kofem-fem/src/topology/stress.rs", "pub fn evaluate_stress(", "relaxed, aggregated stress and adjoint")},
+        ${sourceLink("web/src/lib/solve/topOptRust.ts", "const STRESS_RHO_MIN", "stress density floor")} and
+        ${sourceLink("web/src/lib/solve/topOptRust.ts", "function runToCompletion(", "the worker’s step loop")}.</li>
+      <li>${sourceLink("web/src/store/topOptSlice.ts", "export const DEFAULT_TOPOPT_SETTINGS:", "app defaults")} and
+        ${sourceLink("examples/validation/topopt/README.md", "# KoFEM topology-optimization", "benchmark descriptions and bands")}.</li>
     </ol>`,
 };

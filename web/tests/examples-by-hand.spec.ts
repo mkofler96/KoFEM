@@ -7,10 +7,13 @@
 //
 //   - the geometry has the faces and bodies the splits should give;
 //   - every support, load and tie sits on whole CAD faces, the ones the recipe
-//     names;
+//     names, and every support and load carries the example's name;
 //   - the mesh has no hexahedra, and is the very mesh the node-side build makes;
 //   - the read-out, computed from the solved model by the recipe's probe, is the
-//     number the example publishes.
+//     number the example publishes;
+//   - for a case that publishes an expected failure (a known limitation), the
+//     model re-meshed at the other element order and solved again gives the
+//     published number of that failure.
 //
 // A model built by clicks carries no hand check (that comes only with an
 // example file), so the read-out is computed here from the solved state. If the
@@ -31,9 +34,14 @@ import {
   buildByHand,
   compareWithNodeMesh,
   groupFaces,
+  isPlaneKind,
+  isPointStressProbe,
   probeValue,
   readFinalCompliance,
+  readoutName,
+  readStressAtPoint,
   recipeFaceIds,
+  remeshAndSolve,
   snapshot,
   type BuildReport,
   type Recipe,
@@ -70,6 +78,18 @@ function publishedFe(id: string): number {
       `the published FE value of "${id}" is ${JSON.stringify(fe)}`,
     );
   return fe;
+}
+
+// A case's published expected failure: the element order and its FE value.
+function publishedExpectedFailure(
+  id: string,
+): { order: 1 | 2; fe: number } | null {
+  const rows = (
+    JSON.parse(readFileSync(RESULTS, "utf8")) as {
+      cases: { id: string; expectedFailure?: { order: 1 | 2; fe: number } }[];
+    }
+  ).cases;
+  return rows.find((r) => r.id === id)?.expectedFailure ?? null;
 }
 
 // An example's recipe: exported by its case module or, for a showcase, by
@@ -113,20 +133,37 @@ async function checkBuild(
   });
 
   const snap = await snapshot(page);
-  // Tetrahedra (and shell triangles), never hexahedra.
+  // Tetrahedra (and shell triangles), or a 2D model's triangles, never
+  // hexahedra.
   const types = new Set(snap.elements.map((e) => e.type));
   expect(types.has("CHEXA")).toBe(false);
   if (recipe.discretization.kind === "solid")
     expect([...types]).toEqual(["CTETRA"]);
-  else expect(types.has("CTRIA3")).toBe(true);
+  else if (isPlaneKind(recipe.discretization))
+    expect([...types]).toEqual(["CPLANE3"]);
+  else if (recipe.discretization.kind === "mixed") {
+    const kinds = new Set(recipe.discretization.bodies.map((b) => b.kind));
+    expect([...types].sort()).toEqual(
+      [
+        "CTETRA",
+        ...(kinds.has("beam") ? ["CBEAM"] : []),
+        ...(kinds.has("shell") ? ["CTRIA3"] : []),
+      ].sort(),
+    );
+  } else expect(types.has("CTRIA3")).toBe(true);
   expect(snap.elementOrder).toBe(recipe.mesh.order);
 
   // Every support and load: on whole CAD faces — the ones the recipe names.
   expect(snap.bcGroups).toHaveLength(recipe.supports.length);
   recipe.supports.forEach((support, i) => {
     const group = snap.bcGroups[i];
+    expect(group.name, "support named as on the example page").toBe(
+      support.name,
+    );
     expect(group.dofs, `support "${support.name}" DOFs`).toEqual(support.dofs);
-    expect(group.value).toBe(support.value);
+    expect(group.values, `support "${support.name}" values`).toEqual(
+      support.dofs.map(() => support.value),
+    );
     const faces = groupFaces(snap, group.faces);
     expect(faces.map((f) => f.cadFaceId)).toEqual(
       recipeFaceIds(snap, support.faces),
@@ -136,6 +173,7 @@ async function checkBuild(
   expect(snap.loadGroups).toHaveLength(recipe.loads.length);
   recipe.loads.forEach((load, i) => {
     const group = snap.loadGroups[i];
+    expect(group.name, "load named as on the example page").toBe(load.name);
     expect(group.kind, `load "${load.name}" kind`).toBe(load.kind);
     if (load.kind === "pressure") expect(group.totalForce).toBe(load.value);
     else if (load.kind === "force")
@@ -167,6 +205,27 @@ async function checkBuild(
       for (const face of picked) expect(face.onMesh).toBe(true);
     }
   });
+  // Every contact: its name, its sliding and its two surfaces on whole CAD
+  // faces.
+  const contacts = recipe.contacts ?? [];
+  expect(snap.contactGroups).toHaveLength(contacts.length);
+  contacts.forEach((contact, i) => {
+    const group = snap.contactGroups[i];
+    expect(group.name, "contact named as on the example page").toBe(
+      contact.name,
+    );
+    expect(group.finiteSliding, `contact "${contact.name}" sliding`).toBe(
+      contact.sliding === "finite",
+    );
+    for (const [faces, refs] of [
+      [group.facesA, contact.facesA],
+      [group.facesB, contact.facesB],
+    ] as const) {
+      const picked = groupFaces(snap, faces);
+      expect(picked.map((f) => f.cadFaceId)).toEqual(recipeFaceIds(snap, refs));
+      for (const face of picked) expect(face.onMesh).toBe(true);
+    }
+  });
 }
 
 // Build, check, read out. Returns the read-out.
@@ -178,10 +237,13 @@ async function rebuild(
   const start = Date.now();
   const report = await buildByHand(page, recipe);
   await checkBuild(page, recipe, report);
+  const { probe } = recipe.readout;
   const value =
-    recipe.optimize === undefined
-      ? probeValue(await snapshot(page), recipe.readout.probe)
-      : await readFinalCompliance(page);
+    recipe.optimize !== undefined
+      ? await readFinalCompliance(page)
+      : isPointStressProbe(probe)
+        ? await readStressAtPoint(page, probe)
+        : probeValue(await snapshot(page), probe);
 
   // Should the Results panel show a hand check, it reads the same number.
   const handCheck = page.getByTestId("hand-check-fe");
@@ -190,10 +252,10 @@ async function rebuild(
     expect(Math.abs(shown - value)).toBeLessThanOrEqual(1e-9 * Math.abs(value));
   }
 
-  // The node-side build meshes the same STEP bytes with the same options; Netgen
-  // is deterministic for a given engine, so the meshes must be identical.
+  // A node-side mesh of the same STEP bytes with the same options and sizes;
+  // Netgen is deterministic for a given engine, so the meshes must be identical.
   if (recipe.discretization.kind === "solid") {
-    const mesh = await compareWithNodeMesh(page, recipe.mesh);
+    const mesh = await compareWithNodeMesh(page);
     console.log(
       `[examples-by-hand] ${label} mesh vs node-side: ${JSON.stringify(mesh)}`,
     );
@@ -205,7 +267,7 @@ async function rebuild(
     .map(([stage, s]) => `${stage} ${s.toFixed(1)} s`)
     .join(", ");
   console.log(
-    `[examples-by-hand] ${label}: ${recipe.readout.quantity} = ${value} ${recipe.readout.probe.unit} ` +
+    `[examples-by-hand] ${label}: ${readoutName(recipe.readout)} = ${value} ${recipe.readout.probe.unit} ` +
       `in ${((Date.now() - start) / 1000).toFixed(1)} s (${stages})`,
   );
   return value;
@@ -225,6 +287,21 @@ for (const id of ORDER as string[]) {
       Math.abs(value - published),
       `${id}: by hand ${value}, published ${published}`,
     ).toBeLessThanOrEqual(1e-3 * Math.abs(published));
+
+    const failure = publishedExpectedFailure(id);
+    if (failure === null || recipe.optimize !== undefined) return;
+    const mesh = { ...recipe.mesh, order: failure.order };
+    await remeshAndSolve(page, mesh);
+    const snap = await snapshot(page);
+    expect(snap.elementOrder).toBe(failure.order);
+    const locked = probeValue(snap, recipe.readout.probe);
+    console.log(
+      `[examples-by-hand] ${id}, order ${failure.order}: ${locked}, published ${failure.fe}`,
+    );
+    expect(
+      Math.abs(locked - failure.fe),
+      `${id}, order ${failure.order}: by hand ${locked}, published ${failure.fe}`,
+    ).toBeLessThanOrEqual(1e-3 * Math.abs(failure.fe));
   });
 }
 

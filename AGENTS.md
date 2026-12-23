@@ -4,9 +4,27 @@ Browser FEA: STEP → OCCT → Netgen → finite-element solve. Geometry and mes
 are C++/WASM in `engine/cpp/` (OCCT and Netgen only). The whole solver side is
 Rust: `crates/kofem-fem` (elements, assembly, solvers, shells, topology),
 `crates/kofem-shellize` (shell idealisation) and `crates/kofem-wasm` (browser
-bindings, a separate WASM module joined to the engine in TS). The other crates
-are stubs. Finite-element code goes in Rust only.
+bindings, a separate WASM module joined to the engine in TS). Finite-element
+code goes in Rust only.
 The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
+
+## Product principle
+
+KoFEM absorbs numerical complexity rather than transferring it to the user.
+Technical details must remain accurate and accessible, but the default
+interface communicates only information relevant to the user's engineering
+decisions. The first priority of the UI is not to overwhelm the user.
+
+- Keep displayed text to a minimum. Prefer a symbol with the explanation on
+  hover over plain text, and give the symbol an accessible name. Errors, and
+  anything the user must act on, stay visible as text.
+- Before adding a notice, setting or warning, try to make the method handle
+  the case. Show it only if the user would decide something differently.
+- This does not relax "No silent fallbacks": a wrong or missing result is
+  still an error. A numerical detail that changes no decision belongs in the
+  Theory Guide. Negative example:
+  [KOF-609 / PR #776](https://github.com/mkofler96/KoFEM/pull/776) added a
+  panel note about a rare averaging detail.
 
 ## Implementation
 
@@ -15,7 +33,8 @@ The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
   with `lib/solve/amg.ts` (couplings take tetrahedra only) with either
   Solve-panel preconditioner, AMG or Gauss–Seidel; pure shells with
   `lib/solve/shellRust.ts`; mixed shell/solid models with
-  `lib/solve/coupledRust.ts`; topology optimization (SIMP on solid, shell and
+  `lib/solve/coupledRust.ts`; 2D plane stress and plane strain models
+  (`SolveModel.plane`) with `lib/solve/planeRust.ts`; topology optimization (SIMP on solid, shell and
   coupled domains, the level-set method on solids) with
   `lib/solve/topOptRust.ts`. What the removed C++ solvers computed is kept as
   stored references: `web/tests/fixtures/engine-solves` for the Rust-vs-C++
@@ -26,14 +45,33 @@ The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
   live in `crates/kofem-shellize` (one module per stage), reached through
   `web/src/lib/shellize.ts`; shell element math is in
   `crates/kofem-fem/src/shell`.
+- Prefer Rust for new logic: numerics, geometry and mesh processing, result
+  post-processing, and anything both the app and a script compute. TypeScript
+  keeps the UI, state, wiring and the calls into the WASM modules. Use
+  TypeScript or JavaScript only where Rust would be clearly cumbersome, for
+  example on a page that does not load the Rust module, and say why in the PR.
 - Geometry tessellation is for display. Never call it a mesh; surface and
   volume meshes are FEM discretisations.
 - Use strict TypeScript without `any`, C++ `std::array` instead of C arrays,
   and explicit errors for invalid or missing required data. No silent fallbacks.
   See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed conventions.
+- Choose the proper solution, never a quick fix. Fix the cause with the
+  correct method, even when it is the larger change. Do not tune a
+  constant, add a special case or work around the defect instead.
+- Agents copy what they find, so a comment or lint exemption becomes a
+  template. Comments say why the code does something it cannot say itself;
+  they never narrate removed code. Keep `KOF-nn` tags. A repeated exemption
+  means the shape is wrong: fix the shape, or the rule.
+- Cite every source you use: a paper, book, standard or other implementation
+  that code, a test or a page relies on is named where it is used (doc
+  comment, page references), with a link to an openly accessible copy where
+  one exists. Use only sources you can reach openly (open access, author
+  copies, preprints, open repositories) and code whose licence allows the
+  reuse. Never get around a paywall, login or licence; if a source is closed,
+  say so and work from what is open.
 - Analytics require opt-in consent. Use `web/src/lib/analytics.ts`; never
   send model data, filenames, results, or raw errors.
-- Keep UI copy brief and user-focused; link to technical detail and extended
+- Write UI copy for the user, and link to technical detail and extended
   limitations. Negative example: [KOF-266 / PR #479](https://github.com/mkofler96/KoFEM/pull/479)
   overloaded the homepage hero with explanations. Read that example only
   when working on homepage copy.
@@ -42,7 +80,7 @@ The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
 
 ```sh
 git config core.hooksPath .githooks
-bash scripts/install-tools.sh   # just and wasm-bindgen, pinned
+bash scripts/install-tools.sh   # just, wasm-bindgen and gitleaks, pinned
 just setup                      # web dependencies, the engine, the Rust module
 cd web && bun run dev
 ```
@@ -52,14 +90,15 @@ cd web && bun run dev
 them; whatever follows a recipe name goes to its runner
 (`just test-e2e couplings --repeat-each 20`).
 
-| Command          | Runs                                                   | For changes to                           |
-| ---------------- | ------------------------------------------------------ | ---------------------------------------- |
-| `just check`     | `cargo fmt`, `clippy`, `tsc`, `eslint`, `prettier`     | anything                                 |
-| `just check-cpp` | `clang-tidy` (`docker-clang-tidy.sh` without an emsdk) | `engine/cpp`                             |
-| `just test-rust` | `cargo test --workspace`                               | `crates/`                                |
-| `just test-web`  | `bun test`: `web/tests/unit`, `web/tests/integration`  | `web/src`, `engine/cpp`, any solver path |
-| `just test-e2e`  | Playwright: `web/tests/*.spec.ts`                      | anything a user sees                     |
-| `just test`      | all three                                              | several parts, before a PR               |
+| Command              | Runs                                                   | For changes to                           |
+| -------------------- | ------------------------------------------------------ | ---------------------------------------- |
+| `just check`         | `cargo fmt`, `clippy`, `tsc`, `eslint`, `prettier`     | anything                                 |
+| `just check-cpp`     | `clang-tidy` (`docker-clang-tidy.sh` without an emsdk) | `engine/cpp`                             |
+| `just check-secrets` | `gitleaks` over the whole history                      | anything                                 |
+| `just test-rust`     | `cargo test --workspace`                               | `crates/`                                |
+| `just test-web`      | `bun test`: `web/tests/unit`, `web/tests/integration`  | `web/src`, `engine/cpp`, any solver path |
+| `just test-e2e`      | Playwright: `web/tests/*.spec.ts`                      | anything a user sees                     |
+| `just test`          | all three                                              | several parts, before a PR               |
 
 Web scripts fetch the matching compiled engine and build the Rust module
 (`scripts/build-fem-wasm.sh`; needs Rust, the `wasm32-unknown-unknown` target
@@ -109,25 +148,39 @@ write the minimal code that makes it pass, then clean up with the suite green.
 
 - Linear holds issues, specs, and decisions; GitHub holds code and PRs.
   Keep task-specific findings out of this file.
-- Branch from `develop` and target PRs there. Use `Fixes KOF-nn` only when
-  the PR resolves that issue, and `Refs KOF-nn` otherwise: the link starts the
-  issue and queues it to close on merge. Mention ongoing operational issues
-  in prose.
+- GitHub Issues are for user reports only; everything else goes in Linear.
+  Only the maintainer closes, reopens or creates a GitHub issue; agents never
+  do, and never write a closing keyword (`Fixes #nn`) for one. Linear syncs
+  some issues with a GitHub issue (it shows as an attachment) and closes the
+  GitHub issue when the Linear issue is completed or canceled. So for a
+  synced Linear issue, write `Refs KOF-nn`, never `Fixes`, and never move it
+  to Done or Canceled.
+- Branch from `develop` and target PRs there. Write `Fixes KOF-nn` for every
+  unsynced issue whose scope the PR delivers, parents and sub-issues alike,
+  even when follow-ups are split into new issues; `Fixes` closes the issue on
+  merge. Write `Refs KOF-nn` for a synced issue, and for one that stays open
+  after the merge because work in its own scope remains: `Refs` moves it to
+  In Progress and nothing closes it. Mention ongoing operational issues in
+  prose.
+- When work in an issue's own scope remains after your PR, add or update a
+  `## Remaining` section in the issue description: what is left, and links
+  to the PRs that did the rest, yours included. The issue stays In Progress.
+  A later session takes that section as its scope; the PR that finishes the
+  issue deletes the section and writes `Fixes` (`Refs` if synced).
 - When you start work on a Linear issue, move it to **In Progress** before
   writing code. After that, let the GitHub integration manage its status.
-- Record meaningful evidence on the Linear issue in one comment, edited in
-  place on later pushes; a comment per push buries the record. Say what the
-  reader is looking at and what it proves, for example: "Auto-shell now
-  detects the I-beam flanges as thin-walled (t/L = 0.04, below the 0.1
-  threshold). Left: previous solid mesh, 48k tets. Right: mixed
-  CTRIA3+CTETRA, 3.1k elements, tip deflection within 2% of the solid
-  reference." Keep CI failure screenshots (they stay as the run's GitHub
-  Actions artifact), routine green-run screenshots and progress narration off
-  the issue.
+- Read an issue's comments before working on it; the Linear tools do not
+  return them with the issue. A comment starting **Decision recorded in the
+  KoFEM Operations Desk** is the maintainer's decision, the newest one wins,
+  and it overrides an `## Open decisions` section still in the description.
+- Record the evidence as one self-contained, static review HTML, published
+  as the PR's `Review` artifact (its Artifacts tab) as soon as the PR is
+  open, and again for every later push. Say what the reader is looking at
+  and what it proves. The `pr` skill has the format, the publish steps and
+  what to leave out. No evidence comments on the issue.
 - Any change a user can see in the UI needs before/after screenshots
-  (Playwright, desktop and phone width) on that Linear evidence comment before
-  the PR is opened. GitHub does not always accept images, so Linear is the
-  record; the PR only links to the comment.
+  (Playwright, desktop and phone width) in that review HTML, embedded as
+  `data:` images.
 - Feature PRs do not edit `CHANGELOG.md`. Releases require an explicit request;
   `prepare-release` creates the Linear plan and readiness tasks;
   `create-release` rechecks them and opens the version/changelog PR. The legacy
@@ -142,5 +195,7 @@ write the minimal code that makes it pass, then clean up with the suite green.
 “Example” means the public example pages at `/examples/`, built from
 `examples/gallery/` and `examples/validation/`; read `examples/gallery/README.md`.
 Edit generators and regenerate outputs, then check the pages and app.
-Models must be buildable through the app. Do not hand-edit generated VTU/JSON,
-add Abaqus inputs/readers, or publish unvalidated examples without being asked.
+Models must be buildable through the app. A file too large for git goes in the
+pinned Hugging Face dataset (`examples/README.md`). Do not hand-edit generated
+VTU/JSON, add Abaqus inputs/readers, or publish unvalidated examples without
+being asked.

@@ -38,6 +38,7 @@ interface TieGroup {
   searchDistance: number;
 }
 interface SolvePayload {
+  kind: "volume";
   nodes: Node[];
   elements: Element[];
   materials: unknown[];
@@ -46,7 +47,7 @@ interface SolvePayload {
   loads: unknown[];
   surfaceLoads: unknown[];
   tieGroups: TieGroup[];
-  solverMethod: "amg" | "gauss-seidel";
+  solverMethod: "incomplete-cholesky";
 }
 
 // Splitting a hex cell into 6 tets (Kuhn), the same decomposition the builder
@@ -138,6 +139,7 @@ function payloadFor(
   extraNodes: Node[] = [],
 ): SolvePayload {
   return {
+    kind: "volume",
     nodes: [...model.nodes, ...extraNodes],
     elements: model.elements,
     materials: [
@@ -160,7 +162,8 @@ function payloadFor(
     loads: [],
     surfaceLoads: [],
     tieGroups: [tie],
-    solverMethod: "gauss-seidel",
+    // The mixed shell/solid solve runs incomplete Cholesky.
+    solverMethod: "incomplete-cholesky",
   };
 }
 
@@ -278,4 +281,45 @@ test("a tie onto a surface too sparse to distribute onto is refused", async ({
 
   expect(message).toContain('Tie "Wrong faces" coupled no nodes');
   expect(message).toContain("three partners a distributing coupling needs");
+});
+
+// A tie that can tie nothing is refused before any route builds it, with
+// the reason (KOF-627): the same face picked as both surfaces, or Surface B
+// left empty on a face of one body, which has no interface to split.
+test("a tie with the same face as both surfaces is refused by name", async ({
+  page,
+}) => {
+  const model = assembly([0, SIDE + GAP]);
+  const message = await solveError(
+    page,
+    payloadFor(model, {
+      name: "Same face",
+      facesA: [{ nodeIds: model.faceAt(SIDE) }],
+      facesB: [{ nodeIds: model.faceAt(SIDE) }],
+      extent: "full",
+      searchDistance: 0,
+    }),
+  );
+  expect(message).toContain(
+    'Tie "Same face" has the same faces as Surface A and Surface B, so it ties nothing. Pick Surface B on the other body.',
+  );
+});
+
+test("a tie with Surface B empty on a face of one body is refused by name", async ({
+  page,
+}) => {
+  const model = assembly([0, SIDE + GAP]);
+  const message = await solveError(
+    page,
+    payloadFor(model, {
+      name: "Removed interface",
+      facesA: [{ nodeIds: model.faceAt(SIDE) }],
+      facesB: [],
+      extent: "full",
+      searchDistance: 0,
+    }),
+  );
+  expect(message).toContain(
+    'Tie "Removed interface" has Surface B empty, so it splits Surface A between the two bodies that meet on it, but Surface A lies on one body only. Pick Surface B on the other body.',
+  );
 });

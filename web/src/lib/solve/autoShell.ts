@@ -4,40 +4,58 @@
 // Auto-shell: a body the user marked "Shell" has its thin walls idealised to a
 // mid-surface shell mesh. At mesh time this produces the stored mixed CTRIA3 +
 // CTETRA model; at solve time (an all-tet model whose Shell body was not yet
-// idealised) it builds the coupled or pure-shell engine inputs and maps the
+// idealised) it builds the coupled or pure-shell solve inputs and maps the
 // result back onto the original mesh. The mid-surface extraction itself lives
 // in shellize.ts.
 
+import {
+  concatTensors,
+  cornerCount,
+  mapSurfaces,
+  type ElementStress,
+} from "../stressFields.js";
 import type {
   Element,
   Node,
   Property,
-  SolvePayload,
+  SurfaceLoad,
+  VolumeSolveModel,
 } from "../../workers/solverTypes.js";
 import type { ShellMesh } from "./contracts.js";
-import { coupledMaterials } from "../coupledMaterials.js";
+import { coupledDomainMaterials } from "../coupledMaterials.js";
+import { requireShellBodyMaterial, shellSections } from "../shellSections.js";
 import { buildReferenceCouplings, referencePointIds } from "../coupling.js";
 import {
   extractThinWallShells,
+  shellThinWallRule,
   shellBodyTets,
   buildCoupledModel,
   buildShellTransitionModel,
   dropCouplingsOnFixedNodes,
-  shellNodeLocator,
   isShellPoolIndex,
   concatCouplings,
   type CoupledModel,
   type ShellizeMesh,
   type ShellExtraction,
+  type Vec3,
 } from "../shellize.js";
 import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
-import { shellTieRefusal } from "./refusals.js";
+import { tr } from "../../i18n/useLocale.js";
+import { refusalMessages } from "../../i18n/messages/refusals.js";
+import {
+  ModelRefusal,
+  SHELL_MODEL_ORDER,
+  shellTieRefusal,
+} from "./refusals.js";
+import { supportOwners, type SupportOwners } from "./reactions.js";
+import { curvedWallPressures } from "./wallPressure.js";
 import {
   coupledFixedDofs,
   coupledLoads,
   coupledToShellDirichlet,
   coupledToShellPointLoads,
   solidFacesOutward,
+  type ShellDirichlet,
 } from "./bcs.js";
 import {
   coupledTies,
@@ -50,10 +68,12 @@ import {
   type SolveLog,
 } from "./coupled.js";
 import {
-  buildNearestVertexLocator,
+  mapToShellNodes,
   maxFacetStressPerNode,
+  meanFacetTensorPerNode,
   shellStressAtCentroid,
-  type NearestLocator,
+  shellTensorsAtCorners,
+  type ShellNodeMap,
 } from "./shellMapping.js";
 
 export interface SolveFields {
@@ -63,6 +83,25 @@ export interface SolveFields {
 
 // The bodies marked Shell that take part in the analysis. A suppressed body was
 // left out of the mesh, so its element type no longer applies.
+// A shell edge load takes the OPT membrane's drilling moments, computed on
+// the edge of its shell facets (KOF-575). The wall's solid edges reach the
+// idealised mid-surface only through their nearest nodes, so no mid-surface
+// edge stands for them, and an edge load there is refused.
+function refuseEdgeLoadsOnShell(
+  surfaceLoads: SurfaceLoad[] | undefined,
+  onShell: (nodeId: number) => boolean,
+): void {
+  for (const load of surfaceLoads ?? []) {
+    const onEdge = load.faces.some(
+      (face) => face.length === 2 && face.some(onShell),
+    );
+    if (!onEdge) continue;
+    if (load.name === undefined)
+      throw new Error("surface load: an edge load without a name");
+    throw new Error(tr(refusalMessages).edgeLoadOnIdealisedShell(load.name));
+  }
+}
+
 export function shellMarkedBodies(properties: Property[]): Property[] {
   return properties.filter(
     (p) => p.discretization === "shell" && !p.suppressed,
@@ -73,10 +112,9 @@ export function shellMarkedBodies(properties: Property[]): Property[] {
 // Marking a second would leave it solid behind the user's back — refuse instead.
 export function requireOneShellBody(shellBodyIds: Set<number>): void {
   if (shellBodyIds.size > 1)
-    throw new Error(
-      `Bodies ${[...shellBodyIds].join(", ")} are all marked "Shell", but one body per ` +
-        "model can be idealised as shells today. Keep one of them Shell and set the " +
-        "others to Solid.",
+    throw new ModelRefusal(
+      "several-shell-bodies",
+      tr(refusalMessages).severalShellBodies([...shellBodyIds].join(", ")),
     );
 }
 
@@ -114,17 +152,40 @@ export function buildShellizeMesh(
   return { V: verts, tet, body, surfTri, surfFace };
 }
 
+// Position of vertex `index` of the flat shellize mesh.
+function vertexOf(mesh: ShellizeMesh, index: number): Vec3 {
+  return [mesh.V[3 * index], mesh.V[3 * index + 1], mesh.V[3 * index + 2]];
+}
+
+// Append forces on local shell nodes to coupled-form (6·pool+dof) loads.
+function addShellForces(
+  loads: { load_dofs: number[]; load_vals: number[] },
+  forces: Map<number, Vec3>,
+  poolOfShellNode: (local: number) => number,
+): void {
+  for (const [local, force] of forces) {
+    const pool = poolOfShellNode(local);
+    for (let axis = 0; axis < 3; axis++) {
+      if (force[axis] === 0) continue;
+      loads.load_dofs.push(6 * pool + axis);
+      loads.load_vals.push(force[axis]);
+    }
+  }
+}
+
 // Extract the Shell body's thin walls, refusing loudly when the body carries
 // none — a Shell choice is never silently solved as solid.
 function extractShellsOrThrow(
   mesh: ShellizeMesh,
   shellBodyIds: Set<number>,
 ): ShellExtraction {
-  const shells = extractThinWallShells(mesh, { shellBodyIds });
+  const shells = extractThinWallShells(mesh, {
+    maxWall: shellThinWallRule().max_wall,
+    shellBodyIds,
+  });
   if (shells.shellBody < 0)
     throw new Error(
-      `Shell idealisation failed: body ${[...shellBodyIds].join(", ")} is marked "Shell" but no ` +
-        "thin walls were found in it. Switch it to Solid, or check that it is genuinely thin-walled.",
+      tr(refusalMessages).shellNoThinWalls([...shellBodyIds].join(", ")),
     );
   return shells;
 }
@@ -137,22 +198,26 @@ function requireMatchingSurface(
 ): void {
   if (surfaceFaceIds.length !== surfaceTriangles.length)
     throw new Error(
-      `The surface mesh is inconsistent: ${surfaceTriangles.length} surface triangles but ` +
-        `${surfaceFaceIds.length} face ids. Re-mesh the model.`,
+      tr(refusalMessages).surfaceInconsistent(
+        surfaceTriangles.length,
+        surfaceFaceIds.length,
+      ),
     );
 }
 
-// "Body 2 is" / "Bodies 2, 3 are" — the Shell bodies an error is about.
-function shellBodiesAre(shellBodyIds: Set<number>): string {
-  const ids = [...shellBodyIds].join(", ");
-  return shellBodyIds.size === 1 ? `Body ${ids} is` : `Bodies ${ids} are`;
+// 'Body 2 is marked "Shell"' — the Shell bodies an error is about.
+function shellBodiesMarked(shellBodyIds: Set<number>): string {
+  return tr(refusalMessages).shellBodiesMarked(
+    [...shellBodyIds].join(", "),
+    shellBodyIds.size,
+  );
 }
 
 // The all-tet model with the surface mesh the solve-time idealisation needs.
 // A Shell body is never solved as solid, so a model the idealisation cannot
 // take is refused with the reason (KOF-352).
 function tetShellizeInput(
-  payload: SolvePayload,
+  payload: VolumeSolveModel,
   shellBodyIds: Set<number>,
 ): {
   tetElements: Element[];
@@ -160,21 +225,14 @@ function tetShellizeInput(
   surfaceFaceIds: number[];
 } {
   const { elements, surfaceTriangles, surfaceFaceIds } = payload;
-  const marked = `${shellBodiesAre(shellBodyIds)} marked "Shell"`;
+  const marked = shellBodiesMarked(shellBodyIds);
   if (!surfaceTriangles || !surfaceFaceIds || surfaceTriangles.length === 0)
-    throw new Error(
-      `${marked}, but the model has no surface mesh to find thin walls in. ` +
-        "Re-mesh the model, or set the body to Solid.",
-    );
+    throw new Error(tr(refusalMessages).shellNoSurfaceMesh(marked));
   requireMatchingSurface(surfaceTriangles, surfaceFaceIds);
   const tetElements = elements.filter((e) => e.type === "CTETRA");
   const others = elements.length - tetElements.length;
   if (others > 0)
-    throw new Error(
-      `${marked}, but the mesh has ${others} hexahedral element(s), and shell ` +
-        "idealisation works on tetrahedral meshes only. Mesh with tetrahedra, or set " +
-        "the body to Solid.",
-    );
+    throw new Error(tr(refusalMessages).shellHexMesh(marked, others));
   return { tetElements, surfaceTriangles, surfaceFaceIds };
 }
 
@@ -214,6 +272,8 @@ export function buildMeshTimeShellModel(
   requireMatchingSurface(surfaceTriangles, surfaceFaceIds);
   const tetElements = elements.filter((e) => e.type === "CTETRA");
   if (tetElements.length !== elements.length) return null;
+  const [shellBodyId] = shellBodyIds;
+  requireShellBodyMaterial(properties, shellBodyId);
 
   const vid = buildVertexIndexer(nodes);
   const mesh = buildShellizeMesh(
@@ -231,6 +291,10 @@ export function buildMeshTimeShellModel(
     extractShellsOrThrow(mesh, shellBodyIds),
   );
   const { model, shells } = transition;
+  if (shells.shellBody !== shellBodyId)
+    throw new Error(
+      `mesh-time shell: body ${shellBodyId} was marked "Shell" but the idealisation returned body ${shells.shellBody}`,
+    );
 
   // Nodes: the coupled pool (solid nodes first, then the shell mid-surface nodes).
   const poolNodes: Node[] = [];
@@ -242,31 +306,14 @@ export function buildMeshTimeShellModel(
       z: model.pool[3 * i + 2],
     });
 
-  // Properties: the CAD bodies keep their own ids (materials stay assigned); one
-  // PSHELL per distinct wall thickness, inheriting the shelled body's material.
-  // The PSHELLs of an earlier mesh are dropped first — they describe walls that
-  // no longer exist, and carrying them over made every re-mesh append another
-  // dead body to the list.
-  const cadBodies = properties.filter((p) => p.sourceBodyId === undefined);
-  const nextId = cadBodies.reduce((mx, p) => Math.max(mx, p.id), 0) + 1;
-  const shellProp = cadBodies.find((p) => p.id === shells.shellBody);
-  const shellMaterialId = shellProp ? shellProp.materialId : 1;
-  const thkKey = (t: number) => Number(t.toFixed(6));
-  const propOfThk = new Map<number, number>();
-  const outProperties: Property[] = cadBodies.map((p) => ({ ...p }));
-  for (const t of model.thicknesses) {
-    const key = thkKey(t);
-    if (propOfThk.has(key)) continue;
-    const pid = nextId + propOfThk.size;
-    propOfThk.set(key, pid);
-    outProperties.push({
-      id: pid,
-      materialId: shellMaterialId,
-      thickness: key,
-      discretization: "shell",
-      sourceBodyId: shells.shellBody,
-    });
-  }
+  // Properties: one PSHELL per distinct wall thickness (lib/shellSections).
+  const sections = shellSections(
+    properties,
+    model.thicknesses.map((thickness) => ({
+      body: shells.shellBody,
+      thickness,
+    })),
+  );
 
   // Elements: retained solid tets (their body's property) then the shell facets
   // (their thickness's PSHELL).
@@ -284,11 +331,7 @@ export function buildMeshTimeShellModel(
       propertyId: model.tetBody[e],
     });
   for (let t = 0; t < model.triangles.length / 3; t++) {
-    const pid = propOfThk.get(thkKey(model.thicknesses[t]));
-    if (pid === undefined)
-      throw new Error(
-        `mesh-time shell: facet ${t} has thickness ${model.thicknesses[t]} with no PSHELL property`,
-      );
+    const pid = sections.propertyOf(shells.shellBody, model.thicknesses[t]);
     outElements.push({
       id: outElements.length,
       type: "CTRIA3",
@@ -317,21 +360,18 @@ export function buildMeshTimeShellModel(
       transition.mesh.surfFace,
     );
 
-  const thkList = [...propOfThk.keys()]
-    .sort((a, b) => a - b)
-    .map((t) => `${t} mm`)
-    .join(", ");
+  const thkList = sections.thicknesses.map((t) => `${t} mm`).join(", ");
   log(
     `[auto-shell] body ${shells.shellBody}: ${shells.walls.length} thin walls → ` +
       `${model.shellPool.length} shell nodes, ${model.triangles.length / 3} facets ` +
-      `(${propOfThk.size} thickness section(s): ${thkList}), ` +
+      `(${sections.thicknesses.length} thickness section(s): ${thkList}), ` +
       `${model.tets.length / 4} solid tets retained, ${model.coupling.ref.length} couplings`,
   );
 
   return {
     nodes: poolNodes,
     elements: outElements,
-    properties: outProperties,
+    properties: sections.properties,
     surfaceTriangles: poolSurfTris,
     surfaceFaceIds: poolSurfFaces,
   };
@@ -377,21 +417,19 @@ export function rebuildPoolSurface(
 // ── Solve-time auto-shell coupled to the solid bodies (→ Rust mixed solve) ────
 
 // Map pool displacements onto every original store node: solid nodes directly,
-// the shelled body's nodes from their nearest mid-surface node.
+// the shelled body's nodes from their nearest mid-surface node (`shellNodes`
+// gives its pool index).
 export function mapCoupledDisplacements(
   rd: Float64Array,
   nodes: Node[],
   model: CoupledModel,
-  nearestShell: NearestLocator,
+  shellNodes: ShellNodeMap,
 ): Float64Array {
   const displacements = new Float64Array(3 * nodes.length);
   for (let i = 0; i < nodes.length; i++) {
     const rp = model.refPool.get(i);
     const sp = rp !== undefined ? rp : model.solidPool.get(i);
-    const pi =
-      sp !== undefined
-        ? sp
-        : nearestShell([nodes[i].x, nodes[i].y, nodes[i].z]);
+    const pi = sp !== undefined ? sp : shellNodes.ofNode(nodes[i].id);
     displacements[3 * i] = rd[3 * pi];
     displacements[3 * i + 1] = rd[3 * pi + 1];
     displacements[3 * i + 2] = rd[3 * pi + 2];
@@ -410,15 +448,13 @@ export function mapCoupledDisplacements(
 export function mapCoupledVonMises(
   vmTets: Float64Array,
   vmTris: Float64Array,
-  nodes: Node[],
   elements: Element[],
   model: CoupledModel,
-  nearestShell: NearestLocator,
+  shellNodes: ShellNodeMap,
   shellBody: number,
   wallTets: Set<number>,
 ): Float64Array {
   const vmByShellNode = maxFacetStressPerNode(model.triangles, vmTris);
-  const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const vonMises = new Float64Array(elements.length);
   let solidIdx = 0;
   for (let e = 0; e < elements.length; e++) {
@@ -429,8 +465,7 @@ export function mapCoupledVonMises(
     } else {
       vonMises[e] = shellStressAtCentroid(
         elements[e],
-        nodeById,
-        nearestShell,
+        shellNodes.ofElement(elements[e]),
         vmByShellNode,
         "stress mapping",
       );
@@ -439,23 +474,125 @@ export function mapCoupledVonMises(
   return vonMises;
 }
 
+// The corner stress tensors of the coupled solve per original element, on
+// each surface: a solid tet takes its own, a wall tet of the shelled body at
+// each corner the mean tensor of the shell node nearest it, walked in the order
+// mapCoupledVonMises walks them.
+export function mapCoupledStress(
+  stressTets: Float64Array,
+  stressTris: ElementStress,
+  elements: Element[],
+  model: CoupledModel,
+  shellNodes: ShellNodeMap,
+  shellBody: number,
+  wallTets: Set<number>,
+): ElementStress {
+  return mapSurfaces((surface) => {
+    const byShellNode = meanFacetTensorPerNode(
+      model.triangles,
+      stressTris[surface],
+    );
+    const parts: Float64Array[] = [];
+    let solidAt = 0;
+    for (let e = 0; e < elements.length; e++) {
+      const size = 6 * cornerCount(elements[e]);
+      if (!(elements[e].propertyId === shellBody && wallTets.has(e))) {
+        if (solidAt + size > stressTets.length)
+          throw new Error(
+            "stress mapping: the solve returned too few solid corner tensors",
+          );
+        parts.push(stressTets.subarray(solidAt, solidAt + size));
+        solidAt += size;
+      } else
+        parts.push(
+          shellTensorsAtCorners(
+            elements[e],
+            shellNodes.ofNode,
+            byShellNode,
+            "stress mapping",
+          ),
+        );
+    }
+    return concatTensors(parts);
+  });
+}
+
 // The coupled-assembler inputs of an auto-shell model, plus the mapping of the
-// engine's pool result back onto the original store mesh.
+// pool result back onto the original store mesh.
 export interface AutoCoupledSolve {
   mesh: {
     vertices: Float64Array;
     tets: Int32Array;
     triangles: Int32Array;
     thicknesses: Float64Array;
+    // 1-based indices into `mat.solid` per tet and `mat.shell` per facet.
+    attributes: Int32Array;
+    shell_attributes: Int32Array;
   };
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
   matJson: string;
+  elementOrder: typeof SHELL_MODEL_ORDER;
+  // The body (property id) of each pool tet and shell facet, and the pool
+  // nodes that carry rotations (shell nodes, reference points): what the
+  // rigid-body check reads (lib/solve/rigidBody.ts).
+  tetBodies: number[];
+  triangleBodies: number[];
+  rotationalPool: number[];
+  // Which support holds each pool DOF, through the same mapping as the BCs.
+  supports: SupportOwners;
   mapResult: (result: {
     displacements: Float64Array;
     von_mises_tets: Float64Array;
     von_mises_tris: Float64Array;
   }) => SolveFields;
+  // The stress tensors per original element; apart from mapResult because the
+  // stored reference results (web/tests/fixtures/engine-solves) carry no
+  // tensors.
+  mapStress: (result: {
+    stress_tets: Float64Array;
+    stress_tris: ElementStress;
+  }) => ElementStress;
+}
+
+// The pool index of the mid-surface node nearest each node and wall element
+// the coupled path moves onto the shell: a node that no solid tet or
+// reference point pools (where a support, load or displacement goes), and
+// each wall element of the shelled body with its corners (where its stress
+// comes from). One call into the Rust locator maps them all.
+function coupledShellNodes(
+  nodes: Node[],
+  elements: Element[],
+  model: CoupledModel,
+  shells: ShellExtraction,
+  wallTets: Set<number>,
+): ShellNodeMap {
+  const wallElements = elements.filter(
+    (element, e) => element.propertyId === shells.shellBody && wallTets.has(e),
+  );
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const mapped = new Set<number>();
+  nodes.forEach((node, i) => {
+    if (!model.refPool.has(i) && !model.solidPool.has(i)) mapped.add(node.id);
+  });
+  for (const element of wallElements)
+    for (const nodeId of element.nodeIds) mapped.add(nodeId);
+  const local = mapToShellNodes(
+    { vertices: shells.shellVerts, triangles: shells.shellTris },
+    nodes.filter((node) => mapped.has(node.id)),
+    wallElements,
+    nodeById,
+  );
+  const toPool = (shellNode: number): number => {
+    const pool = model.shellPool[shellNode];
+    if (pool === undefined)
+      throw new Error(`auto-shell: shell node ${shellNode} has no pool node`);
+    return pool;
+  };
+  return {
+    ofNode: (nodeId) => toPool(local.ofNode(nodeId)),
+    ofElement: (element) => toPool(local.ofElement(element)),
+  };
 }
 
 // Build the coupled solve of an all-tet multibody model whose Shell body is
@@ -465,7 +602,7 @@ export interface AutoCoupledSolve {
 // idealised (tetShellizeInput) or a body is marked Shell but carries no
 // detectable thin wall.
 export function prepareAutoCoupledSolve(
-  payload: SolvePayload,
+  payload: VolumeSolveModel,
   shellBodyIds: Set<number>,
   log: SolveLog,
 ): AutoCoupledSolve | null {
@@ -513,18 +650,20 @@ export function prepareAutoCoupledSolve(
   reportTieCouplings(model.tieReports, log);
   if (model.coupling.ref.length === 0 && couplings.length === 0) return null; // shell doesn't couple to the solid
 
-  const nearestShell = shellNodeLocator(model);
+  const shellNodes = coupledShellNodes(
+    nodes,
+    elements,
+    model,
+    shells,
+    wallTets,
+  );
   const poolOf = (nodeId: number): number => {
     const vi = vid(nodeId, "coupled bc");
     const rp = model.refPool.get(vi);
     if (rp !== undefined) return rp;
     const sp = model.solidPool.get(vi);
     if (sp !== undefined) return sp;
-    return nearestShell([
-      mesh.V[3 * vi],
-      mesh.V[3 * vi + 1],
-      mesh.V[3 * vi + 2],
-    ]);
+    return shellNodes.ofNode(nodeId);
   };
   const refPoolIndices = new Set(model.refPool.values());
   const isRefPoint = (pi: number) => refPoolIndices.has(pi);
@@ -536,12 +675,13 @@ export function prepareAutoCoupledSolve(
     isRefPoint,
   );
   // A clamped or DRIVEN shell rim can sit next to the retained base solid; the
-  // proximity detector would otherwise couple the very nodes the user constrained
-  // (the engine refuses a constrained coupling-dependent node, #377/KOF-210). The
-  // BC wins, for a prescribed displacement exactly as for a clamp.
-  // The declared surface-to-point couplings ride on the same pool mapping as the
-  // BCs: a coupled node whose thin wall was idealised away resolves to the
-  // mid-surface node that replaced it, which is where its stiffness now lives.
+  // proximity detector would otherwise couple the very nodes the user
+  // constrained (a constrained coupling-dependent node has two constraints on
+  // one DOF, which the solve refuses, #377/KOF-210). The BC wins, for a
+  // prescribed displacement exactly as for a clamp. The declared
+  // surface-to-point couplings ride on the same pool mapping as the BCs: a
+  // coupled node whose thin wall was idealised away resolves to the mid-surface
+  // node that replaced it, which is where its stiffness now lives.
   const coupling = concatCouplings(
     dropCouplingsOnFixedNodes(model.coupling, [
       ...dirichlet.fixed_dofs,
@@ -550,35 +690,61 @@ export function prepareAutoCoupledSolve(
     buildReferenceCouplings(couplings, (nodeId) => poolOf(nodeId)),
   );
   // Faces wound outward from their tets, so a pressure pushes into the body.
+  // Shell nodes and reference points carry rotations, and take a nodal moment.
+  // A pressure on a whole face of a curved wall loads the wall's facets.
+  const pressures = curvedWallPressures(
+    solidFacesOutward(surfaceLoads, elements, nodes, vid),
+    shells,
+    { triangles: input.surfaceTriangles, faceIds: input.surfaceFaceIds },
+    (nodeId) => vertexOf(mesh, vid(nodeId, "surface load face")),
+  );
+  refuseEdgeLoadsOnShell(pressures.remaining, (nodeId) =>
+    isShellPoolIndex(model, poolOf(nodeId)),
+  );
   const nodalLoads = coupledLoads(
     loads,
-    solidFacesOutward(surfaceLoads, elements, nodes, vid),
+    pressures.remaining,
     poolOf,
-    isRefPoint,
+    (pi) => isShellPoolIndex(model, pi) || isRefPoint(pi),
     nodes,
     vid,
+    [],
   );
-
-  // Solid bodies that actually contribute solid tets to the pool: the other
-  // bodies plus the shelled body when its thick base survived (only its thin walls
-  // became shells). A body that is ENTIRELY shelled contributes none, so it is not
-  // part of the solid domain and its material must not be validated as such — the
-  // wall-tet set (tet indices in tetElements order) tells them apart. They are
-  // assembled with the single `solid` (E, ν); coupledMaterials rejects the case
-  // where the solid domain spans more than one material (issue #376).
-  const solidBodyIds = [
-    ...new Set(
-      tetElements
-        .filter((_el, idx) => !wallTets.has(idx))
-        .map((el) => el.propertyId),
-    ),
-  ];
+  addShellForces(nodalLoads, pressures.shellForces, (local) => {
+    const pool = model.shellPool[local];
+    if (pool === undefined)
+      throw new Error(`auto-shell: shell node ${local} has no pool node`);
+    return pool;
+  });
 
   log(
     `[auto-shell] body ${shells.shellBody}: ${shells.walls.length} thin walls → ${model.shellPool.length} shell nodes, ${model.tets.length / 4} solid tets, ${coupling.ref.length} couplings`,
   );
-  const matJson = JSON.stringify(
-    coupledMaterials(materials, properties, shells.shellBody, solidBodyIds),
+  // buildCoupledModel keeps every tet but the shelled body's wall tets, in
+  // order, and every facet is the shelled body's. A body that is entirely
+  // shelled contributes no tet, so its material is not part of the solid
+  // domain.
+  const tetBodies = tetElements
+    .filter(
+      (el, idx) => !(el.propertyId === shells.shellBody && wallTets.has(idx)),
+    )
+    .map((el) => el.propertyId);
+  const triangleBodies = Array.from(
+    { length: model.triangles.length / 3 },
+    () => shells.shellBody,
+  );
+  const { mat, solidAttributes, shellAttributes } = coupledDomainMaterials(
+    materials,
+    properties,
+    {
+      bodies: tetBodies,
+      describe: (index) => `auto-shell: solid tet ${index}`,
+    },
+    {
+      bodies: triangleBodies,
+      describe: (index) => `auto-shell: shell facet ${index}`,
+    },
+    "auto-shell",
   );
 
   return {
@@ -587,56 +753,82 @@ export function prepareAutoCoupledSolve(
       tets: Int32Array.from(model.tets),
       triangles: Int32Array.from(model.triangles),
       thicknesses: Float64Array.from(model.thicknesses),
+      attributes: Int32Array.from(solidAttributes),
+      shell_attributes: Int32Array.from(shellAttributes),
     },
     coupling: engineCoupling(coupling),
     bcs: engineCoupledBcs(dirichlet, nodalLoads),
-    matJson,
+    matJson: JSON.stringify(mat),
+    // routeSolve refuses any other order on a model with a Shell body.
+    elementOrder: SHELL_MODEL_ORDER,
+    tetBodies,
+    triangleBodies,
+    rotationalPool: [...model.shellPool, ...refPoolIndices],
+    supports: supportOwners(constraints, model.pool.length / 3, poolOf),
     mapResult: (result) => ({
       displacements: mapCoupledDisplacements(
         result.displacements,
         nodes,
         model,
-        nearestShell,
+        shellNodes,
       ),
       vonMises: mapCoupledVonMises(
         result.von_mises_tets,
         result.von_mises_tris,
-        nodes,
         elements,
         model,
-        nearestShell,
+        shellNodes,
         shells.shellBody,
         wallTets,
       ),
     }),
+    mapStress: (result) =>
+      mapCoupledStress(
+        result.stress_tets,
+        result.stress_tris,
+        elements,
+        model,
+        shellNodes,
+        shells.shellBody,
+        wallTets,
+      ),
   };
 }
 
-// ── Solve-time pure auto-shell (thin single body / all-shell → solve_shell) ───
+// ── Solve-time pure auto-shell (thin single body / all-shell → shell solve) ──
 
 export interface PureShellSolve {
   mesh: ShellMesh & { thicknesses: Float64Array };
   matJson: string;
   bcsJson: string;
+  // The idealised body and the essential BCs of bcsJson, for the rigid-body
+  // check (lib/solve/rigidBody.ts), which must see the shell that is solved.
+  shellBody: number;
+  dirichlet: ShellDirichlet;
+  // Which support holds each mid-surface DOF, through the same mapping as
+  // the BCs.
+  supports: SupportOwners;
   mapResult: (result: {
     displacements: Float64Array;
     von_mises: Float64Array;
   }) => SolveFields;
+  // The stress tensors per original element, as for AutoCoupledSolve.
+  mapStress: (result: { stress: ElementStress }) => ElementStress;
 }
 
 // A thin single body (or an assembly where EVERY body is marked Shell) has no
 // solid domain to couple to, so prepareAutoCoupledSolve bails. Idealise its
 // thin walls to a mid-surface shell mesh and solve it directly with the
-// engine's Kirchhoff shell solver — the auto counterpart of the explicit
-// CTRIA3 shell path. BCs, loads and results map onto the collapsed mid-surface
-// by nearest node, exactly as the coupled path maps the shelled body. Throws
-// when a solid body is present (prepareAutoCoupledSolve takes those, so the
-// Shell body touches none of them), when the model cannot be idealised, when
-// a body is marked Shell but carries no detectable thin wall — so the choice
-// is never silently ignored — and when the model has a tie, which the shell
-// solver cannot apply.
+// Kirchhoff shell solve — the auto counterpart of the explicit CTRIA3 shell
+// path. BCs, loads and results map onto the collapsed mid-surface by nearest
+// node, exactly as the coupled path maps the shelled body. Throws when a solid
+// body is present (prepareAutoCoupledSolve takes those, so the Shell body
+// touches none of them), when the model cannot be idealised, when a body is
+// marked Shell but carries no detectable thin wall — so the choice is never
+// silently ignored — and when the model has a tie, which the shell solver
+// cannot apply.
 export function preparePureShellSolve(
-  payload: SolvePayload,
+  payload: VolumeSolveModel,
   shellBodyIds: Set<number>,
   log: SolveLog,
 ): PureShellSolve {
@@ -656,10 +848,10 @@ export function preparePureShellSolve(
   ];
   if (solidBodies.length > 0)
     throw new Error(
-      `${shellBodiesAre(shellBodyIds)} marked "Shell", but the shell touches no solid ` +
-        `body, so it cannot be coupled to body ${solidBodies.join(", ")}, and a pure ` +
-        "shell solve would leave the solid bodies out. Tie the Shell body to a solid " +
-        "body, or set it to Solid.",
+      tr(refusalMessages).shellTouchesNoSolid(
+        shellBodiesMarked(shellBodyIds),
+        solidBodies.join(", "),
+      ),
     );
   // The shell solver applies no tie; refuse it by name rather than drop it.
   const tieRefusal = shellTieRefusal(payload.tieGroups);
@@ -685,15 +877,14 @@ export function preparePureShellSolve(
       `pure shell: property ${prop.id} references material ${prop.materialId}, which does not exist`,
     );
 
-  const nearestShell = buildNearestVertexLocator(shells.shellVerts);
-  const shellOf = (nodeId: number): number => {
-    const vi = vid(nodeId, "pure shell bc");
-    return nearestShell([
-      mesh.V[3 * vi],
-      mesh.V[3 * vi + 1],
-      mesh.V[3 * vi + 2],
-    ]);
-  };
+  // Every node and element of the model is the shell's, so all of them map
+  // onto the mid-surface, in one call into the Rust locator.
+  const shellNodes = mapToShellNodes(
+    { vertices: shells.shellVerts, triangles: shells.shellTris },
+    nodes,
+    elements,
+    new Map(nodes.map((nd) => [nd.id, nd])),
+  );
 
   // Reuse the coupled BC/load mapping (work-equivalent loads, 6·node+dof), then
   // fold it into the shell solver's fixed_vertices/fixed_dofs/point_loads form.
@@ -702,18 +893,37 @@ export function preparePureShellSolve(
   // because only the coupled assembler applies one.
   const noReferencePoints: (poolIndex: number) => boolean = () => false;
   const dirichlet = coupledToShellDirichlet(
-    coupledFixedDofs(constraints, shellOf, () => true, noReferencePoints),
+    coupledFixedDofs(
+      constraints,
+      shellNodes.ofNode,
+      () => true,
+      noReferencePoints,
+    ),
   );
   // Faces wound outward from their tets, so a pressure pushes into the body.
-  const { load_dofs, load_vals } = coupledLoads(
-    loads,
+  // Every node is a shell node, so every node takes a nodal moment.
+  // A pressure on a whole face of a curved wall loads the wall's facets.
+  const pressures = curvedWallPressures(
     solidFacesOutward(payload.surfaceLoads, elements, nodes, vid),
-    shellOf,
-    noReferencePoints,
+    shells,
+    { triangles: input.surfaceTriangles, faceIds: input.surfaceFaceIds },
+    (nodeId) => vertexOf(mesh, vid(nodeId, "surface load face")),
+  );
+  refuseEdgeLoadsOnShell(pressures.remaining, () => true);
+  const nodalLoads = coupledLoads(
+    loads,
+    pressures.remaining,
+    shellNodes.ofNode,
+    () => true,
     nodes,
     vid,
+    [],
   );
-  const point_loads = coupledToShellPointLoads(load_dofs, load_vals);
+  addShellForces(nodalLoads, pressures.shellForces, (local) => local);
+  const point_loads = coupledToShellPointLoads(
+    nodalLoads.load_dofs,
+    nodalLoads.load_vals,
+  );
 
   log(
     `[auto-shell] body ${shells.shellBody}: ${shells.walls.length} thin walls → ${shells.shellVerts.length / 3} shell nodes, ${shells.shellTris.length / 3} facets (pure shell, no solid to couple)`,
@@ -730,13 +940,20 @@ export function preparePureShellSolve(
       poisson_ratio: mat.poisson,
     }),
     bcsJson: JSON.stringify({ ...dirichlet, point_loads }),
+    shellBody: shells.shellBody,
+    dirichlet,
+    supports: supportOwners(
+      constraints,
+      shells.shellVerts.length / 3,
+      shellNodes.ofNode,
+    ),
     mapResult: (result) => {
       // Displacements: every store node takes its nearest mid-surface node's
       // three translations (the mid-surface is offset ~t/2 from the original
       // solid faces).
       const displacements = new Float64Array(3 * nodes.length);
       for (let i = 0; i < nodes.length; i++) {
-        const si = nearestShell([nodes[i].x, nodes[i].y, nodes[i].z]);
+        const si = shellNodes.ofNode(nodes[i].id);
         displacements[3 * i] = result.displacements[3 * si];
         displacements[3 * i + 1] = result.displacements[3 * si + 1];
         displacements[3 * i + 2] = result.displacements[3 * si + 2];
@@ -748,18 +965,33 @@ export function preparePureShellSolve(
         shells.shellTris,
         result.von_mises,
       );
-      const nodeById = new Map(nodes.map((nd) => [nd.id, nd]));
       const vonMises = new Float64Array(elements.length);
       for (let e = 0; e < elements.length; e++)
         vonMises[e] = shellStressAtCentroid(
           elements[e],
-          nodeById,
-          nearestShell,
+          shellNodes.ofElement(elements[e]),
           vmByShellNode,
           "pure shell stress mapping",
         );
       return { displacements, vonMises };
     },
+    mapStress: (result) =>
+      mapSurfaces((surface) => {
+        const byShellNode = meanFacetTensorPerNode(
+          shells.shellTris,
+          result.stress[surface],
+        );
+        return concatTensors(
+          elements.map((element) =>
+            shellTensorsAtCorners(
+              element,
+              shellNodes.ofNode,
+              byShellNode,
+              "pure shell stress mapping",
+            ),
+          ),
+        );
+      }),
   };
 }
 
@@ -774,7 +1006,7 @@ export type AutoShellSolve =
 // the body and the reason when neither applies — a Shell body is never solved
 // as solid (KOF-352).
 export function prepareAutoShellSolve(
-  payload: SolvePayload,
+  payload: VolumeSolveModel,
   shellBodyIds: Set<number>,
   log: SolveLog,
 ): AutoShellSolve {

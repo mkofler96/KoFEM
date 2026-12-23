@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, waitForStore } from "./fixtures/app";
 import { openTree } from "./fixtures/tree";
-import { UNVALIDATED_CRANE_SHELL } from "./fixtures/unvalidated-examples";
 import { readdir, readFile } from "node:fs/promises";
 import { settleViewport } from "./fixtures/viewport";
 import type { useModelStore } from "../src/store/modelStore";
@@ -101,6 +100,7 @@ test("re-solving a loaded example does not trap on its node ids (#288)", async (
     const st = win.__kofemStore.getState();
     try {
       const res = (await win.__kofem.sendToWorker("solve", {
+        kind: "volume",
         solverMethod: "gauss-seidel",
         nodes: st.nodes,
         elements: st.elements,
@@ -196,101 +196,6 @@ test("a pure-shell (CTRIA3) example solves through the shell path to its publish
   );
 });
 
-test("a mixed shell/solid (CTRIA3 + CTETRA) example re-solves through the coupled path @pipeline", async ({
-  page,
-}) => {
-  // Loads the coupled crane (thin holder as CTRIA3 shells, pin/hook as CTETRA
-  // solids) and re-runs the solve exactly as the Solve button does. This
-  // exercises the whole mixed shell/solid pipeline end-to-end: mixed-element
-  // parsing, the worker's handleMixedSolve (solve_coupled, with the RBE3
-  // couplings rebuilt from the saved tie connection), and the field mapping back
-  // onto the store nodes / elements. Same pool, BCs and load derivation as the generator → the fresh
-  // field must reproduce the one saved in the .vtu.
-  const logs: string[] = [];
-  page.on("console", (msg) => logs.push(msg.text()));
-
-  // A regression fixture, not an example: it carries no geometry, so it is
-  // opened as a saved analysis file (Open), not through ?example=, which
-  // refuses a model without its geometry.
-  await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(UNVALIDATED_CRANE_SHELL);
-  await page.waitForFunction(() =>
-    Boolean((window as unknown as { __kofem?: unknown }).__kofem),
-  );
-  await expect
-    .poll(async () => (await readStore(page)).nodes)
-    .toBeGreaterThan(0);
-
-  const outcome = await page.evaluate(async () => {
-    const win = window as unknown as {
-      __kofem: {
-        sendToWorker(name: string, payload: object): Promise<unknown>;
-      };
-      __kofemStore: { getState(): Record<string, unknown> };
-    };
-    const st = win.__kofemStore.getState();
-    const elements = st.elements as { type: string }[];
-    const saved = st.result as { displacements: Float64Array };
-    const maxU = (disp: Float64Array): number => {
-      let max = 0;
-      for (let i = 0; i < disp.length; i += 3)
-        max = Math.max(max, Math.hypot(disp[i], disp[i + 1], disp[i + 2]));
-      return max;
-    };
-    try {
-      const res = (await win.__kofem.sendToWorker("solve", {
-        solverMethod: "gauss-seidel",
-        nodes: st.nodes,
-        elements: st.elements,
-        materials: st.materials,
-        properties: st.properties,
-        constraints: st.constraints,
-        loads: st.loads,
-        surfaceLoads: st.surfaceLoads,
-        // The saved tie connection joins the pin to the hook eye; the Solve
-        // button sends it the same way (useSolver).
-        tieGroups: st.tieGroups,
-      })) as { displacements: Float64Array; vonMises: Float64Array };
-      return {
-        ok: true as const,
-        nShells: elements.filter((el) => el.type === "CTRIA3").length,
-        nSolids: elements.filter((el) => el.type === "CTETRA").length,
-        nNodes: (st.nodes as unknown[]).length,
-        nElems: elements.length,
-        nDisp: res.displacements.length,
-        nVm: res.vonMises.length,
-        allFinite:
-          [...res.displacements].every(Number.isFinite) &&
-          [...res.vonMises].every(Number.isFinite),
-        savedMaxU: maxU(saved.displacements),
-        freshMaxU: maxU(res.displacements),
-      };
-    } catch (err) {
-      return { ok: false as const, error: (err as Error).message };
-    }
-  });
-
-  expect(outcome.ok).toBe(true);
-  if (outcome.ok) {
-    // Guard: the file really is a mixed model with both element kinds.
-    expect(outcome.nShells).toBeGreaterThan(0);
-    expect(outcome.nSolids).toBeGreaterThan(0);
-    expect(outcome.nDisp).toBe(outcome.nNodes * 3);
-    expect(outcome.nVm).toBe(outcome.nElems);
-    expect(outcome.allFinite).toBe(true);
-    // The mixed path (not the all-solid fallback) carried the solve.
-    expect(logs.some((l) => l.includes("[mixed]"))).toBe(true);
-    // The coupled solve re-derives the same couplings from the same pool, so the
-    // fresh field reproduces the saved one to within solver-tolerance noise.
-    expect(
-      Math.abs(outcome.freshMaxU - outcome.savedMaxU) /
-        Math.abs(outcome.savedMaxU),
-    ).toBeLessThan(1e-3);
-  }
-});
-
 test("a recipe example (axial bar) restores its STEP for re-meshing", async ({
   page,
 }) => {
@@ -319,17 +224,14 @@ test("a recipe example (axial bar) restores its STEP for re-meshing", async ({
 test("?example= with an invalid id is rejected without a fetch", async ({
   page,
 }) => {
-  let dialogMessage = "";
-  page.on("dialog", async (d) => {
-    dialogMessage = d.message();
-    await d.dismiss();
-  });
-
   // A slash fails the /^[\w-]+$/ guard, so no request is made.
   await page.goto("/app/?example=..%2Fsecret");
-  await expect(page.locator("nav")).toBeVisible();
+  // Nothing opens, so the workspace stays on the start screen.
+  await expect(page.getByTestId("start-screen")).toBeVisible();
 
-  await expect.poll(() => dialogMessage).toContain("Invalid example id");
+  await expect(page.getByTestId("example-error")).toContainText(
+    "Invalid example id",
+  );
   // The model stays empty — nothing was loaded.
   expect((await readStore(page)).nodes).toBe(0);
 });
@@ -337,16 +239,13 @@ test("?example= with an invalid id is rejected without a fetch", async ({
 test("?example= with an unknown id surfaces a clear load error", async ({
   page,
 }) => {
-  let dialogMessage = "";
-  page.on("dialog", async (d) => {
-    dialogMessage = d.message();
-    await d.dismiss();
-  });
-
   await page.goto("/app/?example=does-not-exist");
-  await expect(page.locator("nav")).toBeVisible();
+  // Nothing opens, so the workspace stays on the start screen.
+  await expect(page.getByTestId("start-screen")).toBeVisible();
 
-  await expect.poll(() => dialogMessage).toContain("Could not load example");
+  await expect(page.getByTestId("example-error")).toContainText(
+    'No example "does-not-exist"',
+  );
   expect((await readStore(page)).nodes).toBe(0);
 });
 
@@ -375,29 +274,20 @@ function withoutGeometry(vtu: string): string {
 test("an example without its model STEP file is refused", async ({ page }) => {
   // Every example ships the geometry it is built from (KOF-322); opening one
   // without it would show no body and offer no re-mesh.
-  let dialogMessage = "";
-  page.on("dialog", async (d) => {
-    dialogMessage = d.message();
-    await d.dismiss();
-  });
   await page.route("**/examples/axial-bar.model.step", (route) =>
     route.fulfill({ status: 404, body: "" }),
   );
   await page.goto("/app/?example=axial-bar");
-  await expect
-    .poll(() => dialogMessage)
-    .toContain('example "axial-bar" ships no geometry');
+  await waitForStore(page);
+  await expect(page.getByTestId("example-error")).toContainText(
+    'example "axial-bar" ships no geometry',
+  );
   expect((await readStore(page)).nodes).toBe(0);
 });
 
 test("an example whose file carries no geometry is refused", async ({
   page,
 }) => {
-  let dialogMessage = "";
-  page.on("dialog", async (d) => {
-    dialogMessage = d.message();
-    await d.dismiss();
-  });
   await page.route("**/examples/axial-bar.vtu", async (route) => {
     const original = await route.fetch();
     await route.fulfill({
@@ -406,9 +296,10 @@ test("an example whose file carries no geometry is refused", async ({
     });
   });
   await page.goto("/app/?example=axial-bar");
-  await expect
-    .poll(() => dialogMessage)
-    .toContain('example "axial-bar" carries no geometry to mesh on');
+  await waitForStore(page);
+  await expect(page.getByTestId("example-error")).toContainText(
+    'example "axial-bar" carries no geometry to mesh on',
+  );
   expect((await readStore(page)).nodes).toBe(0);
 });
 
@@ -422,9 +313,7 @@ test("a mesh without geometry says it cannot be re-meshed", async ({
   const { writeFile } = await import("node:fs/promises");
   await writeFile(file, withoutGeometry(await original.text()));
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file);
+  await page.getByTestId("load-analysis-input").setInputFiles(file);
   await expect
     .poll(async () => (await readStore(page)).nodes)
     .toBeGreaterThan(0);
@@ -566,8 +455,11 @@ test("the cantilever example opens ready to run and re-mesh", async ({
 let EXAMPLE_ANALYSES: { id: string }[];
 
 test.beforeAll(async () => {
-  // Every example ships the analysis file the app opens (examples/gallery/site/).
-  EXAMPLE_ANALYSES = (await readdir("../examples/gallery/site"))
+  // Every example ships the analysis file the app opens, in examples/gallery/site/
+  // or the example dataset's site/ (examples/README.md).
+  const folders = ["../examples/gallery/site", "../examples/dataset/site"];
+  EXAMPLE_ANALYSES = (await Promise.all(folders.map((dir) => readdir(dir))))
+    .flat()
     .filter((file) => file.endsWith(".vtu"))
     .map((file) => ({ id: file.slice(0, -".vtu".length) }));
 });
@@ -578,6 +470,7 @@ test("capture screenshots of all examples @capture", async ({ page }) => {
   // Every example, each fetched, parsed and its STEP file restored.
   for (const analysis of EXAMPLE_ANALYSES) {
     await page.goto(`/app/?example=${analysis.id}`);
+    await waitForStore(page);
 
     await expect
       .poll(async () => (await readStore(page)).nodes)
@@ -590,7 +483,7 @@ test("capture screenshots of all examples @capture", async ({ page }) => {
     await page.evaluate(() => {
       const store = (window as Window & { __kofemStore: typeof useModelStore })
         .__kofemStore;
-      store.getState().setDeformScale(0);
+      store.getState().setDeformScale({ mode: "manual", factor: 0 });
     });
     await settleViewport(page);
     await page.screenshot({

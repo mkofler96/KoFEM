@@ -2,14 +2,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Collapse the detected thin walls to Kirchhoff shell mid-surface facets, one
-//! thickness per wall, welded where walls meet.
+//! thickness per wall, welded where walls meet. A planar wall moves its kept
+//! face t/2 along the face normal; a curved wall (KOF-448) moves each node of
+//! its kept face t/2 along that node's own normal.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use kofem_fem::extremum::largest;
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
+use crate::corner::{
+    corner_walls, find_corners, split_triangle, weld_corners, Corner, CornerLine, NodeWalls,
+};
+use crate::curved_walls::{curved_walls, CurvedWall};
 use crate::error::ShellizeError;
-use crate::geometry::{add, dot, norm, scale, sub, OrderedMap, ShellizeMesh, Vec3};
+use crate::geometry::{
+    add, cross, dot, norm, scale, sub, tet_face, triangle_key, OrderedMap, ShellizeMesh, Vec3,
+    TET_FACES,
+};
 use crate::junction::{clearance, imprint, Imprint};
-use crate::walls::{detect_walls, face_props, FaceProp, PairedWall, Wall};
+use crate::walls::{
+    detect_walls, face_adjacency, face_props, FaceProp, PairedWall, Wall, MAX_WALL,
+};
 
 /// The shell mid-surface of one body: facets over their own local node
 /// numbering, one thickness and one source CAD face per facet.
@@ -31,7 +43,9 @@ pub struct ShellExtraction {
 /// Options of [`extract_thin_wall_shells`].
 #[derive(Debug, Clone)]
 pub struct ExtractOptions {
-    /// Thickest gap still treated as a wall.
+    /// Thickest gap still treated as a wall. For bodies the user marked Shell
+    /// it is raised to [`SHELL_BODY_WALL_SHARE`] of the largest such body's
+    /// size ([`shell_max_wall`]).
     pub max_wall: f64,
     /// Bodies the user marked Shell; `None` lets the largest wall's body win.
     pub shell_body_ids: Option<Vec<i32>>,
@@ -40,10 +54,46 @@ pub struct ExtractOptions {
 impl Default for ExtractOptions {
     fn default() -> Self {
         Self {
-            max_wall: 15.0,
+            max_wall: MAX_WALL,
             shell_body_ids: None,
         }
     }
+}
+
+/// Share of a Shell body's size (its bounding-box diagonal) up to which a wall
+/// counts as thin. The absolute `max_wall` suits machined parts in mm; a
+/// pressure vessel or a dome the user marked Shell has walls of 25 or 40 mm
+/// that are thin for its metres of size (t/L well below 0.1).
+pub const SHELL_BODY_WALL_SHARE: f64 = 0.1;
+
+/// The thickest wall treated as thin: `max_wall`, raised for an explicit
+/// Shell choice to [`SHELL_BODY_WALL_SHARE`] of the largest requested body's
+/// bounding-box diagonal.
+#[must_use]
+pub fn shell_max_wall(mesh: &ShellizeMesh, options: &ExtractOptions) -> f64 {
+    let Some(ids) = options.shell_body_ids.as_ref() else {
+        return options.max_wall;
+    };
+    let mut bounds: HashMap<i32, (Vec3, Vec3)> = HashMap::new();
+    for (tet, &body) in mesh.tets.iter().zip(&mesh.body) {
+        if !ids.contains(&body) {
+            continue;
+        }
+        for &vertex in tet {
+            let point = mesh.vertices[vertex];
+            let (low, high) = bounds.entry(body).or_insert((point, point));
+            for axis in 0..3 {
+                low[axis] = low[axis].min(point[axis]);
+                high[axis] = high[axis].max(point[axis]);
+            }
+        }
+    }
+    largest(
+        options.max_wall,
+        bounds
+            .values()
+            .map(|&(low, high)| SHELL_BODY_WALL_SHARE * norm(sub(high, low))),
+    )
 }
 
 /// A base wall's facets, and the junction nodes and segments to imprint there.
@@ -124,13 +174,14 @@ fn collapse_walls_to_mid_surface(
     mesh: &ShellizeMesh,
     walls: &[PairedWall],
     faces: &[FaceProp],
+    normals: &NodeNormals,
 ) -> Result<ShellExtraction, ShellizeError> {
     let keep: HashMap<i32, Wall> = walls
         .iter()
         .map(|paired| (paired.wall.keep, paired.wall))
         .collect();
     let face_of: HashMap<i32, &FaceProp> = faces.iter().map(|face| (face.id, face)).collect();
-    let placement = wall_nodes(mesh, walls, &keep, &face_of)?;
+    let placement = wall_nodes(mesh, walls, &keep, &face_of, normals)?;
 
     let mut raw = RawShell::default();
     let mut node_of: HashMap<(i32, usize), usize> = HashMap::new();
@@ -157,12 +208,25 @@ fn collapse_walls_to_mid_surface(
                 id
             };
         }
+        // A curved wall's facets are wound along its kept face's outward
+        // normal, so a pressure on either face of the wall knows its side.
+        if wall.curved {
+            let [first, second, third] = tri.map(|vertex| mesh.vertices[vertex]);
+            let winding = cross(sub(second, first), sub(third, first));
+            let outward = tri.iter().try_fold([0.0; 3], |sum, &vertex| {
+                normals.at(wall.keep, vertex).map(|normal| add(sum, normal))
+            })?;
+            if dot(winding, outward) < 0.0 {
+                nodes.swap(1, 2);
+            }
+        }
         raw.triangles.push(nodes);
         raw.thickness.push(wall.thickness);
         raw.triangle_source.push(wall.keep);
     }
 
-    let merged = weld_t_junctions(
+    let mut merged = weld_l_corners(&mut raw, &placement.corners);
+    merged.extend(weld_t_junctions(
         &mut raw,
         &Junctions {
             mesh,
@@ -170,7 +234,7 @@ fn collapse_walls_to_mid_surface(
             face_of: &face_of,
             nodes: &placement,
         },
-    )?;
+    )?);
 
     let mut representative: Vec<usize> = (0..raw.vertices.len()).collect();
     let union = |representative: &mut Vec<usize>, first: usize, second: usize| {
@@ -226,6 +290,9 @@ struct WallNodes {
     /// For a node that also lies on another wall's inner face, the offset
     /// with that wall's mid-plane added: its place if it is a T-junction.
     junction_offset: HashMap<usize, Vec3>,
+    /// L-corners ([`crate::corner`]), with the original nodes of each wall
+    /// whose offset reaches the corner line.
+    corners: Vec<Corner>,
 }
 
 fn wall_nodes(
@@ -233,14 +300,18 @@ fn wall_nodes(
     walls: &[PairedWall],
     keep: &HashMap<i32, Wall>,
     face_of: &HashMap<i32, &FaceProp>,
+    normals: &NodeNormals,
 ) -> Result<WallNodes, ShellizeError> {
     let wall = |face: i32| {
         keep.get(&face)
             .ok_or(ShellizeError::UnknownWallFace { face })
     };
-    // Inner (partner) face → the wall it belongs to.
+    refuse_curved_t_junctions(mesh, walls, keep)?;
+    // Inner (partner) face → the PLANAR wall it belongs to: only a planar wall
+    // takes a T-junction (one on a curved wall is refused above).
     let partner_wall: HashMap<i32, i32> = walls
         .iter()
+        .filter(|paired| !paired.wall.curved)
         .flat_map(|paired| {
             paired
                 .partners
@@ -264,31 +335,52 @@ fn wall_nodes(
             }
         }
     }
+    let mut corners = find_corners(
+        &mesh.vertices,
+        &NodeWalls {
+            walls_of_node: &walls_of_node,
+            inner_walls_of_node: &inner_walls_of_node,
+        },
+        keep,
+        face_of,
+    );
     let mut offset_of_node: HashMap<usize, Vec3> = HashMap::with_capacity(walls_of_node.len());
     let mut junction_offset: HashMap<usize, Vec3> = HashMap::new();
     for (&vertex, node_walls) in walls_of_node.iter() {
+        let joint = joint_normals(mesh, normals, keep, node_walls, vertex)?;
         let mut constraints = Vec::with_capacity(node_walls.len());
         for &face in node_walls {
             let kept = wall(face)?;
+            let normal = if kept.curved {
+                match joint.get(&face) {
+                    Some(&shared) => shared,
+                    None => normals.at(face, vertex)?,
+                }
+            } else {
+                kept.normal
+            };
             constraints.push(Constraint {
-                normal: kept.normal,
+                normal,
                 target: -kept.thickness / 2.0,
             });
+        }
+        // A node that reaches an L-corner's line takes the other wall's
+        // mid-plane too ([`crate::corner`]).
+        let point = add(mesh.vertices[vertex], mid_surface_offset(&constraints));
+        let mut cornered: BTreeSet<i32> = BTreeSet::new();
+        for &face in node_walls {
+            cornered.extend(corner_walls(&mut corners, face, vertex, point));
+        }
+        for &face in cornered.difference(node_walls) {
+            constraints.push(mid_plane_constraint(mesh, face_of, wall(face)?, vertex)?);
         }
         offset_of_node.insert(vertex, mid_surface_offset(&constraints));
         let kept_only = constraints.len();
         for &face in inner_walls_of_node.get(&vertex).into_iter().flatten() {
-            if node_walls.contains(&face) {
+            if node_walls.contains(&face) || cornered.contains(&face) {
                 continue;
             }
-            let base = wall(face)?;
-            let kept_face = face_of
-                .get(&face)
-                .ok_or(ShellizeError::UnknownWallFace { face })?;
-            constraints.push(Constraint {
-                normal: base.normal,
-                target: -from_mid_plane(mesh.vertices[vertex], base, kept_face),
-            });
+            constraints.push(mid_plane_constraint(mesh, face_of, wall(face)?, vertex)?);
         }
         if constraints.len() > kept_only {
             junction_offset.insert(vertex, mid_surface_offset(&constraints));
@@ -299,7 +391,526 @@ fn wall_nodes(
         inner_walls_of_node,
         offset_of_node,
         junction_offset,
+        corners,
     })
+}
+
+/// The constraint that moves `vertex` onto planar wall `base`'s mid-plane.
+fn mid_plane_constraint(
+    mesh: &ShellizeMesh,
+    face_of: &HashMap<i32, &FaceProp>,
+    base: &Wall,
+    vertex: usize,
+) -> Result<Constraint, ShellizeError> {
+    let kept_face = face_of
+        .get(&base.keep)
+        .ok_or(ShellizeError::UnknownWallFace { face: base.keep })?;
+    Ok(Constraint {
+        normal: base.normal,
+        target: -from_mid_plane(mesh.vertices[vertex], base, kept_face),
+    })
+}
+
+/// The normal each curved wall takes at a node it shares with another curved
+/// wall: one normal for walls that meet tangentially, each wall's own where
+/// they fold. Empty for a node on fewer than two curved walls.
+///
+/// One-sided normals ([`NodeNormals::at`]) lean O(h) towards their own wall,
+/// so each wall's normal comes from a [`Jet`] (O(h²)).
+///
+/// Tangent or fold: the normal turns by `|H_i·p|` over a tangent step `p`
+/// (`H_i` the jet's Hessian), so wall i's one-sided normal, a mean over its
+/// fan, lies within `θ_i = max |H_i·p|` over the fan's nodes of the true one.
+/// Tangent walls' one-sided normals are thus at most `θ_a + θ_b` apart; a
+/// larger angle is a fold. Walls joined by tangent links share the mean of
+/// their jet normals.
+fn joint_normals(
+    mesh: &ShellizeMesh,
+    normals: &NodeNormals,
+    keep: &HashMap<i32, Wall>,
+    node_walls: &BTreeSet<i32>,
+    vertex: usize,
+) -> Result<HashMap<i32, Vec3>, ShellizeError> {
+    let curved: Vec<i32> = node_walls
+        .iter()
+        .copied()
+        .filter(|face| keep.get(face).is_some_and(|wall| wall.curved))
+        .collect();
+    if curved.len() < 2 {
+        return Ok(HashMap::new());
+    }
+    let jets = curved
+        .iter()
+        .map(|&face| normals.jet(mesh, face, vertex))
+        .collect::<Result<Vec<Jet>, ShellizeError>>()?;
+    let mut sheet: Vec<usize> = (0..curved.len()).collect();
+    for first in 0..curved.len() {
+        for second in first + 1..curved.len() {
+            let (left, right) = (&jets[first], &jets[second]);
+            let angle = dot(left.one_sided, right.one_sided).clamp(-1.0, 1.0).acos();
+            if angle <= left.fan_turn + right.fan_turn {
+                let root_a = find(&mut sheet, first);
+                let root_b = find(&mut sheet, second);
+                sheet[root_a.max(root_b)] = root_a.min(root_b);
+            }
+        }
+    }
+    let mut shared: Vec<Vec3> = vec![[0.0; 3]; curved.len()];
+    for (index, jet) in jets.iter().enumerate() {
+        let root = find(&mut sheet, index);
+        shared[root] = add(shared[root], jet.normal);
+    }
+    Ok(curved
+        .iter()
+        .enumerate()
+        .map(|(index, &face)| (face, unit(shared[find(&mut sheet, index)])))
+        .collect())
+}
+
+/// A second-order estimate of one curved kept face at one of its nodes: the
+/// least-squares quadratic z = a·x + b·y + ½c·x² + d·x·y + ½e·y² through the
+/// node, in a frame along the one-sided normal, fitted to the face's nodes
+/// within two rings of it (the osculating jet of degree 2 of Cazals and
+/// Pouget, "Estimating differential quantities using polynomial fitting of
+/// osculating jets", SGP 2003, <https://hal.science/hal-00103047>). The fit
+/// uses one face only, which is smooth up to its edge, so a node on the edge
+/// between two faces gets each face's own normal with error O(h²) and its
+/// curvature with error O(h), the paper's rates for a degree-2 fit.
+struct Jet {
+    /// The fitted unit normal, outward like the one-sided one.
+    normal: Vec3,
+    /// The one-sided normal ([`NodeNormals::at`]) the frame was built on.
+    one_sided: Vec3,
+    /// The most the fitted normal turns (rad) from the node to a node of its
+    /// one-ring on this face: the fan the one-sided normal averages over.
+    fan_turn: f64,
+}
+
+/// Unknowns of the quadratic jet.
+const JET_TERMS: usize = 5;
+
+/// Solve the symmetric positive definite `matrix · solution = rhs` by
+/// Cholesky; `None` when the matrix is singular to rounding.
+fn solve_spd(
+    matrix: &[[f64; JET_TERMS]; JET_TERMS],
+    rhs: [f64; JET_TERMS],
+) -> Option<[f64; JET_TERMS]> {
+    // A pivot below rounding of the trace: the samples do not determine every
+    // term.
+    let floor = f64::EPSILON * (0..JET_TERMS).map(|row| matrix[row][row]).sum::<f64>();
+    let mut lower = [[0.0; JET_TERMS]; JET_TERMS];
+    for column in 0..JET_TERMS {
+        let done: f64 = lower[column][..column]
+            .iter()
+            .map(|value| value * value)
+            .sum();
+        let pivot = matrix[column][column] - done;
+        if pivot.is_nan() || pivot <= floor {
+            return None;
+        }
+        let root = pivot.sqrt();
+        lower[column][column] = root;
+        let pivot_row = lower[column];
+        for (target, source) in lower.iter_mut().zip(matrix).skip(column + 1) {
+            let partial: f64 = target[..column]
+                .iter()
+                .zip(&pivot_row[..column])
+                .map(|(left, right)| left * right)
+                .sum();
+            target[column] = (source[column] - partial) / root;
+        }
+    }
+    let mut solution = [0.0; JET_TERMS];
+    for (row, values) in lower.iter().enumerate() {
+        let partial: f64 = values[..row]
+            .iter()
+            .zip(&solution[..row])
+            .map(|(left, right)| left * right)
+            .sum();
+        solution[row] = (rhs[row] - partial) / values[row];
+    }
+    for row in (0..JET_TERMS).rev() {
+        let partial: f64 = (row + 1..JET_TERMS)
+            .map(|later| lower[later][row] * solution[later])
+            .sum();
+        solution[row] = (solution[row] - partial) / lower[row][row];
+    }
+    Some(solution)
+}
+
+/// Each curved wall's kept-face nodes' own outward normals: the area-weighted
+/// mean of the normals of the face's surface triangles at the node, pointing
+/// out of the material (away from the tet each triangle bounds; the winding
+/// is not trusted).
+#[derive(Default)]
+struct NodeNormals {
+    node: HashMap<(i32, usize), Vec3>,
+    /// The nodes joined to a node by an edge of the same face's triangles.
+    neighbours: HashMap<(i32, usize), BTreeSet<usize>>,
+    /// Per face, the mean outward normal (zero for a closed face).
+    mean: HashMap<i32, Vec3>,
+}
+
+fn unit(vector: Vec3) -> Vec3 {
+    let length = norm(vector);
+    if length > 0.0 {
+        scale(vector, 1.0 / length)
+    } else {
+        vector
+    }
+}
+
+impl NodeNormals {
+    fn of(mesh: &ShellizeMesh, faces: &HashSet<i32>) -> Self {
+        let mut normals = Self::default();
+        if faces.is_empty() {
+            return normals;
+        }
+        let on_faces = || {
+            mesh.surf_tris
+                .iter()
+                .zip(&mesh.surf_face)
+                .filter(|(_, face)| faces.contains(face))
+        };
+        let wanted: HashSet<[usize; 3]> = on_faces().map(|(&tri, _)| triangle_key(tri)).collect();
+        let mut fourth: HashMap<[usize; 3], usize> = HashMap::with_capacity(wanted.len());
+        for &tet in &mesh.tets {
+            for face in TET_FACES {
+                let key = tet_face(tet, face).1;
+                if wanted.contains(&key) {
+                    // Corners are 0..=3, so the one a face leaves out is 6 − Σ face.
+                    fourth.insert(key, tet[6 - face.iter().sum::<usize>()]);
+                }
+            }
+        }
+        let mut sums: HashMap<(i32, usize), Vec3> = HashMap::new();
+        for (&tri, &face) in on_faces() {
+            for (corner, &vertex) in tri.iter().enumerate() {
+                let ring = normals.neighbours.entry((face, vertex)).or_default();
+                ring.insert(tri[(corner + 1) % 3]);
+                ring.insert(tri[(corner + 2) % 3]);
+            }
+            let Some(&opposite) = fourth.get(&triangle_key(tri)) else {
+                continue;
+            };
+            let [first, second, third] = tri.map(|vertex| mesh.vertices[vertex]);
+            let raw = cross(sub(second, first), sub(third, first));
+            let outward = if dot(raw, sub(mesh.vertices[opposite], first)) > 0.0 {
+                scale(raw, -1.0)
+            } else {
+                raw
+            };
+            for vertex in tri {
+                let sum = sums.entry((face, vertex)).or_insert([0.0; 3]);
+                *sum = add(*sum, outward);
+            }
+            let mean = normals.mean.entry(face).or_insert([0.0; 3]);
+            *mean = add(*mean, outward);
+        }
+        normals.node = sums
+            .into_iter()
+            .map(|(key, sum)| (key, unit(sum)))
+            .collect();
+        for mean in normals.mean.values_mut() {
+            *mean = unit(*mean);
+        }
+        normals
+    }
+
+    /// The outward normal of `vertex` on curved kept face `face`.
+    fn at(&self, face: i32, vertex: usize) -> Result<Vec3, ShellizeError> {
+        self.node
+            .get(&(face, vertex))
+            .copied()
+            .filter(|normal| norm(*normal) > 0.0)
+            .ok_or(ShellizeError::UnknownWallFace { face })
+    }
+
+    /// The [`Jet`] of curved kept face `face` at `vertex`.
+    fn jet(&self, mesh: &ShellizeMesh, face: i32, vertex: usize) -> Result<Jet, ShellizeError> {
+        let one_sided = self.at(face, vertex)?;
+        let ring = self
+            .neighbours
+            .get(&(face, vertex))
+            .ok_or(ShellizeError::UnknownWallFace { face })?;
+        let mut sample = ring.clone();
+        for &near in ring {
+            sample.extend(self.neighbours.get(&(face, near)).into_iter().flatten());
+        }
+        sample.remove(&vertex);
+        // A tangent pair completing a right-handed frame with the normal, built
+        // on the axis least aligned with it.
+        let mut helper = [0.0; 3];
+        let least = [1, 2].into_iter().fold(0, |best, axis| {
+            if one_sided[axis].abs() < one_sided[best].abs() {
+                axis
+            } else {
+                best
+            }
+        });
+        helper[least] = 1.0;
+        let first = unit(cross(one_sided, helper));
+        let second = cross(one_sided, first);
+        let origin = mesh.vertices[vertex];
+        let local = |node: usize| {
+            let offset = sub(mesh.vertices[node], origin);
+            [
+                dot(offset, first),
+                dot(offset, second),
+                dot(offset, one_sided),
+            ]
+        };
+        let reach = largest(
+            0.0,
+            sample.iter().map(|&node| {
+                let [along_first, along_second, _] = local(node);
+                along_first.hypot(along_second)
+            }),
+        );
+        if reach <= 0.0 {
+            return Err(ShellizeError::CoarseCurvedJoint { face });
+        }
+        // Coordinates over the sample's reach keep the normal equations
+        // well conditioned at any mesh size.
+        let mut matrix = [[0.0; JET_TERMS]; JET_TERMS];
+        let mut rhs = [0.0; JET_TERMS];
+        for &node in &sample {
+            let [along_first, along_second, height] = local(node).map(|value| value / reach);
+            let terms = [
+                along_first,
+                along_second,
+                along_first * along_first / 2.0,
+                along_first * along_second,
+                along_second * along_second / 2.0,
+            ];
+            for ((matrix_row, rhs_entry), &term) in matrix.iter_mut().zip(&mut rhs).zip(&terms) {
+                *rhs_entry += term * height;
+                for (entry, &other) in matrix_row.iter_mut().zip(&terms) {
+                    *entry += term * other;
+                }
+            }
+        }
+        let [slope_x, slope_y, xx, xy, yy] =
+            solve_spd(&matrix, rhs).ok_or(ShellizeError::CoarseCurvedJoint { face })?;
+        let normal = unit(sub(
+            one_sided,
+            add(scale(first, slope_x), scale(second, slope_y)),
+        ));
+        // The Hessian is [[xx, xy], [xy, yy]] / reach; the step to a one-ring
+        // node is in mm, so |H·p| is the normal's turn in radians.
+        let fan_turn = largest(
+            0.0,
+            ring.iter().map(|&node| {
+                let [along_first, along_second, _] = local(node);
+                (xx * along_first + xy * along_second).hypot(xy * along_first + yy * along_second)
+                    / reach
+            }),
+        );
+        Ok(Jet {
+            normal,
+            one_sided,
+            fan_turn,
+        })
+    }
+}
+
+/// A wall standing on the inside (the partner face) of a curved wall would
+/// need a T-junction weld into the curved mid-surface, which only planar walls
+/// get. Its nodes would stay where they are, t/2 off the curved shell, and the
+/// two would be solved as loose pieces: refuse instead.
+fn refuse_curved_t_junctions(
+    mesh: &ShellizeMesh,
+    walls: &[PairedWall],
+    keep: &HashMap<i32, Wall>,
+) -> Result<(), ShellizeError> {
+    let curved_partner: HashMap<i32, &Wall> = walls
+        .iter()
+        .filter(|paired| paired.wall.curved)
+        .flat_map(|paired| {
+            paired
+                .partners
+                .iter()
+                .map(move |&partner| (partner, &paired.wall))
+        })
+        .collect();
+    if curved_partner.is_empty() {
+        return Ok(());
+    }
+    let mut kept_of_node: HashMap<usize, BTreeSet<i32>> = HashMap::new();
+    for (tri, face) in mesh.surf_tris.iter().zip(&mesh.surf_face) {
+        if keep.contains_key(face) {
+            for &vertex in tri {
+                kept_of_node.entry(vertex).or_default().insert(*face);
+            }
+        }
+    }
+    for (tri, face) in mesh.surf_tris.iter().zip(&mesh.surf_face) {
+        let Some(curved) = curved_partner.get(face) else {
+            continue;
+        };
+        let standing = tri.iter().any(|vertex| {
+            kept_of_node
+                .get(vertex)
+                .is_some_and(|kept| !kept.contains(&curved.keep))
+        });
+        if standing {
+            return Err(ShellizeError::CurvedWallJunction {
+                body: curved.body,
+                face: *face,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Area mismatch allowed between a curved wall's two faces, as for a planar
+/// pair: the offset faces of a thin wall differ by about t·2H (t over the
+/// radius for a cylinder), while a bore facing a flat side face (a hole near a
+/// plate's edge) differs by far more.
+const MAX_AREA_RATIO: f64 = 0.4;
+
+/// The curved walls that collapse, as walls with their partner face: faces of
+/// similar area, neither already part of another wall, and not two edges of
+/// one plate.
+///
+/// The larger (convex) face is kept, as the planar pass keeps the outer face,
+/// so tangent curved walls (a cylinder into its spherical cap) share their
+/// kept faces' edge nodes. Where a planar wall continues the curved one on the
+/// other side — its kept face meets the curved wall's partner and its partner
+/// meets the larger face (a bend whose flat legs are kept on the inside) — the
+/// curved wall follows it, so the walls still share their edge nodes.
+fn collapsible_curved_walls(
+    mesh: &ShellizeMesh,
+    faces: &[FaceProp],
+    planar: &[PairedWall],
+    curved: &[CurvedWall],
+) -> Vec<PairedWall> {
+    if curved.is_empty() {
+        return Vec::new();
+    }
+    let area: HashMap<i32, f64> = faces.iter().map(|face| (face.id, face.area)).collect();
+    let mut used: HashSet<i32> = planar
+        .iter()
+        .flat_map(|paired| std::iter::once(paired.wall.keep).chain(paired.partners.iter().copied()))
+        .collect();
+    let adjacency = face_adjacency(mesh);
+    let touches = |first: i32, second: i32| {
+        adjacency
+            .get(&first)
+            .is_some_and(|neighbours| neighbours.contains(&second))
+    };
+    // A face that both faces of one planar wall meet runs through that wall's
+    // thickness: an edge of a plate (its bore, a rounded end). Two such edges
+    // facing each other across the plate (a hole near a rounded end) are part
+    // of the plate, never a wall of their own. (One curved face met by both
+    // faces of a planar wall is a wall that one stands on: a T-junction.)
+    let plate_edge = |face: i32| {
+        planar.iter().any(|paired| {
+            touches(face, paired.wall.keep)
+                && paired
+                    .partners
+                    .iter()
+                    .any(|&partner| touches(face, partner))
+        })
+    };
+    let mut walls = Vec::new();
+    let mut anchors: Vec<usize> = Vec::new();
+    for wall in curved {
+        let (Some(&larger), Some(&smaller)) = (area.get(&wall.face), area.get(&wall.partner))
+        else {
+            continue;
+        };
+        if (larger - smaller).abs() / larger.max(smaller) > MAX_AREA_RATIO
+            || used.contains(&wall.face)
+            || used.contains(&wall.partner)
+            || (plate_edge(wall.face) && plate_edge(wall.partner))
+        {
+            continue;
+        }
+        used.insert(wall.face);
+        used.insert(wall.partner);
+        let flipped = planar.iter().any(|paired| {
+            touches(paired.wall.keep, wall.partner)
+                && paired
+                    .partners
+                    .iter()
+                    .any(|&partner| touches(partner, wall.face))
+        });
+        let anchored = planar.iter().any(|paired| {
+            std::iter::once(paired.wall.keep)
+                .chain(paired.partners.iter().copied())
+                .any(|face| touches(face, wall.face) || touches(face, wall.partner))
+        });
+        if anchored {
+            anchors.push(walls.len());
+        }
+        let (keep, partner) = if flipped {
+            (wall.partner, wall.face)
+        } else {
+            (wall.face, wall.partner)
+        };
+        walls.push(PairedWall {
+            wall: Wall {
+                keep,
+                normal: [0.0; 3],
+                thickness: wall.thickness,
+                body: wall.body,
+                curved: true,
+                partner,
+            },
+            partners: vec![partner],
+        });
+    }
+    follow_curved_neighbours(&mut walls, &anchors, touches);
+    walls
+}
+
+/// Tangent curved walls of opposite curvature (a knuckle running into a dished
+/// end, an S-bend) have their larger faces on opposite sides, so keeping each
+/// wall's larger face would leave them sharing no edge nodes. Walk the curved
+/// walls outwards from the ones a planar wall decided (then from the largest
+/// left), and flip each wall that continues a decided one on the other side —
+/// its partner meets the decided wall's kept face and its kept face meets the
+/// decided wall's partner — so neighbouring walls are kept on one side.
+fn follow_curved_neighbours(
+    walls: &mut [PairedWall],
+    anchors: &[usize],
+    touches: impl Fn(i32, i32) -> bool,
+) {
+    let mut decided = vec![false; walls.len()];
+    for &anchor in anchors {
+        decided[anchor] = true;
+    }
+    let roots: Vec<usize> = anchors.iter().copied().chain(0..walls.len()).collect();
+    for root in roots {
+        if decided[root] && !anchors.contains(&root) {
+            continue;
+        }
+        decided[root] = true;
+        let mut queue = VecDeque::from([root]);
+        while let Some(current) = queue.pop_front() {
+            let (keep, partner) = (walls[current].wall.keep, walls[current].wall.partner);
+            for next in 0..walls.len() {
+                if decided[next] {
+                    continue;
+                }
+                let (next_keep, next_partner) = (walls[next].wall.keep, walls[next].wall.partner);
+                let continues = touches(keep, next_keep) || touches(partner, next_partner);
+                let crossed = touches(keep, next_partner) && touches(partner, next_keep);
+                if !continues && !crossed {
+                    continue;
+                }
+                if crossed && !continues {
+                    let wall = &mut walls[next];
+                    wall.wall.keep = next_partner;
+                    wall.wall.partner = next_keep;
+                    wall.partners = vec![next_keep];
+                }
+                decided[next] = true;
+                queue.push_back(next);
+            }
+        }
+    }
 }
 
 /// The collapsed walls before welding: one node per (wall, original node).
@@ -334,6 +945,63 @@ impl RawShell {
             .map(|(&tri, _)| tri)
             .collect()
     }
+}
+
+/// Join the two walls' node chains along every L-corner line
+/// ([`crate::corner`]), and split the facets the other chain's nodes land on.
+/// Returns the node pairs to weld.
+fn weld_l_corners(raw: &mut RawShell, corners: &[Corner]) -> Vec<(usize, usize)> {
+    if corners.is_empty() {
+        return Vec::new();
+    }
+    let raw_of: HashMap<(i32, usize), usize> = (0..raw.vertices.len())
+        .map(|node| ((raw.source[node], raw.original[node]), node))
+        .collect();
+    let lines: Vec<CornerLine> = corners
+        .iter()
+        .map(|corner| CornerLine {
+            walls: corner.walls,
+            normals: corner.normals,
+            nodes: [0, 1].map(|index| {
+                corner.members[index]
+                    .iter()
+                    .filter_map(|&original| raw_of.get(&(corner.walls[index], original)).copied())
+                    .collect()
+            }),
+        })
+        .collect();
+    // Only welded line nodes ask, a handful per corner: a scan is cheap.
+    let copies = |node: usize| {
+        (0..raw.original.len())
+            .filter(|&copy| raw.original[copy] == raw.original[node])
+            .collect()
+    };
+    let mut vertices = std::mem::take(&mut raw.vertices);
+    let weld = weld_corners(
+        &mut vertices,
+        &copies,
+        &raw.triangles,
+        &raw.triangle_source,
+        &lines,
+    );
+    raw.vertices = vertices;
+    let mut triangles = Vec::with_capacity(raw.triangles.len());
+    let mut thickness = Vec::with_capacity(raw.triangles.len());
+    let mut source = Vec::with_capacity(raw.triangles.len());
+    for (index, &tri) in raw.triangles.iter().enumerate() {
+        if weld.dropped.contains(&index) {
+            continue;
+        }
+        for piece in split_triangle(tri, &weld.splits) {
+            triangles.push(piece);
+            thickness.push(raw.thickness[index]);
+            source.push(raw.triangle_source[index]);
+        }
+    }
+    raw.triangles = triangles;
+    raw.thickness = thickness;
+    raw.triangle_source = source;
+    weld.merged
 }
 
 /// What the T-junction weld reads about the walls.
@@ -558,18 +1226,21 @@ fn split_facet(
     vec![tri]
 }
 
-/// Detect thin walls (opposite planar CAD-face pairs) and collapse each to a
-/// mid-surface facet with its wall thickness; weld walls at their junctions.
-/// Returns an empty extraction (`shell_body` = `None`) when no thin wall is
-/// found, so the caller can decide what that means.
+/// Detect thin walls — opposite planar CAD-face pairs, and curved walls of
+/// steady thickness (a cylinder, sphere, cone, torus or bend) — and collapse
+/// each to mid-surface facets with its wall thickness; weld walls at their
+/// junctions. Returns an empty extraction (`shell_body` = `None`) when no thin
+/// wall is found, so the caller can decide what that means.
 ///
 /// Only ONE body is shelled — among the requested bodies the one carrying the
-/// largest thin wall — and only that body's walls are collapsed: detection
-/// pairs opposite faces on any body, and collapsing a wall of a body that stays
-/// solid would lay shell facets over solid tets.
+/// largest planar thin wall, or with none the largest curved one — and only
+/// that body's walls are collapsed: detection pairs opposite faces on any
+/// body, and collapsing a wall of a body that stays solid would lay shell
+/// facets over solid tets.
 ///
 /// # Errors
-/// An internal inconsistency in the wall bookkeeping.
+/// [`ShellizeError::CurvedWallJunction`] for a wall standing on the inside of
+/// a curved wall, or an internal inconsistency in the wall bookkeeping.
 pub fn extract_thin_wall_shells(
     mesh: &ShellizeMesh,
     options: &ExtractOptions,
@@ -581,25 +1252,53 @@ pub fn extract_thin_wall_shells(
     {
         return Ok(ShellExtraction::default()); // the user chose all-solid
     }
+    let requested = |body: i32| {
+        options
+            .shell_body_ids
+            .as_ref()
+            .is_none_or(|ids| ids.contains(&body))
+    };
     let faces = face_props(mesh);
-    let all_walls: Vec<PairedWall> = detect_walls(mesh, &faces, options.max_wall)
+    let max_wall = shell_max_wall(mesh, options);
+    let planar = detect_walls(mesh, &faces, max_wall);
+    let curved = collapsible_curved_walls(
+        mesh,
+        &faces,
+        &planar,
+        &curved_walls(mesh, &faces, &planar, max_wall),
+    );
+    let planar: Vec<PairedWall> = planar
         .into_iter()
-        .filter(|paired| {
-            options
-                .shell_body_ids
-                .as_ref()
-                .is_none_or(|ids| ids.contains(&paired.wall.body))
-        })
+        .filter(|paired| requested(paired.wall.body))
         .collect();
-    let Some(first) = all_walls.first() else {
+    let curved: Vec<PairedWall> = curved
+        .into_iter()
+        .filter(|paired| requested(paired.wall.body))
+        .collect();
+    let Some(shell_body) = planar
+        .first()
+        .or(curved.first())
+        .map(|paired| paired.wall.body)
+    else {
         return Ok(ShellExtraction::default());
     };
-    let shell_body = first.wall.body;
-    let walls: Vec<PairedWall> = all_walls
+    let mut walls: Vec<PairedWall> = planar
         .into_iter()
+        .chain(curved)
         .filter(|paired| paired.wall.body == shell_body)
         .collect();
-    let collapsed = collapse_walls_to_mid_surface(mesh, &walls, &faces)?;
+    let curved_faces: HashSet<i32> = walls
+        .iter()
+        .filter(|paired| paired.wall.curved)
+        .map(|paired| paired.wall.keep)
+        .collect();
+    let normals = NodeNormals::of(mesh, &curved_faces);
+    for paired in walls.iter_mut().filter(|paired| paired.wall.curved) {
+        if let Some(&mean) = normals.mean.get(&paired.wall.keep) {
+            paired.wall.normal = mean;
+        }
+    }
+    let collapsed = collapse_walls_to_mid_surface(mesh, &walls, &faces, &normals)?;
     Ok(ShellExtraction {
         walls: walls.into_iter().map(|paired| paired.wall).collect(),
         shell_body: Some(shell_body),

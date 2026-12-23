@@ -4,7 +4,7 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { buildCantilever } from "./fixtures/cantilever";
-import type { SolveModel } from "../src/workers/solverTypes";
+import type { VolumeModelData } from "../src/workers/solverTypes";
 
 type Fields = { displacements: number[]; vonMises: number[] };
 type Outcome = { fields: Fields } | { error: string };
@@ -25,8 +25,8 @@ type TestWindow = Window & {
 async function startSolve(
   page: Page,
   cap: number,
-  model: SolveModel = buildCantilever(),
-  solverMethod: "amg" | "gauss-seidel" = "gauss-seidel",
+  model: VolumeModelData = buildCantilever(),
+  solverMethod: "amg" | "gauss-seidel" | "incomplete-cholesky" = "gauss-seidel",
 ) {
   await page.evaluate(
     ({ model, cap, solverMethod }) => {
@@ -34,6 +34,7 @@ async function startSolve(
       delete scope.__cgOutcome;
       scope.__kofem
         .sendToWorker("solve", {
+          kind: "volume",
           ...model,
           solverMethod,
           cgIterationLimit: cap,
@@ -88,6 +89,7 @@ test("CG pauses, resumes repeatedly without changing results, and stops explicit
   await page.waitForFunction(() => Boolean((window as TestWindow).__kofem));
   const baseline = await page.evaluate(async (model) => {
     const result = await (window as TestWindow).__kofem.sendToWorker("solve", {
+      kind: "volume",
       ...model,
       solverMethod: "gauss-seidel",
     });
@@ -112,21 +114,30 @@ test("CG pauses, resumes repeatedly without changing results, and stops explicit
       dialog.getByRole("button", { name: "Continue" }),
     ).toBeDisabled();
   }
-  // A competing request must fail while the solve waits for the answer.
-  const busy = await page.evaluate(() =>
-    (window as TestWindow).__kofem.sendToWorker("init", {}).then(
-      () => "unexpected success",
-      (error: Error) => error.message,
-    ),
-  );
-  expect(busy).toContain("busy");
+  // A competing request waits its turn while the solve waits for the answer:
+  // it must not enter the engine, whose stack the paused solve holds, and it
+  // must not be refused either (KOF-630: the pre-flight checks were).
+  await page.evaluate(() => {
+    const scope = window as TestWindow & { __competing?: string };
+    scope.__competing = "waiting";
+    scope.__kofem.sendToWorker("init", {}).then(
+      () => (scope.__competing = "answered"),
+      (error: Error) => (scope.__competing = error.message),
+    );
+  });
+  const competing = () =>
+    page.evaluate(
+      () => (window as TestWindow & { __competing?: string }).__competing,
+    );
   await extra.fill("1");
   await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog).toContainText(`${cap + 1} iterations`);
+  expect(await competing()).toBe("waiting");
   await extra.fill("1000");
   await dialog.getByRole("button", { name: "Continue" }).click();
   expect(await outcome(page)).toEqual({ fields: baseline });
   await expect(dialog).toBeHidden();
+  await expect.poll(competing).toBe("answered");
 
   await startSolve(page, cap);
   await expect(dialog).toBeVisible();
@@ -178,13 +189,13 @@ test("CG pauses, resumes repeatedly without changing results, and stops explicit
   await expect(dialog).toBeVisible();
   await page.evaluate(() => (window as TestWindow).__kofem.resetWorker());
   expect(await outcome(page)).toEqual({
-    error: expect.stringContaining("Worker reset"),
+    error: expect.stringContaining("The engine was restarted"),
   });
   await expect(dialog).toBeHidden();
 });
 
-function shellModel(coupled: boolean): SolveModel {
-  const model: SolveModel = {
+function shellModel(coupled: boolean): VolumeModelData {
+  const model: VolumeModelData = {
     nodes: [],
     elements: [],
     materials: buildCantilever().materials,
@@ -259,7 +270,8 @@ for (const path of ["shell", "coupled"] as const) {
     const baseline = await page.evaluate(async (model) => {
       const result = await (window as TestWindow).__kofem.sendToWorker(
         "solve",
-        { ...model, solverMethod: "gauss-seidel" },
+        // The shell and mixed solves run incomplete Cholesky.
+        { kind: "volume", ...model, solverMethod: "incomplete-cholesky" },
       );
       return {
         displacements: Array.from(result.displacements),
@@ -267,13 +279,13 @@ for (const path of ["shell", "coupled"] as const) {
       };
     }, model);
     const cap = convergenceIterations(logs, `[${path}] converged:`) - 5;
-    await startSolve(page, cap, model);
+    await startSolve(page, cap, model, "incomplete-cholesky");
     const dialog = page.getByRole("dialog", { name: "Keep solving?" });
     await expect(dialog).toBeVisible();
     await dialog.getByLabel("Extra iterations").fill("1000");
     await dialog.getByRole("button", { name: "Continue" }).click();
     expect(await outcome(page)).toEqual({ fields: baseline });
-    await startSolve(page, cap, model);
+    await startSolve(page, cap, model, "incomplete-cholesky");
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Stop", exact: true }).click();
     expect(await outcome(page)).toEqual({
@@ -284,13 +296,13 @@ for (const path of ["shell", "coupled"] as const) {
 
 // A linear-tet cantilever (40×4×4 cubes, six tets each, ~3000 DOFs): large
 // enough that AMG builds a real hierarchy and needs more than a few iterations.
-function tetBeam(): SolveModel {
+function tetBeam(): VolumeModelData {
   const nx = 40,
     ny = 4,
     nz = 4;
   const id = (ix: number, iy: number, iz: number) =>
     ix + (nx + 1) * (iy + (ny + 1) * iz);
-  const model: SolveModel = {
+  const model: VolumeModelData = {
     nodes: [],
     elements: [],
     materials: buildCantilever().materials,
@@ -348,6 +360,7 @@ test("AMG solve logs progress, asks to continue, resumes to identical fields and
   const model = tetBeam();
   const baseline = await page.evaluate(async (model) => {
     const result = await (window as TestWindow).__kofem.sendToWorker("solve", {
+      kind: "volume",
       ...model,
       solverMethod: "amg",
     });

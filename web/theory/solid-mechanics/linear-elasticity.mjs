@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
-import { source } from "./sources.mjs";
-import { codeSource } from "../numerical-methods/sources.mjs";
 import { figure } from "../figures/index.mjs";
 
 export default {
   slug: "solid-mechanics/linear-elasticity",
+  searchTitle: "Linear elasticity for FEM: strain, stress, E and ν",
   description:
-    "The small-strain, isotropic linear-elastic solid: displacement, strain, stress and traction, the relations between E, ν and the Lamé constants, a uniaxial check with units, and where the model stops applying.",
+    "Small-strain linear elasticity: displacement, strain and stress, how E, ν and the Lamé constants relate, a worked uniaxial check, and the model's limits.",
   sections: [
     ["assumptions", "Assumptions and scope"],
     ["displacement-and-strain", "From displacement to small strain"],
@@ -225,7 +225,8 @@ export default {
         rolled sheet with strong texture and many 3D-printed parts have
         direction-dependent stiffness.</li>
       <li><strong>the material is nearly incompressible</strong>, such as rubber or
-        many elastomers, with ${tex("ν")} close to ½.</li>
+        many elastomers, with ${tex("ν")} close to ½; linear tetrahedra then
+        <a href="/theory/numerical-methods/elements-and-quadrature/#incompressible">lock</a>.</li>
       <li><strong>other strains or stresses exist</strong>: temperature change,
         bolt preload, residual stress, creep, or time- and rate-dependent
         behaviour.</li>
@@ -236,20 +237,20 @@ export default {
     <ul>
       <li>Each material stores ${tex("E")} (MPa), ${tex("ν")} and a density. The material form
         rejects ${tex("E ≤ 0")} and ${tex("ν")} outside ${tex("(-1, 0.5)")}
-        (${source("web/src/components/panel/MaterialsPanel.tsx", 40, "MaterialsPanel.tsx")}).
+        (${sourceLink("web/src/components/panel/MaterialsPanel.tsx", "if (!isFinite(youngModulus)", "MaterialsPanel.tsx")}).
         Density is stored but does not enter the static solve.</li>
       <li>The solid solver requires ${tex("E")} and ${tex("ν")} for every material and selects
         one material per element from the element’s body
-        (${codeSource("web/src/lib/solve/amg.ts", 301, "amg.ts")}). It checks the same
+        (${sourceLink("web/src/lib/solve/amg.ts", "export function createRustSolidModel(", "amg.ts")}). It checks the same
         ranges again and refuses a material outside them
-        (${codeSource("crates/kofem-fem/src/material.rs", 17, "material.rs")}).</li>
+        (${sourceLink("crates/kofem-fem/src/material.rs", "pub fn new(index:", "material.rs")}).</li>
       <li>It converts each material to ${tex("λ")} and ${tex("μ")} with the formulas above
-        (${codeSource("crates/kofem-fem/src/material.rs", 45, "material.rs")}); the mixed
+        (${sourceLink("crates/kofem-fem/src/material.rs", "pub fn lame(&self)", "material.rs")}); the mixed
         solid–shell solve uses the same solid elements.</li>
       <li>Stress for the von Mises result uses the same law,
         ${tex("σ_{ij} = λε_{kk}δ_{ij} + 2με_{ij}")}; only its deviatoric part
         ${tex("2μ(ε_{ij} - ε_{kk}δ_{ij}/3)")} enters von Mises
-        (${codeSource("crates/kofem-fem/src/stress.rs", 59, "stress.rs")}).
+        (${sourceLink("crates/kofem-fem/src/stress.rs", "pub fn von_mises(mesh:", "stress.rs")}).
         <a href="/theory/results/displacement-and-stress/">Displacement and stress</a>
         explains where it is sampled.</li>
     </ul>

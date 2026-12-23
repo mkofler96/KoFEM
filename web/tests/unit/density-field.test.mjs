@@ -100,6 +100,57 @@ describe("buildDensitySurface of a shell facet", () => {
   });
 });
 
+// A 2D model's design elements are its triangles, in store order (KOF-611).
+describe("the density of a 2D model", () => {
+  const square = [
+    { id: 0, x: 0, y: 0, z: 0 },
+    { id: 1, x: 1, y: 0, z: 0 },
+    { id: 2, x: 1, y: 1, z: 0 },
+    { id: 3, x: 0, y: 1, z: 0 },
+  ];
+  const triangles = [
+    { id: 0, type: "CPLANE3", nodeIds: [0, 1, 2], propertyId: 1 },
+    { id: 1, type: "CPLANE3", nodeIds: [0, 2, 3], propertyId: 1 },
+  ];
+
+  test("its triangles are the design elements, in store order", () => {
+    expect(orderedDesignElements(triangles).map((e) => e.id)).toEqual([0, 1]);
+  });
+
+  test("the element view draws each kept triangle", () => {
+    const kept = buildDensitySurface(
+      square,
+      triangles,
+      new Float64Array([0.9, 0.2]),
+      0.5,
+    );
+    expect(kept?.triangleCount).toBe(1);
+  });
+
+  test("the smooth view clips the triangles at the threshold", () => {
+    const field = present(
+      nodalDensity(square, triangles, new Float64Array([1, 0])),
+      "nodal density",
+    );
+    const surface = present(
+      buildSmoothDensitySurface(square, triangles, field, 0.5),
+      "smooth surface",
+    );
+    // Clipped, the kept area is part of the square, not all of it.
+    expect(surface.triangleCount).toBeGreaterThan(0);
+    const positions = surface.positions;
+    let area = 0;
+    for (let t = 0; t < surface.triangleCount; t++) {
+      const [ax, ay, bx, by, cx, cy] = [0, 1, 3, 4, 6, 7].map(
+        (k) => positions[9 * t + k],
+      );
+      area += Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2;
+    }
+    expect(area).toBeGreaterThan(0.1);
+    expect(area).toBeLessThan(0.9);
+  });
+});
+
 describe("visibleElementCount", () => {
   const density = new Float64Array([0.2, 0.6, 0.9, 0.5]);
 
@@ -172,6 +223,48 @@ describe("buildDensitySurface: interior face dropped, boundary faces kept", () =
     expect(
       buildDensitySurface(nodes, twoTets, new Float64Array([0.9]), 0.5),
     ).toBeNull();
+  });
+});
+
+describe("an element that references a node the model does not have", () => {
+  test("element view throws on an element that references an unknown node", () => {
+    const bad = {
+      id: 11,
+      type: "CTETRA",
+      nodeIds: [1, 2, 3, 99],
+      propertyId: 1,
+    };
+    const density = new Float64Array([0.9, 0.9]);
+    expect(() => buildDensitySurface(nodes, [tetA, bad], density, 0.5)).toThrow(
+      /unknown node 99/,
+    );
+    expect(() => buildDensityStl(nodes, [tetA, bad], density, 0.5)).toThrow(
+      /unknown node 99/,
+    );
+  });
+
+  test("element view throws on a shell facet with an unknown node", () => {
+    const bad = { id: 12, type: "CTRIA3", nodeIds: [1, 2, 99], propertyId: 1 };
+    const density = new Float64Array([0.9, 0.9]);
+    expect(() => buildDensitySurface(nodes, [tetA, bad], density, 0.5)).toThrow(
+      /element 12 references unknown node 99/,
+    );
+  });
+
+  test("smooth view of a level set names the element and the node", () => {
+    const bad = {
+      id: 11,
+      type: "CTETRA",
+      nodeIds: [1, 2, 3, 99],
+      propertyId: 1,
+    };
+    const field = levelSetField(new Float64Array([1, 1, 1, 1, 1]));
+    expect(() =>
+      buildSmoothDensitySurface(nodes, [tetA, bad], field, 0.5),
+    ).toThrow(/element 11 references unknown node 99/);
+    expect(() =>
+      buildSmoothDensityStl(nodes, [tetA, bad], field, 0.5, "level set"),
+    ).toThrow(/element 11 references unknown node 99/);
   });
 });
 
@@ -267,6 +360,9 @@ describe("smooth boundary: nodal field and isosurface", () => {
         for (let ix = 0; ix <= cells; ix++)
           gridNodes.push({ id: nodeId(ix, iy, iz), x: ix, y: iy, z: iz });
     const gridTets = [];
+    // The same grid as one CHEXA per cell; the smooth view marches each hex as
+    // these Kuhn tets, so both grids must give the same closed surface.
+    const gridHexes = [];
     const kuhn = [
       [0, 1, 2, 6],
       [0, 1, 5, 6],
@@ -288,6 +384,12 @@ describe("smooth boundary: nodal field and isosurface", () => {
             nodeId(ix + 1, iy + 1, iz + 1),
             nodeId(ix, iy + 1, iz + 1),
           ];
+          gridHexes.push({
+            id: gridHexes.length,
+            type: "CHEXA",
+            nodeIds: corner,
+            propertyId: 1,
+          });
           for (const tet of kuhn)
             gridTets.push({
               id: gridTets.length,
@@ -340,6 +442,39 @@ describe("smooth boundary: nodal field and isosurface", () => {
       );
       expect(cut).not.toBeNull();
       expect(closed(present(cut, "surface"))).toBe(true);
+    });
+
+    // KOF-577
+    test.each([
+      ["inside the domain", ball(2, 2, 2, 1.3)],
+      ["cut by the domain boundary", ball(0.2, 0.3, 0.1, 2.4)],
+    ])("hexahedral grid, ball %s: closed", (_name, ballField) => {
+      const surface = buildSmoothDensitySurface(
+        gridNodes,
+        gridHexes,
+        ballField,
+        0,
+      );
+      expect(closed(present(surface, "surface"))).toBe(true);
+    });
+
+    test("hexahedral grid, cut ball: the STL matches the tet grid's", () => {
+      const cutBall = ball(0.2, 0.3, 0.1, 2.4);
+      const stl = (elements) =>
+        parseStl(
+          present(
+            buildSmoothDensityStl(gridNodes, elements, cutBall, 0, "density"),
+            "stl",
+          ),
+        );
+      const fromTets = stl(gridTets);
+      const fromHexes = stl(gridHexes);
+      expect(fromHexes.count).toBe(fromTets.count);
+      const tetVolume = signedVolume(fromTets.tris);
+      expect(tetVolume).toBeGreaterThan(0);
+      expect(Math.abs(signedVolume(fromHexes.tris) - tetVolume)).toBeLessThan(
+        1e-5,
+      );
     });
   });
 });
@@ -470,9 +605,12 @@ describe("buildDensityStl", () => {
   });
 
   test("file name encodes model and threshold", () => {
-    expect(densityStlFileName("crane hook", 0.5)).toBe(
-      "crane_hook_topopt_t0.50.stl",
-    );
+    expect(
+      densityStlFileName("crane hook", 0.5, {
+        outcome: "converged",
+        iterations: 9,
+      }),
+    ).toBe("crane_hook_topopt_t0.50.stl");
   });
 });
 

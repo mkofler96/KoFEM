@@ -34,9 +34,9 @@ pub enum ShellizeError {
     UnknownWallFace { face: i32 },
     #[error(
         "Body {body} is marked \"Shell\", but {lost} of its {total} elements ({percent:.1} % of \
-         its volume) lie outside every flat thin wall the shell idealisation found — a curved or \
-         small face, or a thick block, that the shells would drop. Split that part into a body of \
-         its own and keep it Solid, or set the body to Solid."
+         its volume) lie outside every thin wall the shell idealisation found — a small face, a \
+         thick block, or a curved face whose thickness is not steady, that the shells would drop. \
+         Split that part into a body of its own and keep it Solid, or set the body to Solid."
     )]
     UncoveredShellBody {
         body: i32,
@@ -49,6 +49,12 @@ pub enum ShellizeError {
          conforming shell mesh. Remesh with a different element size, or set the body to Solid."
     )]
     UnweldableJunction,
+    #[error(
+        "Body {body} is marked \"Shell\", but one of its thin walls stands on the inside of a \
+         curved wall (CAD face {face}), and the shell idealisation cannot weld a junction into a \
+         curved wall yet. Set the body to Solid."
+    )]
+    CurvedWallJunction { body: i32, face: i32 },
     #[error("Degenerate shell triangle at transition")]
     DegenerateShellTriangle,
     #[error(
@@ -69,19 +75,28 @@ pub enum ShellizeError {
     )]
     FootprintNotConnected,
     #[error(
-        "shellNodeLocator: no shell mid-surface node found within {radius} units of query point \
-         ({point_x}, {point_y}, {point_z}) — a boundary condition or load on the shelled body could not be mapped \
-         onto the shell mesh. The node may lie farther from any thin wall than the search radius, \
-         or the model may be mis-scaled."
+        "the shell mid-surface has no {what} to map the Shell body's supports, loads and results \
+         onto"
     )]
-    NoShellNodeNear {
-        radius: f64,
-        point_x: f64,
-        point_y: f64,
-        point_z: f64,
-    },
+    EmptyMidSurface { what: &'static str },
+    #[error(
+        "The mesh is too coarse where curved walls meet (face {face}) to estimate the shell \
+         normal there. Refine the mesh at that joint."
+    )]
+    CoarseCurvedJoint { face: i32 },
+    #[error("body {body} cannot be kept separate from the shells: {reason}")]
+    SeparateBody { body: i32, reason: &'static str },
     #[error("internal shell idealisation error: {reason}")]
     Internal { reason: &'static str },
     #[error("coupling set is malformed: {reason}")]
     MalformedCoupling { reason: &'static str },
+}
+
+impl From<kofem_fem::grid::CellSizeError> for ShellizeError {
+    fn from(error: kofem_fem::grid::CellSizeError) -> Self {
+        Self::NotPositive {
+            what: error.what,
+            value: error.value,
+        }
+    }
 }

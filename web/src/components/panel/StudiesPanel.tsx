@@ -4,16 +4,27 @@
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { TreeTarget } from "../../store/viewSlice";
+import { studyName, type DerivedStudyKind } from "../../store/studySlice";
 import { SolvePanel } from "./SolvePanel";
 import { OptimizePanel } from "./OptimizePanel";
+import { RefinementStudyPanel } from "./RefinementStudy";
+import { useT } from "../../i18n/useLocale";
+import { planeBodies } from "../../lib/planeModel";
+import { studiesMessages } from "../../i18n/messages/studies";
 import styles from "./Panel.module.css";
 
-// Studies → + Add: a static solve, or a topology optimization of a static case.
+// Studies → + Add: a static solve, or a topology optimization or a mesh
+// refinement study of a static case.
 function AddStudy() {
   const studies = useModelStore((s) => s.studies);
   const addStudy = useModelStore((s) => s.addStudy);
+  const text = useT(studiesMessages);
   const statics = studies.filter((st) => st.kind === "static");
-  const [optimizing, setOptimizing] = useState(false);
+  // The refinement study re-meshes in 3D; a 2D model is not offered it
+  // (KOF-629), as useRefinementStudy refuses it.
+  const is2D = useModelStore((s) => planeBodies(s.properties).length > 0);
+  // The kind of study built on a static case whose case picker is open.
+  const [derived, setDerived] = useState<DerivedStudyKind | null>(null);
   // eslint-disable-next-line kofem/no-silent-fallback -- preselects the first static case in the picker; with none the optimization choice is disabled and this is never read
   const [staticId, setStaticId] = useState(statics[0]?.id ?? 0);
 
@@ -24,29 +35,41 @@ function AddStudy() {
         data-testid="add-study-static"
         onClick={() => addStudy("static")}
       >
-        <span className={styles.addChoiceLabel}>Static</span>
-        <span className={styles.addChoiceHint}>
-          Linear-elastic response to the supports and loads
-        </span>
+        <span className={styles.addChoiceLabel}>{text.staticKind}</span>
+        <span className={styles.addChoiceHint}>{text.staticHint}</span>
       </button>
       <button
-        className={`${styles.addChoice} ${optimizing ? styles.addChoiceActive : ""}`}
+        className={`${styles.addChoice} ${derived === "topopt" ? styles.addChoiceActive : ""}`}
         data-testid="add-study-topopt"
         disabled={statics.length === 0}
-        aria-expanded={optimizing}
-        onClick={() => setOptimizing(true)}
+        aria-expanded={derived === "topopt"}
+        onClick={() => setDerived("topopt")}
       >
-        <span className={styles.addChoiceLabel}>Topology optimization</span>
+        <span className={styles.addChoiceLabel}>{text.topOptKind}</span>
         <span className={styles.addChoiceHint}>
-          {statics.length === 0
-            ? "Add a static study first — an optimization works on a static case"
-            : "Material layout that best carries a static case"}
+          {statics.length === 0 ? text.topOptNeedsStatic : text.topOptHint}
         </span>
       </button>
-      {optimizing && statics.length > 0 && (
+      {!is2D && (
+        <button
+          className={`${styles.addChoice} ${derived === "refinement" ? styles.addChoiceActive : ""}`}
+          data-testid="add-study-refinement"
+          disabled={statics.length === 0}
+          aria-expanded={derived === "refinement"}
+          onClick={() => setDerived("refinement")}
+        >
+          <span className={styles.addChoiceLabel}>{text.refinementKind}</span>
+          <span className={styles.addChoiceHint}>
+            {statics.length === 0
+              ? text.refinementNeedsStatic
+              : text.refinementHint}
+          </span>
+        </button>
+      )}
+      {derived !== null && statics.length > 0 && (
         <div className={styles.inlineForm}>
           <div className={styles.formRow}>
-            <span className={styles.formLabel}>Static case</span>
+            <span className={styles.formLabel}>{text.staticCase}</span>
             <select
               className={styles.formSelect}
               data-testid="add-study-static-case"
@@ -55,7 +78,7 @@ function AddStudy() {
             >
               {statics.map((st) => (
                 <option key={st.id} value={st.id}>
-                  {st.name}
+                  {studyName(text, st)}
                 </option>
               ))}
             </select>
@@ -63,16 +86,16 @@ function AddStudy() {
           <div className={styles.formBtns}>
             <button
               className={styles.cancelBtn}
-              onClick={() => setOptimizing(false)}
+              onClick={() => setDerived(null)}
             >
-              Cancel
+              {text.cancel}
             </button>
             <button
               className={styles.primaryBtn}
               data-testid="add-study-create"
-              onClick={() => addStudy("topopt", staticId)}
+              onClick={() => addStudy(derived, staticId)}
             >
-              Add optimization
+              {derived === "topopt" ? text.addOptimization : text.addRefinement}
             </button>
           </div>
         </div>
@@ -82,11 +105,12 @@ function AddStudy() {
 }
 
 // One study, opened from the tree: its solver panel, plus — for an
-// optimization — the static case it works on.
+// optimization or a refinement study — the static case it works on.
 function StudyDetail({ id }: { id: number }) {
   const studies = useModelStore((s) => s.studies);
   const setStudyStatic = useModelStore((s) => s.setStudyStatic);
   const deleteStudy = useModelStore((s) => s.deleteStudy);
+  const text = useT(studiesMessages);
   const study = studies.find((st) => st.id === id);
   if (!study) return null;
 
@@ -96,32 +120,40 @@ function StudyDetail({ id }: { id: number }) {
       data-testid="delete-study"
       onClick={() => deleteStudy(study.id)}
     >
-      Delete study
+      {text.deleteStudy}
     </button>
   );
   if (study.kind === "static")
-    return <SolvePanel study={study} header={null} footer={footer} />;
+    return <SolvePanel header={null} footer={footer} />;
 
   const statics = studies.filter((st) => st.kind === "static");
   const staticCase = statics.find((st) => st.id === study.staticId) ?? null;
   const header = (
     <div className={styles.formRow}>
-      <span className={styles.formLabel}>Static case</span>
+      <span className={styles.formLabel}>{text.staticCase}</span>
       <select
         className={styles.formSelect}
         data-testid="study-static-case"
         value={staticCase?.id ?? ""}
         onChange={(e) => setStudyStatic(study.id, Number(e.target.value))}
       >
-        {!staticCase && <option value="">— pick a static study —</option>}
+        {!staticCase && <option value="">{text.pickStaticStudy}</option>}
         {statics.map((st) => (
           <option key={st.id} value={st.id}>
-            {st.name}
+            {studyName(text, st)}
           </option>
         ))}
       </select>
     </div>
   );
+  if (study.kind === "refinement")
+    return (
+      <RefinementStudyPanel
+        staticCase={staticCase}
+        header={header}
+        footer={footer}
+      />
+    );
   return (
     <OptimizePanel staticCase={staticCase} header={header} footer={footer} />
   );

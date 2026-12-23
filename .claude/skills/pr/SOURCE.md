@@ -3,15 +3,17 @@
 Adapted from the `pr` skill in [mattpocock/skills](https://github.com/mattpocock/skills/tree/main/skills/engineering/pr)
 at commit `a496f5513d4a4cf889bc48e189e579f4b0bdf6aa` (MIT, see `LICENSE`).
 
-Unlike `plain-writing`, this copy is **modified** for KoFEM:
+This copy is **modified** for KoFEM:
 
 - The upstream template (Summary visual, Evidence, Merge Danger) is merged
   with `.github/pull_request_template.md` (`Fixes KOF-nn`, Key Changes,
   Checklist).
 - Evidence must be reproduced: a red run on the base and a green run on the
   branch, using the repo's own test suites.
-- Screenshots go on the Linear issue's evidence comment, since Linear holds
-  evidence and decisions (see `AGENTS.md`).
+- Screenshots and other evidence go in a static review HTML, published as
+  the PR's `Review` artifact (see `AGENTS.md`).
+- A Sources section lists the papers, standards and implementations a PR
+  relies on, with open links (`AGENTS.md` asks for these citations).
 - `GLOSSARY.md` references are replaced with the KoFEM domain terms in
   `AGENTS.md`.
 

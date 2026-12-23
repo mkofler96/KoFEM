@@ -4,7 +4,9 @@
 import { useState } from "react";
 import { useModelStore } from "../store/modelStore";
 import { sendToWorker } from "../workers/sharedWorker";
+import type { CadFaceProperties } from "../lib/cadFaceProperties";
 import { clearWorkerLogs } from "./useWorkerLogs";
+import { modelNameFromFile } from "../lib/downloadName";
 import {
   cadFormatFromName,
   importFailureMessage,
@@ -17,6 +19,10 @@ import {
   startTimer,
   track,
 } from "../lib/analytics";
+import { WorkerResetError } from "../lib/workerError";
+import { runningText } from "./useRunGate";
+import { tr } from "../i18n/useLocale";
+import { geometryMessages } from "../i18n/messages/geometry";
 
 // CAD import: tessellates a STEP/IGES file in the worker and stores the
 // resulting surface in the model store. Owns the import-in-flight flag and
@@ -25,11 +31,10 @@ export function useGeometry() {
   const setStepSurface = useModelStore((s) => s.setStepSurface);
   const stepImportError = useModelStore((s) => s.stepImportError);
   const setStepImportError = useModelStore((s) => s.setStepImportError);
-  const isRunning = useModelStore((s) => s.isRunning);
-  const setRunning = useModelStore((s) => s.setRunning);
   const setStepBytes = useModelStore((s) => s.setStepBytes);
   const setGeometryFormat = useModelStore((s) => s.setGeometryFormat);
   const setBodies = useModelStore((s) => s.setBodies);
+  const setModelName = useModelStore((s) => s.setModelName);
 
   const [isImporting, setIsImporting] = useState(false);
 
@@ -44,12 +49,18 @@ export function useGeometry() {
     // and IGES file inputs (and a file picked through the "wrong" one). A file
     // without a known extension is recognised by its header once read.
     let format = cadFormatFromName(file.name);
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const run = beginRun("geometry");
+    if (run === null) {
+      setStepImportError(runningText());
+      return false;
+    }
     setStepImportError(null);
     setIsImporting(true);
-    setRunning(true);
     const elapsed = startTimer();
     const failed = (errorCategory: ErrorCategory, message: string) => {
-      setStepImportError(message);
+      // New analysis ended the import: there is no model left to tell.
+      if (runIsActive(run)) setStepImportError(message);
       if (exampleId)
         track("example_load_failed", {
           example_id: exampleId,
@@ -74,29 +85,32 @@ export function useGeometry() {
         );
         return false;
       }
-      const { points, triangles, bodyIds, faceIds, bodyCount } =
+      const { points, triangles, bodyIds, faceIds, bodyCount, cadFaces } =
         await sendToWorker<{
           points: [number, number, number][];
           triangles: [number, number, number][];
           bodyIds: number[];
           faceIds: number[];
           bodyCount: number;
-        }>("parse_step", { bytes, format });
+          cadFaces: CadFaceProperties[];
+        }>("parse_step", { bytes, format }, "geometry");
+      if (!runIsActive(run)) throw new WorkerResetError();
       if (points.length === 0) {
-        failed("empty_geometry", "No geometry found.");
+        failed("empty_geometry", tr(geometryMessages).noGeometryFound);
         return false;
       }
       // Retain the raw bytes + format so the geometry can be reloaded for a
       // re-mesh (the worker is reset after each mesh and loses the shape).
-      setStepBytes(bytes);
+      setStepBytes(bytes, cadFaces);
       setGeometryFormat(format);
       setStepSurface({ points, triangles, bodyIds, faceIds });
+      setModelName(modelNameFromFile(file.name));
       // A new part is a new model: the previous one's logs no longer apply.
       clearWorkerLogs();
       // One property per body (#353), all solid until the user says otherwise.
       setBodies(bodyCount);
       if (exampleId) {
-        setWorkflow("example");
+        setWorkflow("example", exampleId);
         track("example_loaded", {
           example_id: exampleId,
           duration_bucket: elapsed(),
@@ -115,14 +129,16 @@ export function useGeometry() {
       const detail =
         err instanceof Error && err.message
           ? err.message
-          : `${format === "iges" ? "IGES" : "STEP"} import failed`;
+          : tr(geometryMessages).importFailed(
+              format === "iges" ? "IGES" : "STEP",
+            );
       failed(category, importFailureMessage(category, format, detail));
       return false;
     } finally {
       setIsImporting(false);
-      setRunning(false);
+      endRun(run);
     }
   }
 
-  return { isImporting, isRunning, stepImportError, importCadFile };
+  return { isImporting, stepImportError, importCadFile };
 }

@@ -11,17 +11,22 @@
 // cut face is shared, so the mesh is conforming across it — and are not
 // listed as interfaces. A region can be promoted to a body of its own.
 
+import { parseStored } from "../i18n/numbers";
 import type { Element, Property } from "../store/geometrySlice";
 import { isCadBody } from "../store/geometrySlice";
 import { orderedDesignElements } from "./designElements";
+import { tr } from "../i18n/useLocale";
+import { geometryMessages } from "../i18n/messages/geometry";
+import { meshMessages } from "../i18n/messages/mesh";
+import { faceEntryName, type PickGeometry } from "./facePick";
 
 export type OptimizationRole = "design" | "solid" | "void";
 
-export const OPTIMIZATION_ROLE_LABELS: Record<OptimizationRole, string> = {
-  design: "Design",
-  solid: "Keep solid",
-  void: "Keep empty",
-};
+export const OPTIMIZATION_ROLES: readonly OptimizationRole[] = [
+  "design",
+  "solid",
+  "void",
+];
 
 // The body a CAD solid is a region of.
 export function bodyOf(prop: Property): number {
@@ -80,15 +85,23 @@ export function bodyGroupOf(
 // "Body 1 · Region 2" when the body has several.
 export function solidName(properties: Property[], solidId: number): string {
   const group = groupOf(properties, solidId);
-  if (group.regions.length === 1) return `Body ${group.body}`;
+  const text = tr(geometryMessages);
+  if (group.regions.length === 1) return text.bodyName(group.body);
   const k = group.regions.findIndex((r) => r.id === solidId) + 1;
-  return `Body ${group.body} · Region ${k}`;
+  return text.bodyRegionName(group.body, k);
 }
 
-// The label of a region under its body in the model tree.
-export function regionLabel(properties: Property[], solidId: number): string {
-  const group = groupOf(properties, solidId);
-  return `Region ${group.regions.findIndex((r) => r.id === solidId) + 1}`;
+// What the user calls the body of an element property: the CAD solid's name,
+// or "Body 2, shell" for the shell sections a mesh derived from Body 2.
+export function elementBodyName(
+  properties: Property[],
+  property: Property,
+): string {
+  if (property.sourceBodyId === undefined)
+    return solidName(properties, property.id);
+  return tr(geometryMessages).shellOf(
+    solidName(properties, property.sourceBodyId),
+  );
 }
 
 export function sameBody(
@@ -107,6 +120,55 @@ export function nextBodyNumber(properties: Property[]): number {
   return Math.max(0, ...properties.filter(isCadBody).map((p) => bodyOf(p))) + 1;
 }
 
+// The CAD solids' properties after a geometry edit that knows where each new
+// solid came from (a split, a Boolean, a hinge repair): entry j of
+// `bodySources` is the old id of new solid j+1, whose settings it inherits.
+// The pieces of one solid join its body as regions — connected at the cut —
+// or, after a hinge repair, every piece past the first becomes a body of its
+// own. Bodies are then numbered 1, 2, … in the order of their first solid, so
+// a Boolean that fuses bodies leaves no gap.
+export function propertiesAfterEdit(
+  cadBodies: Property[],
+  bodySources: number[],
+  piecesAs: "regions" | "bodies",
+): Property[] {
+  let nextBody = nextBodyNumber(cadBodies);
+  const seen = new Set<number>();
+  const properties = bodySources.map((sourceId, j) => {
+    const source = cadBodies.find((p) => p.id === sourceId);
+    if (!source)
+      throw new Error(
+        `Geometry edit: new Body ${j + 1} comes from Body ${sourceId}, which does not exist`,
+      );
+    const extraPiece = seen.has(sourceId);
+    seen.add(sourceId);
+    const body =
+      extraPiece && piecesAs === "bodies" ? nextBody++ : bodyOf(source);
+    return { ...source, id: j + 1, body };
+  });
+  const renumber = new Map<number, number>();
+  for (const p of properties)
+    if (!renumber.has(p.body)) renumber.set(p.body, renumber.size + 1);
+  return properties.map((p) => ({ ...p, body: renumber.get(p.body) }));
+}
+
+// The max element size of every CAD solid, in solid-id order, as the mesher
+// takes them: the region's own size, else the global one. Undefined when no
+// region has a size of its own, so the mesher uses the global size alone.
+export function solidMaxSizes(
+  solidIds: number[],
+  regionSizes: Record<number, number>,
+  globalMax: number,
+): number[] | undefined {
+  if (Object.keys(regionSizes).length === 0) return undefined;
+  return [...solidIds]
+    .sort((a, b) => a - b)
+    .map((id) => {
+      const own = regionSizes[id];
+      return own === undefined ? globalMax : own;
+    });
+}
+
 // The CAD solids that set a max element size of their own, in solid-id order:
 // the ones the global size in the Mesh settings does not reach.
 export function solidsWithOwnSize(properties: Property[]): Property[] {
@@ -123,17 +185,31 @@ export function solidsWithOwnSize(properties: Property[]): Property[] {
 // number — meshing must not guess what was meant.
 export function regionMaxSizes(properties: Property[]): Map<number, number> {
   const sizes = new Map<number, number>();
-  for (const p of properties.filter(isCadBody)) {
-    const raw = p.maxElementSize?.trim();
-    if (raw === undefined || raw === "") continue;
-    const size = parseFloat(raw);
-    if (!Number.isFinite(size) || size <= 0)
+  for (const { id, raw, size } of typedRegionSizes(properties)) {
+    if (size === null)
       throw new Error(
-        `The max element size of ${solidName(properties, p.id)} must be a positive number of mm — got "${raw}".`,
+        tr(meshMessages).regionSizeInvalid(solidName(properties, id), raw),
       );
-    sizes.set(p.id, size);
+    sizes.set(id, size);
   }
   return sizes;
+}
+
+/** The regions with a size of their own as typed; `size` is null for text that is not one. */
+export function typedRegionSizes(
+  properties: Property[],
+): { id: number; raw: string; size: number | null }[] {
+  return properties.filter(isCadBody).flatMap((p) => {
+    const raw = p.maxElementSize?.trim();
+    if (raw === undefined || raw === "") return [];
+    return [{ id: p.id, raw, size: parseElementSize(raw) }];
+  });
+}
+
+/** A max element size as typed, or null for text that is not one. */
+export function parseElementSize(text: string): number | null {
+  const size = parseStored(text);
+  return Number.isFinite(size) && size > 0 ? size : null;
 }
 
 // The elements topology optimization must keep solid or empty, as indices in
@@ -168,4 +244,34 @@ export function passiveElements(
   });
   if (solid.length === 0 && empty.length === 0) return undefined;
   return { solid, void: empty };
+}
+
+// A face of a contact or tie as its list names it (KOF-632): the face, and
+// the body it is on, "Face 7 · Body 2". A face picked between two bodies
+// names the body it was picked on; any other is on the body of its elements.
+export function connectionFaceName(
+  entry: {
+    label: string;
+    nodeIds: readonly number[];
+    geometry?: PickGeometry;
+    cadFaceId?: number;
+    solidId?: number;
+  },
+  index: number,
+  elements: readonly Pick<Element, "nodeIds" | "propertyId">[],
+  properties: Property[],
+): string {
+  const face = faceEntryName(entry, index);
+  if (entry.solidId !== undefined)
+    return `${face} · ${solidName(properties, entry.solidId)}`;
+  const [first] = entry.nodeIds;
+  const element = elements.find((e) => e.nodeIds.includes(first));
+  if (element === undefined)
+    throw new Error(`${face} lies on no element — the model is inconsistent`);
+  const property = properties.find((p) => p.id === element.propertyId);
+  if (property === undefined)
+    throw new Error(
+      `${face} lies on elements of property ${element.propertyId}, which the model does not have`,
+    );
+  return `${face} · ${elementBodyName(properties, property)}`;
 }

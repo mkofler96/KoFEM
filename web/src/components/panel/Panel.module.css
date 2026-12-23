@@ -1,25 +1,3 @@
-/* ── Variables ─────────────────────────────────────────────── */
-:root {
-  --ink: #0d1117;
-  --ink-2: #3a4150;
-  --muted: #6b7280;
-  --muted-2: #9aa1ad;
-  --bg: #f4f5f7;
-  --surface: #ffffff;
-  --surface-2: #fafbfc;
-  --surface-3: #f0f2f5;
-  --border: #e2e5ea;
-  --border-2: #cdd2d9;
-  --hover: #eef0f4;
-  --accent: #1f5fd0;
-  --accent-soft: #e6edfb;
-  --ok: #15803d;
-  --ok-soft: #d6efdd;
-  --warn: #c2410c;
-  --warn-soft: #fde7d5;
-  --r-md: 6px;
-}
-
 /* ── Layout ─────────────────────────────────────────────────── */
 
 .aside {
@@ -52,7 +30,7 @@
 }
 
 .panelCrumb {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -125,6 +103,13 @@
   margin-bottom: 16px;
 }
 
+/* Under the import cards: where the file goes (KOF-392). */
+.localNote {
+  font-size: 12px;
+  color: var(--muted);
+  margin: -8px 0 16px;
+}
+
 .importCard {
   display: flex;
   flex-direction: column;
@@ -172,7 +157,7 @@
 }
 
 .cardSub {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
 }
@@ -180,23 +165,23 @@
 /* ── Tolerances ─────────────────────────────────────────────── */
 
 .sectionLabel {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: var(--muted-2);
+  color: var(--muted);
   margin: 12px 0 8px;
 }
 
 .toleranceUnit {
   font-size: 11px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   width: 14px;
 }
 
 .hint {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   margin: -2px 0 8px;
@@ -313,6 +298,33 @@
   margin-bottom: 8px;
 }
 
+/* A checkbox with its hint beside the label, not in it, so reading the hint
+   does not toggle the box. */
+.checkboxHintRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Marks a material form still holding the structural-steel defaults (KOF-562);
+   its title says to check them. */
+.defaultsTag {
+  font-size: 11px;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: 999px;
+  padding: 1px 8px;
+  cursor: help;
+}
+
 .formNote {
   font-size: 11px;
   color: var(--muted);
@@ -321,10 +333,34 @@
   line-height: 1.4;
 }
 
+/* HintIcon's symbol; keeps its case so an uppercase heading leaves ⓘ as ⓘ. */
+.hintIcon {
+  margin-left: 4px;
+  color: var(--muted);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: help;
+}
+
+/* A value the user must not take as it is, and the mark beside it. Joined to
+   .statVal, as it sets the colour of every value. */
+.hintIconWarning,
+.statVal.statValWarning {
+  color: var(--warn);
+}
+
+.hintIcon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 50%;
+}
+
 /* Inline validation message under a form field, aligned with the input (past
    the 80px label + 8px gap). Used by the Optimize panel's setting fields. */
 .fieldError {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--warn);
   margin: -4px 0 8px 88px;
   line-height: 1.4;
@@ -378,11 +414,11 @@
   padding: 0;
   margin: 12px 0 8px;
   cursor: pointer;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: var(--muted-2);
+  color: var(--muted);
   font-family: inherit;
 }
 
@@ -404,6 +440,11 @@
   color: var(--muted);
   width: 80px;
   flex-shrink: 0;
+  /* A long compound ("Mittelungsschwelle") breaks inside the column instead
+     of running out of it (KOF-622): hyphenated in the page's language where
+     the browser can, else at any letter. */
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 
 .formInput {
@@ -639,6 +680,70 @@
   background: var(--warn-soft);
 }
 
+/* A quiet delete at the foot of a panel: a destructive action is never as
+   loud as the panel's main one. */
+.dangerLink {
+  display: inline-block;
+  margin-top: 20px;
+  padding: 2px 0;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.dangerLink:hover,
+.dangerLink:focus-visible {
+  color: var(--warn);
+  text-decoration: underline;
+}
+
+/* A section heading with a small control on its right: "Auto" for the legend,
+   the label toggle for the min and max. */
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sectionHeadAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+label.sectionHeadAction {
+  color: var(--muted);
+}
+
+/* A slider with its own number box or button on one line. */
+.sliderRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.sliderRowUnit {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sliderRowInput {
+  flex: 0 0 72px;
+  width: 72px;
+}
+
 .actionBtn {
   display: block;
   width: 100%;
@@ -825,6 +930,21 @@
   flex-shrink: 0;
 }
 
+.bcGroupSummary {
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  color: var(--ink-2);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.bcGroupWarning {
+  margin-top: 2px;
+  color: var(--warn);
+}
+
 .bcGroupMeta {
   font-size: 11px;
   color: var(--muted);
@@ -834,6 +954,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A group's Name field, between its header and its face rows. */
+.groupNameRow {
+  padding: 8px 8px 0;
+  border-top: 1px solid var(--border);
 }
 
 .bcFaceRow {
@@ -856,43 +982,26 @@
   flex: 1;
 }
 
-.bcDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ef4444;
-  flex-shrink: 0;
-}
-
-.loadDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #f59e0b;
-  flex-shrink: 0;
-}
-
-/* Tie connections — the violet of the tied-surface highlight in the viewport,
-   so a connection reads the same in the panel and in 3D. */
-.tieDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #7c3aed;
-  flex-shrink: 0;
-}
-
-/* Surface-to-point couplings — the emerald of the coupling spider in the
-   viewport, so a coupling reads the same in the panel and in 3D. */
-.couplingDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #059669;
-  flex-shrink: 0;
-}
-
 /* Header of one side (A / B) of a connection's face list. */
+.contactSummary {
+  padding: 6px 8px 6px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--muted);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+/* The finite-sliding row inside a contact's card, aligned with the card's
+   other rows rather than with the panel's form fields. */
+.contactSliding {
+  padding: 4px 8px 4px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.contactSliding > * {
+  margin: 0;
+}
+
 .tieSideRow {
   display: flex;
   align-items: center;
@@ -950,7 +1059,8 @@
 }
 
 .checkOk,
-.checkFail {
+.checkFail,
+.checkPending {
   flex-shrink: 0;
   width: 15px;
   height: 15px;
@@ -967,11 +1077,44 @@
   background: var(--warn-soft);
   color: var(--warn);
 }
+.checkPending {
+  color: var(--muted);
+}
+
+/* Cancel under a run's button, as wide as it. */
+.cancelRun {
+  width: 100%;
+  margin-top: 8px;
+}
 
 .checkLabel {
   font-size: 12px;
   color: var(--ink-2);
   line-height: 1.5;
+}
+
+.checkAction {
+  display: block;
+  margin-top: 4px;
+  padding: 3px 10px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background 100ms,
+    border-color 100ms;
+}
+.checkAction:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-2);
+}
+.checkAction:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ── Error banner ───────────────────────────────────────────── */
@@ -991,6 +1134,12 @@
 
 .errorBanner span {
   flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.errorBanner .errorAdvice {
+  display: block;
+  margin-bottom: 4px;
 }
 
 .errorBanner button {
@@ -1002,6 +1151,18 @@
   font-size: 14px;
   padding: 0;
   line-height: 1;
+}
+
+/* A result to read with care (KOF-412: an optimization that did not
+   converge): the warning text, then the action that resolves it. */
+.warnNotice {
+  padding: 8px 12px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-radius: var(--r-md);
+  font-size: 12px;
+  line-height: 1.4;
+  margin-bottom: 8px;
 }
 
 /* ── Empty state ────────────────────────────────────────────── */
@@ -1035,123 +1196,6 @@
   margin-top: 1px;
 }
 
-/* ── Mesh volume button ─────────────────────────────────────── */
-
-.meshVolBtn {
-  width: 100%;
-  margin-top: 4px;
-  padding: 11px 0;
-  background: var(--accent);
-  border: none;
-  border-radius: var(--r-md);
-  color: #fff;
-  font-size: 13.5px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    background 100ms,
-    box-shadow 100ms;
-}
-
-.meshVolBtn:hover:not(:disabled) {
-  background: #1750b3;
-  box-shadow: 0 4px 12px rgba(31, 95, 208, 0.3);
-}
-
-.meshVolBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* ── Log panel (VSCode-style collapsable) ───────────────────── */
-
-.logSection {
-  margin-top: 14px;
-  border: 1px solid #30363d;
-  border-radius: var(--r-md);
-  overflow: hidden;
-}
-
-.logHeader {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 5px 10px;
-  background: #161b22;
-  border: none;
-  border-bottom: 1px solid #30363d;
-  cursor: pointer;
-  user-select: none;
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: #8b949e;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
-  text-align: left;
-  transition: background 100ms;
-}
-
-.logHeader:hover {
-  background: #21262d;
-}
-
-.logChevron {
-  font-size: 7px;
-  display: inline-block;
-  transition: transform 150ms ease;
-  color: #6e7681;
-  flex-shrink: 0;
-}
-
-.logChevronOpen {
-  transform: rotate(90deg);
-}
-
-.logSpinner {
-  margin-left: 2px;
-  color: var(--accent);
-  animation: logPulse 1s ease-in-out infinite;
-}
-
-@keyframes logPulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.3;
-  }
-}
-
-.logBadge {
-  margin-left: auto;
-  background: #21262d;
-  color: #8b949e;
-  border-radius: 10px;
-  padding: 1px 6px;
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.logBody {
-  background: #161b22;
-  padding: 8px 10px;
-  max-height: 180px;
-  overflow-y: auto;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: 11.5px;
-  line-height: 1.7;
-}
-
-.logLine {
-  color: #c9d1d9;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
 .logEmpty {
   color: #6e7681;
   font-style: italic;
@@ -1180,6 +1224,109 @@
   transition:
     border-color 100ms ease,
     background 100ms ease;
+}
+
+/* Results → + Add: a heading per kind of result over the card that lists its
+   rows, each row a name and, at its end, the field's symbol. */
+.addGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.addGroupLabel {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.addList {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(13 17 23 / 4%);
+  overflow: hidden;
+}
+
+.addRow {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+
+.addRow:first-child {
+  border-top: none;
+}
+
+/* A component of the stress tensor, folded out under its row. */
+.addRowNested {
+  padding-left: 28px;
+  background: var(--surface-2);
+}
+
+.addRow:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.addRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.addRow:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.addRowChevron {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 100ms ease;
+}
+
+.addRowChevronOpen {
+  transform: rotate(180deg);
+}
+
+@media (pointer: coarse) {
+  .addRow {
+    min-height: 44px;
+  }
+}
+
+/* A symbol set in Computer Modern, as the Theory Guide and the analysis
+   report set it (public/fonts/README.md). Its strokes are thinner than the
+   panel's text, so it is set larger and darker than a caption. */
+@font-face {
+  font-family: "KoFEM Math";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/kofem-math.woff2") format("woff2");
+}
+
+.math {
+  flex-shrink: 0;
+  font-size: 17px;
+  color: var(--ink-2);
+}
+
+.math math {
+  font-family: "KoFEM Math", math;
+  math-style: normal;
 }
 
 .addChoice:hover:not(:disabled),
@@ -1218,4 +1365,521 @@
   font-size: 12px;
   line-height: 1.5;
   color: var(--ink-2);
+}
+
+/* A result probe's row (KOF-389): the point and the displacement vector show
+   on hover or keyboard focus as an overlay under the row, covering the rows
+   below instead of pushing them down. It spans the row, so its width does not
+   change from one probe to the next. */
+.probeRow {
+  position: relative;
+}
+.probeDetails {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.probeRow:hover .probeDetails,
+.probeRow:focus-within .probeDetails {
+  display: block;
+}
+
+.peakRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 3px 0;
+}
+.peakRow .statVal {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.peakShow {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-family: inherit;
+  font-weight: 600;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.peakShow:hover {
+  background: var(--hover);
+}
+.peakNote {
+  margin: 4px 0 10px;
+  padding: 6px 10px;
+  background: var(--warn-soft);
+  border-radius: var(--r-md);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* Results → Reactions (KOF-387): a table of each support's force, the sum of
+   the reactions and the applied load, then the balance check. */
+.reactionTable {
+  width: 100%;
+  margin: 0 0 12px;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.reactionTable caption {
+  text-align: left;
+}
+.reactionTable th,
+.reactionTable td {
+  padding: 4px 0 4px 6px;
+  text-align: right;
+  white-space: nowrap;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+.reactionTable th {
+  font-weight: 500;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+.reactionTable td:first-child {
+  padding-left: 0;
+  text-align: left;
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: inherit;
+  color: var(--ink-2);
+}
+.reactionTable tbody tr + tr td {
+  border-top: 1px solid var(--border);
+}
+.reactionTable tfoot td {
+  color: var(--muted);
+}
+.reactionTable tfoot tr:first-child td {
+  border-top: 1px solid var(--border);
+}
+.reactionMissing {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.reactionBalance,
+.reactionImbalance {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.reactionBalance {
+  background: var(--ok-soft);
+  color: var(--ink-2);
+}
+.reactionImbalance {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* The legend range popup beside the result legend in the 3D view. */
+.legendPopup {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 8px);
+  width: 240px;
+  padding: 2px 12px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  font-weight: normal;
+  user-select: text;
+  cursor: auto;
+}
+
+.legendPopup .formRow {
+  margin-bottom: 6px;
+}
+
+.legendPopup .formLabel {
+  width: 32px;
+}
+
+.legendPopup .formInput {
+  min-width: 0;
+  width: 0;
+}
+
+.legendPopup .toleranceUnit {
+  width: auto;
+  flex-shrink: 0;
+}
+
+/* A point's x, y and z side by side with its button: the inputs share the
+   width and may shrink below their intrinsic size, so the row never widens
+   the panel (KOF-447). */
+.coordRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.coordRow .formInput {
+  min-width: 0;
+}
+
+/* A note under a section heading rather than under a labelled field. */
+.formNoteFull {
+  margin-left: 0;
+}
+
+.sectionValue {
+  white-space: nowrap;
+}
+
+.sectionValue abbr {
+  text-decoration: none;
+  cursor: help;
+}
+
+/* ── Mesh panel (KOF-517) ───────────────────────────────────── */
+
+.statTiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.statTile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+}
+
+.statTileKey {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.statTileVal {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.meshSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sectionAside {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.suggestedMark {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+  cursor: help;
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.sizeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sizeField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.unitInput {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.unitInput:focus-within {
+  border-color: var(--accent);
+}
+
+.unitInputField {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.unitSuffix {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.refineList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.refineHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.countBadge {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--surface-3);
+  border-radius: 999px;
+  padding: 1px 7px;
+  color: var(--ink-2);
+}
+
+.linkBtn {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.linkBtn:hover {
+  text-decoration: underline;
+}
+
+.averagingSelect {
+  margin-bottom: 8px;
+}
+
+.averagingTheoryLink {
+  display: block;
+  width: fit-content;
+  margin-bottom: 12px;
+}
+
+.refineRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--bg);
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.refineRow:hover {
+  background: var(--hover);
+}
+
+.refineRowSize {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  color: var(--ink-2);
+}
+
+.bodyTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.bodyTable th,
+.bodyTable td {
+  padding: 7px 0;
+  text-align: right;
+  border-top: 1px solid var(--border);
+}
+
+.bodyTable thead th {
+  padding-top: 0;
+  border-top: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.bodyTable th:first-child {
+  text-align: left;
+}
+
+.bodyTable tbody th {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.bodyTable td {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  color: var(--ink);
+}
+
+.bodyTable td.noDensity {
+  font-family: inherit;
+  color: var(--warn);
+}
+
+/* ── Progress line (KOF-540) ───────────────────────────────── */
+
+.progressCard {
+  margin-top: 12px;
+}
+
+.progressLine {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.progressTitle {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progressTitleDone::before {
+  content: "✓ ";
+  color: var(--ok);
+}
+
+.progressLogToggle {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.progressLogToggle:hover {
+  color: var(--accent);
+}
+
+.progressTrack {
+  position: relative;
+  height: 2px;
+  margin-top: 5px;
+  border-radius: 1px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.progressFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  transition: width 0.15s linear;
+}
+
+/* A stage with no number moves instead: a band sweeping across its share. */
+.progressMoving {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--accent) 50%,
+      transparent 100%
+    )
+    no-repeat;
+  background-size: 40% 100%;
+  animation: progressSweep 1.2s linear infinite;
+}
+
+@keyframes progressSweep {
+  from {
+    background-position: -60% 0;
+  }
+  to {
+    background-position: 160% 0;
+  }
+}
+
+.progressLog {
+  margin-top: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

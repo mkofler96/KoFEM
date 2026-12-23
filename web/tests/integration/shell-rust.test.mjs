@@ -17,6 +17,10 @@
 //     auto-shell path does;
 //   - the plate-with-hole shell example (examples/gallery), as its generator
 //     loads it;
+//   (the bracket and the plate load their membranes in plane, so since the
+//   OPT drilling membrane replaced the C++ CST membrane (KOF-453) their
+//   answers differ from the stored C++ results by design: they are checked
+//   in Rust alone, on what the comparison also guaranteed);
 //   - the shell cases of examples/validation and engine/tests/shell_validation:
 //     the simply supported plate and the prescribed-displacement strip;
 //   - payloads both must refuse;
@@ -59,6 +63,27 @@ const neverContinue = () => {
   throw new Error("the CG budget ran out — no continuation in this test");
 };
 
+// Solve one payload in Rust: the result, or the error (null where the solve
+// succeeded).
+async function solveRust(inputs) {
+  let rust = null;
+  let rustError = null;
+  try {
+    rust = await solveShellInRust(
+      { ShellModel },
+      inputs,
+      undefined,
+      neverContinue,
+      () => {
+        /* solve log lines; the tests check results only */
+      },
+    );
+  } catch (error) {
+    rustError = String(error);
+  }
+  return { rust, rustError };
+}
+
 // Solve one payload with both solvers. Returns the two results, or the two
 // errors (null where a solver succeeded).
 async function solveBoth(inputs) {
@@ -74,22 +99,7 @@ async function solveBoth(inputs) {
         : String(thrown);
     cpp = { error: message };
   }
-  let rust = null;
-  let rustError = null;
-  try {
-    rust = await solveShellInRust(
-      { ShellModel },
-      inputs,
-      undefined,
-      neverContinue,
-      () => {
-        /* solve log lines; the comparison checks results only */
-      },
-    );
-  } catch (error) {
-    rustError = String(error);
-  }
-  return { cpp, rust, rustError };
+  return { cpp, ...(await solveRust(inputs)) };
 }
 
 function maxAbs(values) {
@@ -148,6 +158,25 @@ function agreementTests(getResult) {
       difference,
       `max σ ${maxAbs(cpp.von_mises).toExponential(3)}, Rust − C++ ${difference.toExponential(2)} relative`,
     ).toBeLessThan(AGREE);
+  });
+}
+
+// Registers the tests of a model whose answer the OPT membrane changed: the
+// Rust solve succeeds and returns one displacement triple per vertex and one
+// stress per facet of `inputs`.
+function rustSolveTests(getResult, getInputs) {
+  test("the Rust solver solves it", () => {
+    const { rust, rustError } = getResult();
+    expect(rust, rustError).not.toBeNull();
+  });
+
+  test("one displacement per vertex and one stress per facet", () => {
+    const { rust } = getResult();
+    const { mesh } = getInputs();
+    expect(rust.displacements).toHaveLength(mesh.vertices.length);
+    expect(rust.von_mises).toHaveLength(mesh.triangles.length / 3);
+    for (const value of [...rust.displacements, ...rust.von_mises])
+      expect(Number.isFinite(value)).toBe(true);
   });
 }
 
@@ -311,11 +340,32 @@ function gridPlate(sizeX, sizeY, cellsX, cellsY) {
 }
 
 describe("folded bracket (app builder)", () => {
+  let inputs = null;
   let result = null;
   beforeAll(async () => {
-    result = await solveBoth(buildShellEngineInputs(foldedBracket()));
+    inputs = buildShellEngineInputs(foldedBracket());
+    result = await solveRust(inputs);
   });
-  agreementTests(() => result);
+  rustSolveTests(
+    () => result,
+    () => inputs,
+  );
+
+  test("the builder's prescribed translation reaches the solve", () => {
+    const vertices = inputs.mesh.vertices;
+    let vertex = -1;
+    for (let i = 0; i < vertices.length / 3; i++)
+      if (
+        Math.hypot(
+          vertices[3 * i] - 30,
+          vertices[3 * i + 1] - 40,
+          vertices[3 * i + 2],
+        ) < 1e-9
+      )
+        vertex = i;
+    expect(vertex).toBeGreaterThanOrEqual(0);
+    expect(result.rust.displacements[3 * vertex + 2]).toBeCloseTo(0.05, 12);
+  });
 });
 
 describe("single fin (auto-shell)", () => {
@@ -426,7 +476,7 @@ describe("plate with a hole (gallery example)", () => {
       forceAt.set(right[k], forceAt.get(right[k]) + share);
       forceAt.set(right[k + 1], forceAt.get(right[k + 1]) + share);
     }
-    result = await solveBoth({
+    result = await solveRust({
       mesh: {
         vertices: Float64Array.from(plate.vertices.flat()),
         triangles: Int32Array.from(plate.triangles.flat()),
@@ -447,7 +497,15 @@ describe("plate with a hole (gallery example)", () => {
     });
   });
 
-  agreementTests(() => result);
+  rustSolveTests(
+    () => result,
+    () => ({
+      mesh: {
+        vertices: plate.vertices.flat(),
+        triangles: plate.triangles.flat(),
+      },
+    }),
+  );
 
   test("Rust Kt is near Kirsch's 3", () => {
     let peak = 0;
@@ -455,6 +513,105 @@ describe("plate with a hole (gallery example)", () => {
       peak = Math.max(peak, result.rust.von_mises[e]);
     const kt = peak / stress;
     expect(Math.abs(kt - 3) / 3, `Kt = ${kt.toFixed(3)}`).toBeLessThan(0.1);
+  });
+});
+
+// ── A uniform pull on an edge, through the app's builder ─────────────────────
+//
+// A strip [0, 40] × [0, 10] of CTRIA3 facets (8 × 2 cells), free along
+// y = 0 and y = 10, pulled by a total force on its edge x = 40. The builder
+// lumps the edge load on the OPT membrane's boundary field: q·ℓ/2 at each end
+// of each edge and the drilling moments ∓α_b·ℓ²·q/12 of its corner-rotation
+// part (crates/kofem-fem/src/shell/edge_load.rs). They cancel along the edge
+// and remain at its free ends; with them the uniform stress is exact at every
+// facet corner, as the Rust patch test in crates/kofem-fem/tests/shell.rs
+// shows for the bare solver.
+describe("uniform pull on a free edge (app builder)", () => {
+  const [nx, ny] = [8, 2];
+  const [length, width, thickness, stress] = [40, 10, 2, 50];
+  const lineLoad = stress * thickness;
+  const { vertices, triangles, id } = gridPlate(length, width, nx, ny);
+  const nodes = [];
+  for (let k = 0; k < vertices.length / 3; k++)
+    nodes.push({
+      id: k + 1,
+      x: vertices[3 * k],
+      y: vertices[3 * k + 1],
+      z: vertices[3 * k + 2],
+    });
+  const elements = [];
+  for (let k = 0; k < triangles.length / 3; k++)
+    elements.push({
+      id: k + 1,
+      type: "CTRIA3",
+      nodeIds: [0, 1, 2].map((c) => triangles[3 * k + c] + 1),
+      propertyId: 1,
+    });
+  const nodeId = (i, j) => id(i, j) + 1;
+  const constraints = [];
+  for (const node of nodes)
+    for (const dof of [2, 3, 4]) constraints.push({ nodeId: node.id, dof });
+  for (let j = 0; j <= ny; j++)
+    for (const dof of [0, 5]) constraints.push({ nodeId: nodeId(0, j), dof });
+  constraints.push({ nodeId: nodeId(0, 0), dof: 1 });
+  const edges = [];
+  for (let j = 0; j < ny; j++) edges.push([nodeId(nx, j), nodeId(nx, j + 1)]);
+  const model = {
+    nodes,
+    elements,
+    materials: [
+      { id: 1, name: "Steel", young: 210000, poisson: 0.3, density: 7.85e-9 },
+    ],
+    properties: [{ id: 1, materialId: 1, thickness }],
+    constraints,
+    loads: [],
+    surfaceLoads: [
+      { type: "force", faces: edges, force: [lineLoad * width, 0, 0] },
+    ],
+  };
+  let inputs = null;
+  let result = null;
+  beforeAll(async () => {
+    inputs = buildShellEngineInputs(model);
+    result = await solveRust(inputs);
+  });
+
+  test("the loaded edge's free ends take OPT's drilling moments", () => {
+    const edgeLength = width / ny;
+    const moment = (1.5 * edgeLength ** 2 * lineLoad) / 12;
+    const moments = new Map(
+      JSON.parse(inputs.bcsJson)
+        .point_loads.filter((entry) => entry.moment)
+        .map((entry) => [entry.vertex, entry.moment]),
+    );
+    expect([...moments.keys()].sort((a, b) => a - b)).toEqual([
+      id(nx, 0),
+      id(nx, ny),
+    ]);
+    for (const [vertex, sign] of [
+      [id(nx, 0), -1],
+      [id(nx, ny), 1],
+    ]) {
+      const [mx, my, mz] = moments.get(vertex);
+      expect(Math.abs(mx) + Math.abs(my)).toBeLessThan(1e-12);
+      expect(mz).toBeCloseTo(sign * moment, 9);
+    }
+  });
+
+  test("every facet corner carries the uniform stress", () => {
+    const { rust, rustError } = result;
+    expect(rust, rustError).not.toBeNull();
+    const top = rust.stress.top;
+    expect(top).toHaveLength(6 * triangles.length);
+    for (let corner = 0; corner < top.length / 6; corner++) {
+      const tensor = Array.from(top.slice(6 * corner, 6 * corner + 6));
+      const expected = [stress, 0, 0, 0, 0, 0];
+      for (let k = 0; k < 6; k++)
+        expect(
+          Math.abs(tensor[k] - expected[k]),
+          `corner ${corner}: [${tensor.map((v) => v.toFixed(6))}]`,
+        ).toBeLessThan(1e-6 * stress);
+    }
   });
 });
 
@@ -787,6 +944,43 @@ describe("pressure on the auto-shell paths", () => {
       expectResultant(resultant, [0, -pressure * area, 0]);
     });
 
+    // KOF-411: a nodal moment on the idealised body lands on its nearest
+    // mid-surface node, which has rotations; it was dropped before.
+    test("a nodal moment is applied, not dropped", () => {
+      const nodeId = finModel.elements[0].nodeIds[0];
+      const pure = preparePureShellSolve(
+        { ...finModel, loads: [{ nodeId, dof: 4, value: 250 }] },
+        new Set([1]),
+        quiet,
+      );
+      const moments = JSON.parse(pure.bcsJson).point_loads.filter(
+        (entry) => entry.moment,
+      );
+      expect(moments).toHaveLength(1);
+      expect(moments[0].moment).toEqual([0, 250, 0]);
+    });
+
+    // KOF-575: an edge load on a shell takes the OPT drilling moments, which
+    // need the mid-surface edge it acts on. The wall's solid edges reach the
+    // mid-surface only through their nearest nodes, so the load is refused
+    // rather than solved without them.
+    test("an edge load on the idealised wall is refused", () => {
+      const [first, second] = finModel.surfaceTriangles[0];
+      const edgeLoad = {
+        type: "force",
+        force: [0, 0, -100],
+        faces: [[first, second]],
+        name: "Edge pull",
+      };
+      expect(() =>
+        preparePureShellSolve(
+          { ...finModel, surfaceLoads: [edgeLoad] },
+          new Set([1]),
+          quiet,
+        ),
+      ).toThrow(/"Edge pull".*edge of a body idealised as a shell/);
+    });
+
     // KOF-353: the shell solver applies no tie, so a tie on the pure auto-shell
     // path is refused by name rather than dropped.
     test("a tie is refused by name", () => {
@@ -850,11 +1044,94 @@ describe("pressure on the auto-shell paths", () => {
       );
     };
 
+    const edgeOf = (body) => {
+      const inside = inBody(body);
+      const [first, second] = model.surfaceTriangles.find((triangle) =>
+        triangle.every((id) => inside(model.nodes[id - 1])),
+      );
+      return {
+        type: "force",
+        force: [0, 0, -100],
+        faces: [[first, second]],
+        name: "Edge pull",
+      };
+    };
+
+    test("an edge load on the shelled fin is refused, on the solid base applied", () => {
+      expect(() =>
+        prepareAutoCoupledSolve(
+          { ...model, surfaceLoads: [edgeOf(2)] },
+          new Set([2]),
+          quiet,
+        ),
+      ).toThrow(/"Edge pull".*edge of a body idealised as a shell/);
+      const coupled = prepareAutoCoupledSolve(
+        { ...model, surfaceLoads: [edgeOf(1)] },
+        new Set([2]),
+        quiet,
+      );
+      const total = coupled.bcs.load_dofs.reduce(
+        (sum, dof, index) =>
+          dof % 6 === 2 ? sum + coupled.bcs.load_vals[index] : sum,
+        0,
+      );
+      expect(total).toBeCloseTo(-100, 9);
+    });
+
     test("pressure on the solid base's top", () => {
       const zMax = Math.max(
         ...model.nodes.filter(inBody(1)).map((point) => point.z),
       );
       coupledResultant((p) => inBody(1)(p) && p.z > zMax - 1e-6, [0, 0, 1]);
+    });
+
+    // KOF-411: a nodal moment on the shelled fin reaches a rotational DOF of
+    // the shell node it maps to; on the solid base it has nowhere to act and
+    // is refused. Both were dropped before.
+    test("a nodal moment on the shelled fin is applied, on the solid base refused", () => {
+      // The fin node farthest from the base: on a thin wall, not a retained
+      // solid section.
+      const base = model.nodes.filter(inBody(1));
+      const centre = [0, 1, 2].map(
+        (axis) =>
+          base.reduce(
+            (sum, point) => sum + [point.x, point.y, point.z][axis],
+            0,
+          ) / base.length,
+      );
+      const distance = (point) =>
+        Math.hypot(
+          point.x - centre[0],
+          point.y - centre[1],
+          point.z - centre[2],
+        );
+      const finNode = model.nodes
+        .filter(inBody(2))
+        .reduce((far, point) =>
+          distance(point) > distance(far) ? point : far,
+        ).id;
+      const coupled = prepareAutoCoupledSolve(
+        { ...model, loads: [{ nodeId: finNode, dof: 5, value: 300 }] },
+        new Set([2]),
+        quiet,
+      );
+      const rotational = Array.from(coupled.bcs.load_dofs)
+        .map((dof, index) => ({ dof, value: coupled.bcs.load_vals[index] }))
+        .filter(({ dof }) => dof % 6 > 2);
+      expect(rotational).toHaveLength(1);
+      expect(rotational[0].dof % 6).toBe(5);
+      expect(rotational[0].value).toBe(300);
+
+      const baseNode = model.nodes.find(
+        (point) => inBody(1)(point) && !inBody(2)(point),
+      ).id;
+      expect(() =>
+        prepareAutoCoupledSolve(
+          { ...model, loads: [{ nodeId: baseNode, dof: 3, value: 300 }] },
+          new Set([2]),
+          quiet,
+        ),
+      ).toThrow(new RegExp(`Node ${baseNode} carries a moment`));
     });
 
     test("pressure on the shelled fin's wall", () => {

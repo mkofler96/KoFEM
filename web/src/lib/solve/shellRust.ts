@@ -1,30 +1,36 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Pure-shell (Kirchhoff CST + DKT) static solve through the Rust
-// finite-element module (crates/kofem-wasm ShellModel). It reads exactly the
-// payload the C++ engine's solve_shell reads — { mesh, mat_json, bcs_json },
-// built by buildShellEngineInputs or preparePureShellSolve — and returns the
-// same result layout, so both solvers see one contract and the C++ entry
-// stays the test oracle (web/tests/integration/shell-rust.test.mjs).
+// Pure-shell (Kirchhoff OPT + DKT) static solve through the Rust finite-element
+// module (crates/kofem-wasm ShellModel). It reads the payload
+// { mesh, matJson, bcsJson } built by buildShellEngineInputs or
+// preparePureShellSolve. The tests compare its results with the stored results
+// of the same payloads (web/tests/fixtures/engine-solves, shell-rust.test.mjs).
 //
-// Payload, as engine/cpp/solve_shell.h documents it:
+// Payload:
 //   mesh      { vertices, triangles, thicknesses?, attributes? }
-//   mat_json  { young_modulus, poisson_ratio, thickness? }, or an ARRAY of
+//   matJson   { young_modulus, poisson_ratio, thickness? }, or an ARRAY of
 //             { young_modulus, poisson_ratio } selected per triangle by the
 //             1-based mesh.attributes (thickness then from mesh.thicknesses)
-//   bcs_json  { fixed_vertices?, fixed_dofs?: [{vertex, dofs}],
+//   bcsJson   { fixed_vertices?, fixed_dofs?: [{vertex, dofs}],
 //               prescribed_dofs?: [{vertex, dof, value}],
 //               point_loads?: [{vertex, force?, moment?}] }
 // DOF components are 0..5 = (u, v, w, θx, θy, θz).
 
+import type { ElementStress } from "../stressFields.js";
 import type { ShellModel } from "../../wasm/fem/kofem_wasm.js";
 import type { ShellMesh } from "./contracts.js";
 import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
+import {
+  readReactions,
+  type ReactionSummary,
+  type SupportOwners,
+} from "./reactions.js";
+import { release } from "./rustFailure.js";
 
-// The C++ shell solve's stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10.
+// The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10 (inherited).
 const RELATIVE_TOLERANCE = 1e-10;
-// Progress is logged every this many iterations, as the C++ shell solve does.
+// Progress is logged every this many iterations.
 const LOG_EVERY = 100;
 
 // The Rust module's class the shell solve needs, passed in so the worker and
@@ -38,11 +44,15 @@ export interface ShellSolveResult {
   displacements: Float64Array;
   // One surface von Mises stress per triangle.
   von_mises: Float64Array;
+  // The stress tensor of every triangle on each surface.
+  stress: ElementStress;
   iterations: number;
+  // Each support's reaction; null when the caller named no supports.
+  reactions: ReactionSummary | null;
 }
 
-// The C++ solve's default CG budget, max(20000, 400·∛n) for n unknowns
-// (sparse_cg.cpp): its preconditioners need O(∛n) iterations.
+// The default CG budget of the shell and mixed solves, max(20000, 400·∛n) for n
+// unknowns (inherited). Reaching it asks the user whether to go on.
 export function defaultShellIterationLimit(dofCount: number): number {
   return Math.max(20000, Math.floor(400 * Math.cbrt(dofCount)));
 }
@@ -53,6 +63,9 @@ export async function solveShellInRust(
   iterationLimit: number | undefined,
   askToContinue: ContinuationPrompt,
   log: (line: string) => void,
+  // Which support holds each vertex DOF; callers that report no reactions
+  // (the stored-reference tests, the example generators) leave it out.
+  supports?: SupportOwners,
 ): Promise<ShellSolveResult> {
   const { model, section, bcs, forces, nodeCount, triangleCount } =
     createShellModel(fem, inputs);
@@ -76,8 +89,8 @@ export async function solveShellInRust(
       await iterateToConvergence(
         run,
         {
-          // cgIterationLimit is optional in the solve message; absent means
-          // the solver's own budget, as for the C++ shell solve.
+          // cgIterationLimit is optional in the solve message; absent means the
+          // default budget.
           initialBudget:
             iterationLimit === undefined
               ? defaultShellIterationLimit(model.dofCount)
@@ -95,6 +108,11 @@ export async function solveShellInRust(
         const dofs = solution.displacements;
         const displacements = Float64Array.from(model.translations(dofs));
         const vonMises = Float64Array.from(model.vonMises(dofs));
+        const stress: ElementStress = {
+          top: model.stressTensors(dofs, "top"),
+          middle: model.stressTensors(dofs, "middle"),
+          bottom: model.stressTensors(dofs, "bottom"),
+        };
         const seconds = (performance.now() - started) / 1000;
         log(
           `[shell] converged: ${solution.iterations} iterations, relative residual ` +
@@ -103,22 +121,27 @@ export async function solveShellInRust(
         return {
           displacements,
           von_mises: vonMises,
+          stress,
           iterations: solution.iterations,
+          reactions:
+            supports === undefined
+              ? null
+              : readReactions(model, solution, forces, supports),
         };
       } finally {
-        solution.free();
+        release(solution);
       }
     } finally {
       // finish() consumes the run; free it only when it was not reached.
-      if (!finished) run.free();
+      if (!finished) release(run);
     }
   } finally {
-    model.free();
+    release(model);
   }
 }
 
-// A shell model read from solve_shell's payload, not yet assembled, with
-// its supports and its dense load vector (forces and moments, 6 per vertex).
+// A shell model read from the payload, not yet assembled, with its supports and
+// its dense load vector (forces and moments, 6 per vertex).
 export interface ShellModelInputs {
   model: ShellModel;
   section: ShellSection;
@@ -128,7 +151,7 @@ export interface ShellModelInputs {
   triangleCount: number;
 }
 
-// Read solve_shell's payload into a Rust shell model. The caller frees it.
+// Read the payload into a Rust shell model. The caller frees it.
 export function createShellModel(
   fem: ShellFemModule,
   inputs: { mesh: ShellMesh; matJson: string; bcsJson: string },
@@ -222,8 +245,7 @@ function optionalArray(value: unknown, what: string): unknown[] {
   return value;
 }
 
-// The shell material(s) and thickness field, as read_shell_materials and
-// solve_shell read them (shell_material_js.h, solve_shell.cpp).
+// The shell material(s) and thickness field.
 function readShellSection(
   material: unknown,
   mesh: ShellMesh,
@@ -328,9 +350,9 @@ interface ShellBcs {
 
 const COMPONENT_NAMES = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"] as const;
 
-// A DOF held at two different values is a modelling contradiction, refused
-// with the C++ engine's wording (bc_validation.h, KOF-218). The same value
-// twice is no contradiction.
+// A DOF held at two different values is a modelling contradiction, refused with
+// a message that names the node, the component and both values (KOF-218). The
+// same value twice is no contradiction.
 function conflictError(
   dof: number,
   first: { value: number; prescribed: boolean },
@@ -347,8 +369,7 @@ function conflictError(
   );
 }
 
-// The supports and loads, as solve_shell.cpp reads them. fixed_* mean u = 0;
-// prescribed_dofs states u = value.
+// The supports and loads. fixed_* mean u = 0; prescribed_dofs states u = value.
 function readShellBcs(bcs: unknown, nodeCount: number): ShellBcs {
   if (!isRecord(bcs))
     throw new Error("shell boundary conditions must be an object");

@@ -8,12 +8,15 @@
 // apart than `maxWall`. Its thresholds decide which material the shell keeps, so
 // they are pinned here on synthetic boxes whose answer is known exactly:
 //   - a 2 mm plate is one wall, 2 mm thick, its mid-surface at t/2;
-//   - a 20 mm block is no wall at the default maxWall = 15, and one at 25;
+//   - a 20 mm block is no wall at the app's maxWall (15), and one at 25;
 //   - a 0.04 mm sliver is below the 0.05 mm floor and is no wall;
 //   - shellBodyIds picks the body; without it the largest wall's body wins.
 
 import { beforeAll, describe, expect, test } from "bun:test";
-import { extractThinWallShells } from "../../src/lib/shellize.ts";
+import {
+  extractThinWallShells,
+  shellThinWallRule,
+} from "../../src/lib/shellize.ts";
 import { loadFem } from "../support/wasm.mjs";
 
 // The shell idealisation runs in the Rust module (crates/kofem-shellize).
@@ -128,6 +131,7 @@ describe("thin-wall detection", () => {
     let shells = null;
     beforeAll(() => {
       shells = extractThinWallShells(boxes([plate(1, 0, 0, 2)]), {
+        maxWall: shellThinWallRule().max_wall,
         shellBodyIds: new Set([1]),
       });
     });
@@ -167,8 +171,9 @@ describe("thin-wall detection", () => {
   describe("the maxWall threshold separates a thick block from a wall", () => {
     const block = boxes([plate(1, 0, 0, 20)]);
 
-    test("20 mm block: no wall at the default maxWall (15)", () => {
+    test("20 mm block: no wall at the app's maxWall (15)", () => {
       const byDefault = extractThinWallShells(block, {
+        maxWall: shellThinWallRule().max_wall,
         shellBodyIds: new Set([1]),
       });
       expect(byDefault.shellBody).toBe(-1);
@@ -188,6 +193,7 @@ describe("thin-wall detection", () => {
 
   test("0.04 mm sliver: below the 0.05 mm floor, no wall", () => {
     const sliver = extractThinWallShells(boxes([plate(1, 0, 0, 0.04)]), {
+      maxWall: shellThinWallRule().max_wall,
       shellBodyIds: new Set([1]),
     });
     expect(sliver.shellBody).toBe(-1);
@@ -207,13 +213,16 @@ describe("thin-wall detection", () => {
     ]);
 
     test("no shellBodyIds: the body with the largest wall is shelled", () => {
-      const largest = extractThinWallShells(twoBodies);
+      const largest = extractThinWallShells(twoBodies, {
+        maxWall: shellThinWallRule().max_wall,
+      });
       expect(largest.shellBody).toBe(1);
       for (const wall of largest.walls) expect(wall.body).toBe(1);
     });
 
     test("shellBodyIds {2}: only body 2 is shelled, with its own 3 mm wall", () => {
       const picked = extractThinWallShells(twoBodies, {
+        maxWall: shellThinWallRule().max_wall,
         shellBodyIds: new Set([2]),
       });
       expect(picked.shellBody).toBe(2);
@@ -224,6 +233,7 @@ describe("thin-wall detection", () => {
 
     test("empty shellBodyIds: the user chose all-solid, nothing is shelled", () => {
       const none = extractThinWallShells(twoBodies, {
+        maxWall: shellThinWallRule().max_wall,
         shellBodyIds: new Set(),
       });
       expect(none.shellBody).toBe(-1);

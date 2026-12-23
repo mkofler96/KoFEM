@@ -156,12 +156,13 @@ export function text([x, y], content, cls = "", anchor = "middle", extra = "") {
   const symbol = classes.includes("sym");
   // In a symbol, letters become math italic; in a label, Greek letters and
   // math signs (absent from the sans font) are set in the math font.
-  // A symbol's "_x" is an upright subscript: k_1 + k_2.
+  // A symbol's "_x" is an upright subscript: k_1 + k_2; braces take
+  // several characters: σ_{zz}.
   const subscripts = (value) => {
-    const [head, ...rest] = value.split(/_(\w)/);
+    const [head, ...rest] = value.split(/_(\{\w+\}|\w)/);
     let out = escapeXml(mathLetters(head));
     for (let i = 0; i < rest.length; i += 2)
-      out += `<tspan dy="4" font-size="70%">${escapeXml(rest[i])}</tspan><tspan dy="-4">${escapeXml(mathLetters(rest[i + 1]))}</tspan>`;
+      out += `<tspan dy="4" font-size="70%">${escapeXml(rest[i].replace(/^\{(.*)\}$/, "$1"))}</tspan><tspan dy="-4">${escapeXml(mathLetters(rest[i + 1]))}</tspan>`;
     return out;
   };
   const letters = (value) =>
@@ -289,6 +290,66 @@ export function clampBelow(y, x0, x1, depth = 10) {
   return [
     `<rect x="${fmt(x0)}" y="${fmt(y)}" width="${fmt(x1 - x0)}" height="${fmt(depth)}" class="hatch-fill"/>`,
     line([x0, y], [x1, y], "ground"),
+  ].join("");
+}
+
+/**
+ * The loads on a loaded edge: one arrow at every node of it, in order, so a
+ * figure never shows a load acting on part of an edge only. `arrowAt(node,
+ * index)` gives the arrow's [tail, head] in pixels for each node. `touch`
+ * says which end lies on the part: "tail" for a traction that pulls, "head"
+ * for a pressure that pushes. An arrow shorter than `minLength` px keeps
+ * that end and its direction and is drawn at that length, so a node whose
+ * load is small still shows it. On a mesh, draw the nodal forces the solver
+ * applies (`nodalForces` in solid-mechanics/plane-formulas.mjs), not a
+ * pointwise traction at each node. A missing or zero-length arrow is an error:
+ * the edge either carries a load at that node or is not a loaded edge.
+ */
+export function nodalLoadArrows(nodes, arrowAt, { touch, minLength = 9 }) {
+  if (touch !== "tail" && touch !== "head")
+    throw new Error(`touch must be "tail" or "head", got ${touch}`);
+  if (nodes.length === 0) throw new Error("a loaded edge needs nodes");
+  return nodes
+    .map((node, index) => {
+      const ends = arrowAt(node, index);
+      if (!ends) throw new Error(`no load arrow at node ${index}`);
+      const [[x1, y1], [x2, y2]] = ends;
+      const length = Math.hypot(x2 - x1, y2 - y1);
+      if (!(length > 0))
+        throw new Error(`the load arrow at node ${index} has no length`);
+      if (length >= minLength) return arrow([x1, y1], [x2, y2], "load");
+      const stretch = minLength / length;
+      return touch === "head"
+        ? arrow(
+            [x2 - (x2 - x1) * stretch, y2 - (y2 - y1) * stretch],
+            [x2, y2],
+            "load",
+          )
+        : arrow(
+            [x1, y1],
+            [x1 + (x2 - x1) * stretch, y1 + (y2 - y1) * stretch],
+            "load",
+          );
+    })
+    .join("");
+}
+
+/**
+ * A radius dimension below a part: extension lines down from the centre
+ * and from the point at radius `radius`, joined by a dimension line `drop`
+ * px below the centre with the label above it, at share `at` of its length
+ * (move it off another dimension's extension line). `map` takes (u, v) in
+ * mm to pixels; the radius lies along u from the centre at (0, 0).
+ */
+export function radiusDimension(map, radius, label, drop, at = 0.5) {
+  const [x0, y0] = map([0, 0]);
+  const [x1] = map([radius, 0]);
+  const y = y0 + drop;
+  return [
+    line([x0, y0 + 3], [x0, y + 5], "dim"),
+    line([x1, y0 + 3], [x1, y + 5], "dim"),
+    doubleArrow([x0, y], [x1, y]),
+    text([x0 + at * (x1 - x0), y - 4], label, "sym halo"),
   ].join("");
 }
 

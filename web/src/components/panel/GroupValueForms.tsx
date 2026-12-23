@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatExact, parseDecimal } from "../../i18n/numbers";
 import { useEffect, useMemo, useState } from "react";
 import {
   loadKind,
@@ -14,16 +15,20 @@ import type {
   LoadKind,
   NamedBcGroup,
   NamedLoadGroup,
+  ReferencePointOption,
   TieExtent,
   TieGroup,
   TieMethod,
 } from "../../store/modelStore";
 import {
   DOF_LABELS,
+  LOAD_VECTOR_DEFAULTS,
+  PRESSURE_DEFAULT,
   parsePressure,
   parseLoadVector,
   parseTieDistance,
 } from "./bcFormUtils";
+import { sharedBeamPoint } from "../../lib/beamReference";
 import {
   CouplingKindSelect,
   DofCheckboxes,
@@ -31,11 +36,17 @@ import {
   LoadVectorInputs,
   PressureInput,
   ReferencePointInputs,
+  referencePointCoords,
+  referencePointToApply,
+  SupportDirections,
   TieExtentInputs,
 } from "./BcLoadFormControls";
+import { parseSupport, useSupportDirections } from "./supportForm";
+import { intlTag, useLocale, useT } from "../../i18n/useLocale";
+import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
 
-// Inline editor for a BC group's constrained DOFs and prescribed value —
+// Inline editor for a BC group's constrained DOFs and prescribed values —
 // opened by the group's ✎ button (issue #258: the values, not just the faces,
 // must be editable after creation).
 export function BcValueForm({
@@ -44,35 +55,26 @@ export function BcValueForm({
   onCancel,
 }: {
   group: NamedBcGroup;
-  onSave(dofs: number[], value: number): void;
+  onSave(dofs: number[], values: number[]): void;
   onCancel(): void;
 }) {
   const [checkedDofs, setCheckedDofs] = useState<boolean[]>(
     DOF_LABELS.map((_, i) => group.dofs.includes(i)),
   );
-  const [value, setValue] = useState(String(group.value));
-  const [error, setError] = useState<string | null>(null);
-  // Shell nodes carry rotational DOFs, so shell models expose Rx/Ry/Rz too.
-  const hasShells = useModelStore((s) =>
-    s.elements.some((el) => el.type === "CTRIA3"),
+  // Each held direction's stored value; a free one starts at 0 when ticked.
+  const [dofValues, setDofValues] = useState<string[]>(
+    DOF_LABELS.map((_, dof) => {
+      const held = group.dofs.indexOf(dof);
+      return held >= 0 ? formatExact(group.values[held], intlTag()) : "0";
+    }),
   );
+  const [error, setError] = useState<string | null>(null);
+  const text = useT(boundaryMessages);
+  const directions = useSupportDirections(group.faces, group.dofs);
 
   function handleSave() {
-    // A prescribed displacement of 0 is physically valid (fixed support), so
-    // only reject non-finite input — never silently coerce "abc" to 0.
-    const parsedValue = parseFloat(value);
-    if (!isFinite(parsedValue)) {
-      setError("Prescribed displacement must be a finite number");
-      return;
-    }
-    const dofs = checkedDofs
-      .map((checked, i) => (checked ? i : -1))
-      .filter((i) => i >= 0);
-    if (dofs.length === 0) {
-      setError("Constrain at least one DOF");
-      return;
-    }
-    onSave(dofs, parsedValue);
+    const support = parseSupport(checkedDofs, dofValues, setError);
+    if (support) onSave(support.dofs, support.values);
   }
 
   return (
@@ -83,31 +85,27 @@ export function BcValueForm({
           <button onClick={() => setError(null)}>×</button>
         </div>
       )}
-      <DofCheckboxes
+      <SupportDirections
         checkedDofs={checkedDofs}
-        showRotations={hasShells}
+        values={dofValues}
+        directions={directions}
         onToggle={(index) =>
           setCheckedDofs((prev) =>
             prev.map((checked, i) => (i === index ? !checked : checked)),
           )
         }
+        onValueChange={(index, raw) =>
+          setDofValues((prev) =>
+            prev.map((value, i) => (i === index ? raw : value)),
+          )
+        }
       />
-      <div className={styles.formRow}>
-        <span className={styles.formLabel}>Value</span>
-        <input
-          className={styles.formInput}
-          type="number"
-          value={value}
-          step="0.001"
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </div>
       <div className={styles.formBtns}>
         <button className={styles.cancelBtn} onClick={onCancel}>
-          Cancel
+          {text.cancel}
         </button>
         <button className={styles.primaryBtn} onClick={handleSave}>
-          Save
+          {text.save}
         </button>
       </div>
     </div>
@@ -128,8 +126,11 @@ export function TieValueForm({
 }) {
   const [method, setMethod] = useState<TieMethod>(group.method);
   const [extent, setExtent] = useState<TieExtent>(group.extent);
-  const [distance, setDistance] = useState(String(group.searchDistance));
+  const [distance, setDistance] = useState(
+    formatExact(group.searchDistance, intlTag()),
+  );
   const [error, setError] = useState<string | null>(null);
+  const text = useT(boundaryMessages);
 
   function handleSave() {
     if (extent === "full") {
@@ -159,10 +160,10 @@ export function TieValueForm({
       />
       <div className={styles.formBtns}>
         <button className={styles.cancelBtn} onClick={onCancel}>
-          Cancel
+          {text.cancel}
         </button>
         <button className={styles.primaryBtn} onClick={handleSave}>
-          Save
+          {text.save}
         </button>
       </div>
     </div>
@@ -186,17 +187,27 @@ export function LoadValueForm({
   onCancel(): void;
 }) {
   const initialKind = loadKind(group);
-  const initialVec = loadComponents(group);
   const [kindSel, setKindSel] = useState<LoadKind>(initialKind);
-  const [vec, setVec] = useState<[string, string, string]>([
-    String(initialVec[0]),
-    String(initialVec[1]),
-    String(initialVec[2]),
-  ]);
+  // One vector per kind, the group's own in its kind's (see
+  // LOAD_VECTOR_DEFAULTS).
+  const [vectors, setVectors] = useState<
+    Record<"force" | "moment", [string, string, string]>
+  >(() => {
+    const own = loadComponents(group).map((value) =>
+      formatExact(value, intlTag()),
+    ) as [string, string, string];
+    return {
+      force: initialKind === "force" ? own : [...LOAD_VECTOR_DEFAULTS.force],
+      moment: initialKind === "moment" ? own : [...LOAD_VECTOR_DEFAULTS.moment],
+    };
+  });
   const [pressureVal, setPressureVal] = useState(
-    initialKind === "pressure" ? String(group.totalForce) : "10",
+    initialKind === "pressure"
+      ? formatExact(group.totalForce, intlTag())
+      : PRESSURE_DEFAULT,
   );
   const [error, setError] = useState<string | null>(null);
+  const text = useT(boundaryMessages);
 
   function handleSave() {
     if (kindSel === "pressure") {
@@ -205,7 +216,7 @@ export function LoadValueForm({
       onSave("pressure", pressure);
       return;
     }
-    const components = parseLoadVector(vec, kindSel, setError);
+    const components = parseLoadVector(vectors[kindSel], kindSel, setError);
     if (components === null) return;
     onSave(kindSel, 0, components);
   }
@@ -218,28 +229,32 @@ export function LoadValueForm({
           <button onClick={() => setError(null)}>×</button>
         </div>
       )}
-      <LoadKindSelect value={kindSel} onChange={setKindSel} />
+      <LoadKindSelect
+        value={kindSel}
+        onChange={setKindSel}
+        hint={kindSel === "pressure" ? text.notePressure : undefined}
+      />
       {kindSel === "pressure" ? (
         <PressureInput value={pressureVal} onChange={setPressureVal} />
       ) : (
         <LoadVectorInputs
           kind={kindSel}
-          vec={vec}
+          vec={vectors[kindSel]}
           onChange={(index, value) =>
-            setVec((prev) => {
-              const next = [...prev] as [string, string, string];
+            setVectors((prev) => {
+              const next = [...prev[kindSel]] as [string, string, string];
               next[index] = value;
-              return next;
+              return { ...prev, [kindSel]: next };
             })
           }
         />
       )}
       <div className={styles.formBtns}>
         <button className={styles.cancelBtn} onClick={onCancel}>
-          Cancel
+          {text.cancel}
         </button>
         <button className={styles.primaryBtn} onClick={handleSave}>
-          Save
+          {text.save}
         </button>
       </div>
     </div>
@@ -264,23 +279,30 @@ export function CouplingValueForm({
 }) {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const setCouplingDraft = useModelStore((s) => s.setCouplingDraft);
   const [kind, setKind] = useState<CouplingKind>(group.kind);
   const [checkedDofs, setCheckedDofs] = useState<boolean[]>(
     DOF_LABELS.map((_, i) => group.dofs.includes(i)),
   );
   const [coords, setCoords] = useState<[string, string, string]>([
-    String(group.point[0]),
-    String(group.point[1]),
-    String(group.point[2]),
+    formatExact(group.point[0], intlTag()),
+    formatExact(group.point[1], intlTag()),
+    formatExact(group.point[2], intlTag()),
   ]);
+  // The option the boxes were last filled from, applied as it is; null while
+  // they hold the coupling's own point or numbers the user typed.
+  const [picked, setPicked] = useState<ReferencePointOption | null>(null);
+  const couplingGroups = useModelStore((s) => s.couplingGroups);
   const [error, setError] = useState<string | null>(null);
+  const text = useT(boundaryMessages);
 
   // Re-derived from the coupling's own surface, so a point can be re-centred
   // after the surface was extended or trimmed.
+  const locale = useLocale();
   const options = useMemo(
-    () => referencePointOptions(group.faces, nodes, elements),
-    [group.faces, nodes, elements],
+    () => referencePointOptions(group.faces, nodes, elements, properties),
+    [group.faces, nodes, elements, properties, locale],
   );
 
   // Preview the edited position in the viewport, alongside the coupling's
@@ -288,7 +310,8 @@ export function CouplingValueForm({
   // currently is, which is the comparison the edit is about.
   const draftKey = coords.join(",");
   useEffect(() => {
-    const parsed = coords.map((coord) => parseFloat(coord));
+    const intl = intlTag();
+    const parsed = coords.map((coord) => parseDecimal(coord, intl));
     if (parsed.some((coord) => !isFinite(coord))) {
       setCouplingDraft(null);
       return;
@@ -306,19 +329,29 @@ export function CouplingValueForm({
   useEffect(() => () => setCouplingDraft(null), [setCouplingDraft]);
 
   function handleSave() {
-    const parsed = coords.map((c) => parseFloat(c));
-    if (parsed.some((c) => !isFinite(c))) {
-      setError("Each reference point coordinate must be a finite number");
+    const point = referencePointToApply(coords, picked, intlTag());
+    if (point === null) {
+      setError(text.refPointInvalid);
       return;
     }
     const dofs = checkedDofs
       .map((checked, i) => (checked ? i : -1))
       .filter((i) => i >= 0);
     if (kind === "kinematic" && dofs.length === 0) {
-      setError("A kinematic coupling must tie at least one DOF");
+      setError(text.kinematicNeedsDof);
       return;
     }
-    onSave(kind, dofs, [parsed[0], parsed[1], parsed[2]]);
+    const shared = sharedBeamPoint(
+      point,
+      group.refNodeId,
+      couplingGroups,
+      properties,
+    );
+    if (shared !== null) {
+      setError(text.beamPointShared(shared));
+      return;
+    }
+    onSave(kind, dofs, point);
   }
 
   return (
@@ -344,27 +377,25 @@ export function CouplingValueForm({
       <ReferencePointInputs
         options={options}
         coords={coords}
-        onCoordChange={(index, value) =>
+        onCoordChange={(index, value) => {
+          setPicked(null);
           setCoords((prev) => {
             const next = [...prev] as [string, string, string];
             next[index] = value;
             return next;
-          })
-        }
-        onPickOption={(option) =>
-          setCoords([
-            String(option.point[0]),
-            String(option.point[1]),
-            String(option.point[2]),
-          ])
-        }
+          });
+        }}
+        onPickOption={(option) => {
+          setPicked(option);
+          setCoords(referencePointCoords(option, intlTag()));
+        }}
       />
       <div className={styles.formBtns}>
         <button className={styles.cancelBtn} onClick={onCancel}>
-          Cancel
+          {text.cancel}
         </button>
         <button className={styles.primaryBtn} onClick={handleSave}>
-          Save
+          {text.save}
         </button>
       </div>
     </div>

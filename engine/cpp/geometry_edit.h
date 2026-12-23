@@ -8,7 +8,18 @@
 
 #include <emscripten/val.h>
 
+#include <gp_Pln.hxx>
+
 #include <string>
+
+// The plane opts.origin, opts.normal give, as split_geometry and plane_basis
+// take it. `caller` names the entry point in the errors.
+gp_Pln plane_from(const emscripten::val& opts, const char* caller);
+
+// "the plane x = 5 mm" for an axis-aligned plane, the point and normal
+// otherwise — the way the user typed it, so an error message reads back their
+// own input.
+std::string describe_plane(const gp_Pln& plane);
 
 // Split the cached CAD shape (loaded by tessellate_step) with a plane.
 //
@@ -20,9 +31,10 @@
 //                                      as tessellate_step's triangleFaceIds
 //                                      reports them. Only these faces are cut;
 //                                      the solid stays one body.
-//     "bodyIds": [..] }                "bodies": the bodies to cut in two —
-//                                      1-based solid ids; absent or empty cuts
-//                                      every body the plane crosses.
+//     "bodyIds": [..] }                "bodies": the bodies to cut — 1-based
+//                                      solid ids; the plane cuts the ones it
+//                                      crosses. Absent or empty cuts every body
+//                                      the plane crosses.
 //
 // "faces" imprints the plane's intersection with each picked face as a new edge,
 // so the face becomes two (or more) faces of the same solid. "bodies" cuts the
@@ -31,9 +43,11 @@
 //
 // Returns { bytes: Uint8Array (STEP AP214 of the edited shape), bodySources }.
 // bodySources[j] is the old id of new body j+1: a body cut in two appears twice,
-// so the app can carry its settings to both pieces. Every requested face or body must actually be split — a plane
-// that misses it, runs along its boundary or lies parallel to it is an error
-// naming the face or body, never a silent no-op.
+// so the app can carry its settings to both pieces. Every requested face must
+// actually be split — a plane that misses it, runs along its boundary or lies
+// parallel to it is an error naming the face. A body split must cut at least
+// one of the requested bodies; a plane that crosses none of them is an error
+// naming them, never a silent no-op.
 //
 // The edit is handed back as a STEP file rather than kept in memory: the app
 // re-meshes from file bytes (the worker is torn down after every mesh), so the
@@ -88,16 +102,21 @@ emscripten::val repair_hinges(const std::string& opts_json);
 // the cached shape, exactly like split_geometry.
 emscripten::val split_cone_tips(const std::string& opts_json);
 
-// Remove faces that a failed mesh reported as unmeshed (see mesh_overlap.h) —
-// slivers far narrower than an element — by extending the faces around them
-// until they close the gap (OCCT defeaturing). The shape changes by about the
-// removed faces' width, so this is for faces too small to matter to the
-// analysis; the bodies and their order stay the same.
+// Repair faces that a failed mesh reported as unmeshed (see mesh_overlap.h),
+// slivers far narrower than an element. A strip, a face along two long edges
+// within maxWidth of each other, is collapsed onto one of them (the strip step
+// of Netgen's OCCGeometry::HealGeometry, OCCT ShapeFix_FixSmallFace), since
+// defeaturing can't close one between fillets. Any other face is removed by
+// extending the faces around it (OCCT defeaturing). The bodies and their order
+// stay the same.
 //
 // opts_json:
-//   { "faceIds": [..] }   1-based ids, at least one.
+//   { "faceIds": [..],    1-based ids, at least one.
+//     "maxWidth": w }     mm; a face wider than this is refused.
 //
-// Returns { bytes: Uint8Array } (STEP AP214 of the edited shape) and releases
-// the cached shape, exactly like split_geometry. Throws when OCCT cannot close
-// the gap or leaves invalid geometry, so the user knows to fix it in CAD.
-emscripten::val remove_faces(const std::string& opts_json);
+// Returns { bytes: Uint8Array, healed: number[], removed: number[] } (STEP
+// AP214 of the edited shape, and which faces each way repaired) and releases
+// the cached shape, exactly like split_geometry. Throws, naming the face, when
+// a face is too wide or can't be repaired, or when the repair leaves invalid
+// geometry.
+emscripten::val repair_faces(const std::string& opts_json);

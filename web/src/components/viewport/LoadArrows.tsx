@@ -16,8 +16,8 @@ import {
   loadComponents,
 } from "../../store/modelStore";
 import type { MeshTopology } from "./useMeshTopology";
-import { modelCentroid } from "./bcOverlayShared";
-import { nodalLoadVectors } from "../../lib/nodalLoadGlyphs";
+import { nodalLoadVectors, pressureArrow } from "../../lib/nodalLoadGlyphs";
+import { useShownGroups } from "../../hooks/useShownGroups";
 
 const LOAD_COLOR = "#d97706";
 
@@ -28,23 +28,36 @@ interface LoadArrowsProps {
 
 export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
   const nodes = useModelStore((s) => s.nodes);
-  const loadGroups = useModelStore((s) => s.loadGroups);
+  // The nodal arrows are scaled to the largest load on screen.
+  const loadGroups = useShownGroups("load");
   const loadDisplay = useModelStore((s) => s.loadDisplay);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
+  const midSurfaceLinks = useModelStore((s) => s.midSurfaceLinks);
+  // A beam's end node takes a pressure along the beam's axis.
+  const allElements = useModelStore((s) => s.elements);
+  const beamElements = useMemo(
+    () => allElements.filter((element) => element.type === "CBEAM"),
+    [allElements],
+  );
   const { nodeMap, modelSize, hexElements, tetElements, triElements } =
     topology;
 
   // Load glyphs — one arrow per load group, at the centroid of its loaded
-  // nodes. Force arrows point along the applied force; pressure arrows point
-  // into the loaded face (positive pressure pushes inward); moment arrows point
+  // nodes. Force arrows point along the applied force; a pressure's arrow sits
+  // on its face and points the way it pushes, −p·n̂ (pressureArrow), into a
+  // solid for a positive pressure, out of it for a tension; moment arrows point
   // along the moment vector [Mx,My,Mz] (right-hand rule) and are drawn with a
   // double head, the standard couple symbol (issue #277). Driven by loadGroups
   // because force/pressure loads reach the solver as surface tractions rather
   // than nodal forces.
   const loadArrows = useMemo(() => {
     if (loadGroups.length === 0 || nodes.length === 0) return [];
-    // Model centroid — used to orient pressure arrows inward.
-    const centroid = modelCentroid(nodes);
+    const elements = [
+      ...tetElements,
+      ...hexElements,
+      ...triElements,
+      ...beamElements,
+    ];
 
     const up = new Vector3(0, 1, 0);
     const arrows: {
@@ -77,7 +90,16 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
 
       let dir: Vector3;
       if (kind === "pressure") {
-        dir = new Vector3(centroid.x - cx, centroid.y - cy, centroid.z - cz);
+        const pushes = pressureArrow(g, {
+          loadGroups,
+          nodes,
+          elements,
+          couplingGroups,
+          midSurfaceLinks,
+        });
+        if (pushes === null) continue;
+        [cx, cy, cz] = pushes.pos;
+        dir = new Vector3(...pushes.dir);
       } else {
         // Force [Fx,Fy,Fz] or moment [Mx,My,Mz] vector — a moment arrow points
         // along its axis (right-hand rule), e.g. Mz along +z.
@@ -96,7 +118,17 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
       });
     }
     return arrows;
-  }, [loadGroups, nodes, nodeMap]);
+  }, [
+    loadGroups,
+    nodes,
+    nodeMap,
+    tetElements,
+    hexElements,
+    triElements,
+    beamElements,
+    couplingGroups,
+    midSurfaceLinks,
+  ]);
 
   // Per-node load glyphs — one arrow at every loaded node, sized by the
   // work-equivalent load the solver applies there (lib/nodalLoadGlyphs): a
@@ -112,6 +144,7 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
       // Only the bodies on screen.
       elements: [...tetElements, ...hexElements, ...triElements],
       couplingGroups,
+      midSurfaceLinks,
     });
     if (byNode.size === 0) return [];
     let maxMag = 0;
@@ -148,6 +181,7 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
     hexElements,
     triElements,
     couplingGroups,
+    midSurfaceLinks,
   ]);
 
   if (showResult) return null;
@@ -166,6 +200,7 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
           return (
             <group
               key={`arrow-${arrow.groupId}`}
+              name="load-arrow"
               // skipcq: JS-0455 -- typed React Three Fiber property
               position={arrow.pos}
               // skipcq: JS-0455 -- typed React Three Fiber property
@@ -221,6 +256,7 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
           return (
             <group
               key={`nodal-arrow-${arrow.nodeId}`}
+              name="nodal-load-arrow"
               // skipcq: JS-0455 -- typed React Three Fiber property
               position={arrow.pos}
               // skipcq: JS-0455 -- typed React Three Fiber property

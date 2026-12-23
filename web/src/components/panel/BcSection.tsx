@@ -4,13 +4,18 @@
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { usePickedFaces } from "../../hooks/usePickedFaces";
-import { DOF_LABELS, toFaceEntries } from "./bcFormUtils";
+import { useFemModule } from "../../hooks/useFemModule";
+import { groupArea, supportSummaryText } from "../../lib/groupSummary";
+import { planeSupportProblem } from "../../lib/planeLoads";
+import { usePlaneGroupInput } from "../../hooks/usePlaneGroupInput";
+import { DOF_LABELS, supportGroupMeta, toFaceEntries } from "./bcFormUtils";
 import {
-  DofCheckboxes,
   PickedFaceList,
   PickGeometryToggle,
+  SupportDirections,
 } from "./BcLoadFormControls";
 import { BcValueForm } from "./GroupValueForms";
+import { parseSupport, onlyShown, useSupportDirections } from "./supportForm";
 import { GroupCard } from "./GroupCard";
 import {
   focusedId,
@@ -19,6 +24,8 @@ import {
   useStartOnAdd,
   type SectionFocus,
 } from "./sectionFocus";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
 
 // Fixed-displacement section: pick faces to create a BC group ("+ Add" in the
@@ -34,16 +41,16 @@ export function BcSection({
   const pickMode = useModelStore((s) => s.pickMode);
   const pickGeometry = useModelStore((s) => s.pickGeometry);
   const setPickGeometry = useModelStore((s) => s.setPickGeometry);
-  // Shell nodes carry rotational DOFs, so shell models expose Rx/Ry/Rz too, and
-  // edge picking (grabbing the rim of the flat sheet) is only offered for them.
-  const hasShells = useModelStore((s) =>
-    s.elements.some((el) => el.type === "CTRIA3"),
+  // Edge picking grabs the rim of a flat sheet: a shell's, or a 2D model's
+  // section, where supports act on edges (KOF-522).
+  const hasRim = useModelStore((s) =>
+    s.elements.some((el) => el.type === "CTRIA3" || el.type === "CPLANE3"),
   );
-  const couplingGroups = useModelStore((s) => s.couplingGroups);
   const createBcGroup = useModelStore((s) => s.createBcGroup);
   const addFaceToBcGroup = useModelStore((s) => s.addFaceToBcGroup);
   const removeFaceFromBcGroup = useModelStore((s) => s.removeFaceFromBcGroup);
   const deleteBcGroup = useModelStore((s) => s.deleteBcGroup);
+  const renameBcGroup = useModelStore((s) => s.renameBcGroup);
   const updateBcGroup = useModelStore((s) => s.updateBcGroup);
   const {
     pickTargetGroupId,
@@ -53,30 +60,37 @@ export function BcSection({
     endPick,
     startPickForGroup,
   } = usePickedFaces(onError);
+  const text = useT(boundaryMessages);
+  const intl = useIntlTag();
+  const cadFaces = useModelStore((s) => s.cadFaces);
+  const { ready: femReady } = useFemModule();
+  const plane = usePlaneGroupInput();
 
   // Group whose values are being edited inline (✎), if any.
   const [editingBcId, setEditingBcId] = useState<number | null>(
     focusedId(focus),
   );
-  useStartOnAdd(focus, () => setPickMode("bc", null));
-  const [checkedDofs, setCheckedDofs] = useState([
-    true,
-    true,
-    true,
-    false,
-    false,
-    false,
-  ]);
-  const [bcValue, setBcValue] = useState("0");
-  // Whether the pick has landed on a coupling's reference point — clicked in
-  // the viewport like anything else. Such a point carries six real DOFs
-  // (shell_core gives a coupling reference its rotations), so the rotational
-  // boxes become meaningful: fixing them is how a bolted or welded connection
-  // is restrained without clamping every node of the bore.
-  const refPoints = new Set(couplingGroups.map((c) => c.refNodeId));
-  const pickedReferencePoint = allPickedFaces.some((face) =>
-    face.nodeIds.every((id) => refPoints.has(id)),
+  // A 2D model's supports act on its section's edges: picking starts there.
+  function startSupportPick() {
+    setPickMode("bc", null);
+    if (plane !== null) setPickGeometry("edge");
+  }
+  useStartOnAdd(focus, startSupportPick);
+  const directions = useSupportDirections(allPickedFaces);
+  const [checkedDofs, setCheckedDofs] = useState(() =>
+    onlyShown([true, true, true, false, false, false], directions),
   );
+  // The value typed beside each direction's box, read for the ticked ones.
+  const [dofValues, setDofValues] = useState(DOF_LABELS.map(() => "0"));
+  // When the offered directions change (a pick with or without rotations),
+  // the hidden boxes go and their ticks with them: the form holds only what
+  // it shows.
+  const directionsKey = directions.join(",");
+  const [shownKey, setShownKey] = useState(directionsKey);
+  if (directionsKey !== shownKey) {
+    setShownKey(directionsKey);
+    setCheckedDofs((prev) => onlyShown(prev, directions));
+  }
 
   const targetBcGroup =
     pickTargetGroupId !== null
@@ -85,40 +99,31 @@ export function BcSection({
 
   function applyBc() {
     if (allPickedFaces.length === 0) return;
-    const faceEntries = toFaceEntries(
-      allPickedFaces,
-      // eslint-disable-next-line kofem/no-silent-fallback -- numbering offset for the new entries; a pick with no target group starts a fresh group, which has 0 faces
-      targetBcGroup?.faces.length ?? 0,
-      pickGeometry,
-    );
     if (targetBcGroup) {
-      for (const faceEntry of faceEntries) {
+      for (const faceEntry of toFaceEntries(
+        allPickedFaces,
+        targetBcGroup.faces.length,
+        pickGeometry,
+      ))
         addFaceToBcGroup(targetBcGroup.id, faceEntry);
-      }
-    } else {
-      // A prescribed displacement of 0 is physically valid (fixed support), so
-      // only reject non-finite input — never silently coerce "abc" to 0.
-      const value = parseFloat(bcValue);
-      if (!isFinite(value)) {
-        onError("Prescribed displacement must be a finite number");
-        return;
-      }
-      const dofs = checkedDofs
-        .map((checked, i) => (checked ? i : -1))
-        .filter((i) => i >= 0);
-      createBcGroup(faceEntries, dofs, value);
+      endPick();
+      return;
     }
+    const support = parseSupport(checkedDofs, dofValues, onError);
+    if (!support) return;
+    createBcGroup(
+      toFaceEntries(allPickedFaces, 0, pickGeometry),
+      support.dofs,
+      support.values,
+    );
     endPick();
   }
 
   return (
     <>
       {pickMode !== "bc" && focus.type === "add" && (
-        <button
-          className={styles.pickBtn}
-          onClick={() => setPickMode("bc", null)}
-        >
-          + Add BC
+        <button className={styles.pickBtn} onClick={startSupportPick}>
+          {text.addBc}
         </button>
       )}
 
@@ -126,9 +131,13 @@ export function BcSection({
         <div className={styles.pickPanel}>
           <div className={styles.pickPanelHeader}>
             <span className={styles.pickPanelTitle}>
-              {targetBcGroup ? `Add face to ${targetBcGroup.name}` : "New BC"}
+              {targetBcGroup ? text.addFaceTo(targetBcGroup.name) : text.newBc}
             </span>
-            <button className={styles.iconBtn} onClick={endPick} title="Cancel">
+            <button
+              className={styles.iconBtn}
+              onClick={endPick}
+              title={text.cancel}
+            >
               ✕
             </button>
           </div>
@@ -140,7 +149,7 @@ export function BcSection({
               legitimate way to remove a rigid-body mode. */}
           <PickGeometryToggle
             value={pickGeometry}
-            options={hasShells ? ["face", "edge", "point"] : ["face", "point"]}
+            options={hasRim ? ["face", "edge", "point"] : ["face", "point"]}
             onChange={setPickGeometry}
           />
 
@@ -152,11 +161,10 @@ export function BcSection({
 
           {allPickedFaces.length > 0 && !targetBcGroup && (
             <>
-              {/* A reference point carries six DOFs whichever elements the
-                  model has, so Rx/Ry/Rz appear as soon as one is picked. */}
-              <DofCheckboxes
+              <SupportDirections
                 checkedDofs={checkedDofs}
-                showRotations={hasShells || pickedReferencePoint}
+                values={dofValues}
+                directions={directions}
                 onToggle={(index) =>
                   setCheckedDofs((prev) =>
                     prev.map((checked, i) =>
@@ -164,28 +172,21 @@ export function BcSection({
                     ),
                   )
                 }
+                onValueChange={(index, raw) =>
+                  setDofValues((prev) =>
+                    prev.map((value, i) => (i === index ? raw : value)),
+                  )
+                }
               />
-              <div className={styles.formRow}>
-                <span className={styles.formLabel}>Value</span>
-                <input
-                  className={styles.formInput}
-                  type="number"
-                  value={bcValue}
-                  step="0.001"
-                  onChange={(e) => setBcValue(e.target.value)}
-                />
-              </div>
               <button className={styles.primaryBtn} onClick={applyBc}>
-                Apply BC
+                {text.applyBc}
               </button>
             </>
           )}
 
           {allPickedFaces.length > 0 && targetBcGroup && (
             <button className={styles.primaryBtn} onClick={applyBc}>
-              {allPickedFaces.length === 1
-                ? "Add Face"
-                : `Add ${allPickedFaces.length} Faces`}
+              {text.addFaces(allPickedFaces.length)}
             </button>
           )}
         </div>
@@ -197,17 +198,32 @@ export function BcSection({
           <GroupCard
             key={group.id}
             name={group.name}
-            meta={`${group.dofs.map((dof) => DOF_LABELS[dof]).join(", ")} = ${group.value}`}
-            dotClassName={styles.bcDot}
-            editTitle="Edit BC"
-            deleteTitle="Delete BC"
+            meta={supportGroupMeta(group)}
+            summary={
+              femReady
+                ? supportSummaryText(
+                    groupArea(group.faces, cadFaces, plane),
+                    group.faces,
+                    text,
+                    intl,
+                  )
+                : undefined
+            }
+            planeWarning={
+              plane?.context.section
+                ? planeSupportProblem(group, plane.context.section)
+                : null
+            }
+            symbol="support"
+            editTitle={text.editBc}
+            deleteTitle={text.deleteBc}
             faces={group.faces}
             editForm={
               editingBcId === group.id && (
                 <BcValueForm
                   group={group}
-                  onSave={(dofs, value) => {
-                    updateBcGroup(group.id, dofs, value);
+                  onSave={(dofs, values) => {
+                    updateBcGroup(group.id, dofs, values);
                     setEditingBcId(null);
                   }}
                   onCancel={() => setEditingBcId(null)}
@@ -220,6 +236,7 @@ export function BcSection({
             }
             onDelete={() => deleteBcGroup(group.id)}
             onRemoveFace={(faceId) => removeFaceFromBcGroup(group.id, faceId)}
+            onRename={(name) => renameBcGroup(group.id, name)}
           />
         ))}
     </>
