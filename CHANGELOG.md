@@ -11,6 +11,156 @@ Versions 0.1.0 to 0.3.0 were tagged after the fact, on the commits that complete
 each theme. kofem.org was deployed continuously from `main` throughout, so their
 dates are when the work landed, not when anything was shipped.
 
+## [0.8.0] - 2026-12-23
+
+Beams, 2D plane stress and plane strain, contact and large deformation,
+crisper topology designs, shells built on the CAD mid-surface, and the
+numbers an analyst checks, in a one-click report.
+
+### Added
+
+- **Beams.** A straight extruded region can be solved as a Timoshenko beam
+  on its axis (element type _Beam_). Section area, inertias and torsion
+  constant are computed from a mesh of the section and shown, with the axis
+  and outline, before meshing. Beam ends join the solid regions next to them,
+  and a bolt modelled as a beam can be tied to the hole it passes through.
+  Two cantilever examples and a Theory Guide page check it.
+- **2D plane stress and plane strain.** A planar face, or a section cut
+  through a body, solves as a 2D model, with quadratic triangles that follow
+  curved edges, support reactions and topology optimization. Three examples
+  check it: a plate with a hole, a thick-walled cylinder and NAFEMS LE1.
+- **Contact.** Solid bodies can touch without being joined: pick the
+  surfaces that may meet, or add contact between all bodies to have KoFEM
+  find where bodies, or two parts of one body, touch. Contact is
+  frictionless. Finite sliding follows surfaces that slide far along each
+  other, and a body held only by contact solves. The Solve panel shows each
+  contact's force, Results the contact pressure, and the report both. The
+  hook interlock example shows a sheet-metal clip held by contact alone.
+- **Large deformation**, linear elastic or Neo-Hookean per material, for
+  all-solid models, with or without picked contact.
+- **Topology optimization:** _Crisp design_ (on by default for SIMP) gives
+  black-and-white designs; _Keep loads and supports solid_ stops a design
+  from cutting off its own load; a cancelled run keeps its last design,
+  marked as not converged; 2D models can be optimized and export as a closed
+  solid STL; models of several materials can be optimized.
+- **Shells** are meshed on the mid-surface built from the CAD faces, for
+  flat and cylindrical walls of constant thickness. Shell walls are welded at
+  L-corners, and a Shell body can sit among solid bodies of other materials.
+- **Results:** where the peak stress is, and a note when it sits on a
+  support or load; the 95th and 99th percentile of von Mises; the safety
+  factor against yield; each support's reaction against the applied load;
+  probes by clicking the model; a section plane; stresses plotted
+  unaveraged, averaged or patch-recovered; and a one-click mesh refinement
+  study.
+- **Save report** writes the whole analysis, with supports, loads,
+  interfaces, contacts, reactions and results, into one HTML file.
+- **Validation:** NAFEMS LE1 to LE8, LE10 and LE11, the Scordelis–Lo roof,
+  the pinched cylinder, a bimetallic strip, a nearly incompressible Cook's
+  membrane, a full-versus-quarter plate with a hole, and beam and 2D
+  examples. Each example page shows the solved model in 3D.
+- The app is available in German, French, Italian, Spanish and Portuguese,
+  and reads and writes numbers in the language's format.
+- Once loaded, KoFEM works offline and can be installed as an app.
+- Faces and bodies can be meshed finer than the rest of the part; narrow
+  fillet faces Netgen cannot mesh are repaired with one button; a running
+  mesh can be cancelled.
+- A support can hold each direction at its own value. Supports, loads, ties,
+  contacts and interfaces can be renamed, hidden or deleted from the model
+  tree, and the report names them.
+- Before the first solve, KoFEM asks you to accept its Terms of Use. The
+  site has an Impressum.
+
+### Changed
+
+Saved analyses keep their v0.7.0 results until you solve them again. One
+v0.7.0 analysis file per solve path was re-solved; none was refused. These
+results move on purpose:
+
+- **Plotted stress:** element corner stresses are now averaged to the nodes
+  by element volume (solids) or patch-recovered (shell triangles), where
+  v0.7.0 averaged one value per element. Peaks on quadratic tetrahedra rise:
+  plate with a hole +2.4 % (Kt 3.127 → 3.203), cantilever +22 %, Cook's
+  membrane +33 %. Displacements are unchanged.
+- **A moment on a face** is spread as the traction it causes, by the area
+  each node carries. The torsion examples' twist moves closer to theory
+  (square beam +0.74 % → +0.30 %, hollow shaft +1.97 % → +0.80 %), and their
+  plotted peaks drop by 17 % and 33 %. Any model with a face moment changes
+  when solved again.
+- **Distributing couplings** whose reference point is off the centroid now
+  keep the lever arm: a saved file moves from 1.905 to 2.523 mm (beam
+  theory 2.533 mm). v0.7.0 was wrong here.
+- **Constraint ties across a gap** carry the master surface's rotation: the
+  tied cantilever's tip error falls from −0.46 % to −0.01 %, and an all-solid
+  crane hook with a 6 mm tie moves +10.9 %.
+- **Shells** have a real drilling rotation, and edge loads carry its
+  moments. In-plane loaded shells move, by up to 36 % on coarse meshes; the
+  shell plate with a hole moves from Kt 3.177 to 3.133. Shells joined to
+  solids no longer pass a moment at the seam (coupled crane hook 0.284 →
+  0.490 mm). Supports, loads and results on a Shell body go to the truly
+  nearest mid-surface node.
+- **Quadratic elements:** supports hold only the nodes on the supported
+  faces (a clamped order-2 hexahedron face now holds its centre node, up to
+  2.9 % in displacement); where two supported faces meet, order-2
+  tetrahedra move about 0.3 %.
+- **Mixed hexahedra and tetrahedra** move 0.5–2.3 % at their interface,
+  now joined through transition elements.
+- **Bodies that touch only along an edge or at a point** get their own
+  nodes there; v0.7.0 joined them through a bond no interface listed.
+- **Topology optimization:** a new run starts with Crisp design and Keep
+  loads and supports solid on, and the filter radius sized from the mesh. A
+  v0.7.0 file keeps its own settings and re-optimizes to the same design. The
+  MBB example runs on a finer mesh with both options: compliance 47.45 →
+  37.38 N·mm.
+- The thin-wall warning is read from the solved result, so it appears only
+  where a wall bends more than its linear elements can follow. It now shows
+  after the solve rather than before.
+- Report reaction moments are taken about the support face's area centroid.
+- Some models v0.7.0 solved are refused with the reason, because the solve
+  could not apply them correctly: a surface load on faces off the mesh
+  boundary, a load group that spans no face, a moment on a solid node of a
+  model with shells, an edge load on a wall idealised as a shell at solve
+  time, a tie across a gap whose master nodes lie on one line, a tie whose
+  two surfaces are the same faces, and a support that holds no direction.
+  Change the model as the message says, then re-mesh and re-solve.
+- Analysis files are now version 2. v0.7.0 files open in v0.8.0; v0.7.0
+  refuses files saved by v0.8.0.
+
+### Fixed
+
+- Results are cleared, and a running solve or optimization stops, when the
+  model they come from changes. Reloading or closing a tab with unsaved work
+  asks first.
+- A solve that runs out of memory, or fails, says why and what to change.
+- A probe point off the part is refused with its distance instead of
+  reading the nearest surface value.
+- Node counts in the tree, the Mesh panel, the pre-flight check and the
+  report agree for quadratic meshes.
+- Viewport drags that leave the viewport keep turning the view, and the view
+  can turn over the top.
+
+### Known limitations
+
+- Contact is frictionless and between solids only.
+- Contact between all bodies is for small sliding, on linear elements,
+  without large deformation, couplings or shells. For contacts that slide
+  far, pick them and turn on large deformation.
+- With contact between all bodies, a body held only by contact on a closely
+  fitting curved surface (a ball in a groove, a pin in a hole) may not
+  converge.
+- The contact pressure at a sharp edge grows as the mesh is refined; read
+  the contact force there, or the pressure away from the edge.
+- Large deformation is solved on all-solid models; with contact it needs
+  linear tetrahedra on the contact surfaces, and it takes no constraint ties
+  or temperature change.
+- Beams join solid regions only; models of beams alone, or of beams and
+  shells, are refused, and topology optimization does not take beams.
+- 2D models cannot take ties, couplings, contact, temperature changes or
+  large deformation.
+- Shell mid-surfaces are built for flat and cylindrical walls of constant
+  thickness.
+- Linear tetrahedra lock on nearly incompressible materials; the app warns,
+  and quadratic elements avoid it.
+
 ## [0.7.0] - 2026-11-15
 
 Every solve and topology optimization now runs in Rust, with multigrid for
