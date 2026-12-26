@@ -6,7 +6,7 @@
 // its own, so they can share the server.
 
 import fs from "fs";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import {
   API_PATH,
   designUrl,
@@ -154,4 +154,160 @@ test("a deleted design is gone", async ({ page, request }) => {
   await expect(page.getByRole("link", { name: "Fins to delete" })).toHaveCount(
     0,
   );
+});
+
+// Safari keeps a page that was left, with its graphics, and has few to give:
+// the view gives its own back whenever it is not on screen, and gets over
+// losing them or being refused.
+test.describe("graphics", () => {
+  /** Counts the WebGL contexts; the first `refusals` requests get none. */
+  async function watchGraphics(page: Page, refusals = 0) {
+    await page.addInitScript((refused) => {
+      const contexts = new Set<WebGL2RenderingContext>();
+      const canvases = new Set<HTMLCanvasElement>();
+      Object.assign(window, { graphics: contexts });
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        ...args: unknown[]
+      ) {
+        canvases.add(this);
+        if ([...canvases].indexOf(this) < refused) return null;
+        const context = Reflect.apply(original, this, args);
+        if (context instanceof WebGL2RenderingContext) contexts.add(context);
+        return context;
+      } as typeof original;
+    }, refusals);
+  }
+
+  function held(page: Page): Promise<number> {
+    return page.evaluate(() => {
+      const { graphics } = window as unknown as {
+        graphics: Set<WebGL2RenderingContext>;
+      };
+      return [...graphics].filter((context) => !context.isContextLost()).length;
+    });
+  }
+
+  function setHidden(page: Page, hidden: boolean): Promise<void> {
+    return page.evaluate((value) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => value,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  }
+
+  /** The size of the canvas's picture: a blank one compresses to little. */
+  async function pictureSize(page: Page): Promise<number> {
+    return (await page.locator("canvas").screenshot()).length;
+  }
+
+  async function open(page: Page, request: APIRequestContext) {
+    await page.goto(designUrl(await upload(request, {})));
+    await expect.poll(() => held(page)).toBe(1);
+    await expect.poll(() => pictureSize(page)).toBeGreaterThan(8000);
+  }
+
+  test("are given back when the page is left", async ({ page, request }) => {
+    await watchGraphics(page);
+    await open(page, request);
+    const left = await page.evaluate(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent("pagehide", { persisted: true }),
+      );
+      const { graphics } = window as unknown as {
+        graphics: Set<WebGL2RenderingContext>;
+      };
+      // At once: a page kept for the Back button runs no more timers.
+      return [...graphics].filter((context) => !context.isContextLost()).length;
+    });
+    expect(left).toBe(0);
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      ),
+    );
+    await expect.poll(() => held(page)).toBe(1);
+    await expect.poll(() => pictureSize(page)).toBeGreaterThan(8000);
+  });
+
+  test("are given back in a hidden tab, and the view comes back as it was", async ({
+    page,
+    request,
+  }) => {
+    await watchGraphics(page);
+    await open(page, request);
+    const canvas = page.locator("canvas");
+    const fitted = await canvas.screenshot();
+    await canvas.hover();
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error("The canvas has no box");
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.3);
+    await page.mouse.up();
+    await page.mouse.move(0, 0);
+    // The turned view, once it has been drawn.
+    let before = fitted;
+    await expect
+      .poll(async () => {
+        const last = before;
+        before = await canvas.screenshot();
+        return before.equals(last) || before.equals(fitted);
+      })
+      .toBe(false);
+    await expect
+      .poll(async () => {
+        const last = before;
+        before = await canvas.screenshot();
+        return before.equals(last);
+      })
+      .toBe(true);
+
+    await setHidden(page, true);
+    await expect.poll(() => held(page)).toBe(0);
+    await setHidden(page, false);
+    await expect.poll(() => held(page)).toBe(1);
+    await expect
+      .poll(async () => (await canvas.screenshot()).equals(before))
+      .toBe(true);
+  });
+
+  test("lost while shown are replaced", async ({ page, request }) => {
+    await watchGraphics(page);
+    await open(page, request);
+    await page.evaluate(() => {
+      const { graphics } = window as unknown as {
+        graphics: Set<WebGL2RenderingContext>;
+      };
+      for (const context of graphics)
+        context.getExtension("WEBGL_lose_context")?.loseContext();
+    });
+    await expect.poll(() => held(page)).toBe(1);
+    await expect.poll(() => pictureSize(page)).toBeGreaterThan(8000);
+  });
+
+  test("refused at first are asked for again", async ({ page, request }) => {
+    await watchGraphics(page, 1);
+    await open(page, request);
+  });
+
+  test("refused leave the rest of the page usable, and can be tried again", async ({
+    page,
+    request,
+  }) => {
+    await watchGraphics(page, 3);
+    await page.goto(designUrl(await upload(request, {})));
+    const view = page.getByTestId("model-view");
+    await expect(view.getByRole("alert")).toContainText(
+      "No 3D view: the browser has no graphics left",
+    );
+    await expect(
+      page.getByRole("link", { name: "Download STEP" }),
+    ).toBeVisible();
+    await view.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => held(page)).toBe(1);
+    await expect(view.getByRole("alert")).toHaveCount(0);
+  });
 });

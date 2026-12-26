@@ -1,13 +1,26 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The design in 3D: drag to turn, scroll to zoom, click a part to pick it.
+// The design in 3D: drag to turn about the point under the cursor, scroll to
+// zoom, click a part to pick it.
 
-import { useCallback, useEffect, useMemo } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
+import { useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { OrbitPivot } from "../components/viewport/OrbitPivot";
+import { pickingEvents } from "../components/viewport/pickingEvents";
 import { modelFormat } from "./contract";
+import { GraphicsCanvas } from "./GraphicsCanvas";
 import type { ReadReply, ReadRequest } from "./modelReader.worker";
 import type { ModelBody } from "./readModel";
 import { useLoaded, type Loaded } from "./useLoaded";
@@ -122,24 +135,60 @@ function boundsOf(bodies: ModelBody[]): THREE.Sphere {
   return box.getBoundingSphere(new THREE.Sphere());
 }
 
-/** Frames `bounds` once, and lights it from beside the camera. */
-function Stage({ bounds }: { bounds: THREE.Sphere }) {
+/** Where the view stands, kept while the canvas is away. */
+interface Pose {
+  position: THREE.Vector3;
+  up: THREE.Vector3;
+  target: THREE.Vector3;
+}
+
+function framing(bounds: THREE.Sphere, aspect: number): Pose {
+  const half = THREE.MathUtils.degToRad(FIELD_OF_VIEW_DEG / 2);
+  // The narrower of the two half angles, so a tall phone view fits too.
+  const narrow = Math.atan(Math.tan(half) * Math.min(1, aspect));
+  const distance = bounds.radius / Math.sin(narrow);
+  return {
+    position: bounds.center.clone().addScaledVector(VIEW_DIRECTION, distance),
+    up: new THREE.Vector3(0, 0, 1),
+    target: bounds.center.clone(),
+  };
+}
+
+/** The camera, its controls and the light. */
+function Stage({
+  bounds,
+  pose,
+}: {
+  bounds: THREE.Sphere;
+  pose: MutableRefObject<Pose | null>;
+}) {
   const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera;
+  const size = useThree((state) => state.size);
   const invalidate = useThree((state) => state.invalidate);
-  useEffect(() => {
-    const half = THREE.MathUtils.degToRad(FIELD_OF_VIEW_DEG / 2);
-    // The narrower of the two half angles, so a tall phone view fits too.
-    const narrow = Math.atan(Math.tan(half) * Math.min(1, camera.aspect));
-    const distance = bounds.radius / Math.sin(narrow);
-    camera.position
-      .copy(bounds.center)
-      .addScaledVector(VIEW_DIRECTION, distance);
-    camera.near = distance / 100;
-    camera.far = distance * 100;
-    camera.lookAt(bounds.center);
+  const [start] = useState(
+    () => pose.current ?? framing(bounds, size.width / size.height),
+  );
+  const controls = useRef<OrbitControlsImpl>(null);
+
+  // The clip planes close around the model, wherever the camera goes: far
+  // from it, touching faces do not flicker; close up, nothing is cut open.
+  const clip = useCallback(() => {
+    const distance = camera.position.distanceTo(bounds.center);
+    const reach = bounds.radius * 1.01;
+    camera.near = Math.max(distance - reach, bounds.radius / 1000);
+    camera.far = Math.max(distance + reach, camera.near * 2);
     camera.updateProjectionMatrix();
+  }, [bounds, camera]);
+
+  useLayoutEffect(() => {
+    camera.position.copy(start.position);
+    camera.up.copy(start.up);
+    camera.lookAt(start.target);
+    clip();
+    controls.current?.update();
     invalidate();
-  }, [bounds, camera, invalidate]);
+  }, [start, camera, clip, invalidate]);
+
   return (
     <>
       <hemisphereLight
@@ -154,7 +203,24 @@ function Stage({ bounds }: { bounds: THREE.Sphere }) {
           bounds.center.z + 3 * bounds.radius,
         ]}
       />
-      <OrbitControls target={bounds.center} enableDamping={false} makeDefault />
+      <OrbitControls
+        ref={controls}
+        target={start.target}
+        enableDamping={false}
+        enableRotate={false}
+        zoomToCursor
+        makeDefault
+        onChange={() => {
+          if (!controls.current) return;
+          clip();
+          pose.current = {
+            position: camera.position.clone(),
+            up: camera.up.clone(),
+            target: controls.current.target.clone(),
+          };
+        }}
+      />
+      <OrbitPivot />
     </>
   );
 }
@@ -182,6 +248,7 @@ export function ModelView({
 }) {
   const bodies = model.state === "ready" ? model.value : null;
   const bounds = useMemo(() => bodies && boundsOf(bodies), [bodies]);
+  const pose = useRef<Pose | null>(null);
   return (
     <div
       className={styles.view}
@@ -197,14 +264,14 @@ export function ModelView({
         </p>
       )}
       {bodies && bounds && (
-        <Canvas
+        <GraphicsCanvas
           flat
           frameloop="demand"
-          gl={{ antialias: true }}
+          events={pickingEvents}
           camera={{ fov: FIELD_OF_VIEW_DEG, up: [0, 0, 1] }}
           onPointerMissed={() => onSelect(null)}
         >
-          <Stage bounds={bounds} />
+          <Stage bounds={bounds} pose={pose} />
           {bodies.map((body, index) => (
             <Body
               key={index}
@@ -213,7 +280,7 @@ export function ModelView({
               onPick={() => onSelect(body.name === selected ? null : body.name)}
             />
           ))}
-        </Canvas>
+        </GraphicsCanvas>
       )}
     </div>
   );
