@@ -33,6 +33,11 @@ record. The record names no user and no computer.
 A study that cannot be solved ends with exit code 1 and the reasons, and writes
 nothing. A folder that already holds results is refused.
 
+In the app, **Open KoFEM File** takes the study and its STEP file, chosen
+together. A page cannot follow the path, so the SHA-256 says which file it is.
+The study opens meshed and ready to solve; one that cannot be used leaves the
+open model as it was.
+
 A `describe` job (`web/src/headless/main.ts`) lists the CAD faces of a STEP file,
 each with a point that names it in a study.
 

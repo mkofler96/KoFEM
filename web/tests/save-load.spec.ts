@@ -143,7 +143,7 @@ test("loading a non-KoFEM file says so in the app's dialog and keeps the model",
   const dialog = page.getByTestId("load-failed-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("heading")).toHaveText(
-    "Not a KoFEM file (.vtu or .zip)",
+    "Not a KoFEM file (.vtu, .zip or .yaml)",
   );
   await dialog.getByRole("button", { name: "OK" }).click();
   await expect(dialog).toHaveCount(0);

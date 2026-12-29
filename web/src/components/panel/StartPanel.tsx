@@ -16,7 +16,7 @@ import { useExampleLoad } from "../../lib/examples";
 import { useGeometry } from "../../hooks/useGeometry";
 import {
   ANALYSIS_FILE_ACCEPT,
-  loadAnalysisFile,
+  loadAnalysisFiles,
 } from "../../lib/loadAnalysisFile";
 import { useT } from "../../i18n/useLocale";
 import { geometryMessages } from "../../i18n/messages/geometry";
@@ -106,13 +106,14 @@ export function StartPanel() {
   }
 
   async function handleAnalysisFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    // Copied: clearing the input empties its own list.
+    const files = [...(e.target.files ?? [])];
+    if (files.length === 0) return;
     e.target.value = "";
     setLoadError(null);
     setImportedHere(false);
     try {
-      await loadAnalysisFile(file);
+      await loadAnalysisFiles(files);
     } catch (err) {
       setLoadError(loadFailureOf(err).title);
     }
@@ -166,6 +167,7 @@ export function StartPanel() {
       <input
         ref={analysisRef}
         type="file"
+        multiple
         accept={ANALYSIS_FILE_ACCEPT}
         hidden
         onChange={handleAnalysisFile}
@@ -203,7 +205,7 @@ export function StartPanel() {
           key: "analysis",
           title: text.openKofemFile,
           icon: FILE_ICON,
-          ext: ".vtu / .zip",
+          ext: ".vtu / .zip / .yaml",
           onClick: pick(analysisRef),
         })}
         {card({

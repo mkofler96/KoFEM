@@ -6,7 +6,7 @@ import { useModelStore } from "../../store/modelStore";
 import { analysisFileName, serializeAnalysis } from "../../lib/analysisFile";
 import {
   ANALYSIS_FILE_ACCEPT,
-  loadAnalysisFile,
+  loadAnalysisFiles,
 } from "../../lib/loadAnalysisFile";
 import { resetWorker } from "../../workers/sharedWorker";
 import { setWorkflow } from "../../lib/analytics";
@@ -56,11 +56,12 @@ export function TopBar() {
   }
 
   async function handleLoadFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    // Copied: clearing the input empties its own list.
+    const files = [...(e.target.files ?? [])];
+    if (files.length === 0) return;
     e.target.value = "";
     try {
-      await loadAnalysisFile(file);
+      await loadAnalysisFiles(files);
     } catch (err) {
       showLoadFailure(err);
     }
@@ -106,6 +107,7 @@ export function TopBar() {
         <input
           ref={loadInputRef}
           type="file"
+          multiple
           accept={ANALYSIS_FILE_ACCEPT}
           data-testid="load-analysis-input"
           style={{ display: "none" }}

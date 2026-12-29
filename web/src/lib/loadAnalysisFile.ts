@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { tr } from "../i18n/useLocale";
+import { studyFileMessages } from "../i18n/messages/studyFiles";
 import { useModelStore } from "../store/modelStore";
 import { parseAnalysisFile, type AnalysisState } from "./analysisFile";
 import { parseReport } from "./bugReport";
@@ -12,9 +14,9 @@ import { sendToWorker } from "../workers/sharedWorker";
 import type { CadFaceProperties } from "./cadFaceProperties";
 import type { GeometryFormat } from "../store/geometrySlice";
 
-// The file inputs that open a saved analysis take these: the analysis file,
-// or a problem report holding one.
-export const ANALYSIS_FILE_ACCEPT = ".vtu,.zip";
+// The file inputs that open a saved analysis take these: the analysis file, a
+// problem report holding one, or a study with its CAD file.
+export const ANALYSIS_FILE_ACCEPT = ".vtu,.zip,.yaml,.yml,.stp,.step";
 
 type CadSource = { bytes: Uint8Array; format: GeometryFormat };
 
@@ -57,13 +59,27 @@ export async function openAnalysisText(
 }
 
 /**
- * Open a saved analysis (.vtu) or a problem report (.zip, lib/bugReport) in
- * place of the current model. Throws when the file cannot be read (a
- * NotKofemFileError when it is no KoFEM file at all); the model is then left
- * as it was.
+ * Open a saved analysis (.vtu), a problem report (.zip, lib/bugReport) or a
+ * study with its CAD file (lib/study/open) in place of the current model.
+ * Throws when the files cannot be read (a NotKofemFileError when it is no
+ * KoFEM file at all); the model is then left as it was.
  */
-export async function loadAnalysisFile(file: File): Promise<void> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
+export async function loadAnalysisFiles(files: File[]): Promise<void> {
+  const [study, ...studies] = files.filter(({ name }) =>
+    /\.ya?ml$/i.test(name),
+  );
+  if (studies.length > 0 || (study === undefined && files.length > 1))
+    throw new Error(tr(studyFileMessages).oneAtATime);
+  if (study !== undefined) {
+    // With its YAML and schema readers, which nothing else needs.
+    const { openStudy } = await import("./study/open");
+    await openStudy(
+      study,
+      files.filter((file) => file !== study),
+    );
+    return;
+  }
+  const bytes = new Uint8Array(await files[0].arrayBuffer());
   if (looksLikeZip(bytes)) {
     const { analysis, cad } = await parseReport(bytes);
     await openAnalysis(analysis, cad);
