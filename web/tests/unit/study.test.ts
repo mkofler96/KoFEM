@@ -162,6 +162,16 @@ describe("a study is refused", () => {
       /id must be a UUID/,
     ],
     [
+      "for a number too large to convert",
+      changed("value: 210,", "value: 1e308,"),
+      /1e\+308 GPa cannot be written in KoFEM's units/,
+    ],
+    [
+      "for a number so small that it would become zero",
+      changed("value: 210, unit: GPa", "value: 1e-320, unit: Pa"),
+      /1e-320 Pa cannot be written in KoFEM's units/,
+    ],
+    [
       "for a region that is not defined",
       changed("region: Loaded end", "region: Free end"),
       /loads\[0\]\.region.*"Free end"/,

@@ -63,5 +63,11 @@ export function inKofemUnits(
   const units: Record<string, Factor | undefined> = UNITS[quantity];
   const factor = units[unit];
   if (!factor) throw new Error(`${unit} is no unit of ${quantity}`);
-  return (value * factor.times) / factor.per;
+  const converted = (value * factor.times) / factor.per;
+  // Past the largest number a double holds, or below the smallest.
+  if (!Number.isFinite(converted) || (converted === 0) !== (value === 0))
+    throw new Error(
+      `The study cannot be used: ${value} ${unit} cannot be written in KoFEM's units`,
+    );
+  return converted;
 }
