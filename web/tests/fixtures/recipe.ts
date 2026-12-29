@@ -27,7 +27,6 @@ import {
   type MeshEntry,
 } from "./tree";
 import {
-  DEFLECTION_RELATIVE,
   isPlaneDiscretization,
   readoutQuantity,
   validateRecipe,
@@ -44,6 +43,11 @@ import {
   TESSELLATION_OPTIONS,
 } from "../../src/lib/engineOptions";
 import { solidMaxSizes } from "../../src/lib/regions";
+import {
+  modelSize,
+  resolveFaceAt,
+  triangleDistance,
+} from "../../src/lib/faceAtPoint";
 import { probePointAxes } from "../../src/lib/resultProbe";
 
 // ── The recipe contract, typed (mirrors the JSDoc in lib/recipe.mjs) ──────────
@@ -443,44 +447,6 @@ const add = (a: Point, b: Point): Point => [
 ];
 const unit = (a: Point): Point => scale(a, 1 / norm(a));
 
-// Closest point to `p` on triangle abc (Ericson, Real-Time Collision Detection 5.1.5).
-function closestOnTriangle(p: Point, a: Point, b: Point, c: Point): Point {
-  const ab = sub(b, a);
-  const ac = sub(c, a);
-  const ap = sub(p, a);
-  const d1 = dot(ab, ap);
-  const d2 = dot(ac, ap);
-  if (d1 <= 0 && d2 <= 0) return a;
-  const bp = sub(p, b);
-  const d3 = dot(ab, bp);
-  const d4 = dot(ac, bp);
-  if (d3 >= 0 && d4 <= d3) return b;
-  const vc = d1 * d4 - d3 * d2;
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) return add(a, scale(ab, d1 / (d1 - d3)));
-  const cp = sub(p, c);
-  const d5 = dot(ab, cp);
-  const d6 = dot(ac, cp);
-  if (d6 >= 0 && d5 <= d6) return c;
-  const vb = d5 * d2 - d1 * d6;
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) return add(a, scale(ac, d2 / (d2 - d6)));
-  const va = d3 * d6 - d5 * d4;
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0)
-    return add(b, scale(sub(c, b), (d4 - d3) / (d4 - d3 + (d5 - d6))));
-  const denom = 1 / (va + vb + vc);
-  return add(a, add(scale(ab, vb * denom), scale(ac, vc * denom)));
-}
-
-function modelSize(points: Point[]): number {
-  const lo: Point = [Infinity, Infinity, Infinity];
-  const hi: Point = [-Infinity, -Infinity, -Infinity];
-  for (const p of points)
-    for (let k = 0; k < 3; k++) {
-      lo[k] = Math.min(lo[k], p[k]);
-      hi[k] = Math.max(hi[k], p[k]);
-    }
-  return norm(sub(hi, lo));
-}
-
 export interface ResolvedFace {
   cadFaceId: number;
   // Unit normal of the display triangle the point lies on (winding order, so
@@ -528,40 +494,25 @@ function faceLookup(page: Page): Promise<FaceLookup> {
   });
 }
 
-// The CAD face whose display tessellation contains `at`: exactly one face within
-// the tessellation's chordal deflection (DEFLECTION_RELATIVE · model size), as
-// the contract's resolveFaceAt (and the node-side build) resolve it, so a point
-// on the true surface of a curved face resolves where the facets cut inside it.
-// Faces more than half the deflection farther than the nearest do not count:
-// the facets of a curved face beside a narrow one (a 40 mm rim on a 10 m shell).
+// The CAD face `at` names, and how it lies there: the normal of the face's
+// display triangle nearest the point.
 export function resolveFace(
   snap: Pick<Snapshot, "tess">,
   at: Point,
 ): ResolvedFace {
   const { points, triangles, faceIds } = snap.tess;
-  const tol = DEFLECTION_RELATIVE * modelSize(points);
-  const hits = new Map<number, { dist: number; normal: Point }>();
+  const cadFaceId = resolveFaceAt(snap.tess, at);
   let nearest = Infinity;
+  let normal: Point | null = null;
   triangles.forEach((tri, t) => {
+    if (faceIds[t] !== cadFaceId) return;
     const [a, b, c] = tri.map((i) => points[i]) as [Point, Point, Point];
-    const dist = norm(sub(closestOnTriangle(at, a, b, c), at));
-    nearest = Math.min(nearest, dist);
-    const prev = hits.get(faceIds[t]);
-    if (dist <= tol && (prev === undefined || dist < prev.dist))
-      hits.set(faceIds[t], { dist, normal: unit(cross(sub(b, a), sub(c, a))) });
+    const distance = triangleDistance(at, a, b, c);
+    if (distance >= nearest) return;
+    nearest = distance;
+    normal = unit(cross(sub(b, a), sub(c, a)));
   });
-  for (const [face, { dist }] of hits)
-    if (dist > nearest + tol / 2) hits.delete(face);
-  if (hits.size !== 1) {
-    const found =
-      hits.size === 0
-        ? `found none (nearest display triangle is ${nearest.toExponential(3)} mm away)`
-        : `found faces ${[...hits.keys()].join(", ")} (the point lies on an edge between them)`;
-    throw new Error(
-      `face at [${at.join(", ")}]: expected exactly one CAD face within ${tol.toExponential(2)} mm, ${found}`,
-    );
-  }
-  const [[cadFaceId, { normal }]] = [...hits.entries()];
+  if (normal === null) throw new Error(`CAD face ${cadFaceId} has no triangle`);
   return { cadFaceId, normal };
 }
 

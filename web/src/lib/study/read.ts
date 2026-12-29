@@ -177,6 +177,18 @@ const PATTERNS: Record<string, string> = {
   sha256: "a SHA-256 of 64 small hexadecimal digits",
 };
 
+/** The fields a choice of the schema is between; null when it is no choice of
+ *  one field each. */
+function choiceOf(branches: unknown): string[] | null {
+  const fields = (branches as { required?: string[] }[]).map(
+    ({ required, ...more }) =>
+      required?.length === 1 && Object.keys(more).length === 0
+        ? required[0]
+        : null,
+  );
+  return fields.every((field) => field !== null) ? fields : null;
+}
+
 // Errors that only say that something inside is wrong, which is listed itself.
 const OUTER = new Set([
   "properties",
@@ -195,9 +207,11 @@ function reasonOf(
   const field = path.at(-1) ?? "";
   if (keyword === "false")
     return `${place(path.slice(0, -1))} has the unknown field ${JSON.stringify(field)}`;
-  if (keyword === "oneOf")
-    return `${at} needs exactly one of force, moment and pressure`;
-  if (keyword === "anyOf") return `${at} needs a material`;
+  if (keyword === "oneOf" || keyword === "anyOf") {
+    const fields = choiceOf(schemaAt(keywordLocation));
+    if (fields !== null)
+      return `${at} needs ${keyword === "oneOf" ? "exactly" : "at least"} one of ${fields.join(", ")}`;
+  }
   if (keyword === "required")
     return `${at} has no ${/"[^"]*"/.exec(error)?.[0] ?? error}`;
   if (keywordLocation.includes("/propertyNames/"))

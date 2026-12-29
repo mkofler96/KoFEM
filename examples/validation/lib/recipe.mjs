@@ -19,11 +19,12 @@
 //
 // Faces are named by a point on them (`at`), never by an id: an id depends on
 // OCCT's numbering after a split, a point is what a user clicks. Both the
-// build and the GUI test resolve `at` with resolveFaceAt() below: the CAD face
-// of the display tessellation's triangles nearest the point, within the
-// tessellation's chordal deflection (the worker's deflection_relative 0.001 ×
-// model size, the bounding-box diagonal of the tessellation — so a point on
-// the true surface of a curved face resolves even where the facets cut inside
+// build and the GUI test resolve `at` with resolveFaceAt()
+// (web/src/lib/faceAtPoint.ts): the CAD face of the display tessellation's
+// triangles nearest the point, within the tessellation's chordal deflection
+// (DEFLECTION_RELATIVE there × model size, the bounding-box diagonal of the
+// tessellation — so a point on the true surface of a curved face resolves even
+// where the facets cut inside
 // it). Exactly one face may lie within that tolerance; none, or two (a point
 // on or near an edge), throws. Keep `at` well inside its face, farther than
 // that tolerance from every edge. The GUI test clicks the screen projection of
@@ -237,13 +238,6 @@ import {
   SHELL_SURFACES,
   STRESS_FIELDS,
 } from "../../../web/src/lib/stressFields.ts";
-import {
-  DEFLECTION_RELATIVE,
-  faceDistances,
-  modelSize,
-  resolveFaceAt,
-  triangleDistance,
-} from "../../../web/src/lib/faceAtPoint.ts";
 import { inLocale } from "../../../web/src/i18n/messages.ts";
 import { handCheckMessages } from "../../../web/src/i18n/messages/handCheck.ts";
 
@@ -286,17 +280,6 @@ export const APP_STEEL = Object.freeze({
 export function benchmarkMaterial(name, young, poisson) {
   return { name, young, poisson, density: APP_STEEL.density };
 }
-
-// ── Resolving a face from a point ─────────────────────────────────────────────
-
-/** From the app: a study file names its faces the same way. */
-export {
-  DEFLECTION_RELATIVE,
-  faceDistances,
-  modelSize,
-  resolveFaceAt,
-  triangleDistance,
-};
 
 /** The element types a recipe may give its bodies. */
 const DISCRETIZATIONS = [
