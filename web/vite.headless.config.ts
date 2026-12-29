@@ -5,15 +5,18 @@
 // WebAssembly modules beside it, run by Bun. It goes into the app's own build,
 // so a host that takes that folder has both.
 
-import { defineConfig, type UserConfig } from "vite";
+import { defineConfig, loadEnv, type UserConfig } from "vite";
 import { fileURLToPath } from "node:url";
-import app from "./vite.config";
 import { localeChunks } from "./vite-locales";
+import { programBuild } from "./vite-program";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-export default defineConfig((env): UserConfig => {
-  const { define, worker } = app(env);
+export default defineConfig(({ mode }): UserConfig => {
+  const { define, worker } = programBuild(
+    mode,
+    loadEnv(mode, process.cwd(), ""),
+  );
   return {
     // The files are found next to each other, wherever the folder is.
     base: "./",
