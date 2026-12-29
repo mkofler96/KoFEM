@@ -433,7 +433,7 @@ test("a ZIP that is not a KoFEM report is refused in the app's dialog", async ({
   });
   const dialog = page.getByTestId("load-failed-dialog");
   await expect(dialog.getByRole("heading")).toHaveText(
-    "Not a KoFEM file (.vtu, .zip or .yaml)",
+    "Not a KoFEM file (.vtu or .zip)",
   );
   // The technical reason stays at hand for a problem report.
   await expect(dialog.getByTestId("load-failed-detail")).toContainText(

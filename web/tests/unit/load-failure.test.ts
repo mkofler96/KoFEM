@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// KOF-632: Load analysis says "Not a KoFEM file (.vtu, .zip or .yaml)" only for a
+// KOF-632: Load analysis says "Not a KoFEM file (.vtu or .zip)" only for a
 // file that is not ours or too broken to read. A KoFEM file refused for a
 // reason the user acts on (a newer version, an invalid entry) keeps that
 // reason as the message.
@@ -33,15 +33,15 @@ function refusal(text: string) {
 
 test("a file that is not ours is not a KoFEM file", () => {
   expect(refusal("<NotVtk></NotVtk>").title).toBe(
-    "Not a KoFEM file (.vtu, .zip or .yaml)",
+    "Not a KoFEM file (.vtu or .zip)",
   );
   expect(
     refusal(
       '<VTKFile type="UnstructuredGrid"><UnstructuredGrid></UnstructuredGrid></VTKFile>',
     ).title,
-  ).toBe("Not a KoFEM file (.vtu, .zip or .yaml)");
+  ).toBe("Not a KoFEM file (.vtu or .zip)");
   expect(refusal(EXAMPLE.replace(/<Piece[^>]*>/, "<Piece>")).title).toBe(
-    "Not a KoFEM file (.vtu, .zip or .yaml)",
+    "Not a KoFEM file (.vtu or .zip)",
   );
 });
 

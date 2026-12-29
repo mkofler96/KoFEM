@@ -20,12 +20,12 @@ const SITE_DIRS = [
 ];
 
 /**
- * Every file of the site folders by its path under /examples/. A path in both
+ * Every file of the site folders, without the studies, by its path under /examples/. A path in both
  * folders would serve one and hide the other, so it is refused.
  */
-export function siteFiles(): Map<string, string> {
+export function siteFiles(dirs = SITE_DIRS): Map<string, string> {
   const files = new Map<string, string>();
-  for (const dir of SITE_DIRS) {
+  for (const dir of dirs) {
     if (!existsSync(dir))
       throw new Error(
         `${dir} is missing: run \`bun run dataset:fetch\` (just fetch-dataset) for the example dataset, or pass the folder as a Docker build context (web/Dockerfile).`,
@@ -33,6 +33,8 @@ export function siteFiles(): Map<string, string> {
     for (const entry of readdirSync(dir, { recursive: true })) {
       const file = join(dir, String(entry));
       if (!statSync(file).isFile()) continue;
+      // For the command line (docs/formats): the app opens no study.
+      if (file.endsWith(".study.yaml")) continue;
       const path = String(entry).split(sep).join("/");
       const other = files.get(path);
       if (other)

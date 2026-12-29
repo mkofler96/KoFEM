@@ -18,12 +18,13 @@ import { parseArgs } from "node:util";
 import { useModelStore } from "../store/modelStore";
 import type { SolverResult } from "../store/resultsSlice";
 import { serializeAnalysis } from "../lib/analysisFile";
+import { applyHostMaterials } from "../lib/hostMaterials";
 import { meshNodeCount } from "../lib/meshStatistics";
-import { applyStudy, setupOf } from "../lib/study/apply";
 import { locateStudy, type Located } from "../lib/study/locate";
 import { readStudy, type Study } from "../lib/study/read";
 import { openPart, solveCase, stage } from "./analysis";
 import { programIdentity } from "./identity";
+import type { StaticSetup } from "./setup";
 import { summarize } from "./summary";
 import { summaryFile } from "./summaryFile";
 import { quantity, yamlText } from "./yamlText";
@@ -75,6 +76,55 @@ async function readGeometry(study: Study, file: string) {
       `${path} is not the file of the study: its SHA-256 is ${found}, not ${expected}`,
     );
   return bytes;
+}
+
+/** Opens the part and finds in it what the study names. */
+async function openStudy(study: Study, step: Uint8Array<ArrayBuffer>) {
+  const { name, bolts } = study;
+  // A bolt that does not hold what it goes through is another model.
+  const [bolt] = await openPart({ name, step, materials: null, bolts });
+  if (bolt !== undefined) throw new Error(bolt);
+  const { stepSurface, properties } = store();
+  if (!stepSurface) throw new Error("the part is not open");
+  const located = locateStudy(study, stepSurface);
+  const named = new Map(
+    study.bodies.map((body) => [located.bodies.get(body.name), body]),
+  );
+  applyHostMaterials(
+    properties.map(({ id }) => {
+      const material = named.get(id)?.material;
+      // Only a body left out of the analysis may have none (the schema).
+      if (material === undefined) return null;
+      const { id: _, ...values } = study.materials.find(
+        (each) => each.name === material,
+      ) as Study["materials"][number];
+      return values;
+    }),
+  );
+  return located;
+}
+
+function setupOf(study: Study, { bodies, regions }: Located): StaticSetup {
+  const bodyOf = (name: string) => bodies.get(name) as number;
+  const facesOf = (region: string) => regions.get(region) as number[];
+  return {
+    suppressed: study.bodies
+      .filter(({ suppressed }) => suppressed)
+      .map(({ name }) => bodyOf(name)),
+    apart: study.apart.map(([a, b]) => [bodyOf(a), bodyOf(b)]),
+    maxSize: study.mesh.maxSize,
+    minSize: study.mesh.minSize,
+    order: study.mesh.order,
+    supports: study.supports.map(({ name, region, displacement }) => ({
+      name,
+      faces: facesOf(region),
+      displacement,
+    })),
+    loads: study.loads.map(({ region, ...load }) => ({
+      ...load,
+      faces: facesOf(region),
+    })),
+  };
 }
 
 /** The settings and materials are as solved, in KoFEM's units. */
@@ -155,11 +205,9 @@ export async function runStudy(args: string[]): Promise<object> {
   const text = await Bun.file(file).bytes();
   const study = readStudy(text);
   const step = await readGeometry(study, file);
-  await openPart({ name: study.name, step, materials: null, bolts: [] });
-  const { stepSurface } = store();
-  if (!stepSurface) throw new Error("the part is not open");
-  const located = locateStudy(study, stepSurface);
-  await applyStudy(study, located);
+  const located = await openStudy(study, step);
+  const { method } = study.solver;
+  if (method !== "auto") store().setSolverMethod(method);
 
   const { answer, result } = await solveCase(setupOf(study, located));
   if (result === null) return { ...answer, solved: false };

@@ -10,7 +10,7 @@ import { openAnalysisText } from "./loadAnalysisFile";
 import { prepareHostLoads } from "./hostLoads";
 import { prepareHostBolts } from "./hostBolts";
 import { applyHostMaterials } from "./hostMaterials";
-import { meshPart } from "./meshPart";
+import { meshOpenModel } from "./meshOpenModel";
 import { followUnsavedWork, markSaved } from "./unsavedWork";
 import { showLoadFailure } from "../store/loadFailure";
 import { useModelStore } from "../store/modelStore";
@@ -34,6 +34,23 @@ function saveToHost(): void {
   toHost({ kofem: "save", analysis: serializeAnalysis(sent) });
 }
 
+// The loads wait for a mesh, so the part is meshed at the sizes KoFEM suggests.
+// If the user stops that, their own mesh gets them.
+async function meshPart(): Promise<void> {
+  const { beginRun, endRun, runIsActive } = useModelStore.getState();
+  const run = beginRun("mesh");
+  if (run === null) return;
+  try {
+    const overlaps = await meshOpenModel(() => runIsActive(run));
+    if (overlaps !== null && runIsActive(run))
+      useModelStore.getState().setMeshOverlaps(overlaps);
+  } catch (err) {
+    if (runIsActive(run)) throw err;
+  } finally {
+    endRun(run);
+  }
+}
+
 /** Opens what the host sends. `importCadFile` imports a STEP file. */
 export function connectHost(
   importCadFile: (file: File) => Promise<boolean>,
@@ -54,7 +71,6 @@ export function connectHost(
         showLoadFailure(err);
       }
       try {
-        // At the sizes KoFEM suggests.
         if (loads) {
           await prepareHostLoads(loads);
           await meshPart();

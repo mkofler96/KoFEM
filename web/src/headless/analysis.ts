@@ -25,8 +25,7 @@ import {
   staticRoute,
   thinWallNotes,
 } from "../lib/solve/staticCase";
-import { applyCase, prepareMesh, type StaticSetup } from "../lib/staticSetup";
-import { picksOnMesh } from "./setup";
+import { applyCase, prepareMesh, type StaticSetup } from "./setup";
 
 export type Part = Extract<HostMessage, { kofem: "open" }>;
 
@@ -105,7 +104,7 @@ export async function solveCase(setup: StaticSetup) {
     throw new Error(
       `the surface mesh runs into itself at ${overlaps.length} places: try smaller elements`,
     );
-  applyCase(setup, picksOnMesh);
+  applyCase(setup);
   const { routed, answer } = await check();
   if (!answer.ready) return { answer, result: null };
   stage("Solving");

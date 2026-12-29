@@ -11,7 +11,7 @@ import { tr } from "../i18n/useLocale";
 import { topbarMessages } from "../i18n/messages/topbar";
 
 export interface LoadFailure {
-  // What the user reads: "Not a KoFEM file (.vtu, .zip or .yaml)", or why a KoFEM
+  // What the user reads: "Not a KoFEM file (.vtu or .zip)", or why a KoFEM
   // file could not be opened.
   title: string;
   // The reader's own reason for a file that is not a KoFEM file, for a
