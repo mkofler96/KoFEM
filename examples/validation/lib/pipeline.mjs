@@ -53,17 +53,19 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
   axisOfNormal,
-  DEFLECTION_RELATIVE,
-  faceDistances,
   hasBeamBodies,
   hasShellBodies,
   isPlaneRecipe,
   minSizeOf,
-  modelSize,
   readoutQuantity,
-  resolveFaceAt,
   validateRecipe,
 } from "./recipe.mjs";
+import {
+  DEFLECTION_RELATIVE,
+  faceDistances,
+  modelSize,
+  resolveFaceAt,
+} from "../../../web/src/lib/faceAtPoint.ts";
 import {
   rebuildConstraints,
   rebuildLoads,

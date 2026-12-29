@@ -19,11 +19,12 @@
 //
 // Faces are named by a point on them (`at`), never by an id: an id depends on
 // OCCT's numbering after a split, a point is what a user clicks. Both the
-// build and the GUI test resolve `at` with resolveFaceAt() below: the CAD face
-// of the display tessellation's triangles nearest the point, within the
-// tessellation's chordal deflection (the worker's deflection_relative 0.001 ×
-// model size, the bounding-box diagonal of the tessellation — so a point on
-// the true surface of a curved face resolves even where the facets cut inside
+// build and the GUI test resolve `at` with resolveFaceAt()
+// (web/src/lib/faceAtPoint.ts): the CAD face of the display tessellation's
+// triangles nearest the point, within the tessellation's chordal deflection
+// (DEFLECTION_RELATIVE there × model size, the bounding-box diagonal of the
+// tessellation — so a point on the true surface of a curved face resolves even
+// where the facets cut inside
 // it). Exactly one face may lie within that tolerance; none, or two (a point
 // on or near an edge), throws. Keep `at` well inside its face, farther than
 // that tolerance from every edge. The GUI test clicks the screen projection of
@@ -278,123 +279,6 @@ export const APP_STEEL = Object.freeze({
  */
 export function benchmarkMaterial(name, young, poisson) {
   return { name, young, poisson, density: APP_STEEL.density };
-}
-
-// ── Resolving a face from a point ─────────────────────────────────────────────
-
-/** The worker's tessellation chord tolerance, relative to the model size. */
-export const DEFLECTION_RELATIVE = 0.001;
-
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
-/**
- * Distance from p to triangle abc (closest point by Voronoi region, Ericson,
- * Real-Time Collision Detection §5.1.5).
- */
-export function triangleDistance(p, a, b, c) {
-  const ab = sub(b, a),
-    ac = sub(c, a),
-    ap = sub(p, a);
-  const d1 = dot(ab, ap),
-    d2 = dot(ac, ap);
-  const bp = sub(p, b);
-  const d3 = dot(ab, bp),
-    d4 = dot(ac, bp);
-  const cp = sub(p, c);
-  const d5 = dot(ab, cp),
-    d6 = dot(ac, cp);
-  const vc = d1 * d4 - d3 * d2;
-  const vb = d5 * d2 - d1 * d6;
-  const va = d3 * d6 - d5 * d4;
-  const along = (o, d, t) => [
-    o[0] + t * d[0],
-    o[1] + t * d[1],
-    o[2] + t * d[2],
-  ];
-  let q;
-  if (d1 <= 0 && d2 <= 0) q = a;
-  else if (d3 >= 0 && d4 <= d3) q = b;
-  else if (d6 >= 0 && d5 <= d6) q = c;
-  else if (vc <= 0 && d1 >= 0 && d3 <= 0) q = along(a, ab, d1 / (d1 - d3));
-  else if (vb <= 0 && d2 >= 0 && d6 <= 0) q = along(a, ac, d2 / (d2 - d6));
-  else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0)
-    q = along(b, sub(c, b), (d4 - d3) / (d4 - d3 + (d5 - d6)));
-  else {
-    const denom = 1 / (va + vb + vc);
-    q = along(along(a, ab, vb * denom), ac, vc * denom);
-  }
-  return Math.sqrt(dot(sub(p, q), sub(p, q)));
-}
-
-/** Bounding-box diagonal of points: the "model size". */
-export function modelSize(points) {
-  const lo = [Infinity, Infinity, Infinity];
-  const hi = [-Infinity, -Infinity, -Infinity];
-  for (const p of points)
-    for (let k = 0; k < 3; k++) {
-      lo[k] = Math.min(lo[k], p[k]);
-      hi[k] = Math.max(hi[k], p[k]);
-    }
-  return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-}
-
-/**
- * The distance from `at` to the nearest triangle of every face, nearest
- * first: [[faceId, distance], …]. `surface` is { points: Point[], triangles:
- * [i, j, k][], faceIds: number[] } — a display tessellation as the store holds
- * it (stepSurface), or a mesh's surface triangles with their CAD face ids.
- */
-export function faceDistances(surface, at) {
-  const { points, triangles, faceIds } = surface;
-  if (triangles.length !== faceIds.length)
-    throw new Error(
-      `faceDistances: ${triangles.length} triangles but ${faceIds.length} face ids`,
-    );
-  const best = new Map();
-  triangles.forEach(([i, j, k], t) => {
-    const d = triangleDistance(at, points[i], points[j], points[k]);
-    const prev = best.get(faceIds[t]);
-    if (prev === undefined || d < prev) best.set(faceIds[t], d);
-  });
-  return [...best].sort((x, y) => x[1] - y[1]);
-}
-
-/**
- * The CAD face (its 1-based id in `tess.faceIds`) a recipe's `at` names: the
- * one face of the display tessellation within its chordal deflection
- * (DEFLECTION_RELATIVE × model size) of the point. The facets of a curved face
- * cut inside it by up to that deflection, so on a large model they can pass
- * within it of a narrow face beside them (the 40 mm rim of a 10 m shell);
- * faces more than half the deflection farther than the nearest one do not
- * count. Throws when no face, or more than one (a point on or near an edge),
- * is left.
- * @param {{ points: Point[], triangles: [number, number, number][], faceIds: number[] }} tess
- * @param {Point} at
- * @returns {number}
- */
-export function resolveFaceAt(tess, at) {
-  if (!isPoint(at))
-    throw new Error(
-      `resolveFaceAt: expected a point, got ${JSON.stringify(at)}`,
-    );
-  const tol = DEFLECTION_RELATIVE * modelSize(tess.points);
-  const dist = faceDistances(tess, at);
-  const closest = dist.length > 0 ? dist[0][1] : Infinity;
-  const near = dist
-    .filter(([, d]) => d <= tol && d <= closest + tol / 2)
-    .map(([id]) => id);
-  if (near.length !== 1) {
-    const nearest = dist
-      .slice(0, 3)
-      .map(([id, d]) => `face ${id} at ${d.toPrecision(3)} mm`)
-      .join(", ");
-    throw new Error(
-      `the point [${at.join(", ")}] must lie on exactly one CAD face (within ${tol.toPrecision(3)} mm), ` +
-        `found ${near.length ? `faces [${near.join(", ")}]` : "none"}; nearest: ${nearest}`,
-    );
-  }
-  return near[0];
 }
 
 /** The element types a recipe may give its bodies. */

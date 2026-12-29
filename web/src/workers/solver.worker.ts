@@ -117,6 +117,7 @@ import {
   solveCoupledSolidInRust,
   solvePreconditioner,
   solveSolidInRust,
+  type Convergence,
   solverChoice,
   type Preconditioner,
   type SolverMethod,
@@ -665,6 +666,7 @@ function postSolveResult(
   reactions: ReactionSummary | null,
   contact: ContactResult | null = null,
   plane: PlaneResult | null = null,
+  convergence?: Convergence,
 ) {
   self.postMessage(
     {
@@ -677,6 +679,7 @@ function postSolveResult(
       reactions,
       contact,
       plane,
+      convergence,
     },
     // A model without shells holds one stress array on every surface: each
     // buffer is transferred once.
@@ -1005,6 +1008,8 @@ async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
     { displacements, vonMises: result.vonMises, stress: result.stress },
     result.reactions,
     result.contact,
+    null,
+    result.convergence,
   );
 }
 

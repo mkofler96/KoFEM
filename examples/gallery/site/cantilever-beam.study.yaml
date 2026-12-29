@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 Michael Kofler
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The published cantilever beam: examples/validation/cases/cantilever-beam.mjs.
+# The STEP file is next to this one.
+
+format: kofem-study
+version: 1
+id: 5b0f3a52-6c1e-4d0b-9a57-0f6f0d1c7e11
+name: Cantilever beam under tip load
+
+geometry:
+  path: cantilever-beam.step
+  sha256: a9bbfe78262f0b91fd796ba0d9bd741ee8f35ac325b19385ab028536a9c94d37
+
+materials:
+  - id: 0c0a7a0e-3a86-4a55-8f0b-5a6b7d9f2c01
+    name: Steel
+    young: { value: 210, unit: GPa }
+    poisson: { value: 0.3, unit: "1" }
+    density: { value: 7850, unit: kg/m^3 }
+
+bodies:
+  - id: 6f2b8c1d-52a4-4f0e-8d7c-1e9b3a4c5d02
+    name: Beam
+    at: { value: [0, 50, 50], unit: mm }
+    material: Steel
+
+regions:
+  - id: 9d4e1f73-8b25-4c6a-a1f0-2c7d5e6b8a03
+    name: Clamped end
+    faces:
+      - at: { value: [0, 50, 50], unit: mm }
+  - id: c3a59e20-17d8-4b9f-b642-3f8e7d1a9b04
+    name: Loaded end
+    faces:
+      - at: { value: [1000, 50, 50], unit: mm }
+
+supports:
+  - id: e81c6d34-f09a-4e7b-93d5-4a0f2b8c6e05
+    name: Clamp
+    region: Clamped end
+    displacement:
+      x: { value: 0, unit: mm }
+      y: { value: 0, unit: mm }
+      z: { value: 0, unit: mm }
+
+loads:
+  - id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f06
+    name: Tip load
+    region: Loaded end
+    force: { value: [0, -10, 0], unit: kN }
+
+mesh:
+  maxSize: { value: 25, unit: mm }
+  minSize: { value: 2.5, unit: mm }
+  order: 2
+
+solver:
+  name: kofem
+  analysis: static
+  method: amg

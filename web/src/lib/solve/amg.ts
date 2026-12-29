@@ -107,6 +107,13 @@ export type SolverMethod = "amg" | "gauss-seidel";
 
 // The method a Solve panel choice names: the solid solve's two, or the
 // incomplete Cholesky IC(0) preconditioner of the shell, mixed and plane solves.
+/** How a CG solve ended; the residual is ‖f − K·u‖ / ‖f‖. */
+export interface Convergence {
+  iterations: number;
+  relativeResidual: number;
+  tolerance: number;
+}
+
 export type Preconditioner = SolverMethod | "incomplete-cholesky";
 
 // The options the Solve panel offers, AMG first as the recommended one.
@@ -396,6 +403,8 @@ export async function solveSolidInRust(
   stress: ElementStress;
   reactions: ReactionSummary | null;
   contact: ContactResult | null;
+  // Of the one linear solve; absent where there were several.
+  convergence?: Convergence;
 }> {
   const reason = amgUnavailableReason({
     elements: model.elements,
@@ -587,7 +596,15 @@ export async function solveSolidInRust(
       started,
       askToContinue,
       log,
-      (solution) => ({ ...readSolution(solution), contact: null }),
+      (solution) => ({
+        ...readSolution(solution),
+        contact: null,
+        convergence: {
+          iterations: solution.iterations,
+          relativeResidual: solution.relativeResidual,
+          tolerance: RELATIVE_TOLERANCE,
+        },
+      }),
     );
   } finally {
     release(elastic);

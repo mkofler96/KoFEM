@@ -12,7 +12,7 @@ import { describe, expect, test } from "bun:test";
 import {
   DEFLECTION_RELATIVE,
   resolveFaceAt,
-} from "../../../examples/validation/lib/recipe.mjs";
+} from "../../src/lib/faceAtPoint.ts";
 
 // Face 1: a 40 mm strip on z = 0. Face 2: a facet of a curved face beside it,
 // in the plane y = 8, which its true surface lies outside. Face 3: a far

@@ -32,7 +32,10 @@ export interface StaticSetup {
   maxSize: number | null;
   minSize: number | null;
   order: 1 | 2;
-  supports: (OnFaces & { directions: Direction[] })[];
+  /** mm; a direction left out is free. */
+  supports: (OnFaces & {
+    displacement: Partial<Record<Direction, number>>;
+  })[];
   loads: CaseLoad[];
 }
 
@@ -103,7 +106,10 @@ export function parseSetup(value: unknown): StaticSetup {
             ? (direction as Direction)
             : fail(`${JSON.stringify(direction)} is no direction`),
       );
-      return { ...onFaces(support), directions };
+      return {
+        ...onFaces(support),
+        displacement: Object.fromEntries(directions.map((each) => [each, 0])),
+      };
     }),
     loads: list(sent.loads, "the setup's loads", load),
   };
@@ -163,11 +169,14 @@ function picksOn({ name, faces }: OnFaces) {
 /** The supports and loads; once there is a mesh. */
 export function applyCase({ supports, loads }: StaticSetup): void {
   for (const support of supports) {
-    const dofs = support.directions.map((each) => DIRECTIONS.indexOf(each));
+    const held = DIRECTIONS.flatMap((direction, dof) => {
+      const value = support.displacement[direction];
+      return value === undefined ? [] : [{ dof, value }];
+    });
     store().createBcGroup(
       picksOn(support),
-      dofs,
-      dofs.map(() => 0),
+      held.map(({ dof }) => dof),
+      held.map(({ value }) => value),
       support.name,
     );
   }
