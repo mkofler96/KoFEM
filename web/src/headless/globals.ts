@@ -4,30 +4,17 @@
 // The browser globals the store reads while its modules load. main.ts imports
 // this first.
 
+const nothing = () => undefined;
+
 Object.assign(globalThis, {
-  localStorage: {
-    getItem: () => null,
-    setItem() {
-      // Nothing is kept between runs.
-    },
-    removeItem() {
-      // Nothing is kept between runs.
-    },
-  },
+  localStorage: { getItem: () => null, setItem: nothing, removeItem: nothing },
   window: {
     location: { search: "" },
-    // Analytics wait for a consent that nobody gives here (lib/analytics).
-    addEventListener() {
-      // No event comes.
-    },
+    addEventListener: nothing,
     matchMedia: () => ({
       matches: false,
-      addEventListener() {
-        // There is no screen to change.
-      },
-      removeEventListener() {
-        // There is no screen to change.
-      },
+      addEventListener: nothing,
+      removeEventListener: nothing,
     }),
   },
 });

@@ -1213,13 +1213,27 @@ export const boundaryMessages = defineMessages({
       `no hay ningún agujero para ${bolts}, así que no sujeta nada`,
     pt: (bolts: string) => `não há furo para ${bolts}, que não prende nada`,
   },
-  accelerationNote: {
-    en: "Acts on the whole part, from its density and how it moves.",
-    de: "Wirkt auf das ganze Teil, aus seiner Dichte und seiner Bewegung.",
-    fr: "Agit sur toute la pièce, selon sa densité et son mouvement.",
-    it: "Agisce su tutto il pezzo, dalla sua densità e dal suo movimento.",
-    es: "Actúa sobre toda la pieza, según su densidad y su movimiento.",
-    pt: "Atua em toda a peça, pela sua densidade e pelo seu movimento.",
+  boltTooLoose: {
+    en: (bolt: string, body: string, diameter: string) =>
+      `${bolt} goes through ${body} but does not hold it: the hole there is Ø ${diameter} mm`,
+    de: (bolt: string, body: string, diameter: string) =>
+      `${bolt} geht durch ${body}, hält ihn aber nicht: Das Loch dort hat Ø ${diameter} mm`,
+    fr: (bolt: string, body: string, diameter: string) =>
+      `${bolt} traverse ${body} sans le tenir : le trou y a Ø ${diameter} mm`,
+    it: (bolt: string, body: string, diameter: string) =>
+      `${bolt} attraversa ${body} ma non lo tiene: lì il foro è Ø ${diameter} mm`,
+    es: (bolt: string, body: string, diameter: string) =>
+      `${bolt} atraviesa ${body}, pero no lo sujeta: el agujero ahí es de Ø ${diameter} mm`,
+    pt: (bolt: string, body: string, diameter: string) =>
+      `${bolt} atravessa ${body}, mas não o prende: o furo ali tem Ø ${diameter} mm`,
+  },
+  accelerationCaption: {
+    en: "Weight and inertia (mm/s²)",
+    de: "Gewicht und Trägheit (mm/s²)",
+    fr: "Poids et inertie (mm/s²)",
+    it: "Peso e inerzia (mm/s²)",
+    es: "Peso e inercia (mm/s²)",
+    pt: "Peso e inércia (mm/s²)",
   },
   temperatureNote: {
     en: "ΔT in °C from the stress-free state, as a formula in x, y and z (mm): numbers, + − * / ^, sqrt, abs, exp, ln, sin, cos, min, max. Solid models only; each material needs its expansion coefficient α.",

@@ -29,6 +29,7 @@ mod plane;
 mod quality;
 mod report;
 mod rigid_body;
+mod round_faces;
 mod section;
 mod shell;
 mod shellize;

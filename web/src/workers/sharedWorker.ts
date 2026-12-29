@@ -6,6 +6,7 @@
 // responses back to the correct Promise via a pending-call map.
 
 import { durationBucket, trackOnce } from "../lib/analytics";
+import { log as writeLog } from "../lib/log";
 import {
   isFailureStage,
   rustFailureClass,
@@ -165,7 +166,7 @@ function createWorker(): Worker {
       // Every line reaches the browser console, where Playwright and DevTools
       // see it. A line of the engine starting (id 0) belongs to no run, and
       // one of a request resetWorker ended to no run still wanted.
-      console.log("[wasm]", log);
+      writeLog("[wasm]", log);
       const request = _worker === worker ? _pending.get(id) : undefined;
       if (request?.log) appendWorkerLog(request.log, log);
       return;

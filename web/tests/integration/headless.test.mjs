@@ -46,8 +46,8 @@ beforeAll(async () => {
 
 const IRON = { name: "Iron", young: 1e5, poisson: 0.26, density: 7e-9 };
 
-/** Runs a job from another folder than KoFEM's. */
-async function run(job) {
+/** What a job run from another folder than KoFEM's writes, line by line. */
+async function started(job) {
   const file = join(dir, `${crypto.randomUUID()}.json`);
   await Bun.write(
     file,
@@ -57,9 +57,10 @@ async function run(job) {
     [process.execPath, join(program, "kofem.js"), file],
     dir,
   );
-  const lines = out.trim().split("\n").map(JSON.parse);
-  return lines.at(-1);
+  return { lines: out.trim().split("\n").map(JSON.parse) };
 }
+
+const run = async (job) => (await started(job)).lines.at(-1);
 
 const setup = {
   suppressed: [],
@@ -89,6 +90,19 @@ test("a part's bodies and faces are named for the supports and loads", async () 
     normal: [1, 0, 0],
     from: [40, 0, 0],
   });
+});
+
+test("only the answer is on stdout", async () => {
+  const { lines } = await started({
+    do: "solve",
+    materials: [IRON, IRON],
+    setup,
+    out: join(dir, "quiet.vtu"),
+  });
+  for (const line of lines)
+    expect(Object.keys(line)).toEqual([
+      line.stage === undefined ? "answer" : "stage",
+    ]);
 });
 
 test("a case is solved, kept as an analysis and read back", async () => {

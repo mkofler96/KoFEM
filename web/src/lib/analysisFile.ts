@@ -8,7 +8,7 @@ import {
   type WaitingConnection,
   type WaitingGroups,
 } from "./waitingGroups";
-import type { CadFaceProperties } from "./cadFaceProperties";
+import { withoutExtent, type CadFaceProperties } from "./cadFaceProperties";
 import type { DensityResult } from "../store/topOptSlice";
 import { orderedDesignElements } from "./designElements";
 import { NotKofemFileError } from "./notKofemFile";
@@ -712,7 +712,7 @@ export function serializeAnalysis(state: AnalysisState): string {
       : {}),
     ...(state.faceSizes.length > 0 ? { faceSizes: state.faceSizes } : {}),
     ...(state.meshSizes ? { meshSizes: state.meshSizes } : {}),
-    ...(state.cadFaces ? { cadFaces: state.cadFaces } : {}),
+    ...(state.cadFaces ? { cadFaces: state.cadFaces.map(withoutExtent) } : {}),
     ...(state.densityResult
       ? { topOptRun: savedTopOptRun(state.densityResult) }
       : {}),

@@ -37,8 +37,7 @@ export function applyHostMaterials(sent: (HostMaterial | null)[]): void {
         known = store().materials[0].id;
         store().updateMaterial(known, values);
       } else {
-        store().createMaterial({ ...values, law: "linearElastic" });
-        known = store().materials[store().materials.length - 1].id;
+        known = store().createMaterial({ ...values, law: "linearElastic" });
       }
       ids.set(key, known);
     }

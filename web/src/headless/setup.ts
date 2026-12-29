@@ -5,6 +5,7 @@
 // open part: read, put on the model and, from an analysis, written back.
 
 import type { Vec3 } from "../lib/cadFaceProperties";
+import { isNumber, list, nameOf, record, vector } from "../lib/checkedValues";
 import { selectionName } from "../lib/facePick";
 import { loadComponents, loadKind } from "../store/boundaryGroups";
 import { useModelStore, type ModelState } from "../store/modelStore";
@@ -36,35 +37,13 @@ export interface StaticSetup {
 }
 
 function fail(what: string): never {
-  throw new Error(`the setup is not valid: ${what}`);
-}
-
-const isNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
-
-function record(value: unknown, what: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    fail(`${what} is not an object`);
-  return value as Record<string, unknown>;
-}
-
-function list<T>(value: unknown, what: string, read: (each: unknown) => T) {
-  if (!Array.isArray(value)) fail(`${what} is not a list`);
-  return value.map(read);
+  throw new Error(what);
 }
 
 const id = (value: unknown): number =>
   Number.isInteger(value) && (value as number) > 0
     ? (value as number)
     : fail(`${JSON.stringify(value)} is not a body or face number`);
-
-function vector(value: unknown, what: string): Vec3 {
-  const numbers = list(value, what, (each) =>
-    isNumber(each) ? each : fail(`${what} holds ${JSON.stringify(each)}`),
-  );
-  if (numbers.length !== 3) fail(`${what} is not three numbers`);
-  return numbers as Vec3;
-}
 
 function size(value: unknown, what: string): number | null {
   if (value === null) return null;
@@ -74,9 +53,7 @@ function size(value: unknown, what: string): number | null {
 }
 
 function onFaces(sent: Record<string, unknown>): OnFaces {
-  const { name } = sent;
-  if (typeof name !== "string" || name.trim() === "")
-    fail("a support or load has no name");
+  const name = nameOf(sent, "a support or load");
   const faces = list(sent.faces, `the faces of ${name}`, id);
   if (faces.length === 0) fail(`${name} has no faces`);
   return { name, faces };
@@ -103,12 +80,12 @@ function load(value: unknown): CaseLoad {
 }
 
 export function parseSetup(value: unknown): StaticSetup {
-  const sent = record(value, "it");
+  const sent = record(value, "the setup");
   const { order } = sent;
   if (order !== 1 && order !== 2) fail("the element order is 1 or 2");
   return {
-    suppressed: list(sent.suppressed, "suppressed", id),
-    apart: list(sent.apart, "apart", (pair) => {
+    suppressed: list(sent.suppressed, "the setup's suppressed", id),
+    apart: list(sent.apart, "the setup's apart", (pair) => {
       const [a, b, ...more] = list(pair, "a pair of bodies", id);
       if (b === undefined || more.length > 0) fail("a pair is two bodies");
       return [a, b];
@@ -116,16 +93,19 @@ export function parseSetup(value: unknown): StaticSetup {
     maxSize: size(sent.maxSize, "the largest element size"),
     minSize: size(sent.minSize, "the smallest element size"),
     order,
-    supports: list(sent.supports, "supports", (each) => {
+    supports: list(sent.supports, "the setup's supports", (each) => {
       const support = record(each, "a support");
-      const directions = list(support.directions, "directions", (direction) =>
-        DIRECTIONS.includes(direction as Direction)
-          ? (direction as Direction)
-          : fail(`${JSON.stringify(direction)} is no direction`),
+      const directions = list(
+        support.directions,
+        "a support's directions",
+        (direction) =>
+          DIRECTIONS.includes(direction as Direction)
+            ? (direction as Direction)
+            : fail(`${JSON.stringify(direction)} is no direction`),
       );
       return { ...onFaces(support), directions };
     }),
-    loads: list(sent.loads, "loads", load),
+    loads: list(sent.loads, "the setup's loads", load),
   };
 }
 
@@ -188,19 +168,24 @@ export function applyCase({ supports, loads }: StaticSetup): void {
       picksOn(support),
       dofs,
       dofs.map(() => 0),
+      support.name,
     );
-    const groups = store().bcGroups;
-    store().renameBcGroup(groups[groups.length - 1].id, support.name);
   }
   for (const each of loads) {
     const picks = picksOn(each);
+    const { createLoadGroup } = store();
     if ("pressure" in each)
-      store().createLoadGroup(picks, 0, each.pressure, "pressure");
+      createLoadGroup(
+        picks,
+        0,
+        each.pressure,
+        "pressure",
+        undefined,
+        each.name,
+      );
     else if ("force" in each)
-      store().createLoadGroup(picks, 0, 0, "force", each.force);
-    else store().createLoadGroup(picks, 3, 0, "moment", each.moment);
-    const groups = store().loadGroups;
-    store().renameLoadGroup(groups[groups.length - 1].id, each.name);
+      createLoadGroup(picks, 0, 0, "force", each.force, each.name);
+    else createLoadGroup(picks, 3, 0, "moment", each.moment, each.name);
   }
 }
 

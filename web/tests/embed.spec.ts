@@ -183,6 +183,10 @@ test("the loads the host hands over are on the part, and it holds them @pipeline
   });
   await expect(app.getByTestId("tree-acceleration-1")).toBeVisible();
   await expect.poll(() => lastUnsaved(page)).toBe(false);
+  await app.getByTestId("tree-acceleration-1").click();
+  await expect(
+    app.getByTestId("acceleration-values").getByRole("cell"),
+  ).toHaveText(["0, 0, 0", "2,000", "0", "-9,810"]);
 
   await app.getByTestId("tree-add-studies").click();
   await app.getByTestId("add-study-static").click();
@@ -247,6 +251,22 @@ test("a bolt the host left out holds its holes as a rigid coupling @pipeline", a
   await expect.poll(() => lastUnsaved(page)).toBe(false);
   await app.getByRole("button", { name: /Generate mesh/ }).click();
   await expect(app.getByTestId("tree-coupling-1")).toContainText("Bolt M28");
+});
+
+test("a body a bolt goes through but does not hold is named @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    materials: [ALUMINIUM],
+    bolts: [{ name: "Bolt M16", from: [0, 0, -5], to: [0, 0, 65], radius: 8 }],
+  });
+  await expect(app.getByRole("dialog")).toContainText(
+    "Bolt M16 goes through Body 1 but does not hold it: the hole there is Ø 28 mm",
+  );
 });
 
 test("a part without a material stops the solve only while it is in the model @pipeline", async ({

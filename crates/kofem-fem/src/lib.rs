@@ -63,6 +63,7 @@ pub mod plane;
 pub mod reactions;
 pub mod report;
 pub mod rigid_body;
+pub mod round_faces;
 pub mod safety_factor;
 pub mod section;
 pub mod shell;

@@ -4,6 +4,7 @@
 // The bodies' own weight and inertia: the density of every element, and what
 // the material feels, as the Rust module's body load takes them.
 
+import { areNumbers } from "../checkedValues";
 import type { ElasticModel } from "../../wasm/fem/kofem_wasm.js";
 import type {
   BodyAcceleration,
@@ -16,11 +17,7 @@ import type {
 export function bodyAccelerationOf(value: unknown): BodyAcceleration | null {
   if (typeof value !== "object" || value === null) return null;
   const { atOrigin, gradient } = value as Record<string, unknown>;
-  const numbers = (list: unknown, count: number): list is number[] =>
-    Array.isArray(list) &&
-    list.length === count &&
-    list.every((entry) => typeof entry === "number" && Number.isFinite(entry));
-  if (!numbers(atOrigin, 3) || !numbers(gradient, 9)) return null;
+  if (!areNumbers(atOrigin, 3) || !areNumbers(gradient, 9)) return null;
   return {
     atOrigin: [atOrigin[0], atOrigin[1], atOrigin[2]],
     gradient: [...gradient],

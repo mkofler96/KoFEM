@@ -4,8 +4,8 @@
 // The engine's per-face CAD properties (cad_face_properties, KOF-493) on parts
 // with known faces, decoded the way the worker decodes them: each face's
 // surface type, its area from the CAD surface (not the display tessellation),
-// a plane's outward normal, and a cylinder's or cone's axis and a cylinder's
-// radius. Face ids are those tessellate_step reports, as the writers document.
+// a plane's outward normal, and a cylinder's or cone's axis, its ends on it, the
+// side the material is on and a cylinder's radius. Face ids are those tessellate_step reports, as the writers document.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { plateWithHoleStep } from "../../../examples/gallery/step-prism.mjs";
@@ -94,8 +94,32 @@ describe("plate with a Ø3.2 hole", () => {
     expect(hole.radius).toBeCloseTo(holeRadius, 12);
     expectAxis(hole.axis, [0, 0, 1]);
     expectArea(hole, 2 * Math.PI * holeRadius * thickness);
+    expect(hole.extent.hollow).toBe(true);
+    expectEnds(
+      hole,
+      { at: [0, 0, 0], radius: holeRadius },
+      { at: [0, 0, thickness], radius: holeRadius },
+    );
   });
 });
+
+// The ends of a round face, lowest first along +z whichever way its axis runs.
+function endsAlongZ({ axis, extent: { from, to, radii } }) {
+  const ends = [
+    { at: from, radius: radii[0] },
+    { at: to, radius: radii[1] },
+  ];
+  expect((to[2] - from[2]) * axis[2]).toBeGreaterThan(0);
+  return ends.sort((a, b) => a.at[2] - b.at[2]);
+}
+
+function expectEnds(face, low, high) {
+  const ends = endsAlongZ(face);
+  [low, high].forEach(({ at, radius }, i) => {
+    expectDirection(ends[i].at, at);
+    expect(ends[i].radius).toBeCloseTo(radius, 9);
+  });
+}
 
 describe("quarter of a revolved frustum ring", () => {
   // Profile (r, z): (10, 0) → (20, 0) → (15, 10) → (10, 10) → (10, 0), swept
@@ -121,6 +145,12 @@ describe("quarter of a revolved frustum ring", () => {
     expectAxis(cone.axis, [0, 0, 1]);
     // Lateral area of a frustum sector: sweep/2 · (r1 + r2) · slant length.
     expectArea(cone, (quarter / 2) * (20 + 15) * Math.hypot(5, 10));
+    expect(cone.extent.hollow).toBe(false);
+    expectEnds(
+      cone,
+      { at: [0, 0, 0], radius: 20 },
+      { at: [0, 0, 10], radius: 15 },
+    );
   });
 
   test("the inner face is a cylinder of radius 10 about Z", () => {
@@ -130,6 +160,12 @@ describe("quarter of a revolved frustum ring", () => {
     expect(inner.radius).toBeCloseTo(10, 12);
     expectAxis(inner.axis, [0, 0, 1]);
     expectArea(inner, quarter * 10 * 10);
+    expect(inner.extent.hollow).toBe(true);
+    expectEnds(
+      inner,
+      { at: [0, 0, 0], radius: 10 },
+      { at: [0, 0, 10], radius: 10 },
+    );
   });
 
   test("the planar end θ = 0 faces −Y with the profile's area", () => {

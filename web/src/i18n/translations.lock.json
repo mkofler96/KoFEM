@@ -183,13 +183,13 @@
     "es": "e26e73c91d41",
     "pt": "ad115e6b4ed0"
   },
-  "boundary.ts:boundaryMessages.accelerationNote": {
-    "en": "cdb29c8c65e2",
-    "de": "c494871a97b3",
-    "fr": "2f531c03134c",
-    "it": "d03230cf76a5",
-    "es": "72890e92b6d3",
-    "pt": "bd452dcc7527"
+  "boundary.ts:boundaryMessages.accelerationCaption": {
+    "en": "0fda3ab2f555",
+    "de": "4021ce58cd07",
+    "fr": "095c9f570091",
+    "it": "70d8802a1acd",
+    "es": "a1cdf8dd9dd2",
+    "pt": "222f3640ca84"
   },
   "boundary.ts:boundaryMessages.addBc": {
     "en": "556dc44032c9",
@@ -350,6 +350,14 @@
     "it": "05709ea1f3c2",
     "es": "9d287f09bd1f",
     "pt": "bf2028467ce4"
+  },
+  "boundary.ts:boundaryMessages.boltTooLoose": {
+    "en": "7de4d7dcf4bc",
+    "de": "36f281b02b74",
+    "fr": "091a18459c85",
+    "it": "b22bdaf14094",
+    "es": "0393f8a06536",
+    "pt": "e01f7684d003"
   },
   "boundary.ts:boundaryMessages.cancel": {
     "en": "d4fe38f56aca",

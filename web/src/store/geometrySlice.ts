@@ -1270,7 +1270,7 @@ function keepGroupsOnUnchangedFaces(
 
 // The bodies each CAD face of the tessellation belongs to: one, or two for a
 // face between bodies.
-function cadFaceBodies(
+export function cadFaceBodies(
   surface: StepTessellation | null,
 ): Map<number, number[]> {
   const out = new Map<number, number[]>();

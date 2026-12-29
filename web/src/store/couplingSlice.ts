@@ -64,14 +64,15 @@ export interface CouplingSlice {
     dofs: number[],
   ): void;
   // For geometry without a mesh: the coupling waits (lib/waitingGroups), and
-  // the first mesh puts it on its nodes of the CAD faces.
+  // the first mesh puts it on its nodes of the CAD faces. Returns the node of
+  // its reference point, which a support or load can be put on already.
   prepareCouplingGroup(
     name: string,
     faces: (Omit<BcFaceEntry, "id"> & { cadFaceId: number })[],
     point: [number, number, number],
     kind: CouplingKind,
     dofs: number[],
-  ): void;
+  ): number;
   addFaceToCouplingGroup(groupId: number, face: Omit<BcFaceEntry, "id">): void;
   updateCouplingGroup(
     id: number,
@@ -87,7 +88,7 @@ export interface CouplingSlice {
 
 // The reference point is a NODE, created and destroyed with its coupling — see
 // CouplingGroup.
-export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
+export const createCouplingSlice: SliceCreator<CouplingSlice> = (set, get) => ({
   couplingGroups: [],
   nextCouplingGroupId: 1,
 
@@ -120,6 +121,10 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
 
   prepareCouplingGroup: (name, faces, point, kind, dofs) => {
     const valid = validGroupName(name);
+    const refNodeId = nextReferenceNodeId(
+      [],
+      get().waitingGroups.couplings.map((w) => w.group),
+    );
     set((s) => {
       if (s.nodes.length > 0)
         throw new Error(
@@ -131,10 +136,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
         name: valid,
         kind,
         dofs: kind === "kinematic" ? dofs : ALL_DOFS,
-        refNodeId: nextReferenceNodeId(
-          [],
-          waiting.map((w) => w.group),
-        ),
+        refNodeId,
         point,
         faces: faces.map((face) => faceEntry(face, () => s.nextFaceEntryId++)),
       };
@@ -143,6 +145,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
         couplings: [...waiting, { at: waiting.length, group }],
       };
     });
+    return refNodeId;
   },
 
   addFaceToCouplingGroup: (groupId: number, face: Omit<BcFaceEntry, "id">) =>

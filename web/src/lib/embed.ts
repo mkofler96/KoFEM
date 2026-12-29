@@ -7,19 +7,23 @@
 import type { AnalysisState } from "./analysisFile";
 import { serializeAnalysis } from "./analysisFile";
 import { openAnalysisText } from "./loadAnalysisFile";
-import { applyHostLoads, findHostLoads, type HostLoads } from "./hostLoads";
+import { prepareHostLoads } from "./hostLoads";
 import { prepareHostBolts } from "./hostBolts";
 import { applyHostMaterials } from "./hostMaterials";
 import { meshOpenModel } from "./meshOpenModel";
 import { followUnsavedWork, markSaved } from "./unsavedWork";
 import { showLoadFailure } from "../store/loadFailure";
 import { useModelStore } from "../store/modelStore";
-import { parseHostMessage, type HostMessage } from "./embedMessages";
+import {
+  parseHostMessage,
+  type HostMessage,
+  type MessageToHost,
+} from "./embedMessages";
 
 let hostOrigin: string | null = null;
 let sent: AnalysisState | null = null;
 
-function toHost(message: Record<string, unknown>): void {
+function toHost(message: MessageToHost): void {
   if (hostOrigin === null) throw new Error("no host has opened a part yet");
   window.parent.postMessage(message, hostOrigin);
 }
@@ -30,16 +34,10 @@ function saveToHost(): void {
   toHost({ kofem: "save", analysis: serializeAnalysis(sent) });
 }
 
-// Loads sit on a mesh, so the part is meshed at the sizes KoFEM suggests. If
-// the user stops that, their own mesh gets the loads.
-async function meshWithLoads(loads: HostLoads): Promise<void> {
-  const found = findHostLoads(loads);
+// The loads wait for a mesh, so the part is meshed at the sizes KoFEM suggests.
+// If the user stops that, their own mesh gets them.
+async function meshPart(): Promise<void> {
   const { beginRun, endRun, runIsActive } = useModelStore.getState();
-  const stop = useModelStore.subscribe(({ surfaceFaceIds, elements }) => {
-    if (surfaceFaceIds === null || elements.length === 0) return;
-    stop();
-    applyHostLoads(found);
-  });
   const run = beginRun("mesh");
   if (run === null) return;
   try {
@@ -68,11 +66,18 @@ export function connectHost(
       // What it cannot take is said, and the part opens without.
       try {
         if (materials) applyHostMaterials(materials);
-        prepareHostBolts(bolts);
+        await prepareHostBolts(bolts);
       } catch (err) {
         showLoadFailure(err);
       }
-      if (loads) await meshWithLoads(loads).catch(showLoadFailure);
+      try {
+        if (loads) {
+          await prepareHostLoads(loads);
+          await meshPart();
+        }
+      } catch (err) {
+        showLoadFailure(err);
+      }
       // The host has all of this already: it is no work to lose.
       markSaved(useModelStore.getState());
     } else {
@@ -108,7 +113,7 @@ export function connectHost(
   };
   window.addEventListener("message", listen);
   // The host is not known yet; the message holds nothing of the user's.
-  window.parent.postMessage({ kofem: "ready" }, "*");
+  window.parent.postMessage({ kofem: "ready" } satisfies MessageToHost, "*");
   return () => {
     disconnected = true;
     window.removeEventListener("message", listen);

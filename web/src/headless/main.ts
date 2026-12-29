@@ -18,7 +18,7 @@
 // not solve is not solved here either: the answer has the checks.
 
 import "./globals";
-import type { StepTessellation } from "../store/geometrySlice";
+import { cadFaceBodies, type StepTessellation } from "../store/geometrySlice";
 import { useModelStore } from "../store/modelStore";
 import { serializeAnalysis } from "../lib/analysisFile";
 import { parseHostMessage, type HostMessage } from "../lib/embedMessages";
@@ -26,6 +26,7 @@ import { loadFemModule } from "../lib/femModule";
 import { prepareHostBolts } from "../lib/hostBolts";
 import { applyHostMaterials } from "../lib/hostMaterials";
 import { openAnalysisText } from "../lib/loadAnalysisFile";
+import { logTo } from "../lib/log";
 import { meshNodeCount } from "../lib/meshStatistics";
 import { meshOpenModel } from "../lib/meshOpenModel";
 import { openCadGeometry } from "../lib/openCadGeometry";
@@ -50,10 +51,7 @@ type Point = [number, number, number];
 
 const store = () => useModelStore.getState();
 const always = () => true;
-// The app's own log goes to stderr: the answer stands alone.
-const print = console.log;
-console.log = console.error;
-const say = (line: object) => print(JSON.stringify(line));
+const say = (line: object) => console.log(JSON.stringify(line));
 const stage = (name: string) => say({ stage: name });
 
 /** Opens the part as a host's page would; what it could not take is answered. */
@@ -63,7 +61,7 @@ async function open(part: Part): Promise<string[]> {
     throw new Error("the STEP file has no geometry");
   if (part.materials) applyHostMaterials(part.materials);
   try {
-    prepareHostBolts(part.bolts);
+    await prepareHostBolts(part.bolts);
   } catch (err) {
     if (!(err instanceof Error)) throw err;
     return [err.message];
@@ -103,11 +101,7 @@ function describe(wanted: number[]) {
   const faces = boxes(stepSurface, faceIds);
   const missing = wanted.find((body) => !bodies.has(body));
   if (missing !== undefined) throw new Error(`there is no body ${missing}`);
-  const owners = new Map<number, Set<number>>();
-  faceIds.forEach((face, index) => {
-    const owner = owners.get(face) ?? new Set();
-    owners.set(face, owner.add(bodyIds[index]));
-  });
+  const owners = cadFaceBodies(stepSurface);
   return {
     suggestedSize: Number(store().maxElementSize),
     bodies: properties.map(({ id, materialId, materialUnconfirmed }) => {
@@ -123,7 +117,9 @@ function describe(wanted: number[]) {
     }),
     touching: (interfaces ?? []).map(({ bodyA, bodyB }) => [bodyA, bodyB]),
     faces: [...faces]
-      .filter(([face]) => wanted.some((body) => owners.get(face)?.has(body)))
+      .filter(([face]) =>
+        wanted.some((body) => owners.get(face)?.includes(body)),
+      )
       .sort(([a], [b]) => a - b)
       .map(([face, { from, to }]) => {
         const { kind, area, ...rest } = cadFaces[face - 1];
@@ -140,7 +136,7 @@ function describe(wanted: number[]) {
               : {};
         return {
           face,
-          bodies: [...(owners.get(face) ?? [])],
+          bodies: owners.get(face),
           kind,
           area: Math.round(area),
           ...shape,
@@ -273,6 +269,8 @@ async function run(file: string | undefined): Promise<object> {
   }
 }
 
+// The answer stands alone on stdout.
+logTo(console.error);
 // The worker outlives its answer, so the program ends itself.
 run(process.argv[2]).then(
   (answer) => {

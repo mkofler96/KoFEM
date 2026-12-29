@@ -1,43 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Embedding: `/app/?embed` in an iframe of another page, such as a PDM or PLM
-// tool. The host hands over a part and stores the analysis; KoFEM itself
-// still keeps no file. The two talk through window.postMessage, and `kofem`
-// names each message:
-//
-//   KoFEM → host   { kofem: "ready" }              waits for a part
-//   host  → KoFEM  { kofem: "open", name, step, materials?,
-//                    bolts?, analysis?, loads? }
-//                                                  a STEP file (bytes), and
-//                                                  the analysis (.vtu text)
-//                                                  saved for it before. The
-//                                                  rest is what a new analysis
-//                                                  starts with; a saved one has
-//                                                  its own. Materials: one for
-//                                                  each body, in the file's
-//                                                  order, null where the user
-//                                                  has to choose. Bolts: those
-//                                                  left out of the file, which
-//                                                  become rigid couplings
-//                                                  (lib/hostBolts). Loads: what
-//                                                  acts on the part
-//                                                  (lib/hostLoads); KoFEM
-//                                                  meshes it and puts them on
-//   KoFEM → host   { kofem: "work", unsaved }      whether leaving loses work
-//   host  → KoFEM  { kofem: "save" }               the user pressed Save, which
-//                                                  the host has on its page
-//   KoFEM → host   { kofem: "save", analysis }     the analysis, to store
-//   host  → KoFEM  { kofem: "saved" }              the host has stored it
-//
-// The frame has no bar of its own. `/app/?embed&lang=de` opens it in the host's
-// language. A host that cannot store the analysis says so itself and sends no "saved".
-// Only the page around the frame is heard, and once it has opened a part,
-// everything but "ready" goes to that page's origin alone.
+// What a page around `/app/?embed` and KoFEM say to each other through
+// window.postMessage. For the page's side: docs/embedding.md.
 
 import type { Material } from "../store/materialSlice";
 import type { HostBolt } from "./hostBolts";
 import type { HostJoint, HostLoads } from "./hostLoads";
+import { isNumber, list, nameOf, record, vector } from "./checkedValues";
 import { bodyAccelerationOf } from "./solve/bodyLoad";
 
 /** In KoFEM's units: MPa, t/mm³ and 1/°C (store/materialSlice). */
@@ -47,34 +17,41 @@ export type HostMaterial = Pick<
 >;
 
 export type HostMessage =
+  /** Opens a part, as a new analysis or with the one saved for it. */
   | {
       kofem: "open";
       name: string;
       step: Uint8Array<ArrayBuffer>;
       analysis: string | null;
+      /** One for each body of the file; null where the user has to choose. */
       materials: (HostMaterial | null)[] | null;
       bolts: HostBolt[];
       loads: HostLoads | null;
     }
+  /** The user pressed Save on the host's page. */
   | { kofem: "save" }
+  /** The host has stored the analysis it was handed. */
   | { kofem: "saved" };
 
+export type MessageToHost =
+  /** Waits for a part. */
+  | { kofem: "ready" }
+  /** Whether leaving loses work. */
+  | { kofem: "work"; unsaved: boolean }
+  /** The analysis (.vtu text), to store. */
+  | { kofem: "save"; analysis: string };
+
 function parseMaterial(data: unknown): HostMaterial {
-  if (typeof data !== "object" || data === null)
-    throw new Error("the material is not an object");
-  const sent = data as Record<string, unknown>;
-  const { name } = sent;
-  if (typeof name !== "string" || name === "")
-    throw new Error("the material has no name");
+  const sent = record(data, "the material");
   const number = (key: string, allowed: (value: number) => boolean): number => {
     const value = sent[key];
-    if (typeof value !== "number" || !Number.isFinite(value) || !allowed(value))
+    if (!isNumber(value) || !allowed(value))
       throw new Error(`the material's ${key} cannot be ${String(value)}`);
     return value;
   };
   const positive = (value: number) => value > 0;
   return {
-    name,
+    name: nameOf(sent, "the material"),
     young: number("young", positive),
     poisson: number("poisson", (value) => value > -1 && value < 0.5),
     density: number("density", positive),
@@ -89,71 +66,44 @@ function parseMaterial(data: unknown): HostMaterial {
   };
 }
 
-type Vec3 = HostJoint["at"];
-
-function object(value: unknown, what: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null)
-    throw new Error(`${what} is not an object`);
-  return value as Record<string, unknown>;
-}
-
-function vector(value: unknown, what: string): Vec3 {
-  if (
-    !Array.isArray(value) ||
-    value.length !== 3 ||
-    !value.every((entry) => typeof entry === "number" && isFinite(entry))
-  )
-    throw new Error(`${what} is not three numbers`);
-  const [x, y, z] = value as number[];
-  return [x, y, z];
-}
-
 function parseBolt(data: unknown): HostBolt {
-  const { name, radius, ...ends } = object(data, "a bolt");
-  if (typeof name !== "string" || name.trim() === "")
-    throw new Error("a bolt has no name");
-  const from = vector(ends.from, `the start of ${name}`);
-  const to = vector(ends.to, `the end of ${name}`);
+  const sent = record(data, "a bolt");
+  const name = nameOf(sent, "a bolt");
+  const from = vector(sent.from, `the start of ${name}`);
+  const to = vector(sent.to, `the end of ${name}`);
   if (from.every((value, i) => value === to[i]))
     throw new Error(`${name} has no length`);
-  if (typeof radius !== "number" || !(radius > 0) || !isFinite(radius))
+  const { radius } = sent;
+  if (!isNumber(radius) || radius <= 0)
     throw new Error(`the radius of ${name} cannot be ${String(radius)}`);
   return { name, from, to, radius };
 }
 
-function list<T>(data: unknown, what: string, read: (value: unknown) => T) {
-  if (!Array.isArray(data)) throw new Error(`the ${what} are not a list`);
-  return data.map(read);
+function parseJoint(sent: Record<string, unknown>): HostJoint {
+  const name = nameOf(sent, "a joint");
+  const axis = vector(sent.axis, `the axis of ${name}`);
+  if (axis.every((value) => value === 0))
+    throw new Error(`the axis of ${name} has no direction`);
+  return { name, at: vector(sent.at, `the place of ${name}`), axis };
 }
 
 function parseLoads(data: unknown): HostLoads {
-  const joint = (sent: Record<string, unknown>): HostJoint => {
-    const { name } = sent;
-    if (typeof name !== "string" || name.trim() === "")
-      throw new Error("a joint has no name");
-    const axis = vector(sent.axis, `the axis of ${name}`);
-    if (axis.every((value) => value === 0))
-      throw new Error(`the axis of ${name} has no direction`);
-    return { name, at: vector(sent.at, `the place of ${name}`), axis };
-  };
-  const { held, acting, acceleration } = object(data, "what acts on the part");
-  if (!Array.isArray(acting))
-    throw new Error("the loads on the part are not a list");
-  const felt = bodyAccelerationOf(acceleration);
-  if (felt === null)
+  const sent = record(data, "what acts on the part");
+  const acceleration = bodyAccelerationOf(sent.acceleration);
+  if (acceleration === null)
     throw new Error("the part's acceleration is not 3 and 9 numbers");
   return {
-    held: joint(object(held, "the held joint")),
-    acting: acting.map((each) => {
-      const sent = object(each, "a load");
-      const at = joint(sent);
+    held: parseJoint(record(sent.held, "the held joint")),
+    acting: list(sent.acting, "what acts on the joints", (each) => {
+      const load = record(each, "a load");
+      const joint = parseJoint(load);
       return {
-        ...at,
-        force: vector(sent.force, `the force at ${at.name}`),
-        moment: vector(sent.moment, `the moment at ${at.name}`),
+        ...joint,
+        force: vector(load.force, `the force at ${joint.name}`),
+        moment: vector(load.moment, `the moment at ${joint.name}`),
       };
     }),
-    acceleration: felt,
+    acceleration,
   };
 }
 
@@ -167,15 +117,13 @@ export function parseHostMessage(data: unknown): HostMessage | null {
   if (message.kofem !== "open")
     throw new Error(`unknown message ${JSON.stringify(message.kofem)}`);
   const {
-    name,
     step,
     analysis = null,
     materials = null,
     bolts = [],
     loads = null,
   } = message;
-  if (typeof name !== "string" || name === "")
-    throw new Error("the part has no name");
+  const name = nameOf(message, "the part");
   if (!(step instanceof Uint8Array) || step.length === 0)
     throw new Error("the part has no STEP file");
   if (analysis !== null && typeof analysis !== "string")
@@ -190,10 +138,10 @@ export function parseHostMessage(data: unknown): HostMessage | null {
     materials:
       materials === null
         ? null
-        : list(materials, "materials", (each) =>
+        : list(materials, "the materials", (each) =>
             each === null ? null : parseMaterial(each),
           ),
-    bolts: list(bolts, "bolts", parseBolt),
+    bolts: list(bolts, "the bolts", parseBolt),
     loads: loads === null ? null : parseLoads(loads),
   };
 }
