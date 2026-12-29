@@ -6,6 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { pointOnFace, resolveFaceAt } from "../../src/lib/faceAtPoint";
 import { locateStudy } from "../../src/lib/study/locate";
 import { readStudy } from "../../src/lib/study/read";
 import { UNITS } from "../../src/lib/study/units";
@@ -277,6 +278,26 @@ describe("the faces of a study", () => {
   test("are found for any name", () => {
     const study = read(BEAM.replaceAll("Loaded end", "__proto__"));
     expect(locateStudy(study, box).regions.get("__proto__")).toEqual([2]);
+  });
+
+  test("have a point each that names them", () => {
+    for (const face of [1, 2, 3]) {
+      const point = pointOnFace(box, face);
+      if (!point) throw new Error(`face ${face} has no point`);
+      expect(resolveFaceAt(box, point)).toBe(face);
+    }
+  });
+
+  test("too narrow for a point of their own have none", () => {
+    // A strip of 0.1 mm beside x = 1000, within the tolerance of its edge.
+    const strip = {
+      ...box,
+      points: [...box.points, corner(1000.1, 100, 0), corner(1000.1, 100, 100)],
+      triangles: [...box.triangles, corner(5, 8, 9), corner(5, 9, 6)],
+      faceIds: [...box.faceIds, 4, 4],
+      bodyIds: [...box.bodyIds, 1, 1],
+    };
+    expect(pointOnFace(strip, 4)).toBeNull();
   });
 
   test("a point on an edge is refused, naming its region", () => {

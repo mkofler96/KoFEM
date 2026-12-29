@@ -125,3 +125,38 @@ export function resolveFaceAt(surface: FacedSurface, at: Vec3): number {
   }
   return near[0];
 }
+
+/**
+ * A point that names the CAD face to resolveFaceAt: the middle of one of its
+ * triangles, the largest that is clear of the other faces. Null for a face so
+ * narrow that no triangle's middle names it alone.
+ */
+export function pointOnFace(surface: FacedSurface, face: number): Vec3 | null {
+  const { points, triangles, faceIds } = surface;
+  const own = triangles
+    .filter((_, index) => faceIds[index] === face)
+    .map((corners) => {
+      const [a, b, c] = corners.map((corner) => points[corner]);
+      const ab = sub(b, a);
+      const ac = sub(c, a);
+      const doubleArea = Math.sqrt(
+        Math.max(0, dot(ab, ab) * dot(ac, ac) - dot(ab, ac) ** 2),
+      );
+      const middle: Vec3 = [
+        (a[0] + b[0] + c[0]) / 3,
+        (a[1] + b[1] + c[1]) / 3,
+        (a[2] + b[2] + c[2]) / 3,
+      ];
+      return { doubleArea, middle };
+    })
+    .sort((one, other) => other.doubleArea - one.doubleArea);
+  const tolerance = DEFLECTION_RELATIVE * modelSize(points);
+  // The largest few: the rest of a face is no clearer than they are.
+  for (const { middle } of own.slice(0, 8)) {
+    const near = faceDistances(surface, middle).filter(
+      ([, distance]) => distance <= tolerance,
+    );
+    if (near.length === 1 && near[0][0] === face) return middle;
+  }
+  return null;
+}

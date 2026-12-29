@@ -6,43 +6,19 @@
 // pulled at the other.
 
 import { beforeAll, expect, test } from "bun:test";
-import { spawn } from "bun";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildHeadless, runHeadless } from "../support/headless.mjs";
 
-const WEB = fileURLToPath(new URL("../../", import.meta.url));
 const STEP = fileURLToPath(
   new URL("../../../test_files/two_boxes.stp", import.meta.url),
 );
 const dir = mkdtempSync(join(tmpdir(), "kofem-headless-"));
 const program = join(dir, "program");
 
-async function output(command, cwd) {
-  const { stdout, stderr, exited } = spawn(command, {
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [out, err, code] = await Promise.all([
-    new Response(stdout).text(),
-    new Response(stderr).text(),
-    exited,
-  ]);
-  return { out, err, code };
-}
-
-beforeAll(async () => {
-  const { code, err } = await output(
-    [
-      ...[process.execPath, "x", "vite", "build"],
-      ...["-c", "vite.headless.config.ts", "--outDir", program],
-    ],
-    WEB,
-  );
-  if (code !== 0) throw new Error(err);
-});
+beforeAll(() => buildHeadless(program));
 
 const IRON = { name: "Iron", young: 1e5, poisson: 0.26, density: 7e-9 };
 
@@ -53,11 +29,7 @@ async function started(job) {
     file,
     JSON.stringify({ name: "Bars", step: STEP, bolts: [], ...job }),
   );
-  const { out } = await output(
-    [process.execPath, join(program, "kofem.js"), file],
-    dir,
-  );
-  return { lines: out.trim().split("\n").map(JSON.parse) };
+  return runHeadless(program, [file], dir);
 }
 
 const run = async (job) => (await started(job)).lines.at(-1);
@@ -86,6 +58,7 @@ test("a part's bodies and faces are named for the supports and loads", async () 
   expect(answer.faces.map(({ face }) => face)).toEqual([2, 7, 8, 9, 10, 11]);
   expect(answer.faces[1]).toMatchObject({
     kind: "plane",
+    at: [40, expect.any(Number), expect.any(Number)],
     area: 100,
     normal: [1, 0, 0],
     from: [40, 0, 0],

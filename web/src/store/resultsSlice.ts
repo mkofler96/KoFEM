@@ -14,7 +14,7 @@ import type { ReactionSummary } from "../lib/solve/reactions";
 import { modeSelection, applyTreeSelection } from "./viewSlice";
 import { ensurePlot } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
-import type { Preconditioner } from "../lib/solve/amg";
+import type { Convergence, Preconditioner } from "../lib/solve/amg";
 import type { SolveRoute } from "../lib/solve/route";
 import {
   AVERAGING_METHODS,
@@ -62,6 +62,9 @@ export interface SolverResult {
   contact?: ContactResult | null;
   // The out-of-plane σzz or εzz of a 2D solve (KOF-522); absent on a 3D one.
   plane?: PlaneResult | null;
+  // How the linear solve of an all-solid model ended; absent on the other
+  // paths, with contact or large deformation, and on a saved file.
+  convergence?: Convergence;
   // How the solve ran, for the analysis report (KOF-391); absent on a result
   // that did not come from a static solve here (a saved file).
   run?: SolveRun;

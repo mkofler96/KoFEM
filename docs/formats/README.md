@@ -14,6 +14,28 @@ Two complete studies are next to their STEP files, those of the published exampl
 [cantilever-beam](../../examples/gallery/site/cantilever-beam.study.yaml) and
 [plate-with-hole](../../examples/gallery/site/plate-with-hole.study.yaml).
 
+## Solving a study
+
+```bash
+cd web && bun run build:headless
+bun web/dist/headless/kofem.js run cantilever-beam.study.yaml --out results
+```
+
+| File              | Content                                                                                                                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `result.vtu`      | The solved analysis. KoFEM and ParaView open it.                                                                                                                                                                              |
+| `summary.yaml`    | How far the part moves, the forces at the supports, and the highest stresses.                                                                                                                                                 |
+| `provenance.yaml` | The SHA-256 of the study, the geometry, the results and the two modules that mesh and solve; the settings and materials as solved; the CAD face each point was found on; the mesh; iterations and residual; and the warnings. |
+
+The same study solved twice gives the same files, apart from `times` in the
+record. The record names no user and no computer.
+
+A study that cannot be solved ends with exit code 1 and the reasons, and writes
+nothing. A folder that already holds results is refused.
+
+A `describe` job (`web/src/headless/main.ts`) lists the CAD faces of a STEP file,
+each with a point that names it in a study.
+
 ## Rules for every file
 
 1. **UTF-8.** Anything else is refused.

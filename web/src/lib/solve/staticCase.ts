@@ -372,7 +372,7 @@ export async function solveStatic(
   );
   if (!wanted()) throw new WorkerResetError();
   const { displacements, vonMises, stress, rotations } = solved;
-  const { reactions, contact, plane } = solved;
+  const { reactions, contact, plane, convergence } = solved;
   const thinWalls = await checkThinWalls(model, displacements, wanted);
   if (!wanted()) throw new WorkerResetError();
   // A model no route takes is refused by the worker, so it has no run to keep.
@@ -407,6 +407,7 @@ export async function solveStatic(
     reactions,
     contact,
     plane,
+    convergence,
     run,
   };
 }

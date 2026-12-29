@@ -34,6 +34,8 @@ export default defineConfig(({ mode }): UserConfig => {
       assetsInlineLimit: 0,
       rollupOptions: {
         input: at("./src/headless/main.ts"),
+        // Bun has them; Vite would replace them with nothing, as for a page.
+        external: /^node:/,
         output: { entryFileNames: "kofem.js" },
       },
     },
