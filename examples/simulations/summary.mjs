@@ -7,7 +7,8 @@
 // the angle-bracket example (examples/gallery/generate-angle-bracket.mjs).
 
 import { buildFromRecipe, nodalVonMises } from "../validation/lib/pipeline.mjs";
-import { readoutQuantity, resolveFaceAt } from "../validation/lib/recipe.mjs";
+import { resolveFaceAt } from "../../web/src/lib/faceAtPoint.ts";
+import { readoutQuantity } from "../validation/lib/recipe.mjs";
 import winkel, { fillet } from "./winkel.mjs";
 
 // Each model's simulations, and the face whose peak stress they compare: the
@@ -16,7 +17,7 @@ export const MODELS = { winkel: { simulations: winkel, peakFace: fillet } };
 
 /**
  * The largest nodal von Mises stress on the nodes of CAD faces, each named by
- * a point on it (lib/recipe.mjs resolveFaceAt).
+ * a point on it (resolveFaceAt).
  */
 export function peakOnFaces(build, faceRefs) {
   const nodes = new Set();

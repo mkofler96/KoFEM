@@ -173,6 +173,11 @@ describe("a study is refused", () => {
       /1e-320 Pa cannot be written in KoFEM's units/,
     ],
     [
+      "for a body with neither a material nor suppressed",
+      changed("    material: Steel\n", ""),
+      /bodies\[0\] needs at least one of material, suppressed/,
+    ],
+    [
       "for a region that is not defined",
       changed("region: Loaded end", "region: Free end"),
       /loads\[0\]\.region.*"Free end"/,
@@ -206,7 +211,7 @@ describe("a study is refused", () => {
         "unit: kN }",
         "unit: kN }\n    pressure: { value: 1, unit: MPa }",
       ),
-      /loads\[0\].*one of force, moment and pressure/,
+      /loads\[0\].*one of force, moment, pressure/,
     ],
     [
       "for a smallest element above the largest",
