@@ -1,0 +1,77 @@
+<!-- SPDX-FileCopyrightText: 2026 Michael Kofler -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# KoFEM's files
+
+What people and agents write is YAML. A JSON Schema says exactly what a file may
+hold. CAD, meshes and results stay in the formats that exist for them.
+
+| File                | What it is                                   | Schema                                                             |
+| ------------------- | -------------------------------------------- | ------------------------------------------------------------------ |
+| `<name>.study.yaml` | A study: what to solve, without the results. | [study-1.schema.json](../../web/src/lib/study/study-1.schema.json) |
+
+Two complete studies are next to their STEP files, those of the published examples:
+[cantilever-beam](../../examples/gallery/site/cantilever-beam.study.yaml) and
+[plate-with-hole](../../examples/gallery/site/plate-with-hole.study.yaml).
+
+## Rules for every file
+
+1. **UTF-8.** Anything else is refused.
+2. **YAML 1.2**, one document in a file. A key used twice is refused.
+3. **`format` and `version`** say what the file is. A version KoFEM does not know
+   is refused.
+4. **`id`** is a UUID that never changes. Files refer to each other by it. Inside
+   a file, the `name` refers, and is there once in its list.
+5. **Every quantity has its unit:** `{ value: 210, unit: GPa }`. A bare number is
+   only a count, such as `order`.
+6. **Paths** are relative to the project folder, written with `/`, and stay inside
+   it. The project folder is the one with `kofem.yaml`; without one, it is the
+   folder the file is in. A web address may say where a file came from (`source`).
+   KoFEM never downloads from it.
+7. **Nothing is converted.** Text is not read as a number, and a number with a
+   leading zero, such as `012`, has to be put in quotes. Tags, anchors and
+   aliases are refused.
+8. **`extensions`** holds what other programs want to keep, each under a domain
+   name of theirs in reverse, such as `org.example.review`. It never changes the
+   result. An unknown field anywhere else is refused, so a typing error in a load
+   does not lose the load.
+
+A file has no field for a command or a script.
+
+## Units
+
+| Quantity                         | Units                                   |
+| -------------------------------- | --------------------------------------- |
+| Length                           | `mm`, `cm`, `m`, `in`                   |
+| Young's modulus, yield, pressure | `Pa`, `kPa`, `MPa`, `GPa`, `psi`, `ksi` |
+| Force                            | `N`, `kN`, `MN`, `lbf`                  |
+| Moment                           | `N*mm`, `N*m`, `kN*m`                   |
+| Density                          | `t/mm^3`, `g/cm^3`, `kg/m^3`            |
+| Thermal expansion                | `1/K`                                   |
+| Poisson's ratio                  | `"1"`, in quotes: it is text            |
+
+## A study
+
+| Field       | Meaning                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `geometry`  | The STEP file and its SHA-256. Another file is refused.                                                                                |
+| `materials` | `young`, `poisson` and `density`; `expansion` and `yieldStrength` may be left out.                                                     |
+| `bodies`    | Every body of the STEP file once. `at` is a point on a face that only this body has. `suppressed: true` leaves it out of the analysis. |
+| `apart`     | Optional. Pairs of bodies that touch without being joined.                                                                             |
+| `bolts`     | Optional. Bolts that are not in the STEP file: two ends and a radius. Each ties the holes it sits in.                                  |
+| `regions`   | Faces under a name, each given by a point on it.                                                                                       |
+| `supports`  | The displacement of a region. A direction left out is free.                                                                            |
+| `loads`     | A `force`, `moment` or `pressure` on a region. A positive pressure pushes on the face.                                                 |
+| `mesh`      | The largest and smallest element size, and the element order, 1 or 2.                                                                  |
+| `solver`    | `name: kofem`, `analysis: static` and a `method`: `amg`, `gauss-seidel`, `incomplete-cholesky` or `auto`.                              |
+
+### Why a point names a face
+
+A face's number comes from the CAD library and can change with it. A point stays
+on its face. It has to lie on exactly one, within 0.1 % of the model's size: a
+point on an edge, or beside the part, is refused and the nearest faces are named.
+
+### Not in version 1
+
+Shells, beams and 2D, ties, contact, temperature, acceleration, topology
+optimisation, and element sizes on single faces.

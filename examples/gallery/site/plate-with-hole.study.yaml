@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: 2026 Michael Kofler
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The published plate with a hole: examples/validation/cases/plate-with-hole.mjs.
+# The STEP file is next to this one.
+
+format: kofem-study
+version: 1
+id: 3e7a9c14-0b52-4f8d-a6c3-91d2e4b7f510
+name: Plate with a hole under tension
+
+geometry:
+  path: plate-with-hole.step
+  sha256: 421092e4779de3cae68df9516f3abf9ffa8ced7acfd76aa0f1c037308e174cb9
+
+materials:
+  - id: 7d1c5b38-e2f4-4a96-8b07-c5a3f9e61d22
+    name: Steel
+    young: { value: 210, unit: GPa }
+    poisson: { value: 0.3, unit: "1" }
+    density: { value: 7850, unit: kg/m^3 }
+
+bodies:
+  - id: a49e02d7-6c8b-4315-9f2e-08b7d3c1e633
+    name: Plate
+    at: { value: [150, 25, 0.25], unit: mm }
+    material: Steel
+
+regions:
+  - id: b8f36a01-94de-4c27-8e5b-2f0c7a1d9e44
+    name: Cut x = 0
+    faces:
+      - at: { value: [0, 30, 0.25], unit: mm }
+  - id: 15c7e9b2-3fa0-4d68-b194-7e8d0a2c5f55
+    name: Cut y = 0
+    faces:
+      - at: { value: [80, 0, 0.25], unit: mm }
+  - id: f20d8b67-a51c-4e93-9c7a-d4b6e1038f66
+    name: Mid-plane
+    faces:
+      - at: { value: [75, 25, 0], unit: mm }
+  - id: 6be41f9d-c837-4a02-a5d6-1b9f3e7c0a77
+    name: Loaded end
+    faces:
+      - at: { value: [150, 25, 0.25], unit: mm }
+
+supports:
+  - id: 92a7d5c0-1e4f-4b3b-8d96-e6c0f2b84a88
+    name: Symmetry x = 0
+    region: Cut x = 0
+    displacement:
+      x: { value: 0, unit: mm }
+  - id: c05b3e8a-7d29-4f61-9ae4-38f7c1d6b299
+    name: Symmetry y = 0
+    region: Cut y = 0
+    displacement:
+      y: { value: 0, unit: mm }
+  - id: 4f9d2c76-b0e3-4857-a1cb-5d6e8f0a3caa
+    name: Symmetry z = 0
+    region: Mid-plane
+    displacement:
+      z: { value: 0, unit: mm }
+
+loads:
+  - id: d8e60b1f-25c9-4d7a-b3f8-9c4a7e2d51bb
+    name: Tension
+    region: Loaded end
+    force: { value: [2.5, 0, 0], unit: kN }
+
+mesh:
+  maxSize: { value: 2, unit: mm }
+  minSize: { value: 0.2, unit: mm }
+  order: 2
+
+solver:
+  name: kofem
+  analysis: static
+  method: amg
