@@ -21,12 +21,15 @@ const OFF: f64 = 0.01;
 const ALIGNED: f64 = 1.0 - 1e-6;
 
 /// The holes a bolt fits, as a share of its radius: from the core hole of its
-/// thread (D − 1.0825 P, at least 0.76 D for the coarse pitches from M1.6,
-/// <https://en.wikipedia.org/wiki/ISO_metric_screw_thread>) to a coarse
-/// clearance hole (M8 in 10 mm).
+/// thread, D − 1.0825 P, which is at least 0.76 D for the coarse pitches from
+/// M1.6 (<https://en.wikipedia.org/wiki/ISO_metric_screw_thread>), to a coarse
+/// clearance hole, 10 mm for M8 (ISO 273 in
+/// <https://www.albanycountyfasteners.com/media/6b/b8/g0/1764944339/clearance-hole-chart.pdf>).
 const FITS: std::ops::RangeInclusive<f64> = 0.75..=1.25;
-/// The widest a bolt's head reaches: the sharp edge of a countersunk one, 2.24
-/// times the thread. Anything wider the bolt goes through without touching.
+/// The widest the bolt's head reaches: the sharp edge of a countersunk one is
+/// 2.24 times the thread, 17.92 mm for M8 (ISO 10642 in
+/// <https://eshop-cz.boellhoff.com/out/media/pdf/ISO_10642_Stahl_8.8___en.pdf>).
+/// Through anything wider the bolt goes without touching.
 const HEAD: f64 = 2.4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
