@@ -49,6 +49,23 @@ export interface RoundFace {
   end: number;
 }
 
+const mean = (values: readonly number[]): number =>
+  values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** How far the points are at most from the straight line that fits them best
+ *  (least squares), measured in y. */
+function offLine(points: readonly (readonly [number, number])[]): number {
+  const x0 = mean(points.map(([x]) => x));
+  const y0 = mean(points.map(([, y]) => y));
+  const spread = mean(points.map(([x]) => (x - x0) ** 2));
+  const slope =
+    spread > 0 ? mean(points.map(([x, y]) => (x - x0) * (y - y0))) / spread : 0;
+  return points.reduce(
+    (most, [x, y]) => Math.max(most, Math.abs(y - y0 - slope * (x - x0))),
+    0,
+  );
+}
+
 /** The cylindrical and conical CAD faces around `joint`'s axis. */
 export function roundFaces(
   { name, at, axis }: HostJoint,
@@ -67,7 +84,10 @@ export function roundFaces(
       ...point.map((value, i) => value - at[i] - down * along[i]),
     );
   };
+  const allowed = (radius: number) => Math.max(OFF, OFF_SHARE * radius);
   const found = new Map<number, RoundFace>();
+  // How far down the axis and away from it each cone's corners are.
+  const cones = new Map<number, [number, number][]>();
   cadFaces.forEach((face, index) => {
     if (face.kind !== "cylinder" && face.kind !== "cone") return;
     const turned = face.axis.reduce((sum, v, i) => sum + v * along[i], 0);
@@ -83,20 +103,27 @@ export function roundFaces(
   triangles.forEach((corners, index) => {
     const face = found.get(faceIds[index]);
     if (!face) return;
-    const off = Math.max(OFF, OFF_SHARE * face.radius);
     for (const corner of corners) {
       const point = points[corner];
+      const [down, radius] = [downAxis(point), away(point)];
       if (face.kind === "cone") {
-        face.radius = Math.max(face.radius, away(point));
-      } else if (Math.abs(away(point) - face.radius) > off) {
+        face.radius = Math.max(face.radius, radius);
+        const cone = cones.get(face.id);
+        if (cone) cone.push([down, radius]);
+        else cones.set(face.id, [[down, radius]]);
+      } else if (Math.abs(radius - face.radius) > allowed(face.radius)) {
         found.delete(face.id);
         return;
       }
-      const down = downAxis(point);
       face.start = Math.min(face.start, down);
       face.end = Math.max(face.end, down);
     }
   });
+  // A cone widens evenly along its own axis, and along no other beside it.
+  for (const [id, corners] of cones) {
+    const face = found.get(id);
+    if (face && offLine(corners) > allowed(face.radius)) found.delete(id);
+  }
   return [...found.values()];
 }
 

@@ -117,6 +117,9 @@ test("a countersunk head holds the part its cone is in", () => {
   expect(cone(0, 8)).toEqual([1, 2]);
   // The part itself is conical there.
   expect(cone(0, 40)).toEqual([1]);
+  // Rounded numbers, then a cone of something else beside the bolt.
+  expect(cone(0.005, 8)).toEqual([1, 2]);
+  expect(cone(2, 6)).toEqual([]);
 });
 
 test("bolts wait for the mesh as rigid couplings, and one without a hole is named", () => {
