@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { INTL_TAGS, pickLocale, type Locale } from "./locale";
 import { inLocale, type AnyCatalog } from "./messages";
 import { loadLocale } from "./loadLocale";
+import { HOST_LANGUAGE } from "../lib/embedded";
 
 const LOCALE_KEY = "kofem.locale";
 
@@ -42,7 +43,7 @@ let requested: Locale | null = null;
 
 // The app's entry loads this language before it renders (main.tsx).
 export const useLocaleStore = create<LocaleState>((set) => ({
-  locale: pickLocale(storedLocale(), browserLanguages()),
+  locale: pickLocale(HOST_LANGUAGE ?? storedLocale(), browserLanguages()),
   setLocale: async (locale) => {
     requested = locale;
     await loadLocale(locale);

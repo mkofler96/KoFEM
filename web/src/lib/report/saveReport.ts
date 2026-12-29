@@ -281,6 +281,7 @@ export async function saveReport(): Promise<void> {
     contactGroups: state.contactGroups,
     generalContact: state.generalContact,
     temperature: state.temperature,
+    acceleration: state.acceleration,
     meshSizes: state.meshSizes,
     result,
     stats: stats(result.displacements, vonMises, packed),

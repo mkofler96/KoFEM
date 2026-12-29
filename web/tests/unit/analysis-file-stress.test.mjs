@@ -84,6 +84,32 @@ describe("stress tensors in an analysis file", () => {
   });
 });
 
+describe("weight and inertia in an analysis file", () => {
+  const acceleration = {
+    atOrigin: [0, 0, -9810],
+    gradient: [1, 0, 0, 0, -2, 0, 0, 0, 0.5],
+  };
+
+  test("come back through save and open", () => {
+    const copy = { ...structuredClone(analysis), acceleration };
+    expect(parseAnalysisFile(serializeAnalysis(copy)).acceleration).toEqual(
+      acceleration,
+    );
+  });
+
+  test("a file without them opens with none", () => {
+    expect(analysis.acceleration).toBeNull();
+  });
+
+  test("malformed ones are refused", () => {
+    const copy = structuredClone(analysis);
+    copy.acceleration = { ...acceleration, gradient: [1] };
+    expect(() => parseAnalysisFile(serializeAnalysis(copy))).toThrow(
+      /"acceleration" must be null/,
+    );
+  });
+});
+
 // A temperature change (KOF-449) travels in the setup JSON.
 describe("a temperature change in an analysis file", () => {
   test("comes back through save and open", () => {

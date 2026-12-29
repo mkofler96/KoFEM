@@ -7,8 +7,9 @@
 // boundaryRebuild; ties, couplings and the face-pick session have their own
 // slices (tieSlice, couplingSlice, pickSlice).
 
+import { current, isDraft } from "immer";
 import type { MidSurfaceLinks } from "../lib/cadShell";
-import type { TemperatureLoad } from "../workers/solverTypes";
+import type { BodyAcceleration, TemperatureLoad } from "../workers/solverTypes";
 import type { SliceCreator } from "./modelStore";
 import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
@@ -93,6 +94,11 @@ export interface BoundarySlice {
   temperature: TemperatureLoad | null;
   // Throws on a blank formula.
   setTemperature(formula: string | null): void;
+
+  // The bodies' own weight and inertia; null for none. A page around KoFEM
+  // that knows how the part moves sets it (lib/embed).
+  acceleration: BodyAcceleration | null;
+  setAcceleration(acceleration: BodyAcceleration | null): void;
 }
 
 // Both load arrays, rebuilt together after any change to the load groups: a
@@ -108,10 +114,13 @@ function rebuildAllLoads(s: {
   loads: Load[];
   surfaceLoads: SurfaceLoad[];
 }): void {
+  // Every face looks at every element. Read through immer's draft, that took
+  // seconds per load on a mesh of 200,000.
+  const elements = isDraft(s.elements) ? current(s.elements) : s.elements;
   s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
   s.surfaceLoads = rebuildSurfaceLoads(
     s.loadGroups,
-    s.elements,
+    elements,
     s.couplingGroups,
     s.midSurfaceLinks,
   );
@@ -128,6 +137,13 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
   nextLoadGroupId: 1,
   nextFaceEntryId: 1,
   temperature: null,
+  acceleration: null,
+
+  setAcceleration: (acceleration) =>
+    set((s) => {
+      s.acceleration = acceleration;
+      invalidateResults(s);
+    }),
 
   setTemperature: (formula) =>
     set((s) => {

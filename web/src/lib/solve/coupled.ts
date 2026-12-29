@@ -10,9 +10,11 @@
 import {
   cornerCount,
   mapSurfaces,
+  uniformStress,
   type ElementStress,
 } from "../stressFields.js";
 import type {
+  BodyAcceleration,
   Element,
   Property,
   VolumeModelData,
@@ -34,6 +36,7 @@ import {
 import { buildReferenceCouplings, referencePointIds } from "../coupling.js";
 import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 import { supportOwners, type SupportOwners } from "./reactions.js";
+import { elementDensities } from "./bodyLoad.js";
 import { elementOrderOf } from "./messageDefaults.js";
 import { beamEndLoadRefusal } from "./refusals.js";
 import {
@@ -228,6 +231,9 @@ export interface CoupledEngineInputs {
   matJson: string;
   // `mat.solid` of matJson: one material per 1-based `mesh.attributes` value.
   solidMaterials: { young_modulus: number; poisson_ratio: number }[];
+  // The solids' weight and inertia; the route refuses them beside shells or
+  // beams, whose solve does not take them.
+  bodyLoad: { densities: Float64Array; acceleration: BodyAcceleration } | null;
   model: ReturnType<typeof buildExplicitCoupledModel>;
   solidElements: Element[];
   shellElements: Element[];
@@ -449,6 +455,12 @@ export function buildCoupledEngineInputs(
     poolSurfaceLoads,
     matJson: JSON.stringify(mat),
     solidMaterials: mat.solid,
+    bodyLoad: payload.acceleration
+      ? {
+          densities: elementDensities(solidElements, materials, properties),
+          acceleration: payload.acceleration,
+        }
+      : null,
     model,
     solidElements,
     shellElements,
@@ -587,9 +599,14 @@ export function mapMixedStress(
   payload: Pick<VolumeModelData, "elements">,
   result: { stress_tets: Float64Array; stress_tris: ElementStress },
 ): ElementStress {
+  const { elements } = payload;
+  if (!elements.some(({ type }) => type === "CTRIA3"))
+    return uniformStress(
+      interleaveTensors(elements, result.stress_tets, result.stress_tris.top),
+    );
   return mapSurfaces((surface) =>
     interleaveTensors(
-      payload.elements,
+      elements,
       result.stress_tets,
       result.stress_tris[surface],
     ),

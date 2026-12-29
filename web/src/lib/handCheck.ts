@@ -17,7 +17,7 @@ import type {
   Property,
   SolverResult,
 } from "../store/modelStore";
-import type { TemperatureLoad } from "../workers/solverTypes";
+import type { BodyAcceleration, TemperatureLoad } from "../workers/solverTypes";
 import type { ContactGroup } from "../store/contactSlice";
 import { contactSummaryOf } from "./contact";
 import { loadComponents, loadKind } from "../store/boundaryGroups";
@@ -625,6 +625,8 @@ export interface HandCheckModel extends CadFacedMesh {
   averaging: ResultAveraging;
   // The temperature change the model holds; null: none.
   temperature: TemperatureLoad | null;
+  // The weight and inertia it holds; no check assumes any.
+  acceleration: BodyAcceleration | null;
   // In the solve's order, so a contact's index is its index in the result.
   contactGroups: ContactGroup[];
 }
@@ -917,6 +919,7 @@ export function evaluateHandCheck(
     !supportsUnchanged ||
     !materialUnchanged ||
     !temperatureUnchanged ||
+    model.acceleration !== null ||
     !contactUnchanged
   )
     return { kind: "changed" };

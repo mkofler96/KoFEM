@@ -24,6 +24,7 @@
 // compare the same model.
 
 import type {
+  BodyAcceleration,
   Constraint,
   Element,
   LargeDeformation,
@@ -52,6 +53,7 @@ import type {
   GeneralContactSetting,
 } from "../contact.js";
 import type { SolveRoute } from "./route.js";
+import { bodyForces, elementDensities } from "./bodyLoad.js";
 import {
   groupDirichlet,
   groupPointLoads,
@@ -332,6 +334,8 @@ export interface AmgSolidModel {
   surfaceLoads?: SurfaceLoad[];
   // A temperature change over the model; absent or null: none.
   temperature?: TemperatureLoad | null;
+  // The bodies' weight and inertia; absent or null: none.
+  acceleration?: BodyAcceleration | null;
   // The constraint ties of the model's "mpc" connections and their master
   // faces (weldTies), in original node ids; absent when it has none.
   constraintTies?: ConstraintTies;
@@ -471,6 +475,22 @@ export async function solveSolidInRust(
       log(
         `Temperature change ${model.temperature?.formula} °C applied as a thermal load`,
       );
+    }
+    if (model.acceleration) {
+      const weight = bodyForces(
+        elastic,
+        elementDensities(
+          [
+            ...model.elements.filter((e) => e.type === "CTETRA"),
+            ...model.elements.filter((e) => e.type === "CHEXA"),
+          ],
+          model.materials,
+          model.properties,
+        ),
+        model.acceleration,
+      );
+      for (let i = 0; i < forces.length; i++) forces[i] += weight[i];
+      log("Weight and inertia applied to every element");
     }
     const supports = supportOwners(
       model.constraints,
@@ -1019,6 +1039,8 @@ export interface AmgCoupledInputs {
   poolSurfaceLoads: SurfaceLoad[];
   // One material per 1-based `mesh.attributes` value.
   solidMaterials: { young_modulus: number; poisson_ratio: number }[];
+  // The bodies' weight and inertia, with the density of every tet.
+  bodyLoad?: { densities: Float64Array; acceleration: BodyAcceleration } | null;
 }
 
 // Solve an all-solid model with surface-to-point couplings in Rust, with
@@ -1117,15 +1139,23 @@ export async function solveCoupledSolidInRust(
             );
           forces[dof] += loads.load_vals[index];
         });
+      const addTranslations = (translations: Float64Array) => {
+        for (let node = 0; node < nodeCount; node++)
+          for (let component = 0; component < 3; component++)
+            forces[perVertex * node + component] +=
+              translations[3 * node + component];
+      };
       if (elementOrder === 1) addLoads(bcs);
       else {
         addLoads(input.pointLoads);
         const translations = new Float64Array(elastic.dofCount);
         addSurfaceLoads(elastic, translations, input.poolSurfaceLoads);
-        for (let node = 0; node < nodeCount; node++)
-          for (let component = 0; component < 3; component++)
-            forces[perVertex * node + component] +=
-              translations[3 * node + component];
+        addTranslations(translations);
+      }
+      if (input.bodyLoad) {
+        const { densities, acceleration } = input.bodyLoad;
+        addTranslations(bodyForces(elastic, densities, acceleration));
+        log("Weight and inertia applied to every element");
       }
       return await runRustSolve(
         fem,

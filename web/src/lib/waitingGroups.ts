@@ -13,6 +13,9 @@
 // surfaces, and one surface without the others means nothing, so it waits
 // whole, and a support or load on a waiting coupling's reference point waits
 // with it.
+//
+// A coupling made before there is a mesh (a host's bolts, lib/hostBolts) waits
+// the same way, for the first mesh.
 
 import type {
   BcFaceEntry,

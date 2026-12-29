@@ -178,6 +178,7 @@ impl FemError {
             | Self::ReferenceDirectionCount { .. }
             | Self::ExpansionCoefficientCount { .. }
             | Self::TemperatureCount { .. }
+            | Self::DensityCount { .. }
             | Self::ElementOutOfRange { .. }
             | Self::TopologyInput { .. }
             | Self::Convergence { .. }

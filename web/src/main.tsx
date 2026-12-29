@@ -9,6 +9,7 @@ import { loadLocale } from "./i18n/loadLocale";
 import { LOCALE_NAMES } from "./i18n/locale";
 import { useLocaleStore } from "./i18n/useLocale";
 import { listenForInstallPrompt, registerServiceWorker } from "./lib/offline";
+import { EMBEDDED } from "./lib/embedded";
 import { useEngineStatus } from "./store/engineStore";
 import {
   sendToWorker,
@@ -63,14 +64,18 @@ loadLocale(locale).then(
 // the whole wait came after the pick (KOF-263).
 startEngine();
 
-// The browser may offer installation before the workspace mounts.
-listenForInstallPrompt();
+// In another page's frame KoFEM is part of that page, which decides the
+// version it shows: nothing to install, and nothing kept for offline use.
+if (!EMBEDDED) {
+  // The browser may offer installation before the workspace mounts.
+  listenForInstallPrompt();
 
-const stopWaiting = useEngineStatus.subscribe(({ phase }) => {
-  if (phase !== "ready") return;
-  stopWaiting();
-  // Online, the app works without it (a private window, a browser policy).
-  registerServiceWorker().catch((error: unknown) => {
-    console.warn("[offline] KoFEM cannot be stored for offline use:", error);
+  const stopWaiting = useEngineStatus.subscribe(({ phase }) => {
+    if (phase !== "ready") return;
+    stopWaiting();
+    // Online, the app works without it (a private window, a browser policy).
+    registerServiceWorker().catch((error: unknown) => {
+      console.warn("[offline] KoFEM cannot be stored for offline use:", error);
+    });
   });
-});
+}

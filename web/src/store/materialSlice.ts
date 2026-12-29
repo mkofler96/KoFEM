@@ -126,18 +126,19 @@ export function canDeleteMaterial(
 
 // Whether the static solve and the optimization would read the difference
 // between two states of one material in use: E and ν, and α through a
-// temperature change. Not its name, colour or density, which no solve reads,
-// and not its yield strength, which the safety factor reads as it is now
+// temperature change, and the density through weight and inertia. Not its name
+// or colour, which no solve reads, and not its yield strength, which the safety factor reads as it is now
 // (lib/safetyFactor).
 function changesTheAnalysis(
-  s: Pick<ModelState, "temperature">,
+  s: Pick<ModelState, "temperature" | "acceleration">,
   before: Material,
   after: Material,
 ): boolean {
   return (
     before.young !== after.young ||
     before.poisson !== after.poisson ||
-    (s.temperature !== null && before.expansion !== after.expansion)
+    (s.temperature !== null && before.expansion !== after.expansion) ||
+    (s.acceleration !== null && before.density !== after.density)
   );
 }
 

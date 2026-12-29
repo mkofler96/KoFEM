@@ -34,7 +34,11 @@ import {
 } from "../contact";
 import { bodyOfNode } from "../solve/rigidBody";
 import { tieMethod } from "../tie";
-import type { BeamSection, TemperatureLoad } from "../../workers/solverTypes";
+import type {
+  BeamSection,
+  BodyAcceleration,
+  TemperatureLoad,
+} from "../../workers/solverTypes";
 import type { ReactionSummary, Vec3 } from "../solve/reactions";
 import type { Legend } from "../legend";
 import type { ResultAveraging } from "../resultAveraging";
@@ -86,6 +90,7 @@ export interface ReportInput {
   contactGroups: ContactGroup[];
   generalContact: GeneralContactSetting | null;
   temperature: TemperatureLoad | null;
+  acceleration: BodyAcceleration | null;
   meshSizes: MeshSizes | null;
   result: SolverResult | null;
   stats: ReportStats;
@@ -271,6 +276,7 @@ export interface ReportDocument {
     sliding: ReportSliding;
   } | null;
   temperature: string | null;
+  acceleration: string | null;
   mesh: {
     nodes: number;
     elements: number;
@@ -602,6 +608,7 @@ export function buildReport(input: ReportInput): ReportDocument {
       input.temperature === null
         ? null
         : text.temperature(input.temperature.formula),
+    acceleration: input.acceleration === null ? null : text.acceleration,
     mesh: {
       nodes: input.nodeCount,
       elements: input.elements.length,

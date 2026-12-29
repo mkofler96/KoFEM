@@ -276,6 +276,8 @@ pub enum FemError {
          quadratic mesh adds)"
     )]
     TemperatureCount { count: usize, nodes: usize },
+    #[error("{count} densities given for {elements} elements (tetrahedra, then hexahedra)")]
+    DensityCount { count: usize, elements: usize },
     #[error("element {element} is out of range (the mesh has {count})")]
     ElementOutOfRange { element: usize, count: usize },
     #[error("topology optimization: {reason}")]

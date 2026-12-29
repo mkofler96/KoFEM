@@ -130,6 +130,7 @@ function input(
     contactGroups: [],
     generalContact: null,
     temperature: null,
+    acceleration: null,
     meshSizes: { max: 5, min: 0.5, regions: {} },
     result: solved,
     stats: { maxDisplacement: 1.5, maxVonMises: 200, p99VonMises: 150 },

@@ -154,6 +154,11 @@ export function BoundaryConditionsPanel({ target }: { target: TreeTarget }) {
             {focusFor(target, "temperature") !== undefined && (
               <TemperatureSection />
             )}
+            {target.type === "item" && target.kind === "acceleration" && (
+              <div className={styles.formNote} data-testid="acceleration-note">
+                {text.accelerationNote}
+              </div>
+            )}
           </>
         )}
       </div>

@@ -259,7 +259,14 @@ describe("a coupling's reference point in the plotted field", () => {
         probe: { kind: "stress", field: "vonMises", stat: "max" },
         assumes: { loads: [], supports: [], young: 210000, poisson: 0.3 },
       },
-      { ...model, loadGroups: [], bcGroups: [], materials, averaging },
+      {
+        ...model,
+        loadGroups: [],
+        bcGroups: [],
+        acceleration: null,
+        materials,
+        averaging,
+      },
     );
     expect(outcome.kind).toBe("compare");
     expect(outcome.fe).toBeCloseTo(31, 9);

@@ -359,7 +359,7 @@ export default {
         prescribed rotation is refused
         (${sourceLink("web/src/lib/solveMeshPacking.ts", "export function groupDirichlet(constraints:", "solveMeshPacking.ts")}).
         Solve requires a support and a load or a non-zero prescribed value
-        (${sourceLink("web/src/hooks/useSolver.ts", "const bcOk =", "useSolver.ts")}).</li>
+        (${sourceLink("web/src/lib/solve/staticCase.ts", "export function staticChecks(", "staticCase.ts")}).</li>
       <li><strong>Constraint collection.</strong> Fixed, per-component and
         prescribed DOFs are collected
         (${sourceLink("web/src/lib/solve/amg.ts", "export function rustSolidBoundaryConditions(", "amg.ts")}), extended to the order-2 edge

@@ -195,6 +195,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.couplingGroups = a.couplingGroups;
       s.waitingGroups = a.waitingGroups;
       s.temperature = a.temperature;
+      s.acceleration = a.acceleration;
       s.constraints = rebuildConstraints(a.bcGroups);
       s.loads = rebuildLoads(a.loadGroups, a.couplingGroups);
       s.surfaceLoads = rebuildSurfaceLoads(
@@ -358,6 +359,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.couplingGroups = [];
       s.waitingGroups = NOTHING_WAITS;
       s.temperature = null;
+      s.acceleration = null;
       s.constraints = [];
       s.loads = [];
       s.surfaceLoads = [];

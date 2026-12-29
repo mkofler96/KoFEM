@@ -1188,6 +1188,39 @@ export const boundaryMessages = defineMessages({
     pt: (count: number) => (count === 1 ? "1 nó" : `${count} nós`),
   },
   // Temperature change
+  noRoundFace: {
+    en: (joint: string) =>
+      `there is no round face around "${joint}" to put its load on`,
+    de: (joint: string) =>
+      `um „${joint}“ gibt es keine runde Fläche für die Last`,
+    fr: (joint: string) =>
+      `aucune face ronde autour de « ${joint} » pour y appliquer la charge`,
+    it: (joint: string) =>
+      `nessuna faccia rotonda attorno a «${joint}» su cui applicare il carico`,
+    es: (joint: string) =>
+      `no hay ninguna cara redonda alrededor de «${joint}» para su carga`,
+    pt: (joint: string) =>
+      `não há face redonda em torno de "${joint}" para a sua carga`,
+  },
+  noBoltHole: {
+    en: (bolts: string) => `there is no hole for ${bolts}, so it holds nothing`,
+    de: (bolts: string) =>
+      `für ${bolts} gibt es kein Loch, die Schraube hält also nichts`,
+    fr: (bolts: string) =>
+      `il n’y a pas de trou pour ${bolts}, qui ne tient donc rien`,
+    it: (bolts: string) => `non c’è un foro per ${bolts}, che non tiene nulla`,
+    es: (bolts: string) =>
+      `no hay ningún agujero para ${bolts}, así que no sujeta nada`,
+    pt: (bolts: string) => `não há furo para ${bolts}, que não prende nada`,
+  },
+  accelerationNote: {
+    en: "Acts on the whole part, from its density and how it moves.",
+    de: "Wirkt auf das ganze Teil, aus seiner Dichte und seiner Bewegung.",
+    fr: "Agit sur toute la pièce, selon sa densité et son mouvement.",
+    it: "Agisce su tutto il pezzo, dalla sua densità e dal suo movimento.",
+    es: "Actúa sobre toda la pieza, según su densidad y su movimiento.",
+    pt: "Atua em toda a peça, pela sua densidade e pelo seu movimento.",
+  },
   temperatureNote: {
     en: "ΔT in °C from the stress-free state, as a formula in x, y and z (mm): numbers, + − * / ^, sqrt, abs, exp, ln, sin, cos, min, max. Solid models only; each material needs its expansion coefficient α.",
     de: "ΔT in °C gegenüber dem spannungsfreien Zustand, als Formel in x, y und z (mm): Zahlen, + − * / ^, sqrt, abs, exp, ln, sin, cos, min, max. Nur für Volumenmodelle; jeder Werkstoff braucht seinen Ausdehnungskoeffizienten α.",

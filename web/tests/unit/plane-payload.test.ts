@@ -178,6 +178,7 @@ describe("solvePayload of a 2D model", () => {
     const payload = solvePayload(source);
     expect(payload.kind).toBe("plane");
     expect(Object.keys(payload).sort()).toEqual([
+      "acceleration",
       "contacts",
       "couplings",
       "generalContact",

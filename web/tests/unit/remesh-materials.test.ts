@@ -77,6 +77,17 @@ describe("bodies a mesh adds to an imported part (KOF-413)", () => {
     expect(message).toMatch(/body 2/i);
   });
 
+  test("a suppressed body needs no material until it is back", () => {
+    mesh();
+    const { setBodySuppressed } = useModelStore.getState();
+    const open = () =>
+      unconfirmedMaterialBodies(useModelStore.getState().properties);
+    setBodySuppressed(2, true);
+    expect(open()).toEqual([]);
+    setBodySuppressed(2, false);
+    expect(open()).toEqual([2]);
+  });
+
   test("choosing a material confirms it", () => {
     mesh();
     useModelStore.getState().assignBodyMaterial(2, aluminium.id);

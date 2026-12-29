@@ -30,6 +30,7 @@ describe("ROW_ACTIONS", () => {
     generalContact: { eye: false, cross: true },
     coupling: { eye: true, cross: true },
     temperature: { eye: false, cross: true },
+    acceleration: { eye: false, cross: true },
     interface: { eye: false, cross: true },
     study: { eye: false, cross: true },
     plot: { eye: false, cross: true },

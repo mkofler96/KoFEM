@@ -26,6 +26,7 @@ export type RefusalKind =
   | "surface-load"
   | "large-deformation"
   | "temperature"
+  | "acceleration"
   | "contact"
   | "general-contact"
   | "shell-coupling"

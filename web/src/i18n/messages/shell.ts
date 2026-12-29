@@ -404,6 +404,14 @@ export const shellMessages = defineMessages({
     es: "Cambio de temperatura",
     pt: "Variação de temperatura",
   },
+  kindAcceleration: {
+    en: "Weight and inertia",
+    de: "Gewicht und Trägheit",
+    fr: "Poids et inertie",
+    it: "Peso e inerzia",
+    es: "Peso e inercia",
+    pt: "Peso e inércia",
+  },
   kindStudy: {
     en: "Study",
     de: "Studie",

@@ -22,6 +22,7 @@ pub mod amg;
 pub mod assembly;
 pub mod axisymmetric_shell;
 pub mod beam;
+pub mod body_load;
 pub mod boundary_summary;
 pub mod cg;
 pub mod constraints;
@@ -81,6 +82,7 @@ pub use amg::{
     AmgSettings, LevelInfo, NodeBlock, Preconditioner, SmoothedAggregation, SymmetricGaussSeidel,
 };
 pub use assembly::assemble_stiffness;
+pub use body_load::{body_load, RigidAcceleration};
 pub use boundary_summary::{
     force_summary, moment_summary, pressure_summary, section_edge_length, selected_area,
     ForceSummary, MomentSummary, PressureSummary, SelectedArea,

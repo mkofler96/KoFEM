@@ -245,6 +245,13 @@ const coveragePlugins: PluginOption[] = process.env.COVERAGE
     ]
   : [];
 
+// The messages in a worker's file of their own. A language's chunk imports
+// them, and left in the worker's entry it would import the entry: WebKit
+// then runs the entry a second time, with a second set of messages, and the
+// first request fails in every language but English.
+const messagesApart = (id: string): string | undefined =>
+  /\/src\/i18n\/(?!locales\/)[^?]*$/.test(id) ? "messages" : undefined;
+
 export default defineConfig(({ mode }) => {
   const tiles = startTiles();
   const env = loadEnv(mode, process.cwd(), "");
@@ -296,6 +303,7 @@ export default defineConfig(({ mode }) => {
         featureFlagsGuard(flagsBuilt),
         ...coveragePlugins,
       ],
+      rollupOptions: { output: { manualChunks: messagesApart } },
     },
     build: {
       target: "esnext",

@@ -27,6 +27,7 @@ export type SolveSource = Pick<
   | "loads"
   | "surfaceLoads"
   | "temperature"
+  | "acceleration"
   | "elementOrder"
   | "solverMethod"
   | "tieGroups"
@@ -66,6 +67,7 @@ export function planeSolveModel(
     materials: context.materials,
     properties: context.properties,
     temperature: context.temperature,
+    acceleration: context.acceleration,
     tieGroups: context.tieGroups,
     couplings: context.couplings,
     contacts: context.contacts,
@@ -81,6 +83,7 @@ function planePayload(s: SolveSource): PlaneSolvePayload {
       materials: s.materials,
       properties: s.properties,
       temperature: s.temperature,
+      acceleration: s.acceleration,
       tieGroups: s.tieGroups,
       couplings: s.couplingGroups,
       contacts: s.contactGroups,
@@ -105,6 +108,7 @@ function threeDimensional(s: SolveSource): VolumeSolvePayload {
     loads: s.loads,
     surfaceLoads: s.surfaceLoads,
     temperature: s.temperature,
+    acceleration: s.acceleration,
     elementOrder: s.elementOrder,
     solverMethod: s.solverMethod,
     tieGroups: s.tieGroups,

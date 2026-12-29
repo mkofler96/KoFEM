@@ -63,6 +63,15 @@ export interface CouplingSlice {
     kind: CouplingKind,
     dofs: number[],
   ): void;
+  // For geometry without a mesh: the coupling waits (lib/waitingGroups), and
+  // the first mesh puts it on its nodes of the CAD faces.
+  prepareCouplingGroup(
+    name: string,
+    faces: (Omit<BcFaceEntry, "id"> & { cadFaceId: number })[],
+    point: [number, number, number],
+    kind: CouplingKind,
+    dofs: number[],
+  ): void;
   addFaceToCouplingGroup(groupId: number, face: Omit<BcFaceEntry, "id">): void;
   updateCouplingGroup(
     id: number,
@@ -108,6 +117,33 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       s.nextCouplingGroupId++;
       invalidateResults(s);
     }),
+
+  prepareCouplingGroup: (name, faces, point, kind, dofs) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      if (s.nodes.length > 0)
+        throw new Error(
+          `Cannot prepare coupling "${valid}": there is a mesh to put it on`,
+        );
+      const waiting = s.waitingGroups.couplings;
+      const group: CouplingGroup = {
+        id: s.nextCouplingGroupId++,
+        name: valid,
+        kind,
+        dofs: kind === "kinematic" ? dofs : ALL_DOFS,
+        refNodeId: nextReferenceNodeId(
+          [],
+          waiting.map((w) => w.group),
+        ),
+        point,
+        faces: faces.map((face) => faceEntry(face, () => s.nextFaceEntryId++)),
+      };
+      s.waitingGroups = {
+        ...s.waitingGroups,
+        couplings: [...waiting, { at: waiting.length, group }],
+      };
+    });
+  },
 
   addFaceToCouplingGroup: (groupId: number, face: Omit<BcFaceEntry, "id">) =>
     set((s) => {

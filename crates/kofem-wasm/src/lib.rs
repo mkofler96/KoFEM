@@ -85,8 +85,8 @@ use kofem_fem::{
     DOFS_PER_NODE,
 };
 use kofem_fem::{
-    corner_stress_tensors_thermal, count_as_f64, index_as_u32, thermal_load,
-    thermal_strains_at_centres,
+    body_load, corner_stress_tensors_thermal, count_as_f64, index_as_u32, thermal_load,
+    thermal_strains_at_centres, RigidAcceleration,
 };
 use wasm_bindgen::prelude::*;
 
@@ -294,6 +294,35 @@ impl ElasticModel {
         delta_t_per_node: &[f64],
     ) -> Result<Vec<f64>, JsError> {
         thermal_load(&self.mesh, alpha_per_element, delta_t_per_node).map_err(|error| to_js(&error))
+    }
+
+    /// Equivalent nodal forces of the bodies' own weight and inertia, 3 per
+    /// node like a force vector, to add to the mechanical forces before the
+    /// solve. `density_per_element`: tets first, then hexes. The material
+    /// feels `b(x) = at_origin + gradient·x` (gravity less its acceleration),
+    /// `gradient` nine values row by row.
+    ///
+    /// # Errors
+    /// An array of the wrong length or a value that is not finite.
+    #[wasm_bindgen(js_name = bodyLoad)]
+    pub fn body_load(
+        &self,
+        density_per_element: &[f64],
+        at_origin: &[f64],
+        gradient: &[f64],
+    ) -> Result<Vec<f64>, JsError> {
+        let (Ok(at_origin), Ok(gradient)) = (at_origin.try_into(), gradient.try_into()) else {
+            return Err(JsError::new(&format!(
+                "an acceleration takes 3 values and a gradient of 9, got {} and {}",
+                at_origin.len(),
+                gradient.len()
+            )));
+        };
+        let acceleration = RigidAcceleration {
+            at_origin,
+            gradient,
+        };
+        body_load(&self.mesh, density_per_element, &acceleration).map_err(|error| to_js(&error))
     }
 
     /// The corner stress tensors as `stressTensors` gives them, with the
