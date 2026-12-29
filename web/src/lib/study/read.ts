@@ -6,6 +6,9 @@
 // and every quantity is put in KoFEM's units. A study that is not clear is
 // refused with all that is wrong in it, never completed. For its author:
 // docs/formats/README.md.
+//
+// YAML 1.2.2: https://yaml.org/spec/1.2.2/
+// JSON Schema 2020-12: https://json-schema.org/draft/2020-12
 
 import { Validator, type OutputUnit, type Schema } from "@cfworker/json-schema";
 import { isAlias, isNode, isScalar, parseDocument, visit } from "yaml";
