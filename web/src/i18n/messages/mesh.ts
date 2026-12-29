@@ -622,28 +622,28 @@ export const meshMessages = defineMessages({
   unconfirmedMaterial: {
     en: (count: number, bodies: string) =>
       count === 1
-        ? `Choose the material of body ${bodies}: the mesh added it`
-        : `Choose the materials of bodies ${bodies}: the mesh added them`,
+        ? `Choose the material of body ${bodies}`
+        : `Choose the materials of bodies ${bodies}`,
     de: (count: number, bodies: string) =>
       count === 1
-        ? `Wählen Sie den Werkstoff von Körper ${bodies}: Das Netz hat ihn hinzugefügt`
-        : `Wählen Sie die Werkstoffe der Körper ${bodies}: Das Netz hat sie hinzugefügt`,
+        ? `Wählen Sie den Werkstoff von Körper ${bodies}`
+        : `Wählen Sie die Werkstoffe der Körper ${bodies}`,
     fr: (count: number, bodies: string) =>
       count === 1
-        ? `Choisissez le matériau du corps ${bodies} : le maillage l'a ajouté`
-        : `Choisissez les matériaux des corps ${bodies} : le maillage les a ajoutés`,
+        ? `Choisissez le matériau du corps ${bodies}`
+        : `Choisissez les matériaux des corps ${bodies}`,
     it: (count: number, bodies: string) =>
       count === 1
-        ? `Scegli il materiale del corpo ${bodies}: l'ha aggiunto la mesh`
-        : `Scegli i materiali dei corpi ${bodies}: li ha aggiunti la mesh`,
+        ? `Scegli il materiale del corpo ${bodies}`
+        : `Scegli i materiali dei corpi ${bodies}`,
     es: (count: number, bodies: string) =>
       count === 1
-        ? `Elige el material del cuerpo ${bodies}: lo añadió la malla`
-        : `Elige los materiales de los cuerpos ${bodies}: los añadió la malla`,
+        ? `Elige el material del cuerpo ${bodies}`
+        : `Elige los materiales de los cuerpos ${bodies}`,
     pt: (count: number, bodies: string) =>
       count === 1
-        ? `Escolha o material do corpo ${bodies}: a malha o adicionou`
-        : `Escolha os materiais dos corpos ${bodies}: a malha os adicionou`,
+        ? `Escolha o material do corpo ${bodies}`
+        : `Escolha os materiais dos corpos ${bodies}`,
   },
   removedInterfaceNotSolid: {
     en: (name: string, body: string) =>

@@ -374,6 +374,20 @@ export const fileRefusalMessages = defineMessages({
     pt: (got: string) =>
       `Arquivo de análise inválido: "temperature" deve ser null ou { formula: "…" }, encontrado: ${got}`,
   },
+  acceleration: {
+    en: (got: string) =>
+      `Invalid analysis file: "acceleration" must be null or { atOrigin: [3], gradient: [9] }, got ${got}`,
+    de: (got: string) =>
+      `Ungültige Analysedatei: „acceleration“ muss null oder { atOrigin: [3], gradient: [9] } sein, gefunden: ${got}`,
+    fr: (got: string) =>
+      `Fichier d'analyse invalide : « acceleration » doit être null ou { atOrigin: [3], gradient: [9] }, trouvé : ${got}`,
+    it: (got: string) =>
+      `File di analisi non valido: «acceleration» deve essere null o { atOrigin: [3], gradient: [9] }, trovato: ${got}`,
+    es: (got: string) =>
+      `Archivo de análisis no válido: «acceleration» debe ser null o { atOrigin: [3], gradient: [9] }, se encontró: ${got}`,
+    pt: (got: string) =>
+      `Arquivo de análise inválido: "acceleration" deve ser null ou { atOrigin: [3], gradient: [9] }, encontrado: ${got}`,
+  },
   topOptNotObject: {
     en: (type: string) =>
       `Invalid analysis file: "topOpt" must be an object, got ${type}`,

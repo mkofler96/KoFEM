@@ -66,6 +66,8 @@ pub enum FemError {
     ReportField { reason: String },
     #[error("support or load summary: {reason}")]
     BoundarySummary { reason: String },
+    #[error("cannot match the round CAD faces: {reason}")]
+    RoundFaceInput { reason: String },
     #[error("wall bending estimate: {reason}")]
     WallBendingInput { reason: String },
     #[error("planar extrusion: {reason}")]
@@ -276,6 +278,8 @@ pub enum FemError {
          quadratic mesh adds)"
     )]
     TemperatureCount { count: usize, nodes: usize },
+    #[error("{count} densities given for {elements} elements (tetrahedra, then hexahedra)")]
+    DensityCount { count: usize, elements: usize },
     #[error("element {element} is out of range (the mesh has {count})")]
     ElementOutOfRange { element: usize, count: usize },
     #[error("topology optimization: {reason}")]

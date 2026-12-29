@@ -1,0 +1,307 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// `/app/?embed` inside another page: the host hands over a part, and gets the
+// analysis back on Save (src/lib/embedMessages.ts).
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+
+const TUBE = readFileSync(
+  fileURLToPath(new URL("./fixtures/tube.stp", import.meta.url)),
+  "utf8",
+);
+
+const TWO_BOXES = readFileSync(
+  fileURLToPath(new URL("../../test_files/two_boxes.stp", import.meta.url)),
+  "utf8",
+);
+
+type FromKofem = { kofem: string; unsaved?: boolean; analysis?: string };
+
+const HOST = `<!doctype html><title>host</title>
+<iframe src="/app/?embed" title="KoFEM" style="width:1200px;height:700px"></iframe>
+<script>
+  window.heard = [];
+  addEventListener("message", (event) => window.heard.push(event.data));
+  window.tell = (message) =>
+    document.querySelector("iframe").contentWindow.postMessage(message, location.origin);
+</script>`;
+
+async function openHost(page: Page, language = "en") {
+  await page.route("**/embed-host", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: HOST.replace("?embed", `?embed&lang=${language}`),
+    }),
+  );
+  await page.goto("/embed-host");
+  await expect.poll(() => heard(page, "ready")).toHaveLength(1);
+  return page.frameLocator("iframe");
+}
+
+const heard = (page: Page, kind: string) =>
+  page.evaluate(
+    (wanted) =>
+      (window as unknown as { heard: FromKofem[] }).heard.filter(
+        (message) => message.kofem === wanted,
+      ),
+    kind,
+  );
+
+const tell = (page: Page, message: Record<string, unknown>) =>
+  page.evaluate((sent) => {
+    const { step, ...rest } = sent;
+    (window as unknown as { tell: (message: unknown) => void }).tell(
+      step === undefined
+        ? rest
+        : { ...rest, step: new TextEncoder().encode(step as string) },
+    );
+  }, message);
+
+const lastUnsaved = async (page: Page) =>
+  (await heard(page, "work")).at(-1)?.unsaved;
+
+test("the host's part opens, and Save hands the analysis back @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await expect(app.getByTestId("start-screen")).toHaveCount(0);
+  await expect(app.getByRole("button", { name: "New analysis" })).toHaveCount(
+    0,
+  );
+
+  await tell(page, { kofem: "open", name: "Finger", step: TUBE });
+  await expect(app.getByRole("banner")).toHaveCount(0);
+  await expect(
+    app.getByRole("button", { name: /(Generate|Regenerate) mesh/ }),
+  ).toBeVisible();
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+
+  await tell(page, { kofem: "save" });
+  await expect.poll(() => heard(page, "save")).toHaveLength(1);
+  const [{ analysis }] = await heard(page, "save");
+  expect(analysis).toContain("<VTKFile");
+
+  // Opened again, it has its CAD file and can be meshed anew.
+  const again = await openHost(page);
+  await tell(page, { kofem: "open", name: "Finger", step: TUBE, analysis });
+  await expect(
+    again.getByRole("button", { name: /(Generate|Regenerate) mesh/ }),
+  ).toBeEnabled();
+});
+
+test("the part starts with the host's material, and keeps the one it was saved with @pipeline", async ({
+  page,
+}) => {
+  const material = (name: string, young: number) => ({
+    name,
+    young,
+    poisson: 0.3,
+    density: 2.7e-9,
+  });
+  const app = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    materials: [material("Aluminium", 70000)],
+  });
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+  await app.getByRole("button", { name: "Aluminium" }).click();
+  await expect(app.getByLabel(/Young/)).toHaveValue(/^70,?000$/);
+  // Steel's yield strength must not stay behind: it would give a wrong
+  // safety factor.
+  await expect(app.getByLabel(/[Yy]ield strength/)).toHaveValue("");
+
+  await tell(page, { kofem: "save" });
+  await expect.poll(() => heard(page, "save")).toHaveLength(1);
+  const [{ analysis }] = await heard(page, "save");
+  const again = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    analysis,
+    materials: [material("Oak", 11000)],
+  });
+  await expect(again.getByRole("button", { name: "Aluminium" })).toBeVisible();
+  await expect(again.getByRole("button", { name: "Oak" })).toHaveCount(0);
+});
+
+test("the work counts as saved only once the host has it @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, { kofem: "open", name: "Finger", step: TUBE });
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+
+  await app.locator("body").evaluate(() => {
+    const store = (
+      window as unknown as {
+        __kofemStore: { getState(): { setModelName(name: string): void } };
+      }
+    ).__kofemStore;
+    store.getState().setModelName("Changed");
+  });
+  await expect.poll(() => lastUnsaved(page)).toBe(true);
+  await tell(page, { kofem: "save" });
+  await expect.poll(() => heard(page, "save")).toHaveLength(1);
+  expect(await lastUnsaved(page)).toBe(true);
+  await tell(page, { kofem: "saved" });
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+});
+
+const ALUMINIUM = {
+  name: "Aluminium",
+  young: 70000,
+  poisson: 0.33,
+  density: 2.7e-9,
+};
+// The tube stands along z, its bore 14 mm in radius.
+const held = (x: number) => ({
+  name: "Shoulder",
+  at: [x, 0, 30],
+  axis: [0, 0, 1],
+});
+const weight = {
+  atOrigin: [2000, 0, -9810],
+  gradient: Array.from({ length: 9 }, () => 0),
+};
+
+test("the loads the host hands over are on the part, and it holds them @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    materials: [ALUMINIUM],
+    loads: { held: held(0), acting: [], acceleration: weight },
+  });
+  await expect(app.getByTestId("tree-acceleration-1")).toBeVisible();
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+  await app.getByTestId("tree-acceleration-1").click();
+  await expect(
+    app.getByTestId("acceleration-values").getByRole("cell"),
+  ).toHaveText(["0, 0, 0", "2,000", "0", "-9,810"]);
+
+  await app.getByTestId("tree-add-studies").click();
+  await app.getByTestId("add-study-static").click();
+  await app.getByRole("button", { name: /Run static solve/ }).click();
+  const support = () =>
+    app.locator("body").evaluate(() => {
+      const store = (
+        window as unknown as {
+          __kofemStore: {
+            getState(): {
+              result: {
+                reactions?: { supports: { force: number[] }[] };
+              } | null;
+            };
+          };
+        }
+      ).__kofemStore;
+      return store.getState().result?.reactions?.supports[0].force ?? null;
+    });
+  await expect.poll(support).not.toBeNull();
+  // The mesh is a little inside the round faces, so it weighs a little less.
+  const mass = 2.7e-9 * Math.PI * (20 ** 2 - 14 ** 2) * 60;
+  const force = await support();
+  if (!force) throw new Error("no reaction");
+  const share = weight.atOrigin.map((pull) => -mass * pull);
+  for (const axis of [0, 2])
+    expect(Math.abs(force[axis] / share[axis] - 1)).toBeLessThan(0.02);
+});
+
+test("a joint without a round face is named, and no load is put on @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    loads: { held: held(3), acting: [], acceleration: weight },
+  });
+  await expect(app.getByRole("dialog")).toContainText(
+    'no round face around "Shoulder"',
+  );
+  await expect(app.getByTestId("tree-acceleration-1")).toHaveCount(0);
+});
+
+test("KoFEM speaks the host's language", async ({ page }) => {
+  const app = await openHost(page, "de");
+  await expect(app.getByRole("button", { name: "Einpassen" })).toBeVisible();
+});
+
+test("a bolt the host left out holds its holes as a rigid coupling @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    materials: [ALUMINIUM],
+    bolts: [{ name: "Bolt M28", from: [0, 0, -5], to: [0, 0, 65], radius: 14 }],
+  });
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+  await app.getByRole("button", { name: /Generate mesh/ }).click();
+  await expect(app.getByTestId("tree-coupling-1")).toContainText("Bolt M28");
+});
+
+test("a body a bolt goes through but does not hold is named @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    materials: [ALUMINIUM],
+    bolts: [{ name: "Bolt M16", from: [0, 0, -5], to: [0, 0, 65], radius: 8 }],
+  });
+  await expect(app.getByRole("dialog")).toContainText(
+    "Bolt M16 goes through Body 1 but does not hold it: the hole there is Ø 28 mm",
+  );
+});
+
+test("a part without a material stops the solve only while it is in the model @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Two boxes",
+    step: TWO_BOXES,
+    materials: [ALUMINIUM, null],
+    bolts: [],
+  });
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+  await app.getByTestId("tree-body-2").click();
+  await app.getByTestId("body-suppressed-2").check();
+  await expect(app.getByTestId("body-material-unconfirmed")).toHaveCount(0);
+  await app.getByTestId("tree-add-studies").click();
+  await app.getByTestId("add-study-static").click();
+  const choose = app.getByText("Choose the material of body 2", {
+    exact: true,
+  });
+  await expect(app.getByText("Pre-flight check")).toBeVisible();
+  await expect(choose).toHaveCount(0);
+
+  await app.getByTestId("tree-body-2").click();
+  await app.getByTestId("body-suppressed-2").uncheck();
+  await expect(app.getByTestId("body-material-unconfirmed")).toBeVisible();
+  await app.getByTestId("tree-study-1").click();
+  await expect(choose).toBeVisible();
+});
+
+test("without a page around it, the address opens the ordinary app", async ({
+  page,
+}) => {
+  await page.goto("/app/?embed");
+  await expect(page.getByTestId("start-screen")).toBeVisible();
+});

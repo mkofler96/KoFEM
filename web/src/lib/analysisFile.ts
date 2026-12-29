@@ -8,7 +8,7 @@ import {
   type WaitingConnection,
   type WaitingGroups,
 } from "./waitingGroups";
-import type { CadFaceProperties } from "./cadFaceProperties";
+import { withoutExtent, type CadFaceProperties } from "./cadFaceProperties";
 import type { DensityResult } from "../store/topOptSlice";
 import { orderedDesignElements } from "./designElements";
 import { NotKofemFileError } from "./notKofemFile";
@@ -23,7 +23,12 @@ import type { TopOptSettings } from "./solve/contracts";
 import { isPlaneDiscretization } from "./planeModel";
 import type { MidSurfaceLinks } from "./cadShell";
 import type { ShellRoute } from "../wasm/pkg/kofem_wasm";
-import type { LargeDeformation, TemperatureLoad } from "../workers/solverTypes";
+import { bodyAccelerationOf } from "./solve/bodyLoad";
+import type {
+  BodyAcceleration,
+  LargeDeformation,
+  TemperatureLoad,
+} from "../workers/solverTypes";
 import {
   DEFAULT_LOAD_INCREMENTS,
   isLoadIncrementCount,
@@ -139,6 +144,8 @@ export interface AnalysisState {
   waitingGroups: WaitingGroups;
   // A temperature change over the model (KOF-449), or null for none.
   temperature: TemperatureLoad | null;
+  // The bodies' weight and inertia, or null for none.
+  acceleration: BodyAcceleration | null;
   nextBcGroupId: number;
   nextLoadGroupId: number;
   nextTieGroupId: number;
@@ -236,6 +243,8 @@ interface KofemFieldData {
   // A temperature change (KOF-449). Absent in files written before it
   // existed — such a file has none.
   temperature?: TemperatureLoad | null;
+  // The bodies' weight and inertia. Absent in files written before them.
+  acceleration?: BodyAcceleration | null;
   nextBcGroupId: number;
   nextLoadGroupId: number;
   nextTieGroupId?: number;
@@ -645,6 +654,7 @@ export function serializeAnalysis(state: AnalysisState): string {
     tieGroups: state.tieGroups,
     couplingGroups: state.couplingGroups,
     temperature: state.temperature,
+    ...(state.acceleration ? { acceleration: state.acceleration } : {}),
     nextBcGroupId: state.nextBcGroupId,
     nextLoadGroupId: state.nextLoadGroupId,
     nextTieGroupId: state.nextTieGroupId,
@@ -702,7 +712,7 @@ export function serializeAnalysis(state: AnalysisState): string {
       : {}),
     ...(state.faceSizes.length > 0 ? { faceSizes: state.faceSizes } : {}),
     ...(state.meshSizes ? { meshSizes: state.meshSizes } : {}),
-    ...(state.cadFaces ? { cadFaces: state.cadFaces } : {}),
+    ...(state.cadFaces ? { cadFaces: state.cadFaces.map(withoutExtent) } : {}),
     ...(state.densityResult
       ? { topOptRun: savedTopOptRun(state.densityResult) }
       : {}),
@@ -1470,6 +1480,13 @@ function parseMetadata(xml: string): KofemFieldData {
     )
   )
     throw new Error(refuse.temperature(JSON.stringify(temperature)));
+  const acceleration: unknown = meta.acceleration;
+  if (
+    acceleration !== undefined &&
+    acceleration !== null &&
+    bodyAccelerationOf(acceleration) === null
+  )
+    throw new Error(refuse.acceleration(JSON.stringify(acceleration)));
 
   // TO settings postdate the first analysis files, so absence is legitimate —
   // but a present block of the wrong shape is not. The numeric fields are the
@@ -1731,6 +1748,8 @@ export function parseAnalysisFile(text: string): AnalysisState {
     waitingGroups: waitingGroupsOf(meta.waitingGroups),
     // A file written before temperature changes existed (KOF-449) has none.
     temperature: meta.temperature ?? null,
+    // Nor weight and inertia, in a file written before them.
+    acceleration: meta.acceleration ?? null,
     nextBcGroupId: meta.nextBcGroupId,
     nextLoadGroupId: meta.nextLoadGroupId,
     nextTieGroupId,

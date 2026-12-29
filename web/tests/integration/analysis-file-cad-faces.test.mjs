@@ -48,6 +48,20 @@ test("the CAD faces' measures round-trip", () => {
   expect(serializeAnalysis(loaded)).toBe(saved);
 });
 
+test("where a round face is on its axis stays with the CAD file", () => {
+  const extent = {
+    from: [0, 0, 0],
+    to: [0, 0, 4],
+    radii: [1.6, 1.6],
+    hollow: true,
+  };
+  const cadFaces = CAD_FACES.map((face) =>
+    face.kind === "cylinder" ? { ...face, extent } : face,
+  );
+  const saved = serializeAnalysis({ ...analysis, cadFaces });
+  expect(saved).toBe(serializeAnalysis({ ...analysis, cadFaces: CAD_FACES }));
+});
+
 test("a support on a whole CAD face shows its area after loading", () => {
   const loaded = parseAnalysisFile(
     serializeAnalysis({ ...analysis, cadFaces: CAD_FACES }),

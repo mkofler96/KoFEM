@@ -519,8 +519,12 @@ release(
     await page.goto(`${server.origin}${APP_PATH}`);
     await waitUntilOfflineReady(page);
     const other = await context.newPage();
+    // The deploy takes away the scripts a tab starts its engine from. With the
+    // engine's binary asked for, it has them.
+    const started = other.waitForResponse(/kofem_wasm_emcc[^/]*\.wasm$/);
     await other.goto(`${server.origin}${APP_PATH}`);
     await waitUntilOfflineReady(other);
+    await started;
     await markPage(other);
     const first = (await servedBuild(other)).version;
     await DAMAGE[0][1](page);

@@ -59,6 +59,14 @@ describe("unsaved work", () => {
       ["element order", () => store().setElementOrder(2)],
       ["temperature", () => store().setTemperature("20")],
       [
+        "weight and inertia",
+        () =>
+          store().setAcceleration({
+            atOrigin: [0, 0, -9810],
+            gradient: Array.from({ length: 9 }, () => 0),
+          }),
+      ],
+      [
         "result",
         () => store().setResult({ displacements: new Float64Array() }),
       ],

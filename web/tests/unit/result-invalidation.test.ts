@@ -113,6 +113,11 @@ const SLICES: {
       deleteLoadGroup: () => model().deleteLoadGroup(1),
       clearLoads: () => model().clearLoads(),
       setTemperature: () => model().setTemperature("20"),
+      setAcceleration: () =>
+        model().setAcceleration({
+          atOrigin: [0, 0, -9810],
+          gradient: Array.from({ length: 9 }, () => 0),
+        }),
     },
     keeps: {
       renameBcGroup: () => model().renameBcGroup(1, "Wall"),
@@ -194,6 +199,11 @@ const SLICES: {
     },
     keeps: {
       renameCouplingGroup: () => model().renameCouplingGroup(1, "Bolt"),
+      // For geometry without a mesh, so without results: refused here.
+      prepareCouplingGroup: () =>
+        expect(() =>
+          model().prepareCouplingGroup("Bolt", [], [0, 0, 0], "kinematic", []),
+        ).toThrow("there is a mesh"),
     },
   },
   {
@@ -307,6 +317,18 @@ describe("a material edit", () => {
     model().setTemperature("20");
     solved();
     model().updateMaterial(1, { expansion: 12e-6 });
+    expect(standing()).toEqual(NEITHER);
+  });
+
+  test("of the density counts only with weight and inertia", () => {
+    model().updateMaterial(1, { density: 2.7e-9 });
+    expect(standing()).toEqual(BOTH);
+    model().setAcceleration({
+      atOrigin: [0, 0, -9810],
+      gradient: Array.from({ length: 9 }, () => 0),
+    });
+    solved();
+    model().updateMaterial(1, { density: 7.85e-9 });
     expect(standing()).toEqual(NEITHER);
   });
 });

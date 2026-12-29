@@ -4,6 +4,7 @@
 // View slice: transient viewport presentation settings — none of this is
 // persisted in saved analyses except viewRepr.
 
+import { EMBEDDED } from "../lib/embedded";
 import type { HighlightTreeItem } from "./treeHover";
 import type { AppMode, ModelState, SliceCreator } from "./modelStore";
 import { editView } from "./plotView";
@@ -66,6 +67,7 @@ export type TreeItemKind =
   | "generalContact"
   | "coupling"
   | "temperature"
+  | "acceleration"
   | "study"
   | "plot"
   // A result plot's section cut, under the plot; its id is the plot's.
@@ -106,6 +108,9 @@ export const MESH_ITEM_ID = 1;
 
 // The id of the one temperature change a model can have.
 export const TEMPERATURE_ITEM_ID = 1;
+
+// The id of the one weight and inertia load a model can have.
+export const ACCELERATION_ITEM_ID = 1;
 
 // The id of the one contact between all bodies a model can have.
 export const GENERAL_CONTACT_ITEM_ID = 1;
@@ -384,7 +389,8 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   sidebarOpen: !window.matchMedia(SMALL_SCREEN_QUERY).matches,
   sidebarWidth: initialSidebarWidth(),
   treeSelection: addSelection("geometry"),
-  startScreen: true,
+  // A host hands over the part itself.
+  startScreen: !EMBEDDED,
   startOpening: null,
   highlightBodyId: null,
   hiddenBodyIds: [],

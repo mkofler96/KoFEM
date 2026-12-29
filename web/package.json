@@ -16,6 +16,7 @@
     "build": "tsc && vite build",
     "prebuild:dev": "bun run wasm:prepare && bun run dataset:fetch && bun run source:lines",
     "build:dev": "tsc && vite build --mode development",
+    "build:headless": "vite build -c vite.headless.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests/types && tsc --noEmit -p src/serviceWorker",
     "lint": "eslint src tests eslint-rules",

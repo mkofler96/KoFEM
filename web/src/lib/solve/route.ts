@@ -93,6 +93,9 @@ export function routeVolume(payload: VolumeSolveModel): VolumeRoute {
   // Only the solid solve applies a temperature change (KOF-449).
   if (payload.temperature && route.path !== "solid")
     throw new ModelRefusal("temperature", temperatureRefusal(route.path));
+  // Weight and inertia go with solids and couplings alone.
+  if (payload.acceleration && !takesAcceleration(payload, route.path))
+    throw new ModelRefusal("acceleration", tr(refusalMessages).acceleration);
   // And only the solid solve solves contact (KOF-485).
   const refusal = contactRefusal(payload.contacts, route.path);
   if (refusal !== null) throw new ModelRefusal("contact", refusal);
@@ -107,12 +110,24 @@ export function routeVolume(payload: VolumeSolveModel): VolumeRoute {
   return route;
 }
 
+function takesAcceleration(
+  { elements }: VolumeSolveModel,
+  path: VolumeRoute["path"],
+): boolean {
+  return (
+    path === "solid" ||
+    (path === "coupled" &&
+      elements.every((e) => e.type === "CTETRA" || e.type === "CHEXA"))
+  );
+}
+
 function planeConflict(payload: PlaneSolveModel): PlaneConflict | null {
   if ((payload.couplings ?? []).length > 0) return "couplings";
   if ((payload.tieGroups ?? []).length > 0) return "ties";
   if ((payload.contacts ?? []).length > 0) return "contacts";
   if (payload.generalContact) return "generalContact";
   if (payload.temperature) return "temperature";
+  if (payload.acceleration) return "acceleration";
   if (payload.largeDeformation) return "largeDeformation";
   return null;
 }
@@ -262,6 +277,8 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   // No optimizer applies a temperature change (KOF-449).
   if (payload.temperature)
     throw new ModelRefusal("temperature", temperatureRefusal("optimization"));
+  if (payload.acceleration)
+    throw new ModelRefusal("acceleration", tr(refusalMessages).acceleration);
 
   // No optimizer applies a tie (any design domain): a tied assembly would be
   // optimized as separate parts.
@@ -339,6 +356,7 @@ function routePlaneTopOpt(payload: TopOptPayload): "plane" {
     materials: payload.materials,
     properties: payload.properties,
     temperature: payload.temperature,
+    acceleration: payload.acceleration,
     tieGroups: payload.tieGroups,
     couplings: payload.couplings,
     contacts: payload.contacts,

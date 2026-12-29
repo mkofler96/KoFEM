@@ -148,7 +148,8 @@ export interface Property {
   // Set by the mesh: absent until a mesh made the body a beam.
   beamBody?: BeamBody;
   // Set on a body the mesh contained but the body table did not (meshing split
-  // a domain of an imported part, KOF-413). Its materialId is only the offer of
+  // a domain of an imported part, KOF-413), and on one whose material a host
+  // does not know (lib/hostMaterials). Its materialId is only the offer of
   // the first material: nobody chose it, so the solve waits until the user
   // picks a material or keeps the offered one (confirmBodyMaterial).
   materialUnconfirmed?: true;
@@ -185,9 +186,10 @@ export function suppressionMismatch(
 }
 
 // The bodies whose material nobody has chosen yet (Property.materialUnconfirmed).
+// A suppressed body is not in the model, so it needs none.
 export function unconfirmedMaterialBodies(properties: Property[]): number[] {
   return properties
-    .filter((p) => p.materialUnconfirmed)
+    .filter((p) => p.materialUnconfirmed && !p.suppressed)
     .map((p) => p.id)
     .sort((a, b) => a - b);
 }
@@ -527,6 +529,9 @@ export interface GeometrySlice {
   assignBodyMaterial(propertyId: number, materialId: number): void;
   // Keep the material a body was offered when the mesh added it (KOF-413).
   confirmBodyMaterial(propertyId: number): void;
+  // Leave the body the material it is offered, for the user to choose one: a
+  // host did not know it (lib/hostMaterials).
+  leaveBodyMaterialOpen(propertyId: number): void;
   setBodySuppressed(propertyId: number, suppressed: boolean): void;
   // Leaving the 2D types drops the body's basis and thickness.
   setBodyDiscretization(propertyId: number, disc: BodyDiscretization): void;
@@ -936,6 +941,15 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         );
       delete prop.materialUnconfirmed;
     }),
+  leaveBodyMaterialOpen: (propertyId) =>
+    set((s) => {
+      const prop = s.properties.find((p) => p.id === propertyId);
+      if (!prop)
+        throw new Error(
+          `Cannot leave material open: body ${propertyId} does not exist`,
+        );
+      prop.materialUnconfirmed = true;
+    }),
   setModelName: (name) =>
     set((s) => {
       s.modelName = name;
@@ -1256,7 +1270,7 @@ function keepGroupsOnUnchangedFaces(
 
 // The bodies each CAD face of the tessellation belongs to: one, or two for a
 // face between bodies.
-function cadFaceBodies(
+export function cadFaceBodies(
   surface: StepTessellation | null,
 ): Map<number, number[]> {
   const out = new Map<number, number[]>();

@@ -53,6 +53,15 @@ export interface Material {
 export interface TemperatureLoad {
   formula: string;
 }
+
+// What the material of the bodies feels, in mm/s² and 1/s²: gravity less the
+// acceleration of the body it moves with, `atOrigin + gradient·x` with the
+// gradient row by row. Its density makes it a load (lib/solve/bodyLoad.ts).
+export interface BodyAcceleration {
+  atOrigin: [number, number, number];
+  gradient: number[];
+}
+
 // The section of a beam region (KOF-546), from its CAD cross-section: the
 // area, the second moments about the centroid in the section's own y, z
 // (mm⁴), the Saint-Venant torsion constant, the shear areas along the
@@ -249,6 +258,9 @@ export interface VolumeModelData extends ModelBase {
   surfaceLoads?: SurfaceLoad[];
   // A temperature change; absent: none. Only the solid path applies one.
   temperature?: TemperatureLoad | null;
+  // The bodies' weight and inertia; absent: none. Only an all-solid model,
+  // with or without couplings, takes it.
+  acceleration?: BodyAcceleration | null;
   elementOrder?: number;
   // Tie (connector) conditions: each welds the nodes of two picked surfaces so
   // parts that touch without a shared face are joined (#359). Absent/empty =
@@ -289,6 +301,7 @@ export interface PlaneSolveModel extends ModelBase {
   kind: "plane";
   plane: PlaneSolveInput;
   temperature?: TemperatureLoad | null;
+  acceleration?: BodyAcceleration | null;
   tieGroups?: TieDefinition[];
   couplings?: CouplingDefinition[];
   contacts?: ContactDefinition[];
@@ -339,6 +352,8 @@ export interface TopOptPayload {
   generalContact?: GeneralContactSetting | null;
   // A temperature change; the optimizer refuses one.
   temperature?: TemperatureLoad | null;
+  // Weight and inertia; the optimizer, whose part gets lighter, refuses them.
+  acceleration?: BodyAcceleration | null;
   // Large deformation; the optimizer, which is linear, refuses it.
   largeDeformation?: LargeDeformation | null;
   // A 2D model's plane solve input (planeSolveInput), whose triangles are the

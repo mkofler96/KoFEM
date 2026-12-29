@@ -28,6 +28,7 @@ import {
   addSelection,
   MESH_ITEM_ID,
   REACTIONS_ITEM_ID,
+  ACCELERATION_ITEM_ID,
   TEMPERATURE_ITEM_ID,
   GENERAL_CONTACT_ITEM_ID,
   type TreeGroup,
@@ -76,6 +77,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   const generalContact = useModelStore((s) => s.generalContact);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   const temperature = useModelStore((s) => s.temperature);
+  const acceleration = useModelStore((s) => s.acceleration);
   // The solve's nodes, as the Mesh panel counts them (KOF-665): a
   // quadratic mesh's edge nodes too.
   const nodeCount = useMeshNodeCount();
@@ -101,13 +103,14 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     // and nobody has chosen yet (KOF-413).
     const chooseMaterial = text.chooseMaterial;
     // A support or load picked only on suppressed bodies waits for them
-    // (KOF-628): it stays listed, out of the analysis.
+    // (KOF-628): it stays listed, out of the analysis. Before the first mesh
+    // it waits for that alone.
     const waiting = waitingGroupIds(waitingGroups);
     const waitingItem = (
       group: { id: number; faces: unknown[] },
       ids: Set<number>,
     ) =>
-      group.faces.length === 0 && ids.has(group.id)
+      group.faces.length === 0 && ids.has(group.id) && meshType !== null
         ? { detail: text.suppressed, inactive: true }
         : {};
     return {
@@ -261,6 +264,16 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
               },
             ]
           : []),
+        ...(acceleration
+          ? [
+              {
+                kind: "acceleration" as const,
+                id: ACCELERATION_ITEM_ID,
+                label: text.kindAcceleration,
+                symbol: "acceleration" as const,
+              },
+            ]
+          : []),
         // The interface conditions between bodies, detected from the geometry
         // and marked with their type.
         ...listedInterfaces(interfaces, properties).map((i) => {
@@ -321,6 +334,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     generalContact,
     couplingGroups,
     temperature,
+    acceleration,
     nodeCount,
     faceSizes,
     meshType,

@@ -451,6 +451,24 @@ test("mixed result mapping follows element type order", () => {
   ]);
 });
 
+test("the stress of a model without shells is held once, not per surface", () => {
+  const stress = mapMixedStress(
+    { elements: [tetElements[0]] },
+    {
+      stress_tets: new Float64Array(24).fill(1),
+      stress_tris: {
+        top: new Float64Array(0),
+        middle: new Float64Array(0),
+        bottom: new Float64Array(0),
+      },
+    },
+  );
+  expect(stress.top).toHaveLength(24);
+  // A saved analysis then writes it once (lib/analysisFile).
+  expect(stress.middle).toBe(stress.top);
+  expect(stress.bottom).toBe(stress.top);
+});
+
 test("coupled builder refuses non-tet solids and models with no solid", () => {
   expect(() =>
     buildCoupledEngineInputs(

@@ -382,6 +382,14 @@ export const solveMessages = defineMessages({
     es: "Un cambio de temperatura solicita el modelo",
     pt: "Uma variação de temperatura solicita o modelo",
   },
+  accelerationDrives: {
+    en: "Weight and inertia drive the model",
+    de: "Gewicht und Trägheit belasten das Modell",
+    fr: "Le poids et l'inertie sollicitent le modèle",
+    it: "Peso e inerzia sollecitano il modello",
+    es: "El peso y la inercia solicitan el modelo",
+    pt: "Peso e inércia solicitam o modelo",
+  },
   nothingDrives: {
     en: "No loads, prescribed displacement or temperature change",
     de: "Keine Lasten, vorgegebene Verschiebung oder Temperaturänderung",

@@ -1188,6 +1188,53 @@ export const boundaryMessages = defineMessages({
     pt: (count: number) => (count === 1 ? "1 nó" : `${count} nós`),
   },
   // Temperature change
+  noRoundFace: {
+    en: (joint: string) =>
+      `there is no round face around "${joint}" to put its load on`,
+    de: (joint: string) =>
+      `um „${joint}“ gibt es keine runde Fläche für die Last`,
+    fr: (joint: string) =>
+      `aucune face ronde autour de « ${joint} » pour y appliquer la charge`,
+    it: (joint: string) =>
+      `nessuna faccia rotonda attorno a «${joint}» su cui applicare il carico`,
+    es: (joint: string) =>
+      `no hay ninguna cara redonda alrededor de «${joint}» para su carga`,
+    pt: (joint: string) =>
+      `não há face redonda em torno de "${joint}" para a sua carga`,
+  },
+  noBoltHole: {
+    en: (bolts: string) => `there is no hole for ${bolts}, so it holds nothing`,
+    de: (bolts: string) =>
+      `für ${bolts} gibt es kein Loch, die Schraube hält also nichts`,
+    fr: (bolts: string) =>
+      `il n’y a pas de trou pour ${bolts}, qui ne tient donc rien`,
+    it: (bolts: string) => `non c’è un foro per ${bolts}, che non tiene nulla`,
+    es: (bolts: string) =>
+      `no hay ningún agujero para ${bolts}, así que no sujeta nada`,
+    pt: (bolts: string) => `não há furo para ${bolts}, que não prende nada`,
+  },
+  boltTooLoose: {
+    en: (bolt: string, body: string, diameter: string) =>
+      `${bolt} goes through ${body} but does not hold it: the hole there is Ø ${diameter} mm`,
+    de: (bolt: string, body: string, diameter: string) =>
+      `${bolt} geht durch ${body}, hält ihn aber nicht: Das Loch dort hat Ø ${diameter} mm`,
+    fr: (bolt: string, body: string, diameter: string) =>
+      `${bolt} traverse ${body} sans le tenir : le trou y a Ø ${diameter} mm`,
+    it: (bolt: string, body: string, diameter: string) =>
+      `${bolt} attraversa ${body} ma non lo tiene: lì il foro è Ø ${diameter} mm`,
+    es: (bolt: string, body: string, diameter: string) =>
+      `${bolt} atraviesa ${body}, pero no lo sujeta: el agujero ahí es de Ø ${diameter} mm`,
+    pt: (bolt: string, body: string, diameter: string) =>
+      `${bolt} atravessa ${body}, mas não o prende: o furo ali tem Ø ${diameter} mm`,
+  },
+  accelerationCaption: {
+    en: "Weight and inertia (mm/s²)",
+    de: "Gewicht und Trägheit (mm/s²)",
+    fr: "Poids et inertie (mm/s²)",
+    it: "Peso e inerzia (mm/s²)",
+    es: "Peso e inercia (mm/s²)",
+    pt: "Peso e inércia (mm/s²)",
+  },
   temperatureNote: {
     en: "ΔT in °C from the stress-free state, as a formula in x, y and z (mm): numbers, + − * / ^, sqrt, abs, exp, ln, sin, cos, min, max. Solid models only; each material needs its expansion coefficient α.",
     de: "ΔT in °C gegenüber dem spannungsfreien Zustand, als Formel in x, y und z (mm): Zahlen, + − * / ^, sqrt, abs, exp, ln, sin, cos, min, max. Nur für Volumenmodelle; jeder Werkstoff braucht seinen Ausdehnungskoeffizienten α.",

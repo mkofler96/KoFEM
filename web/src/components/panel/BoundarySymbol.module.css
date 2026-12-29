@@ -30,6 +30,10 @@
   color: var(--muted-2);
 }
 
+.acceleration {
+  color: var(--muted-2);
+}
+
 .interface {
   color: #0891b2;
 }

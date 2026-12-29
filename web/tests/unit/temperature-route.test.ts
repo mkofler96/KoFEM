@@ -3,7 +3,8 @@
 
 // A temperature change (KOF-449) is applied by the solid solve only: a shell,
 // coupled or auto-shell model, and a topology optimization, refuse it by name
-// rather than solve without it.
+// rather than solve without it. Weight and inertia go one path further: solids
+// with a coupling take them too.
 
 import { expect, test } from "bun:test";
 import type {
@@ -91,4 +92,42 @@ test("a topology optimization refuses a temperature change", () => {
     settings: {},
   } as unknown as TopOptPayload;
   expect(() => routeTopOpt(payload)).toThrow(/temperature change/i);
+});
+
+const pulled: VolumeSolveModel = {
+  ...base,
+  temperature: null,
+  acceleration: {
+    atOrigin: [0, 0, -9810],
+    gradient: Array.from({ length: 9 }, () => 0),
+  },
+};
+
+test("solids take their weight and inertia, with a coupling too", () => {
+  expect(routeSolve(pulled)).toEqual({ path: "solid" });
+  const refNodeId = 5;
+  const coupled: VolumeSolveModel = {
+    ...pulled,
+    nodes: [...nodes, { id: refNodeId, x: 0, y: 0, z: 0 }],
+    couplings: [
+      {
+        name: "Held",
+        kind: "kinematic",
+        dofs: [0, 1, 2, 3, 4, 5],
+        refNodeId,
+        faces: [{ nodeIds: [1, 2, 3] }],
+      },
+    ],
+  };
+  expect(routeSolve(coupled)).toEqual({ path: "coupled" });
+});
+
+test("shells and an optimization refuse weight and inertia", () => {
+  const acceleration = pulled.acceleration;
+  for (const elements of [[tri], [tet, tri]])
+    expect(() =>
+      routeSolve({ ...withShells(elements), temperature: null, acceleration }),
+    ).toThrow(/weight and inertia/i);
+  const payload = { ...pulled, settings: {} } as unknown as TopOptPayload;
+  expect(() => routeTopOpt(payload)).toThrow(/weight and inertia/i);
 });

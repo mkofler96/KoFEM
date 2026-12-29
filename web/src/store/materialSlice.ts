@@ -107,9 +107,10 @@ export interface MaterialSlice {
 
   addMaterial(mat: Material): void;
   // color is optional on create: auto-picked from MATERIAL_PALETTE when omitted.
+  // Returns the new material's id.
   createMaterial(
     mat: Omit<Material, "id" | "color"> & { color?: string },
-  ): void;
+  ): number;
   updateMaterial(id: number, patch: Partial<Omit<Material, "id">>): void;
   deleteMaterial(id: number): void;
 }
@@ -126,22 +127,23 @@ export function canDeleteMaterial(
 
 // Whether the static solve and the optimization would read the difference
 // between two states of one material in use: E and ν, and α through a
-// temperature change. Not its name, colour or density, which no solve reads,
-// and not its yield strength, which the safety factor reads as it is now
+// temperature change, and the density through weight and inertia. Not its name
+// or colour, which no solve reads, and not its yield strength, which the safety factor reads as it is now
 // (lib/safetyFactor).
 function changesTheAnalysis(
-  s: Pick<ModelState, "temperature">,
+  s: Pick<ModelState, "temperature" | "acceleration">,
   before: Material,
   after: Material,
 ): boolean {
   return (
     before.young !== after.young ||
     before.poisson !== after.poisson ||
-    (s.temperature !== null && before.expansion !== after.expansion)
+    (s.temperature !== null && before.expansion !== after.expansion) ||
+    (s.acceleration !== null && before.density !== after.density)
   );
 }
 
-export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
+export const createMaterialSlice: SliceCreator<MaterialSlice> = (set, get) => ({
   materials: [defaultMaterial()],
   nextMatId: 2,
 
@@ -150,14 +152,18 @@ export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
       s.materials.push(mat);
     }),
 
-  createMaterial: (mat) =>
+  createMaterial: (mat) => {
+    const id = get().nextMatId;
     set((s) => {
       s.materials.push({
         ...mat,
         color: mat.color ?? pickMaterialColor(s.materials),
-        id: s.nextMatId++,
+        id,
       });
-    }),
+      s.nextMatId++;
+    });
+    return id;
+  },
 
   updateMaterial: (id, patch) =>
     set((s) => {

@@ -654,7 +654,7 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
         );
   const loads =
     doc.loads.length === 0
-      ? doc.temperature === null
+      ? doc.temperature === null && doc.acceleration === null
         ? `<p>${escapeHtml(text.noLoads)}</p>`
         : ""
       : numbering.table(escapeHtml(text.loads)) +
@@ -736,6 +736,8 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
         )}</p>`;
   const temperature =
     doc.temperature === null ? "" : `<p>${escapeHtml(doc.temperature)}</p>`;
+  const acceleration =
+    doc.acceleration === null ? "" : `<p>${escapeHtml(doc.acceleration)}</p>`;
   const total =
     doc.appliedTotal === null
       ? ""
@@ -743,7 +745,7 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
           `(${doc.appliedTotal.map((c) => sig4(c)).join(",~")})~\\u{N}`,
         )}</p>`;
   return block(
-    `${heading(text.boundaryConditions)}${supports}${loads}${interfaces}${ties}${contacts}${general}${temperature}${total}`,
+    `${heading(text.boundaryConditions)}${supports}${loads}${interfaces}${ties}${contacts}${general}${temperature}${acceleration}${total}`,
   );
 }
 

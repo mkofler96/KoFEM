@@ -222,12 +222,12 @@ export const geometryMessages = defineMessages({
     pt: "Material",
   },
   materialUnconfirmed: {
-    en: "Meshing added this body. Choose its material before solving.",
-    de: "Die Vernetzung hat diesen Körper hinzugefügt. Wählen Sie vor dem Lösen seinen Werkstoff.",
-    fr: "Le maillage a ajouté ce corps. Choisissez son matériau avant de résoudre.",
-    it: "La generazione della mesh ha aggiunto questo corpo. Scegli il suo materiale prima di risolvere.",
-    es: "El mallado añadió este cuerpo. Elige su material antes de resolver.",
-    pt: "A geração da malha adicionou este corpo. Escolha o material dele antes de resolver.",
+    en: "Choose this body's material before solving.",
+    de: "Wählen Sie vor dem Lösen den Werkstoff dieses Körpers.",
+    fr: "Choisissez le matériau de ce corps avant de résoudre.",
+    it: "Scegli il materiale di questo corpo prima di risolvere.",
+    es: "Elige el material de este cuerpo antes de resolver.",
+    pt: "Escolha o material deste corpo antes de resolver.",
   },
   keepMaterial: {
     en: (material: string) => `Keep ${material}`,

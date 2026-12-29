@@ -298,6 +298,14 @@ export const reportMessages = defineMessages({
     es: (formula: string) => `Cambio de temperatura ΔT = ${formula} °C`,
     pt: (formula: string) => `Variação de temperatura ΔT = ${formula} °C`,
   },
+  acceleration: {
+    en: "Weight and inertia",
+    de: "Gewicht und Trägheit",
+    fr: "Poids et inertie",
+    it: "Peso e inerzia",
+    es: "Peso e inercia",
+    pt: "Peso e inércia",
+  },
   totalApplied: {
     en: "Total applied force",
     de: "Gesamte aufgebrachte Kraft",

@@ -13,6 +13,7 @@ export type BoundarySymbol =
   | "contact"
   | "coupling"
   | "temperature"
+  | "acceleration"
   | "interface";
 
 const PATHS: Record<BoundarySymbol, ReactNode> = {
@@ -100,6 +101,12 @@ const PATHS: Record<BoundarySymbol, ReactNode> = {
       <path d="M10.8 4 H12.6 M10.8 6.5 H12.6" strokeWidth="1.1" />
     </>
   ),
+  acceleration: (
+    <>
+      <rect x="4" y="2" width="8" height="5.5" rx="1" strokeWidth="1.4" />
+      <path d="M8 7.5 V13.5 M5.6 11.1 L8 13.5 L10.4 11.1" strokeWidth="1.4" />
+    </>
+  ),
   interface: (
     <>
       <rect
@@ -136,6 +143,7 @@ const SYMBOL_CLASS: Record<BoundarySymbol, string> = {
   contact: styles.contact,
   coupling: styles.coupling,
   temperature: styles.temperature,
+  acceleration: styles.acceleration,
   interface: styles.interface,
 };
 

@@ -34,6 +34,7 @@ function kindLabel(text: ShellText, kind: TreeItemKind): string {
     generalContact: text.kindGeneralContact,
     coupling: text.kindCoupling,
     temperature: text.kindTemperature,
+    acceleration: text.kindAcceleration,
     study: text.kindStudy,
     plot: text.kindPlot,
     section: text.kindSection,

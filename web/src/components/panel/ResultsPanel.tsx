@@ -87,6 +87,7 @@ function HandCheckNote({
   const properties = useModelStore((s) => s.properties);
   const averaging = useModelStore((s) => s.resultAveraging);
   const temperature = useModelStore((s) => s.temperature);
+  const acceleration = useModelStore((s) => s.acceleration);
   const contactGroups = useModelStore((s) => s.contactGroups);
   const text = useT(resultsMessages);
   const locale = useLocale();
@@ -110,6 +111,7 @@ function HandCheckNote({
         result,
         averaging,
         temperature,
+        acceleration,
         contactGroups,
       });
       return evaluated.kind === "compare"
@@ -136,6 +138,7 @@ function HandCheckNote({
     result,
     averaging,
     temperature,
+    acceleration,
     contactGroups,
     locale,
   ]);

@@ -224,6 +224,7 @@ describe("a contact in the solve request", () => {
       loads: [],
       surfaceLoads: [],
       temperature: null,
+      acceleration: null,
       elementOrder: 1,
       solverMethod: "amg",
       tieGroups: [],

@@ -3,10 +3,8 @@
 
 import { useState } from "react";
 import { useModelStore } from "../store/modelStore";
-import { sendToWorker } from "../workers/sharedWorker";
-import type { CadFaceProperties } from "../lib/cadFaceProperties";
-import { clearWorkerLogs } from "./useWorkerLogs";
 import { modelNameFromFile } from "../lib/downloadName";
+import { openCadGeometry } from "../lib/openCadGeometry";
 import {
   cadFormatFromName,
   importFailureMessage,
@@ -19,7 +17,6 @@ import {
   startTimer,
   track,
 } from "../lib/analytics";
-import { WorkerResetError } from "../lib/workerError";
 import { runningText } from "./useRunGate";
 import { tr } from "../i18n/useLocale";
 import { geometryMessages } from "../i18n/messages/geometry";
@@ -28,13 +25,8 @@ import { geometryMessages } from "../i18n/messages/geometry";
 // resulting surface in the model store. Owns the import-in-flight flag and
 // the worker's parse_step protocol.
 export function useGeometry() {
-  const setStepSurface = useModelStore((s) => s.setStepSurface);
   const stepImportError = useModelStore((s) => s.stepImportError);
   const setStepImportError = useModelStore((s) => s.setStepImportError);
-  const setStepBytes = useModelStore((s) => s.setStepBytes);
-  const setGeometryFormat = useModelStore((s) => s.setGeometryFormat);
-  const setBodies = useModelStore((s) => s.setBodies);
-  const setModelName = useModelStore((s) => s.setModelName);
 
   const [isImporting, setIsImporting] = useState(false);
 
@@ -85,30 +77,16 @@ export function useGeometry() {
         );
         return false;
       }
-      const { points, triangles, bodyIds, faceIds, bodyCount, cadFaces } =
-        await sendToWorker<{
-          points: [number, number, number][];
-          triangles: [number, number, number][];
-          bodyIds: number[];
-          faceIds: number[];
-          bodyCount: number;
-          cadFaces: CadFaceProperties[];
-        }>("parse_step", { bytes, format }, "geometry");
-      if (!runIsActive(run)) throw new WorkerResetError();
-      if (points.length === 0) {
+      const opened = await openCadGeometry(
+        bytes,
+        format,
+        modelNameFromFile(file.name),
+        () => runIsActive(run),
+      );
+      if (!opened) {
         failed("empty_geometry", tr(geometryMessages).noGeometryFound);
         return false;
       }
-      // Retain the raw bytes + format so the geometry can be reloaded for a
-      // re-mesh (the worker is reset after each mesh and loses the shape).
-      setStepBytes(bytes, cadFaces);
-      setGeometryFormat(format);
-      setStepSurface({ points, triangles, bodyIds, faceIds });
-      setModelName(modelNameFromFile(file.name));
-      // A new part is a new model: the previous one's logs no longer apply.
-      clearWorkerLogs();
-      // One property per body (#353), all solid until the user says otherwise.
-      setBodies(bodyCount);
       if (exampleId) {
         setWorkflow("example", exampleId);
         track("example_loaded", {

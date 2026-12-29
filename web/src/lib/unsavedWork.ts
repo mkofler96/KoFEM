@@ -27,6 +27,7 @@ const IS_WORK: Record<keyof AnalysisState, boolean> = {
   couplingGroups: true,
   waitingGroups: true,
   temperature: true,
+  acceleration: true,
   stepSurface: true,
   interfaces: true,
   meshRemovedInterfaceIds: true,
@@ -136,18 +137,30 @@ function askBeforeUnload(event: BeforeUnloadEvent): void {
  * from restoring the page from its cache on "back".
  */
 export function guardUnsavedWork(): () => void {
-  let listening = false;
-  const follow = () => {
-    const unsaved = hasUnsavedWork();
-    if (unsaved === listening) return;
-    listening = unsaved;
+  const stop = followUnsavedWork((unsaved) => {
     if (unsaved) window.addEventListener("beforeunload", askBeforeUnload);
     else window.removeEventListener("beforeunload", askBeforeUnload);
+  });
+  return () => {
+    stop();
+    window.removeEventListener("beforeunload", askBeforeUnload);
+  };
+}
+
+/** Call `tell` with whether there is unsaved work, now and on each change. */
+export function followUnsavedWork(
+  tell: (unsaved: boolean) => void,
+): () => void {
+  let told: boolean | null = null;
+  const follow = () => {
+    const unsaved = hasUnsavedWork();
+    if (unsaved === told) return;
+    told = unsaved;
+    tell(unsaved);
   };
   const stop = [useModelStore.subscribe(follow), saved.subscribe(follow)];
   follow();
   return () => {
     for (const unsubscribe of stop) unsubscribe();
-    window.removeEventListener("beforeunload", askBeforeUnload);
   };
 }

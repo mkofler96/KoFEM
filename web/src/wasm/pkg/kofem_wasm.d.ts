@@ -169,6 +169,10 @@ export interface CadFacePropertyArrays {
   areas: Float64Array
   directions: Float64Array
   radii: Float64Array
+  axisStarts: Float64Array
+  axisEnds: Float64Array
+  endRadii: Float64Array
+  hollow: Uint8Array
 }
 
 /** Result of {@link KofemModule.plane_basis}; decoded by web/src/lib/planeBasis.ts. */

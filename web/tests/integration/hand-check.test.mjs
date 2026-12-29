@@ -128,6 +128,7 @@ function model(overrides = {}) {
     },
     averaging: DEFAULT_AVERAGING,
     temperature: null,
+    acceleration: null,
     ...overrides,
   };
 }
@@ -865,6 +866,16 @@ describe("Hand check: a material per region and a temperature change", () => {
         twoLayers({ materials: noAlpha, temperature: null }),
       ).kind,
     ).toBe("compare");
+  });
+
+  test("weight and inertia, which no check assumes, withhold it", () => {
+    const acceleration = {
+      atOrigin: [0, 0, -9810],
+      gradient: Array.from({ length: 9 }, () => 0),
+    };
+    expect(evaluateHandCheck(handCheck(), model({ acceleration })).kind).toBe(
+      "changed",
+    );
   });
 
   test("a check that assumes no temperature change does not compare it", () => {

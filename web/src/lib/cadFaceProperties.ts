@@ -9,17 +9,41 @@ import type { CadFacePropertyArrays } from "../wasm/pkg/kofem_wasm";
 
 export type Vec3 = [number, number, number];
 
+/** Where a cylinder or cone is on its axis (mm). */
+export interface AxialExtent {
+  /** The points of the axis where it starts and ends, along `axis`. */
+  from: Vec3;
+  to: Vec3;
+  /** Its radius at the two. */
+  radii: [number, number];
+  /** The material is around it: a hole. */
+  hollow: boolean;
+}
+
 /** One CAD face: its surface type and area (mm²), a plane's outward normal,
  *  a cylinder's or cone's axis direction (unit, either sign) and a cylinder's
- *  radius (mm). */
+ *  radius (mm). `extent` comes with the CAD file, and an analysis file does not
+ *  keep it (withoutExtent). */
 export type CadFaceProperties =
   | { kind: "plane"; area: number; normal: Vec3 }
-  | { kind: "cylinder"; area: number; axis: Vec3; radius: number }
-  | { kind: "cone"; area: number; axis: Vec3 }
+  | {
+      kind: "cylinder";
+      area: number;
+      axis: Vec3;
+      radius: number;
+      extent?: AxialExtent;
+    }
+  | { kind: "cone"; area: number; axis: Vec3; extent?: AxialExtent }
   | { kind: "other"; area: number };
 
 // The engine's surface type codes (engine/cpp/face_properties.h).
 const SURFACE_KINDS = ["plane", "cylinder", "cone", "other"] as const;
+
+const triple = (values: Float64Array, i: number): Vec3 => [
+  values[3 * i],
+  values[3 * i + 1],
+  values[3 * i + 2],
+];
 
 /** The engine's flat arrays as one entry per CAD face. */
 export function decodeCadFaceProperties(
@@ -29,10 +53,14 @@ export function decodeCadFaceProperties(
   if (
     raw.areas.length !== n ||
     raw.radii.length !== n ||
-    raw.directions.length !== 3 * n
+    raw.directions.length !== 3 * n ||
+    raw.axisStarts.length !== 3 * n ||
+    raw.axisEnds.length !== 3 * n ||
+    raw.endRadii.length !== 2 * n ||
+    raw.hollow.length !== n
   )
     throw new Error(
-      `cad_face_properties: array lengths disagree (${n} types, ${raw.areas.length} areas, ${raw.radii.length} radii, ${raw.directions.length / 3} directions)`,
+      `cad_face_properties: array lengths disagree (${n} types, ${raw.areas.length} areas, ${raw.radii.length} radii, ${raw.directions.length / 3} directions, ${raw.axisStarts.length / 3} axis starts, ${raw.axisEnds.length / 3} axis ends, ${raw.endRadii.length / 2} end radii, ${raw.hollow.length} sides)`,
     );
   const faces: CadFaceProperties[] = [];
   for (let i = 0; i < n; i++) {
@@ -42,18 +70,35 @@ export function decodeCadFaceProperties(
         `cad_face_properties: face ${i + 1} has unknown surface type ${raw.surfaceTypes[i]}`,
       );
     const area = raw.areas[i];
-    const direction: Vec3 = [
-      raw.directions[3 * i],
-      raw.directions[3 * i + 1],
-      raw.directions[3 * i + 2],
-    ];
+    const direction = triple(raw.directions, i);
+    const extent = (): AxialExtent => ({
+      from: triple(raw.axisStarts, i),
+      to: triple(raw.axisEnds, i),
+      radii: [raw.endRadii[2 * i], raw.endRadii[2 * i + 1]],
+      hollow: raw.hollow[i] === 1,
+    });
     if (kind === "plane") faces.push({ kind, area, normal: direction });
     else if (kind === "cylinder")
-      faces.push({ kind, area, axis: direction, radius: raw.radii[i] });
-    else if (kind === "cone") faces.push({ kind, area, axis: direction });
+      faces.push({
+        kind,
+        area,
+        axis: direction,
+        radius: raw.radii[i],
+        extent: extent(),
+      });
+    else if (kind === "cone")
+      faces.push({ kind, area, axis: direction, extent: extent() });
     else faces.push({ kind, area });
   }
   return faces;
+}
+
+/** The face as an analysis file keeps it. */
+export function withoutExtent(face: CadFaceProperties): CadFaceProperties {
+  if (face.kind !== "cylinder" && face.kind !== "cone") return face;
+  const kept = { ...face };
+  delete kept.extent;
+  return kept;
 }
 
 // The messages cadFaceLabel builds its text from (i18n/messages/shell.ts).

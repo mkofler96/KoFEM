@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { BoundaryKind, TreeTarget } from "../../store/viewSlice";
+import { AccelerationTable } from "./AccelerationTable";
 import { BcSection } from "./BcSection";
 import { LoadSection } from "./LoadSection";
 import { TemperatureSection } from "./TemperatureSection";
@@ -108,6 +109,7 @@ export function BoundaryConditionsPanel({ target }: { target: TreeTarget }) {
   // Boundary conditions and loads reference mesh nodes, so they can only be
   // defined once a volume mesh exists.
   const meshOk = useModelStore((s) => s.nodes.length > 0);
+  const acceleration = useModelStore((s) => s.acceleration);
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
   const bc = focusFor(target, "bc");
@@ -154,6 +156,9 @@ export function BoundaryConditionsPanel({ target }: { target: TreeTarget }) {
             {focusFor(target, "temperature") !== undefined && (
               <TemperatureSection />
             )}
+            {target.type === "item" &&
+              target.kind === "acceleration" &&
+              acceleration && <AccelerationTable acceleration={acceleration} />}
           </>
         )}
       </div>

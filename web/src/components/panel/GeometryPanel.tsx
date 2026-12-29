@@ -303,7 +303,7 @@ function BodyDetail({ id }: { id: number }) {
           ))}
         </select>
       </div>
-      {prop.materialUnconfirmed && (
+      {prop.materialUnconfirmed && !suppressed && (
         <>
           <p
             className={styles.fieldError}

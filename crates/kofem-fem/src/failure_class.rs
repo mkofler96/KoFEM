@@ -151,6 +151,7 @@ impl FemError {
             | Self::ReactionInput { .. }
             | Self::ReportField { .. }
             | Self::BoundarySummary { .. }
+            | Self::RoundFaceInput { .. }
             | Self::WallBendingInput { .. }
             | Self::ExtrusionInput { .. }
             | Self::ReducedSystem
@@ -178,6 +179,7 @@ impl FemError {
             | Self::ReferenceDirectionCount { .. }
             | Self::ExpansionCoefficientCount { .. }
             | Self::TemperatureCount { .. }
+            | Self::DensityCount { .. }
             | Self::ElementOutOfRange { .. }
             | Self::TopologyInput { .. }
             | Self::Convergence { .. }

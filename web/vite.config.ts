@@ -9,12 +9,10 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import react from "@vitejs/plugin-react";
-import istanbul from "vite-plugin-istanbul";
 import { injectSiteLayout } from "./site-layout.mjs";
 import {
   buildCommit,
@@ -27,8 +25,9 @@ import {
   analyticsSnippet,
   injectAnalytics,
 } from "./vite-analytics";
-import { featureFlagsBuilt, featureFlagsGuard } from "./vite-feature-flags";
+import { featureFlagsGuard } from "./vite-feature-flags";
 import { localeChunks } from "./vite-locales";
+import { coveragePlugins, programBuild } from "./vite-program";
 import { serviceWorker } from "./vite-service-worker";
 import { siteFiles } from "./vite-site-files";
 import { startTiles } from "./vite-start-tiles";
@@ -218,33 +217,6 @@ const serveGallery = (): PluginOption => ({
   },
 });
 
-// Uncompressed size of the engine binary, compiled into the adapter
-// (src/wasm/pkg/kofem_wasm.js) as the total its download progress counts
-// toward: the wasm is served gzipped, so Content-Length (when sent at all)
-// counts compressed bytes while the stream yields decompressed ones.
-function engineBytes(): number {
-  const engine = htmlEntry("./src/wasm/pkg/kofem_wasm_emcc.wasm");
-  if (!existsSync(engine))
-    throw new Error(
-      `${engine} is missing — install the engine with scripts/fetch-wasm-engine.sh (the bun pre-hooks run it) or build it with scripts/build-wasm.sh.`,
-    );
-  return statSync(engine).size;
-}
-
-// COVERAGE=1 instruments all src/ modules with Istanbul counters so Playwright
-// can collect runtime coverage (see tests/coverage.ts).  Off by default: the
-// instrumented bundle is bigger and slower.
-const coveragePlugins: PluginOption[] = process.env.COVERAGE
-  ? [
-      istanbul({
-        include: "src/*",
-        extension: [".ts", ".tsx"],
-        exclude: ["node_modules", "src/wasm/pkg/**"],
-        forceBuildInstrument: true,
-      }),
-    ]
-  : [];
-
 export default defineConfig(({ mode }) => {
   const tiles = startTiles();
   const env = loadEnv(mode, process.cwd(), "");
@@ -254,10 +226,7 @@ export default defineConfig(({ mode }) => {
   const sourceLines = readSourceLineIndex();
   const withSource = (html: string) =>
     withBuildSource(html, commit, sourceLines);
-  const flagsBuilt = featureFlagsBuilt({
-    mode,
-    value: env.VITE_FEATURE_FLAGS,
-  });
+  const { define, worker, flagsBuilt } = programBuild(mode, env);
   // VITE_GA_ID (empty prefix loads it from .env files and the process env). When
   // set at build time it is baked in; when unset the snippet ships a placeholder
   // for runtime substitution by the Docker entrypoint (or stays inert on other
@@ -269,7 +238,7 @@ export default defineConfig(({ mode }) => {
     // React solver app lives at "/app/" (app/index.html). MPA mode disables the
     // SPA history fallback so the two entries are served independently.
     appType: "mpa",
-    define: { __KOFEM_ENGINE_BYTES__: JSON.stringify(engineBytes()) },
+    define,
     plugins: [
       {
         name: "site-layout",
@@ -289,14 +258,7 @@ export default defineConfig(({ mode }) => {
       featureFlagsGuard(flagsBuilt),
       ...coveragePlugins,
     ],
-    worker: {
-      format: "es",
-      plugins: () => [
-        localeChunks(),
-        featureFlagsGuard(flagsBuilt),
-        ...coveragePlugins,
-      ],
-    },
+    worker,
     build: {
       target: "esnext",
       // Fail closed: source maps and unminified output are an explicit

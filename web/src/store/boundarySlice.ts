@@ -7,8 +7,9 @@
 // boundaryRebuild; ties, couplings and the face-pick session have their own
 // slices (tieSlice, couplingSlice, pickSlice).
 
+import { current, isDraft } from "immer";
 import type { MidSurfaceLinks } from "../lib/cadShell";
-import type { TemperatureLoad } from "../workers/solverTypes";
+import type { BodyAcceleration, TemperatureLoad } from "../workers/solverTypes";
 import type { SliceCreator } from "./modelStore";
 import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
@@ -32,7 +33,11 @@ import {
   type Load,
   type SurfaceLoad,
 } from "./boundaryRebuild";
-import { NOTHING_WAITS, type WaitingGroups } from "../lib/waitingGroups";
+import {
+  NOTHING_WAITS,
+  splitWaiting,
+  type WaitingGroups,
+} from "../lib/waitingGroups";
 
 export interface BoundarySlice {
   // flat arrays derived from bcGroups / loadGroups — used by solver and visualization
@@ -52,11 +57,14 @@ export interface BoundarySlice {
   nextFaceEntryId: number;
 
   // BC group actions
-  // `values` holds each of `dofs` at its own value, in the same order.
+  // `values` holds each of `dofs` at its own value, in the same order. Without
+  // a `name` the group is numbered. A selection on the reference point of a
+  // coupling that waits, waits with it (lib/waitingGroups).
   createBcGroup(
     faces: Omit<BcFaceEntry, "id">[],
     dofs: number[],
     values: number[],
+    name?: string,
   ): void;
   addFaceToBcGroup(groupId: number, face: Omit<BcFaceEntry, "id">): void;
   updateBcGroup(id: number, dofs: number[], values: number[]): void;
@@ -67,12 +75,14 @@ export interface BoundarySlice {
   clearConstraints(): void;
 
   // Load group actions
+  // `name` and `faces` as for createBcGroup.
   createLoadGroup(
     faces: Omit<BcFaceEntry, "id">[],
     dof: number,
     totalForce: number,
     kind?: LoadKind,
     components?: [number, number, number],
+    name?: string,
   ): void;
   addFaceToLoadGroup(groupId: number, face: Omit<BcFaceEntry, "id">): void;
   updateLoadGroup(
@@ -93,6 +103,11 @@ export interface BoundarySlice {
   temperature: TemperatureLoad | null;
   // Throws on a blank formula.
   setTemperature(formula: string | null): void;
+
+  // The bodies' own weight and inertia; null for none. A page around KoFEM
+  // that knows how the part moves sets it (lib/embed).
+  acceleration: BodyAcceleration | null;
+  setAcceleration(acceleration: BodyAcceleration | null): void;
 }
 
 // Both load arrays, rebuilt together after any change to the load groups: a
@@ -108,10 +123,13 @@ function rebuildAllLoads(s: {
   loads: Load[];
   surfaceLoads: SurfaceLoad[];
 }): void {
+  // Every face looks at every element. Read through immer's draft, that took
+  // seconds per load on a mesh of 200,000.
+  const elements = isDraft(s.elements) ? current(s.elements) : s.elements;
   s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
   s.surfaceLoads = rebuildSurfaceLoads(
     s.loadGroups,
-    s.elements,
+    elements,
     s.couplingGroups,
     s.midSurfaceLinks,
   );
@@ -128,6 +146,13 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
   nextLoadGroupId: 1,
   nextFaceEntryId: 1,
   temperature: null,
+  acceleration: null,
+
+  setAcceleration: (acceleration) =>
+    set((s) => {
+      s.acceleration = acceleration;
+      invalidateResults(s);
+    }),
 
   setTemperature: (formula) =>
     set((s) => {
@@ -144,17 +169,24 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
     faces: Omit<BcFaceEntry, "id">[],
     dofs: number[],
     values: number[],
+    name?: string,
   ) =>
     set((s) => {
-      const faceEntries = faces.map((f) =>
-        faceEntry(f, () => s.nextFaceEntryId++),
+      const { live, waiting } = splitWaiting(
+        s.nextBcGroupId,
+        faces.map((f) => faceEntry(f, () => s.nextFaceEntryId++)),
+        s.waitingGroups,
       );
+      s.waitingGroups.bcEntries.push(...waiting);
       s.bcGroups.push({
         id: s.nextBcGroupId,
-        name: tr(namesMessages).support(s.nextBcGroupId),
+        name:
+          name === undefined
+            ? tr(namesMessages).support(s.nextBcGroupId)
+            : validGroupName(name),
         dofs,
         values,
-        faces: faceEntries,
+        faces: live,
       });
       s.nextBcGroupId++;
       s.constraints = rebuildConstraints(s.bcGroups);
@@ -222,11 +254,15 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
     totalForceArg: number,
     kind: LoadKind = dofArg <= 2 ? "force" : "moment",
     components?: [number, number, number],
+    name?: string,
   ) =>
     set((s) => {
-      const faceEntries = faces.map((f) =>
-        faceEntry(f, () => s.nextFaceEntryId++),
+      const { live, waiting } = splitWaiting(
+        s.nextLoadGroupId,
+        faces.map((f) => faceEntry(f, () => s.nextFaceEntryId++)),
+        s.waitingGroups,
       );
+      s.waitingGroups.loadEntries.push(...waiting);
       // A componentwise force/moment carries its vector in `components` (the
       // source of truth); dof/totalForce are derived as a legacy summary.
       const { dof, totalForce } = components
@@ -234,11 +270,14 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
         : { dof: dofArg, totalForce: totalForceArg };
       s.loadGroups.push({
         id: s.nextLoadGroupId,
-        name: tr(namesMessages).load(s.nextLoadGroupId),
+        name:
+          name === undefined
+            ? tr(namesMessages).load(s.nextLoadGroupId)
+            : validGroupName(name),
         dof,
         totalForce,
         ...(components ? { components } : {}),
-        faces: faceEntries,
+        faces: live,
         kind,
       });
       s.nextLoadGroupId++;

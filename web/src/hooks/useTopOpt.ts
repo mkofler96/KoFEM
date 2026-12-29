@@ -71,6 +71,7 @@ export function useTopOpt() {
   const loads = useModelStore((s) => s.loads);
   const surfaceLoads = useModelStore((s) => s.surfaceLoads);
   const temperature = useModelStore((s) => s.temperature);
+  const acceleration = useModelStore((s) => s.acceleration);
   const topOpt = useModelStore((s) => s.topOpt);
   const text = useT(optimizeMessages);
   const solveText = useT(solveMessages);
@@ -211,6 +212,7 @@ export function useTopOpt() {
       loads,
       surfaceLoads,
       temperature,
+      acceleration,
       tieGroups,
       couplings: couplingGroups,
       contacts: contactGroups,

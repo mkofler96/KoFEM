@@ -13,6 +13,9 @@
 // surfaces, and one surface without the others means nothing, so it waits
 // whole, and a support or load on a waiting coupling's reference point waits
 // with it.
+//
+// A coupling made before there is a mesh (a host's bolts and joints,
+// lib/hostBolts and lib/hostLoads) waits the same way, for the first mesh.
 
 import type {
   BcFaceEntry,
@@ -131,6 +134,24 @@ export function nextReferenceNodeId(
   for (const id of nodeIds) highest = Math.max(highest, id);
   for (const c of waitingCouplings) highest = Math.max(highest, c.refNodeId);
   return highest + 1;
+}
+
+// The selections of a new group `groupId`: those on the reference point of a
+// coupling that waits, and those that apply now.
+export function splitWaiting(
+  groupId: number,
+  entries: BcFaceEntry[],
+  { couplings }: Pick<WaitingGroups, "couplings">,
+): { live: BcFaceEntry[]; waiting: WaitingEntry[] } {
+  const points = new Set(couplings.map(({ group }) => group.refNodeId));
+  const live: BcFaceEntry[] = [];
+  const waiting: WaitingEntry[] = [];
+  entries.forEach((entry, at) => {
+    if (entry.nodeIds.length === 1 && points.has(entry.nodeIds[0]))
+      waiting.push({ groupId, at, entry });
+    else live.push(entry);
+  });
+  return { live, waiting };
 }
 
 // The group ids whose selections wait, for the model tree to mark them.

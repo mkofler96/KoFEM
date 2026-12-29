@@ -10,6 +10,7 @@ export type PlaneConflict =
   | "contacts"
   | "generalContact"
   | "temperature"
+  | "acceleration"
   | "largeDeformation";
 
 // Why a solve path or the optimizer refuses a model (lib/solve): a tie, an
@@ -335,6 +336,14 @@ export const refusalMessages = defineMessages({
       `${load}: ${off} de sus ${total} caras no ${off === 1 ? "está" : "están"} en el contorno de la malla, así que las demás soportarían toda la carga. Vuelve a seleccionar la carga sobre caras de la malla.`,
     pt: (load: string, off: number, total: number) =>
       `${load}: ${off} de suas ${total} faces não ${off === 1 ? "está" : "estão"} no contorno da malha, então as demais carregariam a carga inteira. Selecione novamente a carga em faces da malha.`,
+  },
+  acceleration: {
+    en: "Weight and inertia are solved on solid bodies only, and not in an optimization. Remove them, or make every body Solid.",
+    de: "Gewicht und Trägheit werden nur an Volumenkörpern gelöst und nicht in einer Optimierung. Entfernen Sie sie oder setzen Sie jeden Körper auf Volumen.",
+    fr: "Le poids et l'inertie ne sont résolus que sur des corps volumiques, et pas dans une optimisation. Supprimez-les, ou rendez chaque corps volumique.",
+    it: "Peso e inerzia sono risolti solo su corpi solidi, e non in un'ottimizzazione. Rimuovili, o rendi solido ogni corpo.",
+    es: "El peso y la inercia se resuelven solo en cuerpos sólidos, y no en una optimización. Quítalos, o haz sólido cada cuerpo.",
+    pt: "Peso e inércia são resolvidos apenas em corpos sólidos, e não em uma otimização. Remova-os, ou torne todo corpo Sólido.",
   },
   temperatureOptimization: {
     en: "A topology optimization cannot take a temperature change yet: only an all-solid model is solved with one. Remove the temperature change, or make every body Solid.",
@@ -888,16 +897,16 @@ export const refusalMessages = defineMessages({
   },
   planeConflict: {
     en: (feature: PlaneConflict) =>
-      `A 2D model is solved in its plane alone, so it cannot also have ${{ couplings: "couplings", ties: "ties", contacts: "contacts", generalContact: "contact between all bodies", temperature: "a temperature change", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,
+      `A 2D model is solved in its plane alone, so it cannot also have ${{ couplings: "couplings", ties: "ties", contacts: "contacts", generalContact: "contact between all bodies", temperature: "a temperature change", acceleration: "weight and inertia", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,
     de: (feature: PlaneConflict) =>
-      `Ein 2D-Modell wird allein in seiner Ebene gelöst und kann daher nicht zusätzlich ${{ couplings: "Kopplungen", ties: "Verbindungen", contacts: "Kontakte", generalContact: "Kontakt zwischen allen Körpern", temperature: "eine Temperaturänderung", largeDeformation: "große Verformungen" }[feature]} haben. Entfernen Sie diese, um es in 2D zu lösen.`,
+      `Ein 2D-Modell wird allein in seiner Ebene gelöst und kann daher nicht zusätzlich ${{ couplings: "Kopplungen", ties: "Verbindungen", contacts: "Kontakte", generalContact: "Kontakt zwischen allen Körpern", temperature: "eine Temperaturänderung", acceleration: "Gewicht und Trägheit", largeDeformation: "große Verformungen" }[feature]} haben. Entfernen Sie diese, um es in 2D zu lösen.`,
     fr: (feature: PlaneConflict) =>
-      `Un modèle 2D est résolu seul dans son plan, il ne peut donc pas avoir aussi ${{ couplings: "des couplages", ties: "des liaisons", contacts: "des contacts", generalContact: "le contact entre tous les corps", temperature: "une variation de température", largeDeformation: "de grandes déformations" }[feature]}. Supprimez-les pour le résoudre en 2D.`,
+      `Un modèle 2D est résolu seul dans son plan, il ne peut donc pas avoir aussi ${{ couplings: "des couplages", ties: "des liaisons", contacts: "des contacts", generalContact: "le contact entre tous les corps", temperature: "une variation de température", acceleration: "le poids et l'inertie", largeDeformation: "de grandes déformations" }[feature]}. Supprimez-les pour le résoudre en 2D.`,
     it: (feature: PlaneConflict) =>
-      `Un modello 2D è risolto solo nel suo piano, quindi non può avere anche ${{ couplings: "accoppiamenti", ties: "vincoli tie", contacts: "contatti", generalContact: "il contatto tra tutti i corpi", temperature: "una variazione di temperatura", largeDeformation: "grandi deformazioni" }[feature]}. Rimuovili per risolverlo in 2D.`,
+      `Un modello 2D è risolto solo nel suo piano, quindi non può avere anche ${{ couplings: "accoppiamenti", ties: "vincoli tie", contacts: "contatti", generalContact: "il contatto tra tutti i corpi", temperature: "una variazione di temperatura", acceleration: "peso e inerzia", largeDeformation: "grandi deformazioni" }[feature]}. Rimuovili per risolverlo in 2D.`,
     es: (feature: PlaneConflict) =>
-      `Un modelo 2D se resuelve solo en su plano, así que no puede tener también ${{ couplings: "acoplamientos", ties: "uniones", contacts: "contactos", generalContact: "contacto entre todos los cuerpos", temperature: "un cambio de temperatura", largeDeformation: "grandes deformaciones" }[feature]}. Elimínalos para resolverlo en 2D.`,
+      `Un modelo 2D se resuelve solo en su plano, así que no puede tener también ${{ couplings: "acoplamientos", ties: "uniones", contacts: "contactos", generalContact: "contacto entre todos los cuerpos", temperature: "un cambio de temperatura", acceleration: "peso e inercia", largeDeformation: "grandes deformaciones" }[feature]}. Elimínalos para resolverlo en 2D.`,
     pt: (feature: PlaneConflict) =>
-      `Um modelo 2D é resolvido apenas no seu plano, por isso não pode ter também ${{ couplings: "acoplamentos", ties: "ligações", contacts: "contatos", generalContact: "contato entre todos os corpos", temperature: "uma variação de temperatura", largeDeformation: "grandes deformações" }[feature]}. Remova-os para resolvê-lo em 2D.`,
+      `Um modelo 2D é resolvido apenas no seu plano, por isso não pode ter também ${{ couplings: "acoplamentos", ties: "ligações", contacts: "contatos", generalContact: "contato entre todos os corpos", temperature: "uma variação de temperatura", acceleration: "peso e inércia", largeDeformation: "grandes deformações" }[feature]}. Remova-os para resolvê-lo em 2D.`,
   },
 });

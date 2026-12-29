@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { TopBar } from "./components/topbar/TopBar";
 import { Sidebar } from "./components/panel/Sidebar";
@@ -19,6 +19,9 @@ import { useModelStore } from "./store/modelStore";
 import { SMALL_SCREEN_QUERY, showStartScreen } from "./store/viewSlice";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { isExampleId, openExample, refuseExampleId } from "./lib/examples";
+import { useGeometry } from "./hooks/useGeometry";
+import { connectHost } from "./lib/embed";
+import { EMBEDDED } from "./lib/embedded";
 import { guardUnsavedWork } from "./lib/unsavedWork";
 import { cancelOutdatedRuns } from "./workers/cancelRun";
 import {
@@ -41,6 +44,15 @@ function useExampleFromUrl() {
     if (id && !isExampleId(id)) refuseExampleId(id);
     else if (id) openExample(id, controller.signal);
     return () => controller.abort();
+  }, []);
+}
+
+// `/app/?embed` in another page's frame: that page hands over the part.
+function useHostPage() {
+  const { importCadFile } = useGeometry();
+  const importFile = useRef(importCadFile);
+  useEffect(() => {
+    if (EMBEDDED) return connectHost((file) => importFile.current(file));
   }, []);
 }
 
@@ -76,6 +88,7 @@ function Workspace() {
   useWorkflowAnalytics();
   useConsentBannerLanguage();
   useExampleFromUrl();
+  useHostPage();
   useEffect(guardUnsavedWork, []);
   useEffect(cancelOutdatedRuns, []);
   useTreeSelectionSync();
@@ -85,7 +98,8 @@ function Workspace() {
   const onStartScreen = useModelStore(showStartScreen);
   return (
     <div className={styles.layout}>
-      <TopBar />
+      {/* A host has a bar of its own, with Save on it. */}
+      {!EMBEDDED && <TopBar />}
       <div className={styles.main}>
         {!small && !onStartScreen && (
           <div className={styles.treeColumn}>

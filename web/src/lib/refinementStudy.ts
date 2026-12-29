@@ -21,6 +21,7 @@ import {
 } from "../i18n/numbers";
 import { removedInterfaceIds, type BodyInterface } from "./interfaces";
 import type { GeneralContactSetting } from "./contact";
+import type { BodyAcceleration } from "../workers/solverTypes";
 import { largeDeformationSetting } from "./solve/largeDeformation";
 import {
   unconfirmedMaterialBodies,
@@ -339,6 +340,7 @@ export interface StudyModel {
   couplingGroups: unknown[];
   // A temperature change is a load like the groups (KOF-449).
   temperature: { formula: string } | null;
+  acceleration: BodyAcceleration | null;
   generalContact: GeneralContactSetting | null;
   largeDeformation: boolean;
   loadIncrements: number;
@@ -360,6 +362,7 @@ export function studyFingerprint(model: StudyModel): string {
       contactGroups: model.contactGroups,
       couplingGroups: model.couplingGroups,
       temperature: model.temperature,
+      acceleration: model.acceleration,
       generalContact: model.generalContact,
       // As the solve reads it: the increments only while it is on.
       largeDeformation: largeDeformationSetting(
