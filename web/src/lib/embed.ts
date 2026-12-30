@@ -62,8 +62,11 @@ export function connectHost(
   async function open(message: Extract<HostMessage, { kofem: "open" }>) {
     const { name, step, analysis, materials, bolts, loads } = message;
     if (analysis === null) {
-      // A failed import shows its reason in the geometry panel.
-      if (!(await importCadFile(new File([step], `${name}.step`)))) return;
+      if (!(await importCadFile(new File([step], `${name}.step`)))) {
+        // Its reason is in the geometry panel, which is closed on a phone.
+        useModelStore.getState().setSidebarOpen(true);
+        return;
+      }
       // What it cannot take is said, and the part opens without.
       try {
         if (materials) applyHostMaterials(materials);

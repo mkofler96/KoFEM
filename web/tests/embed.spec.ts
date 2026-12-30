@@ -29,11 +29,14 @@ const HOST = `<!doctype html><title>host</title>
     document.querySelector("iframe").contentWindow.postMessage(message, location.origin);
 </script>`;
 
-async function openHost(page: Page, language = "en") {
+async function openHost(page: Page, language = "en", width = 1200) {
   await page.route("**/embed-host", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: HOST.replace("?embed", `?embed&lang=${language}`),
+      body: HOST.replace("?embed", `?embed&lang=${language}`).replace(
+        "width:1200px",
+        `width:${width}px`,
+      ),
     }),
   );
   await page.goto("/embed-host");
@@ -124,6 +127,15 @@ test("a host's part that cannot be read ends the loading, and says why @pipeline
   await expect(app.getByTestId("panel-title")).toHaveText("Add geometry");
   await expect(app.getByTestId("step-error")).toBeVisible();
   await expect(app.getByTestId("host-part-loading")).toHaveCount(0);
+});
+
+test("on a phone too, why a host's part cannot be read is in view @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page, "en", 390);
+  await expect(app.getByTestId("host-part-loading")).toBeVisible();
+  await tell(page, { kofem: "open", name: "Finger", step: "no STEP file" });
+  await expect(app.getByTestId("step-error")).toBeVisible();
 });
 
 test("a host's analysis that cannot be read ends the loading, and says why", async ({
