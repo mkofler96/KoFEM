@@ -12663,6 +12663,14 @@
     "es": "76f29df02842",
     "pt": "fe2f27c925df"
   },
+  "viewport.ts:viewportMessages.loadingGeometry": {
+    "en": "1a5459bad546",
+    "de": "bb569c42ffb3",
+    "fr": "18da9a0cb56b",
+    "it": "35ffcf6d46ce",
+    "es": "79a84f0903ab",
+    "pt": "0a3fd230979e"
+  },
   "viewport.ts:viewportMessages.manualRange": {
     "en": "809213553d09",
     "de": "ae928b76fc64",

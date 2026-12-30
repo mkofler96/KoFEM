@@ -28,6 +28,7 @@ import {
 } from "../../lib/startPanel";
 import { tr, useT } from "../../i18n/useLocale";
 import { geometryMessages } from "../../i18n/messages/geometry";
+import { LoadingStatus } from "../LoadingStatus";
 import styles from "./StartScreen.module.css";
 
 type SectionMessages = {
@@ -187,14 +188,11 @@ export function StartScreen() {
   return (
     <div className={styles.screen} data-testid="start-screen">
       {loadingExample !== null && (
-        <p
+        <LoadingStatus
+          text={loadingName(loadingExample)}
           className={styles.loading}
-          role="status"
-          data-testid="example-loading"
-        >
-          <span className={styles.spinner} aria-hidden="true" />
-          {loadingName(loadingExample)}
-        </p>
+          testId="example-loading"
+        />
       )}
       {exampleError !== null && (
         <p className={styles.error} role="alert" data-testid="example-error">

@@ -55,14 +55,18 @@ async function meshPart(): Promise<void> {
 export function connectHost(
   importCadFile: (file: File) => Promise<boolean>,
 ): () => void {
+  const { endHostPart } = useModelStore.getState();
   let stopFollowing: (() => void) | null = null;
   let disconnected = false;
 
   async function open(message: Extract<HostMessage, { kofem: "open" }>) {
     const { name, step, analysis, materials, bolts, loads } = message;
     if (analysis === null) {
-      // A failed import shows its reason in the geometry panel.
-      if (!(await importCadFile(new File([step], `${name}.step`)))) return;
+      if (!(await importCadFile(new File([step], `${name}.step`)))) {
+        // Its reason is in the geometry panel, which is closed on a phone.
+        useModelStore.getState().setSidebarOpen(true);
+        return;
+      }
       // What it cannot take is said, and the part opens without.
       try {
         if (materials) applyHostMaterials(materials);
@@ -98,7 +102,7 @@ export function connectHost(
         if (hostOrigin !== null)
           throw new Error("this frame already holds a part");
         hostOrigin = event.origin;
-        open(message).catch(showLoadFailure);
+        open(message).catch(showLoadFailure).finally(endHostPart);
       } else if (event.origin !== hostOrigin) {
         return;
       } else if (message.kofem === "save") {
@@ -109,6 +113,7 @@ export function connectHost(
       }
     } catch (err) {
       showLoadFailure(err);
+      if (hostOrigin === null) endHostPart();
     }
   };
   window.addEventListener("message", listen);

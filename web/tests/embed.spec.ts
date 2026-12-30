@@ -29,11 +29,14 @@ const HOST = `<!doctype html><title>host</title>
     document.querySelector("iframe").contentWindow.postMessage(message, location.origin);
 </script>`;
 
-async function openHost(page: Page, language = "en") {
+async function openHost(page: Page, language = "en", width = 1200) {
   await page.route("**/embed-host", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: HOST.replace("?embed", `?embed&lang=${language}`),
+      body: HOST.replace("?embed", `?embed&lang=${language}`).replace(
+        "width:1200px",
+        `width:${width}px`,
+      ),
     }),
   );
   await page.goto("/embed-host");
@@ -90,6 +93,63 @@ test("the host's part opens, and Save hands the analysis back @pipeline", async 
   await expect(
     again.getByRole("button", { name: /(Generate|Regenerate) mesh/ }),
   ).toBeEnabled();
+});
+
+// KOF-682
+test("until the host's part is open, the app says it is loading and offers no import @pipeline", async ({
+  page,
+}) => {
+  // The engine arrives when the test lets it.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/*.wasm", async (route) => {
+    await released;
+    await route.continue();
+  });
+  const app = await openHost(page);
+  const loading = app.getByTestId("host-part-loading");
+  await expect(loading).toHaveText("Loading geometry…");
+  await tell(page, { kofem: "open", name: "Finger", step: TUBE });
+  await expect(loading).toBeVisible();
+  await expect(app.getByTestId("panel-title")).toBeHidden();
+  await expect(app.getByRole("button", { name: "Fit View" })).toBeHidden();
+
+  release();
+  await expect(app.getByTestId("panel-title")).toHaveText("New mesh");
+  await expect(loading).toHaveCount(0);
+});
+
+test("a host's part that cannot be read ends the loading, and says why @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, { kofem: "open", name: "Finger", step: "no STEP file" });
+  await expect(app.getByTestId("panel-title")).toHaveText("Add geometry");
+  await expect(app.getByTestId("step-error")).toBeVisible();
+  await expect(app.getByTestId("host-part-loading")).toHaveCount(0);
+});
+
+test("on a phone too, why a host's part cannot be read is in view @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page, "en", 390);
+  await expect(app.getByTestId("host-part-loading")).toBeVisible();
+  await tell(page, { kofem: "open", name: "Finger", step: "no STEP file" });
+  await expect(app.getByTestId("step-error")).toBeVisible();
+});
+
+test("a host's analysis that cannot be read ends the loading, and says why", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    analysis: "no analysis",
+  });
+  await expect(app.getByRole("dialog")).toBeVisible();
+  await expect(app.getByTestId("host-part-loading")).toHaveCount(0);
 });
 
 test("the part starts with the host's material, and keeps the one it was saved with @pipeline", async ({
@@ -234,7 +294,9 @@ test("a joint without a round face is named, and no load is put on @pipeline", a
 
 test("KoFEM speaks the host's language", async ({ page }) => {
   const app = await openHost(page, "de");
-  await expect(app.getByRole("button", { name: "Einpassen" })).toBeVisible();
+  await expect(app.getByTestId("host-part-loading")).toHaveText(
+    "Geometrie wird geladen…",
+  );
 });
 
 test("a bolt the host left out holds its holes as a rigid coupling @pipeline", async ({

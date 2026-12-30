@@ -1,0 +1,6 @@
+.overlay {
+  visibility: visible;
+  position: absolute;
+  inset: 0;
+  justify-content: center;
+}

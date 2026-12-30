@@ -16,7 +16,12 @@ import { TermsDialog } from "./components/TermsDialog";
 import { LoadFailedDialog } from "./components/LoadFailedDialog";
 import { UpdatePrompt } from "./components/update/UpdatePrompt";
 import { useModelStore } from "./store/modelStore";
-import { SMALL_SCREEN_QUERY, showStartScreen } from "./store/viewSlice";
+import { HostPartLoading } from "./components/embed/HostPartLoading";
+import {
+  SMALL_SCREEN_QUERY,
+  awaitsHostPart,
+  showStartScreen,
+} from "./store/viewSlice";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { isExampleId, openExample, refuseExampleId } from "./lib/examples";
 import { useGeometry } from "./hooks/useGeometry";
@@ -96,11 +101,13 @@ function Workspace() {
   // room for the tree column; the properties drawer carries it instead.
   const small = useMediaQuery(SMALL_SCREEN_QUERY);
   const onStartScreen = useModelStore(showStartScreen);
+  const awaiting = useModelStore(awaitsHostPart);
   return (
     <div className={styles.layout}>
       {/* A host has a bar of its own, with Save on it. */}
       {!EMBEDDED && <TopBar />}
-      <div className={styles.main}>
+      <div className={`${styles.main} ${awaiting ? styles.awaiting : ""}`}>
+        {awaiting && <HostPartLoading />}
         {!small && !onStartScreen && (
           <div className={styles.treeColumn}>
             <ModelTree />
