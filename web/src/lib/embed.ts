@@ -113,7 +113,6 @@ export function connectHost(
       }
     } catch (err) {
       showLoadFailure(err);
-      // Nothing was opened, so nothing is on its way.
       if (hostOrigin === null) endHostPart();
     }
   };

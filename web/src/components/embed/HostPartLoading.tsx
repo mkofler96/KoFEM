@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { LoadingStatus } from "../LoadingStatus";
 import { useT } from "../../i18n/useLocale";
 import { viewportMessages } from "../../i18n/messages/viewport";
 import styles from "./HostPartLoading.module.css";
@@ -10,9 +11,10 @@ import styles from "./HostPartLoading.module.css";
 export function HostPartLoading() {
   const text = useT(viewportMessages);
   return (
-    <p className={styles.loading} role="status" data-testid="host-part-loading">
-      <span className={styles.spinner} aria-hidden="true" />
-      {text.loadingGeometry}
-    </p>
+    <LoadingStatus
+      text={text.loadingGeometry}
+      className={styles.overlay}
+      testId="host-part-loading"
+    />
   );
 }
