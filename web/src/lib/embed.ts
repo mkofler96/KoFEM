@@ -55,6 +55,7 @@ async function meshPart(): Promise<void> {
 export function connectHost(
   importCadFile: (file: File) => Promise<boolean>,
 ): () => void {
+  const { endHostPart } = useModelStore.getState();
   let stopFollowing: (() => void) | null = null;
   let disconnected = false;
 
@@ -98,7 +99,7 @@ export function connectHost(
         if (hostOrigin !== null)
           throw new Error("this frame already holds a part");
         hostOrigin = event.origin;
-        open(message).catch(showLoadFailure);
+        open(message).catch(showLoadFailure).finally(endHostPart);
       } else if (event.origin !== hostOrigin) {
         return;
       } else if (message.kofem === "save") {
@@ -109,6 +110,8 @@ export function connectHost(
       }
     } catch (err) {
       showLoadFailure(err);
+      // Nothing was opened, so nothing is on its way.
+      if (hostOrigin === null) endHostPart();
     }
   };
   window.addEventListener("message", listen);

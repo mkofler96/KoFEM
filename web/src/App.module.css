@@ -20,6 +20,12 @@
   position: relative;
 }
 
+/* Hidden, not left out: the part is fitted to the viewport's size, which the
+   panels must not change when they appear. */
+.awaiting {
+  visibility: hidden;
+}
+
 .viewport {
   flex: 1;
   min-width: 0;

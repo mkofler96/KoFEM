@@ -59,6 +59,14 @@ export const viewportMessages = defineMessages({
     es: "Ajustar vista",
     pt: "Ajustar vista",
   },
+  loadingGeometry: {
+    en: "Loading geometry…",
+    de: "Geometrie wird geladen…",
+    fr: "Chargement de la géométrie…",
+    it: "Caricamento della geometria…",
+    es: "Cargando la geometría…",
+    pt: "Carregando a geometria…",
+  },
   tutorial: {
     en: "Tutorial",
     de: "Tutorial",

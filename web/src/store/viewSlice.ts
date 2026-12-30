@@ -318,6 +318,8 @@ export interface ViewSlice {
   // The start screen (KOF-529) stands in for the panel until the user picks a
   // start or a tree entry; a model of any kind ends it (showStartScreen).
   startScreen: boolean;
+  // The host's part is still to come, or being opened (awaitsHostPart).
+  hostPartPending: boolean;
   // A start still downloading (the tutorial), which every start waits for.
   startOpening: string | null;
 
@@ -357,6 +359,7 @@ export interface ViewSlice {
   setSidebarWidth(v: number): void;
   selectTreeNode(selection: TreeSelection): void;
   setStartOpening(key: string | null): void;
+  endHostPart(): void;
   setHighlightBodyId(id: number | null): void;
   setHighlightInterfaceId(id: number | null): void;
   setHighlightTreeItem(item: HighlightTreeItem | null): void;
@@ -376,6 +379,14 @@ export function showStartScreen(s: {
   return s.startScreen && !s.hasStarted;
 }
 
+// A model on screen ends it; endHostPart ends it for a part that failed.
+export function awaitsHostPart(s: {
+  hostPartPending: boolean;
+  hasStarted: boolean;
+}): boolean {
+  return s.hostPartPending && !s.hasStarted;
+}
+
 export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   viewRepr: "surface",
   meshRepr: "surface",
@@ -391,6 +402,7 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   treeSelection: addSelection("geometry"),
   // A host hands over the part itself.
   startScreen: !EMBEDDED,
+  hostPartPending: EMBEDDED,
   startOpening: null,
   highlightBodyId: null,
   hiddenBodyIds: [],
@@ -467,6 +479,10 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   setStartOpening: (key) =>
     set((s) => {
       s.startOpening = key;
+    }),
+  endHostPart: () =>
+    set((s) => {
+      s.hostPartPending = false;
     }),
   setHighlightBodyId: (id) =>
     set((s) => {
