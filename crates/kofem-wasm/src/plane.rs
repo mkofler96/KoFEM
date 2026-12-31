@@ -99,6 +99,8 @@ pub struct PlaneModel {
     mesh: PlaneMesh,
     stiffness: Stiffness,
     case: PlaneLoadCase,
+    /// The cases closed so far with their weights ([`PlaneModel::close_load_case`]).
+    closed: Vec<(f64, PlaneLoadCase)>,
 }
 
 #[wasm_bindgen]
@@ -174,6 +176,7 @@ impl PlaneModel {
             mesh,
             stiffness: Stiffness::new(),
             case: PlaneLoadCase::default(),
+            closed: Vec::new(),
         })
     }
 
@@ -181,8 +184,29 @@ impl PlaneModel {
         &self.mesh
     }
 
-    pub(crate) fn load_case(&self) -> &PlaneLoadCase {
-        &self.case
+    /// The closed load cases, or the one load case of a model that closed
+    /// none.
+    pub(crate) fn load_cases(&self) -> Result<Vec<(f64, PlaneLoadCase)>, JsError> {
+        if self.closed.is_empty() {
+            return Ok(vec![(1.0, self.case.clone())]);
+        }
+        if !self.case.loads.is_empty() {
+            return Err(invalid(format!(
+                "{} loads were added after the last load case was closed",
+                self.case.loads.len()
+            )));
+        }
+        Ok(self.closed.clone())
+    }
+
+    /// Close the current load case: the loads added since the last call,
+    /// with `weight` (> 0) in the mean compliance an optimization minimizes.
+    /// The loads added next start another case on the same supports. A solve
+    /// takes a model that closed none.
+    #[wasm_bindgen(js_name = closeLoadCase)]
+    pub fn close_load_case(&mut self, weight: f64) {
+        self.closed.push((weight, self.case.clone()));
+        self.case.loads.clear();
     }
 
     /// Two DOFs per node: ux, uy in the plane's frame.

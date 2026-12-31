@@ -350,6 +350,7 @@ impl MixedModel {
             mut prepared,
             reduction,
             preconditioner: applied,
+            ..
         } = prepared.map_err(|error| to_js(&error))?;
         let run = PcgRun::start(
             prepared.system.as_mut(),

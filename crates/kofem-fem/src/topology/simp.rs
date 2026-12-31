@@ -24,6 +24,7 @@ use crate::mesh::{ElementOrder, ElementShape, TetMesh};
 use crate::piece::element_stiffness;
 use crate::sparse::CsrMatrix;
 
+use super::load_cases::{only_case, LoadCases};
 use super::stress::StressOperators;
 use super::topology_error;
 
@@ -129,7 +130,7 @@ pub struct SimpModel {
     pattern: CsrMatrix,
     supports: Dirichlet,
     constrained: Vec<bool>,
-    forces: Vec<f64>,
+    load_cases: LoadCases,
     solver: SimpSolver,
     /// Element scale factors of the system in `system`.
     scale: Vec<f64>,
@@ -140,20 +141,20 @@ pub struct SimpModel {
 
 impl SimpModel {
     /// Prepare `mesh` (linear tetrahedra and hexahedra) with the DOFs
-    /// `fixed_dofs` (3·node + component) held at zero and the nodal `forces`.
-    /// Vertices no element uses are held at zero too.
+    /// `fixed_dofs` (3·node + component) held at zero and the nodal forces of
+    /// one or more load cases. Vertices no element uses are held at zero too.
     ///
     /// The compliance objective and its self-adjoint sensitivity hold only for
     /// homogeneous supports and a design-independent load, so a prescribed
     /// displacement cannot be expressed here.
     ///
     /// # Errors
-    /// A quadratic mesh, no support, no load, malformed forces or supports, or
+    /// A quadratic mesh, no support, a case without a load, malformed forces or supports, or
     /// a load or support on a vertex no element uses.
     pub fn new(
         mesh: TetMesh,
         fixed_dofs: &[u32],
-        mut forces: Vec<f64>,
+        load_cases: impl Into<LoadCases>,
         solver: SimpSolver,
     ) -> Result<Self, FemError> {
         if mesh.order() != ElementOrder::Linear {
@@ -168,18 +169,8 @@ impl SimpModel {
             ));
         }
         let dof_count = mesh.dof_count();
-        if forces.len() != dof_count {
-            return Err(FemError::ForceLength {
-                len: forces.len(),
-                count: dof_count,
-            });
-        }
-        if let Some(&value) = forces.iter().find(|value| !value.is_finite()) {
-            return Err(FemError::NonFinite {
-                what: "a force component",
-                value,
-            });
-        }
+        let load_cases = load_cases.into();
+        load_cases.check_forces(dof_count, "a force component")?;
         if fixed_dofs.is_empty() {
             return Err(topology_error(
                 "topology optimization needs at least one fixed support — the model has no \
@@ -194,10 +185,11 @@ impl SimpModel {
             }
         }
         for vertex in (0..mesh.vertex_count()).filter(|&vertex| !mesh.is_used(vertex)) {
-            if forces[3 * vertex..3 * vertex + 3]
-                .iter()
-                .any(|&force| force != 0.0)
-            {
+            if load_cases.forces().iter().any(|forces| {
+                forces[3 * vertex..3 * vertex + 3]
+                    .iter()
+                    .any(|&force| force != 0.0)
+            }) {
                 return Err(FemError::LoadOnUnusedVertex { vertex });
             }
             dofs.extend((0..3).map(|component| index_as_u32(3 * vertex + component)));
@@ -207,18 +199,7 @@ impl SimpModel {
         let constrained: Vec<bool> = (0..dof_count)
             .map(|dof| supports.value(dof).is_some())
             .collect();
-        // A load on a held DOF goes to the support, not into the structure.
-        for (force, &held) in forces.iter_mut().zip(&constrained) {
-            if held {
-                *force = 0.0;
-            }
-        }
-        if forces.iter().all(|&force| force == 0.0) {
-            return Err(topology_error(
-                "topology optimization needs an applied load — the assembled load vector is \
-                 zero, so the compliance objective is trivial",
-            ));
-        }
+        let load_cases = load_cases.onto_free_dofs(|dof| constrained[dof])?;
 
         let neighbours = node_neighbours(&mesh);
         let pattern = CsrMatrix::from_node_pattern(&neighbours);
@@ -240,7 +221,7 @@ impl SimpModel {
             pattern,
             supports,
             constrained,
-            forces,
+            load_cases,
             solver,
             scale: Vec::new(),
             system: None,
@@ -277,7 +258,7 @@ impl SimpModel {
             self.mesh.node_count(),
             3,
             |dof| self.constrained[dof],
-            &self.forces,
+            self.load_cases.forces(),
         )
     }
 
@@ -421,42 +402,76 @@ impl SimpModel {
         Ok(())
     }
 
-    /// [`SimpModel::evaluate_compliance`] of a design unrelated to the run's,
+    /// See [`DesignModel::load_case_weights`].
+    #[must_use]
+    pub fn load_case_weights(&self) -> &[f64] {
+        self.load_cases.weights()
+    }
+
+    /// [`SimpModel::evaluate_load_cases`] of a design unrelated to the run's,
     /// such as the full part (KOF-629): with a preconditioner of its own, and
     /// the run's hierarchy kept for its next design. A hierarchy reused
     /// across a jump in stiffness contrast does not converge.
     ///
     /// # Errors
     /// As [`SimpModel::solve`].
-    pub fn evaluate_compliance_alone(
+    pub fn evaluate_load_cases_alone(
         &mut self,
         rho: &[f64],
         penalty: f64,
         emin_rel: f64,
-    ) -> Result<ComplianceEvaluation, FemError> {
+    ) -> Result<Vec<ComplianceEvaluation>, FemError> {
         let system = self.system.take();
         let scale = std::mem::take(&mut self.scale);
-        let evaluation = self.evaluate_compliance(rho, penalty, emin_rel);
+        let evaluation = self.evaluate_load_cases(rho, penalty, emin_rel);
         self.system = system;
         self.scale = scale;
         evaluation
     }
 
-    /// Solve K(ρ)·u = f and return the compliance and its element
-    /// sensitivities (see [`ComplianceEvaluation`]).
+    /// Solve K(ρ)·u = f for every load case, on one system, and return each
+    /// one's compliance and element sensitivities (see
+    /// [`ComplianceEvaluation`]).
     ///
     /// # Errors
     /// As [`SimpModel::solve`].
+    pub fn evaluate_load_cases(
+        &mut self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+    ) -> Result<Vec<ComplianceEvaluation>, FemError> {
+        (0..self.load_cases.forces().len())
+            .map(|case| {
+                let forces = self.load_cases.forces()[case].clone();
+                let (displacements, cg_iterations) = self.solve(&forces, rho, penalty, emin_rel)?;
+                Ok(self.evaluation(rho, penalty, emin_rel, displacements, cg_iterations))
+            })
+            .collect()
+    }
+
+    /// [`SimpModel::evaluate_load_cases`] of a model with one load case.
+    ///
+    /// # Errors
+    /// As [`SimpModel::solve`], or a model with several load cases.
     pub fn evaluate_compliance(
         &mut self,
         rho: &[f64],
         penalty: f64,
         emin_rel: f64,
     ) -> Result<ComplianceEvaluation, FemError> {
-        let forces = std::mem::take(&mut self.forces);
-        let solved = self.solve(&forces, rho, penalty, emin_rel);
-        self.forces = forces;
-        let (displacements, cg_iterations) = solved?;
+        only_case(self.evaluate_load_cases(rho, penalty, emin_rel)?)
+    }
+
+    /// The compliance and sensitivities of the solution `displacements`.
+    fn evaluation(
+        &self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+        displacements: Vec<f64>,
+        cg_iterations: usize,
+    ) -> ComplianceEvaluation {
         let count = self.element_count();
         let mut compliance = 0.0;
         let mut dcompliance = Vec::with_capacity(count);
@@ -467,13 +482,13 @@ impl SimpModel {
             compliance += simp_scale(density, penalty, emin_rel) * energy;
             dcompliance.push(-simp_scale_deriv(density, penalty, emin_rel) * energy);
         }
-        Ok(ComplianceEvaluation {
+        ComplianceEvaluation {
             compliance,
             dcompliance,
             strain_energy,
             displacements,
             cg_iterations,
-        })
+        }
     }
 }
 

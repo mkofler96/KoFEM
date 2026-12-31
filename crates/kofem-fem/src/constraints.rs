@@ -6,7 +6,7 @@ use crate::error::FemError;
 use crate::sparse::CsrMatrix;
 
 /// Prescribed values for a set of DOFs (DOF 3·node + component).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Dirichlet {
     value_of_dof: Vec<Option<f64>>,
 }

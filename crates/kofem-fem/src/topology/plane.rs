@@ -24,6 +24,7 @@ use crate::plane::mesh::PlaneMesh;
 use crate::plane::solve::{assemble_plane_elements, PLANE_NODE_DOFS};
 use crate::static_solve::prepare_ic_static;
 
+use super::load_cases::{only_case, LoadCases};
 use super::optimize::DesignModel;
 use super::simp::{simp_scale, simp_scale_deriv, ComplianceEvaluation, SimpModel};
 use super::topology_error;
@@ -48,7 +49,7 @@ fn cg_budget(dofs: usize) -> usize {
 pub struct PlaneSimpModel {
     mesh: PlaneMesh,
     constraints: Dirichlet,
-    forces: Vec<f64>,
+    load_cases: LoadCases,
     /// k0 of every triangle over its nodes' (ux, uy), row-major.
     stiffness: Vec<Vec<f64>>,
     volumes: Vec<f64>,
@@ -57,8 +58,21 @@ pub struct PlaneSimpModel {
 }
 
 impl PlaneSimpModel {
-    /// Prepare the design domain of `mesh` under `case`, solved with IC(0)
-    /// CG to ‖f − K·u‖/‖f‖ ≤ `relative_tolerance`.
+    /// [`PlaneSimpModel::with_load_cases`] under the one load case `case`.
+    ///
+    /// # Errors
+    /// As [`PlaneSimpModel::with_load_cases`].
+    pub fn new(
+        mesh: PlaneMesh,
+        case: &PlaneLoadCase,
+        relative_tolerance: f64,
+    ) -> Result<Self, FemError> {
+        Self::with_load_cases(mesh, &[(1.0, case.clone())], relative_tolerance)
+    }
+
+    /// Prepare the design domain of `mesh` under `cases`, each with its
+    /// weight and all on the same supports, solved with IC(0) CG to
+    /// ‖f − K·u‖/‖f‖ ≤ `relative_tolerance`.
     ///
     /// The compliance objective and its self-adjoint sensitivity hold only
     /// for homogeneous supports and a design-independent load, so a
@@ -66,10 +80,11 @@ impl PlaneSimpModel {
     ///
     /// # Errors
     /// A load case the plane solve refuses, a prescribed (non-zero)
-    /// displacement, no load, or a tolerance that is not finite and positive.
-    pub fn new(
+    /// displacement, cases on different supports, a case without a load, a
+    /// weight or a tolerance that is not finite and positive.
+    pub fn with_load_cases(
         mesh: PlaneMesh,
-        case: &PlaneLoadCase,
+        cases: &[(f64, PlaneLoadCase)],
         relative_tolerance: f64,
     ) -> Result<Self, FemError> {
         if !(relative_tolerance.is_finite() && relative_tolerance > 0.0) {
@@ -77,29 +92,32 @@ impl PlaneSimpModel {
                 "the CG tolerance must be finite and positive",
             ));
         }
-        let applied = case.apply(&mesh)?;
-        if applied
-            .constraints
-            .prescribed()
-            .any(|(_, value)| value != 0.0)
-        {
+        let mut supports: Option<Dirichlet> = None;
+        let mut weighted = Vec::with_capacity(cases.len());
+        for (weight, case) in cases {
+            let applied = case.apply(&mesh)?;
+            if supports
+                .as_ref()
+                .is_some_and(|first| *first != applied.constraints)
+            {
+                return Err(topology_error(
+                    "every load case of an optimization needs the same supports",
+                ));
+            }
+            supports.get_or_insert(applied.constraints);
+            weighted.push((*weight, applied.forces));
+        }
+        let load_cases = LoadCases::new(weighted)?;
+        let constraints = supports
+            .unwrap_or_else(|| unreachable!("LoadCases::new refuses an empty list of cases"));
+        if constraints.prescribed().any(|(_, value)| value != 0.0) {
             return Err(topology_error(
                 "topology optimization does not support prescribed (non-zero) displacements \
                  — the minimum-compliance objective assumes homogeneous supports (u = 0). Use \
                  fixed supports plus applied loads instead.",
             ));
         }
-        if applied
-            .forces
-            .iter()
-            .enumerate()
-            .all(|(dof, &force)| force == 0.0 || applied.constraints.value(dof).is_some())
-        {
-            return Err(topology_error(
-                "topology optimization needs an applied load — the assembled load vector is \
-                 zero, so the compliance objective is trivial",
-            ));
-        }
+        let load_cases = load_cases.onto_free_dofs(|dof| constraints.value(dof).is_some())?;
         let points = mesh.global_coordinates();
         let (stiffness, (volumes, centroids)) = (0..mesh.triangle_count())
             .map(|triangle| {
@@ -116,9 +134,9 @@ impl PlaneSimpModel {
             })
             .unzip();
         Ok(Self {
-            constraints: applied.constraints,
-            forces: applied.forces,
             mesh,
+            constraints,
+            load_cases,
             stiffness,
             volumes,
             centroids,
@@ -149,18 +167,33 @@ impl PlaneSimpModel {
         PLANE_NODE_DOFS * self.mesh.node_count()
     }
 
-    /// Solve K(ρ)·u = f and return the compliance and its element
-    /// sensitivities (see [`ComplianceEvaluation`]); the displacements are
-    /// the x, y, z translations per node.
+    /// [`PlaneSimpModel::evaluate_load_cases`] of a model with one load case.
     ///
     /// # Errors
-    /// A density field that does not fit the model, or a failed solve.
+    /// As [`PlaneSimpModel::evaluate_load_cases`], or a model with several
+    /// load cases.
     pub fn evaluate_compliance(
         &mut self,
         rho: &[f64],
         penalty: f64,
         emin_rel: f64,
     ) -> Result<ComplianceEvaluation, FemError> {
+        only_case(self.evaluate_load_cases(rho, penalty, emin_rel)?)
+    }
+
+    /// Solve K(ρ)·u = f for every load case, on one assembly and
+    /// preconditioner, and return each one's compliance and element
+    /// sensitivities (see [`ComplianceEvaluation`]); the displacements are
+    /// the x, y, z translations per node.
+    ///
+    /// # Errors
+    /// A density field that does not fit the model, or a failed solve.
+    pub fn evaluate_load_cases(
+        &mut self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+    ) -> Result<Vec<ComplianceEvaluation>, FemError> {
         let count = self.element_count();
         if rho.len() != count {
             return Err(topology_error(format!(
@@ -183,7 +216,7 @@ impl PlaneSimpModel {
         });
         let mut prepared = prepare_ic_static(
             matrix,
-            &self.forces,
+            &self.load_cases.forces()[0],
             &self.constraints,
             self.mesh.unused_vertex_count(),
         )
@@ -193,8 +226,30 @@ impl PlaneSimpModel {
             max_iterations: cg_budget(self.dof_count()),
             stopping: StoppingRule::ResidualNorm,
         };
-        let (dofs, outcome) = solve_pcg_with(prepared.system.as_mut(), &prepared.rhs, settings)?;
+        // The cases hold no force on a held DOF, and the supports hold at
+        // zero, so each case's forces are its right-hand side.
+        self.load_cases
+            .forces()
+            .iter()
+            .map(|forces| {
+                let (dofs, outcome) = solve_pcg_with(prepared.system.as_mut(), forces, settings)?;
+                let slope = |density| simp_scale_deriv(density, penalty, emin_rel);
+                self.evaluation(rho, &scale, slope, &dofs, outcome.iterations)
+            })
+            .collect()
+    }
 
+    /// The compliance and sensitivities of the solution `dofs` (2 per node)
+    /// at the element scales `scale` with the derivative `slope`.
+    fn evaluation(
+        &self,
+        rho: &[f64],
+        scale: &[f64],
+        slope: impl Fn(f64) -> f64,
+        dofs: &[f64],
+        cg_iterations: usize,
+    ) -> Result<ComplianceEvaluation, FemError> {
+        let count = self.element_count();
         let mut compliance = 0.0;
         let mut dcompliance = Vec::with_capacity(count);
         let mut strain_energy = Vec::with_capacity(count);
@@ -224,14 +279,14 @@ impl PlaneSimpModel {
                 .sum();
             strain_energy.push(energy);
             compliance += scale[triangle] * energy;
-            dcompliance.push(-simp_scale_deriv(density, penalty, emin_rel) * energy);
+            dcompliance.push(-slope(density) * energy);
         }
         Ok(ComplianceEvaluation {
             compliance,
             dcompliance,
             strain_energy,
-            displacements: self.mesh.translations(&dofs)?,
-            cg_iterations: outcome.iterations,
+            displacements: self.mesh.translations(dofs)?,
+            cg_iterations,
         })
     }
 }
@@ -277,7 +332,7 @@ impl DesignModel for PlaneSimpModel {
             self.mesh.node_count(),
             PLANE_NODE_DOFS,
             |dof| self.constraints.value(dof).is_some(),
-            &self.forces,
+            self.load_cases.forces(),
         )
     }
 
@@ -295,13 +350,17 @@ impl DesignModel for PlaneSimpModel {
         Ok(mean_area.sqrt())
     }
 
-    fn evaluate_compliance(
+    fn load_case_weights(&self) -> &[f64] {
+        self.load_cases.weights()
+    }
+
+    fn evaluate_load_cases(
         &mut self,
         rho: &[f64],
         penalty: f64,
         emin_rel: f64,
-    ) -> Result<ComplianceEvaluation, FemError> {
-        Self::evaluate_compliance(self, rho, penalty, emin_rel)
+    ) -> Result<Vec<ComplianceEvaluation>, FemError> {
+        Self::evaluate_load_cases(self, rho, penalty, emin_rel)
     }
 
     fn stress_model(&mut self) -> Option<&mut SimpModel> {

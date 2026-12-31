@@ -23,9 +23,11 @@ use crate::element::tet4_stiffness;
 use crate::error::FemError;
 use crate::mesh::{signed_volume, ElementOrder, TetMesh};
 use crate::shell::assembly::{shell_node_neighbours, SHELL_NODE_DOFS};
-use crate::shell::{prepare_shell_static, ShellMesh};
+use crate::shell::{shell_constraints, ShellMesh};
 use crate::sparse::CsrMatrix;
+use crate::static_solve::prepare_ic_static;
 
+use super::load_cases::{only_case, LoadCases};
 use super::optimize::DesignModel;
 use super::simp::{
     mean_point, push_positions, simp_scale, simp_scale_deriv, ComplianceEvaluation, SimpModel,
@@ -82,7 +84,7 @@ pub struct MixedSimpModel {
     shell: Option<(ShellMesh, Domain)>,
     couplings: Vec<Coupling>,
     fixed_dofs: Vec<u32>,
-    forces: Vec<f64>,
+    load_cases: LoadCases,
     node_count: usize,
     tet_count: usize,
     /// k0 of every element over its DOFs (row-major), concatenated.
@@ -100,7 +102,7 @@ impl MixedSimpModel {
     /// Prepare the design domain: the linear tets of `solid` and the facets
     /// of `shell` over one node pool, joined by `couplings`, with the DOFs
     /// `fixed_dofs` (6·node + component) held at zero and the nodal forces
-    /// and moments `forces` (6 per node). A model with couplings needs a
+    /// and moments (6 per node) of one or more load cases. A model with couplings needs a
     /// solid domain: the coupled solve assembles one.
     ///
     /// The compliance objective and its self-adjoint sensitivity hold only for
@@ -109,14 +111,14 @@ impl MixedSimpModel {
     ///
     /// # Errors
     /// No elements, couplings without tets, a quadratic or hexahedral solid
-    /// domain, no support, no load, malformed forces, or meshes over
+    /// domain, no support, a case without a load, malformed forces, or meshes over
     /// different node pools.
     pub fn new(
         solid: Option<TetMesh>,
         shell: Option<ShellMesh>,
         couplings: Vec<Coupling>,
         fixed_dofs: &[u32],
-        forces: Vec<f64>,
+        load_cases: impl Into<LoadCases>,
         solver: MixedSolver,
     ) -> Result<Self, FemError> {
         if !(solver.relative_tolerance.is_finite() && solver.relative_tolerance > 0.0) {
@@ -125,14 +127,14 @@ impl MixedSimpModel {
             ));
         }
         let node_count = check_domain(solid.as_ref(), shell.as_ref(), &couplings)?;
-        check_load_case(node_count, fixed_dofs, &forces)?;
+        let load_cases = check_load_cases(node_count, fixed_dofs, load_cases.into())?;
 
         let mut model = Self {
             solid: None,
             shell: None,
             couplings,
             fixed_dofs: fixed_dofs.to_vec(),
-            forces,
+            load_cases,
             node_count,
             tet_count: 0,
             stiffness: Vec::new(),
@@ -287,9 +289,10 @@ impl MixedSimpModel {
         matrix
     }
 
-    /// Solve K(ρ)·u = f with u = 0 on the supports; returns all six DOFs per
-    /// node and the CG iterations.
-    fn solve(&self, scale: &[f64]) -> Result<(Vec<f64>, usize), FemError> {
+    /// Solve K(ρ)·u = f with u = 0 on the supports for every load case, on one
+    /// assembly and preconditioner; returns all six DOFs per node and the CG
+    /// iterations of each.
+    fn solve(&self, scale: &[f64]) -> Result<Vec<(Vec<f64>, usize)>, FemError> {
         let settings = CgSettings {
             relative_tolerance: self.solver.relative_tolerance,
             max_iterations: cg_budget(self.dof_count()),
@@ -297,6 +300,7 @@ impl MixedSimpModel {
         };
         let zeros = vec![0.0; self.fixed_dofs.len()];
         let count = self.element_count();
+        let cases = self.load_cases.forces();
         let shell = self
             .shell
             .as_ref()
@@ -315,41 +319,73 @@ impl MixedSimpModel {
                 &self.couplings,
                 &self.fixed_dofs,
                 &zeros,
-                &self.forces,
+                &cases[0],
                 self.solver.preconditioner,
             )?;
-            let (reduced, outcome) = solve_pcg_with(
-                prepared.prepared.system.as_mut(),
-                &prepared.prepared.rhs,
-                settings,
-            )?;
-            Ok((prepared.reduction.expand(&reduced), outcome.iterations))
+            cases
+                .iter()
+                .map(|forces| {
+                    let rhs = prepared.further_load(forces)?;
+                    let (reduced, outcome) =
+                        solve_pcg_with(prepared.prepared.system.as_mut(), &rhs, settings)?;
+                    Ok((prepared.reduction.expand(&reduced), outcome.iterations))
+                })
+                .collect()
         } else {
             let (mesh, stiffness) =
                 shell.ok_or_else(|| topology_error("the design domain has no elements"))?;
-            let mut prepared =
-                prepare_shell_static(mesh, stiffness, &self.fixed_dofs, &zeros, &self.forces)?;
-            let (dofs, outcome) = solve_pcg_with(
-                prepared.prepared.system.as_mut(),
-                &prepared.prepared.rhs,
-                settings,
-            )?;
-            Ok((dofs, outcome.iterations))
+            // Every case is checked; the supports are the same in each.
+            let constraints = cases
+                .iter()
+                .map(|forces| shell_constraints(mesh, &self.fixed_dofs, &zeros, forces))
+                .collect::<Result<Vec<_>, _>>()?
+                .swap_remove(0);
+            let mut prepared = prepare_ic_static(
+                stiffness,
+                &cases[0],
+                &constraints,
+                mesh.unused_vertex_count(),
+            )
+            .prepared;
+            // The cases hold no force on a held DOF, and the supports hold
+            // at zero, so each case's forces are its right-hand side.
+            cases
+                .iter()
+                .map(|forces| {
+                    let (dofs, outcome) =
+                        solve_pcg_with(prepared.system.as_mut(), forces, settings)?;
+                    Ok((dofs, outcome.iterations))
+                })
+                .collect()
         }
     }
 
-    /// Solve K(ρ)·u = f and return the compliance and its element
-    /// sensitivities (see [`ComplianceEvaluation`]); the displacements are
-    /// the three translations per node.
+    /// [`MixedSimpModel::evaluate_load_cases`] of a model with one load case.
     ///
     /// # Errors
-    /// A density field that does not fit the model, or a failed solve.
+    /// As [`MixedSimpModel::evaluate_load_cases`], or a model with several
+    /// load cases.
     pub fn evaluate_compliance(
         &mut self,
         rho: &[f64],
         penalty: f64,
         emin_rel: f64,
     ) -> Result<ComplianceEvaluation, FemError> {
+        only_case(self.evaluate_load_cases(rho, penalty, emin_rel)?)
+    }
+
+    /// Solve K(ρ)·u = f for every load case and return each one's compliance
+    /// and element sensitivities (see [`ComplianceEvaluation`]); the
+    /// displacements are the three translations per node.
+    ///
+    /// # Errors
+    /// A density field that does not fit the model, or a failed solve.
+    pub fn evaluate_load_cases(
+        &mut self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+    ) -> Result<Vec<ComplianceEvaluation>, FemError> {
         let count = self.element_count();
         if rho.len() != count {
             return Err(topology_error(format!(
@@ -367,7 +403,27 @@ impl MixedSimpModel {
             .iter()
             .map(|&density| simp_scale(density, penalty, emin_rel))
             .collect();
-        let (dofs, cg_iterations) = self.solve(&scale)?;
+        Ok(self
+            .solve(&scale)?
+            .into_iter()
+            .map(|(dofs, cg_iterations)| {
+                let slope = |density| simp_scale_deriv(density, penalty, emin_rel);
+                self.evaluation(rho, &scale, slope, &dofs, cg_iterations)
+            })
+            .collect())
+    }
+
+    /// The compliance and sensitivities of the solution `dofs` (6 per node)
+    /// at the element scales `scale` with the derivative `slope`.
+    fn evaluation(
+        &self,
+        rho: &[f64],
+        scale: &[f64],
+        slope: impl Fn(f64) -> f64,
+        dofs: &[f64],
+        cg_iterations: usize,
+    ) -> ComplianceEvaluation {
+        let count = self.element_count();
         let mut compliance = 0.0;
         let mut dcompliance = Vec::with_capacity(count);
         let mut strain_energy = Vec::with_capacity(count);
@@ -390,7 +446,7 @@ impl MixedSimpModel {
                 .sum();
             strain_energy.push(energy);
             compliance += scale[element] * energy;
-            dcompliance.push(-simp_scale_deriv(density, penalty, emin_rel) * energy);
+            dcompliance.push(-slope(density) * energy);
         }
         let displacements = dofs
             .as_chunks::<DOFS_PER_NODE>()
@@ -398,13 +454,13 @@ impl MixedSimpModel {
             .iter()
             .flat_map(|node| [node[0], node[1], node[2]])
             .collect();
-        Ok(ComplianceEvaluation {
+        ComplianceEvaluation {
             compliance,
             dcompliance,
             strain_energy,
             displacements,
             cg_iterations,
-        })
+        }
     }
 }
 
@@ -452,7 +508,7 @@ impl DesignModel for MixedSimpModel {
             self.node_count,
             DOFS_PER_NODE,
             |dof| held[dof],
-            &self.forces,
+            self.load_cases.forces(),
         )
     }
 
@@ -467,13 +523,17 @@ impl DesignModel for MixedSimpModel {
             .collect()
     }
 
-    fn evaluate_compliance(
+    fn load_case_weights(&self) -> &[f64] {
+        self.load_cases.weights()
+    }
+
+    fn evaluate_load_cases(
         &mut self,
         rho: &[f64],
         penalty: f64,
         emin_rel: f64,
-    ) -> Result<ComplianceEvaluation, FemError> {
-        Self::evaluate_compliance(self, rho, penalty, emin_rel)
+    ) -> Result<Vec<ComplianceEvaluation>, FemError> {
+        Self::evaluate_load_cases(self, rho, penalty, emin_rel)
     }
 
     fn stress_model(&mut self) -> Option<&mut SimpModel> {
@@ -530,22 +590,16 @@ fn check_domain(
     Ok(node_count)
 }
 
-/// Check the supports and the load: at least one support, and a load off
-/// the supports.
-fn check_load_case(node_count: usize, fixed_dofs: &[u32], forces: &[f64]) -> Result<(), FemError> {
+/// Check the supports and the load cases: at least one support, and in every
+/// case a load off the supports. Returns the cases with the forces on held
+/// DOFs dropped.
+fn check_load_cases(
+    node_count: usize,
+    fixed_dofs: &[u32],
+    load_cases: LoadCases,
+) -> Result<LoadCases, FemError> {
     let dof_count = DOFS_PER_NODE * node_count;
-    if forces.len() != dof_count {
-        return Err(FemError::ForceLength {
-            len: forces.len(),
-            count: dof_count,
-        });
-    }
-    if let Some(&value) = forces.iter().find(|value| !value.is_finite()) {
-        return Err(FemError::NonFinite {
-            what: "a force or moment component",
-            value,
-        });
-    }
+    load_cases.check_forces(dof_count, "a force or moment component")?;
     if fixed_dofs.is_empty() {
         return Err(topology_error(
             "topology optimization needs at least one fixed support — the model has no \
@@ -559,18 +613,7 @@ fn check_load_case(node_count: usize, fixed_dofs: &[u32], forces: &[f64]) -> Res
         })?;
         *slot = true;
     }
-    if forces
-        .iter()
-        .zip(&held)
-        .all(|(&force, &held)| held || force == 0.0)
-    {
-        return Err(topology_error(
-            "topology optimization needs an applied load — the assembled load vector is \
-             zero, so the compliance objective is trivial",
-        ));
-    }
-
-    Ok(())
+    load_cases.onto_free_dofs(|dof| held[dof])
 }
 
 fn triangle_area(corners: &[[f64; 3]; 3]) -> f64 {

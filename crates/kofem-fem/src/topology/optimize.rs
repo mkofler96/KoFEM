@@ -38,13 +38,14 @@ use super::formulation::{
     constraint_count, formulate, FormulationInputs, Objective, COMPLIANCE_LIMIT_SLACK,
     STRESS_LIMIT_SLACK, VOLUME_LIMIT_SLACK,
 };
+use super::load_cases::{mean_compliance, mean_field, worst_compliance};
 use super::load_path::{load_path_joined, ElementTopology};
 use super::mma::Mma;
 use super::projection::{
     chain_projected_sensitivity, BetaContinuation, HeavisideProjection, ProjectionSettings,
 };
 use super::simp::{ComplianceEvaluation, SimpModel};
-use super::stress::StressConstraint;
+use super::stress::{StressConstraint, StressEvaluation};
 use super::topology_error;
 
 /// A design domain the SIMP loop optimizes: one density per element, a
@@ -64,7 +65,7 @@ pub trait DesignModel {
     fn element_nodes(&self, element: usize) -> impl Iterator<Item = usize> + '_;
     /// An element's corner nodes, each once: what its faces are made of.
     fn element_corners(&self, element: usize) -> Vec<usize>;
-    /// Per node: whether an applied load acts there (a non-zero force), and
+    /// Per node: whether an applied load acts there in any load case, and
     /// whether a support holds a DOF there.
     fn loaded_and_held_nodes(&self) -> (Vec<bool>, Vec<bool>);
     /// The node groups couplings tie together, each its reference node and
@@ -126,29 +127,34 @@ pub trait DesignModel {
     fn mean_element_size(&self) -> Result<f64, FemError> {
         mean_element_size(self.volumes())
     }
-    /// Solve K(ρ)·u = f and return the compliance and its sensitivities.
+    /// What each load case counts for in the weighted mean compliance; the
+    /// weights sum to 1.
+    fn load_case_weights(&self) -> &[f64];
+    /// Solve K(ρ)·u = f for every load case and return each one's compliance
+    /// and its sensitivities, in the order of
+    /// [`DesignModel::load_case_weights`].
     ///
     /// # Errors
     /// A density field that does not fit the model, or a failed solve.
-    fn evaluate_compliance(
+    fn evaluate_load_cases(
         &mut self,
         rho: &[f64],
         penalty: f64,
         emin_rel: f64,
-    ) -> Result<ComplianceEvaluation, FemError>;
-    /// [`DesignModel::evaluate_compliance`] of a design unrelated to the
+    ) -> Result<Vec<ComplianceEvaluation>, FemError>;
+    /// [`DesignModel::evaluate_load_cases`] of a design unrelated to the
     /// run's, leaving the solver state the run carries between its designs
     /// as it was. A model that carries none evaluates as usual.
     ///
     /// # Errors
-    /// As [`DesignModel::evaluate_compliance`].
-    fn evaluate_compliance_alone(
+    /// As [`DesignModel::evaluate_load_cases`].
+    fn evaluate_load_cases_alone(
         &mut self,
         rho: &[f64],
         penalty: f64,
         emin_rel: f64,
-    ) -> Result<ComplianceEvaluation, FemError> {
-        self.evaluate_compliance(rho, penalty, emin_rel)
+    ) -> Result<Vec<ComplianceEvaluation>, FemError> {
+        self.evaluate_load_cases(rho, penalty, emin_rel)
     }
     /// The all-solid model that evaluates the stress constraint, or `None`
     /// where the constraint is not supported.
@@ -199,22 +205,26 @@ impl DesignModel for SimpModel {
         Self::loaded_and_held_nodes(self)
     }
 
-    fn evaluate_compliance(
-        &mut self,
-        rho: &[f64],
-        penalty: f64,
-        emin_rel: f64,
-    ) -> Result<ComplianceEvaluation, FemError> {
-        Self::evaluate_compliance(self, rho, penalty, emin_rel)
+    fn load_case_weights(&self) -> &[f64] {
+        Self::load_case_weights(self)
     }
 
-    fn evaluate_compliance_alone(
+    fn evaluate_load_cases(
         &mut self,
         rho: &[f64],
         penalty: f64,
         emin_rel: f64,
-    ) -> Result<ComplianceEvaluation, FemError> {
-        Self::evaluate_compliance_alone(self, rho, penalty, emin_rel)
+    ) -> Result<Vec<ComplianceEvaluation>, FemError> {
+        Self::evaluate_load_cases(self, rho, penalty, emin_rel)
+    }
+
+    fn evaluate_load_cases_alone(
+        &mut self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+    ) -> Result<Vec<ComplianceEvaluation>, FemError> {
+        Self::evaluate_load_cases_alone(self, rho, penalty, emin_rel)
     }
 
     fn stress_model(&mut self) -> Option<&mut SimpModel> {
@@ -302,12 +312,14 @@ impl Default for SimpSettings {
     }
 }
 
-/// One analysed design in the history. `compliance` is c(ρ), `volume` the
+/// One analysed design in the history. `compliance` is c(ρ) — over several
+/// load cases their weighted mean in a minimum-compliance run, and the worst
+/// case in a minimum-volume run, whose limit holds in each —, `volume` the
 /// volume fraction, `max_change` max|Δρ| of the step that followed (of the
 /// analysed density ρ̄ in a projected run, else of the design variable). A
 /// stress-constrained run also records the normalized aggregate the
 /// constraint bounds (`stress`) and the true max relaxed von Mises stress
-/// (`max_stress`), both in stress units.
+/// (`max_stress`), both in stress units and of the worst load case.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HistoryEntry {
     pub iteration: usize,
@@ -342,7 +354,7 @@ pub struct StepReport {
 pub struct SimpResult {
     /// `ρ_e` per element, the design of the last history entry.
     pub density: Vec<f64>,
-    /// Its solution, 3 per node.
+    /// Its solution under the first load case, 3 per node.
     pub displacements: Vec<f64>,
     pub history: Vec<HistoryEntry>,
     pub iterations: usize,
@@ -424,8 +436,9 @@ pub struct SimpOptimizer<M: DesignModel = SimpModel> {
     /// `c_allow` of a `min_volume` run that has one.
     compliance_limit: Option<f64>,
     stress_excluded: Vec<bool>,
-    /// Adaptive normalization `c_k` (Le et al. eq. 17); unset before the first.
-    stress_norm: Option<f64>,
+    /// Adaptive normalization `c_k` (Le et al. eq. 17) of each load case;
+    /// empty before the first.
+    stress_norms: Vec<f64>,
     /// Lowest true max stress of an iterate within the volume budget.
     lowest_stress: Option<(f64, usize)>,
     /// 1/c₀, fixed at the first iteration.
@@ -662,6 +675,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
             settings.objective,
             compliance_limit.is_some(),
             settings.stress.is_some(),
+            model.load_case_weights().len(),
         )?;
         let mma = Mma::new(
             active.len(),
@@ -687,7 +701,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
             volume_cap,
             compliance_limit,
             stress_excluded,
-            stress_norm: None,
+            stress_norms: Vec::new(),
             lowest_stress: None,
             compliance_scale: None,
             history: Vec::with_capacity(settings.max_iterations),
@@ -743,8 +757,20 @@ impl<M: DesignModel> SimpOptimizer<M> {
         Ok((filtered, rho))
     }
 
-    /// The compliance of the full part: every design element solid, the
-    /// passive regions as pinned (KOF-629). A minimum-volume run starts from
+    /// The compliance of the load cases as the run judges it: the weighted
+    /// mean it minimizes, or the worst case, which its limit bounds.
+    fn judged_compliance(&self, evaluations: &[ComplianceEvaluation]) -> f64 {
+        match self.settings.objective {
+            Objective::MinCompliance => {
+                mean_compliance(self.model.load_case_weights(), evaluations)
+            }
+            Objective::MinVolume => worst_compliance(evaluations),
+        }
+    }
+
+    /// The compliance of the full part, over the load cases as the history
+    /// records it: every design element solid, the passive regions as pinned
+    /// (KOF-629). A minimum-volume run starts from
     /// it; a limit is chosen against it. It is the part itself, so it is not
     /// passed through the run's density filter or projection, which would
     /// lower the elements beside a void region.
@@ -761,10 +787,8 @@ impl<M: DesignModel> SimpOptimizer<M> {
             })
             .collect();
         let (penalty, emin) = (self.settings.penalty, self.settings.emin_rel);
-        Ok(self
-            .model
-            .evaluate_compliance_alone(&rho, penalty, emin)?
-            .compliance)
+        let evaluations = self.model.evaluate_load_cases_alone(&rho, penalty, emin)?;
+        Ok(self.judged_compliance(&evaluations))
     }
 
     /// The filter radius in use (the default when the settings name none).
@@ -837,6 +861,44 @@ impl<M: DesignModel> SimpOptimizer<M> {
         }
     }
 
+    /// The relaxed stress of every load case with its updated normalization
+    /// (Le et al. eq. 17), each case with a norm of its own.
+    fn evaluate_stresses(
+        &mut self,
+        stress: &StressConstraint,
+        evaluations: &[ComplianceEvaluation],
+    ) -> Result<Vec<(f64, StressEvaluation)>, FemError> {
+        let (penalty, emin) = (self.settings.penalty, self.settings.emin_rel);
+        let mut states = Vec::with_capacity(evaluations.len());
+        for (case, evaluation) in evaluations.iter().enumerate() {
+            let evaluated = self
+                .model
+                .stress_model()
+                .ok_or_else(|| topology_error("this model has no stress constraint"))?
+                .evaluate_stress(
+                    &self.rho,
+                    &evaluation.displacements,
+                    penalty,
+                    emin,
+                    penalty - stress.relaxation,
+                    stress,
+                    Some(&self.stress_excluded),
+                )?;
+            let ratio = if evaluated.aggregate > 0.0 {
+                (evaluated.max_relaxed / stress.limit) / evaluated.aggregate
+            } else {
+                1.0
+            };
+            let norm = match self.stress_norms.get(case) {
+                None => ratio,
+                Some(previous) => stress.alpha * ratio + (1.0 - stress.alpha) * previous,
+            };
+            states.push((norm, evaluated));
+        }
+        self.stress_norms = states.iter().map(|&(norm, _)| norm).collect();
+        Ok(states)
+    }
+
     /// Analyse the current design, record it, and take the MMA step unless
     /// the run ends here.
     ///
@@ -860,14 +922,14 @@ impl<M: DesignModel> SimpOptimizer<M> {
             (self.filtered, self.rho) = self.physical(&self.xfull)?;
         }
         let iteration = self.history.len() + 1;
-        let settings = &self.settings;
+        let settings = self.settings.clone();
         let (penalty, emin) = (settings.penalty, settings.emin_rel);
         let min_volume = settings.objective == Objective::MinVolume;
         let count = self.model.element_count();
 
-        // (1) The penalized solve.
-        let evaluation = self.model.evaluate_compliance(&self.rho, penalty, emin)?;
-        let compliance = evaluation.compliance;
+        // (1) The penalized solve of every load case.
+        let mut evaluations = self.model.evaluate_load_cases(&self.rho, penalty, emin)?;
+        let compliance = self.judged_compliance(&evaluations);
         let compliance_scale = *self.compliance_scale.get_or_insert(if compliance > 0.0 {
             1.0 / compliance
         } else {
@@ -884,67 +946,55 @@ impl<M: DesignModel> SimpOptimizer<M> {
             }
         }
 
-        // (1b) The relaxed stress, its aggregate and the adjoint sensitivity.
-        let stress_state = match settings.stress {
-            Some(stress) => {
-                let evaluated = self
-                    .model
-                    .stress_model()
-                    .ok_or_else(|| topology_error("this model has no stress constraint"))?
-                    .evaluate_stress(
-                        &self.rho,
-                        &evaluation.displacements,
-                        penalty,
-                        emin,
-                        penalty - stress.relaxation,
-                        &stress,
-                        Some(&self.stress_excluded),
-                    )?;
-                let ratio = if evaluated.aggregate > 0.0 {
-                    (evaluated.max_relaxed / stress.limit) / evaluated.aggregate
-                } else {
-                    1.0
-                };
-                let norm = match self.stress_norm {
-                    None => ratio,
-                    Some(previous) => stress.alpha * ratio + (1.0 - stress.alpha) * previous,
-                };
-                self.stress_norm = Some(norm);
-                Some((stress, norm, evaluated))
-            }
-            None => None,
+        // (1b) The relaxed stress of every load case, its aggregate and the
+        // adjoint sensitivity.
+        let stress_states = match &settings.stress {
+            Some(stress) => self.evaluate_stresses(stress, &evaluations)?,
+            None => Vec::new(),
         };
 
         // (2) Sensitivities: the sensitivity filter on dc/dρ, or with a stress
         // limit or a projection every gradient chained back through the
         // projection and the density filter (the passives do not depend on x).
         let volumes = self.model.volumes();
-        let mut dcompliance = evaluation.dcompliance;
+        let mut compliances: Vec<(f64, Vec<f64>)> = match (min_volume, self.compliance_limit) {
+            (false, _) => vec![(
+                compliance,
+                mean_field(
+                    self.model.load_case_weights(),
+                    evaluations
+                        .iter()
+                        .map(|evaluation| evaluation.dcompliance.as_slice()),
+                ),
+            )],
+            (true, Some(_)) => evaluations
+                .iter()
+                .map(|evaluation| (evaluation.compliance, evaluation.dcompliance.clone()))
+                .collect(),
+            (true, None) => Vec::new(),
+        };
+        let mut stresses: Vec<(f64, Vec<f64>)> = stress_states
+            .iter()
+            .map(|(norm, evaluated)| {
+                let gradient = evaluated.daggregate.iter().map(|value| value * norm);
+                (norm * evaluated.aggregate, gradient.collect())
+            })
+            .collect();
         let mut dvolume = Vec::new();
-        let mut dstress = Vec::new();
         let filters_density = self.filters_density();
         if filters_density {
             dvolume = volumes.to_vec();
-            if let Some((_, norm, evaluated)) = &stress_state {
-                dstress = evaluated
-                    .daggregate
-                    .iter()
-                    .map(|value| value * norm)
-                    .collect();
-            }
-            for element in 0..count {
-                if self.pins[element] != Pin::Active {
-                    dcompliance[element] = 0.0;
-                    dvolume[element] = 0.0;
-                    if let Some(value) = dstress.get_mut(element) {
-                        *value = 0.0;
-                    }
-                }
-            }
             let projection = self.projection()?;
-            for gradient in [&mut dcompliance, &mut dvolume, &mut dstress] {
-                if gradient.is_empty() {
-                    continue;
+            for gradient in compliances
+                .iter_mut()
+                .chain(&mut stresses)
+                .map(|(_, gradient)| gradient)
+                .chain([&mut dvolume])
+            {
+                for element in 0..count {
+                    if self.pins[element] != Pin::Active {
+                        gradient[element] = 0.0;
+                    }
                 }
                 match &projection {
                     None => self.filter.chain_density_sensitivity(gradient)?,
@@ -957,8 +1007,9 @@ impl<M: DesignModel> SimpOptimizer<M> {
                 }
             }
         } else {
-            self.filter
-                .filter_sensitivity(&self.rho, &mut dcompliance)?;
+            for (_, gradient) in &mut compliances {
+                self.filter.filter_sensitivity(&self.rho, gradient)?;
+            }
         }
         let used_volume: f64 = self
             .rho
@@ -967,22 +1018,18 @@ impl<M: DesignModel> SimpOptimizer<M> {
             .map(|(rho, volume)| rho * volume)
             .sum();
         let volume = used_volume / self.total_volume;
-        let stress_measure = stress_state
-            .as_ref()
-            .map(|(_, norm, evaluated)| norm * evaluated.aggregate);
         let step = formulate(&FormulationInputs {
             objective: settings.objective,
             active: &self.active,
             volumes,
             total_volume: self.total_volume,
             used_volume,
-            compliance,
-            dcompliance: &dcompliance,
+            compliances: &compliances,
             dvolume: filters_density.then_some(dvolume.as_slice()),
             volume_cap: self.volume_cap,
             compliance_limit: self.compliance_limit,
             compliance_scale,
-            stress: stress_measure.map(|measure| (measure, dstress.as_slice())),
+            stresses: &stresses,
         })?;
 
         // (3) One MMA step, and the change it would make.
@@ -1016,23 +1063,28 @@ impl<M: DesignModel> SimpOptimizer<M> {
         };
 
         // (4) Record the analysed design.
-        let max_stress = stress_state
-            .as_ref()
-            .map(|(_, _, evaluated)| evaluated.max_relaxed);
+        let max_stress = stress_states
+            .iter()
+            .map(|(_, evaluated)| evaluated.max_relaxed)
+            .reduce(f64::max);
+        let stress_measure = stresses
+            .iter()
+            .map(|&(measure, _)| measure)
+            .reduce(f64::max);
         let entry = HistoryEntry {
             iteration,
             compliance,
             volume,
             max_change,
-            stress: stress_state
-                .as_ref()
+            stress: settings
+                .stress
                 .zip(stress_measure)
-                .map(|((stress, _, _), measure)| measure * stress.limit),
+                .map(|(stress, measure)| measure * stress.limit),
             max_stress,
             beta: self.continuation.as_ref().map(BetaContinuation::beta),
         };
         self.history.push(entry);
-        self.displacements = evaluation.displacements;
+        self.displacements = evaluations.swap_remove(0).displacements;
 
         // A constrained design converges only once it honours its limits.
         let compliance_ok = self

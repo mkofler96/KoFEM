@@ -44,6 +44,7 @@ use crate::mesh::{ElementShape, TetMesh};
 use crate::sparse::CsrMatrix;
 
 use super::filter::mean_element_size;
+use super::load_cases::{mean_compliance, mean_field};
 use super::optimize::{DesignModel, HistoryEntry, StepReport};
 use super::simp::{simp_scale, SimpModel};
 use super::{check_sensitivity, topology_error};
@@ -105,7 +106,8 @@ pub struct LevelSetResult {
     pub density: Vec<f64>,
     /// φ per mesh vertex.
     pub level_set: Vec<f64>,
-    /// The solution of the returned design, 3 per node.
+    /// The solution of the returned design under the first load case, 3 per
+    /// node.
     pub displacements: Vec<f64>,
     pub history: Vec<HistoryEntry>,
     pub iterations: usize,
@@ -437,37 +439,55 @@ impl LevelSetOptimizer {
         let settings = self.settings.clone();
         let iteration = self.history.len() + 1;
 
-        // (1) Ersatz-material solve: SIMP with p = 1 on the volume fraction.
-        let evaluation = self
+        // (1) Ersatz-material solve of every load case: SIMP with p = 1 on
+        // the volume fraction.
+        let mut evaluations = self
             .model
-            .evaluate_compliance(&self.rho, 1.0, settings.emin_rel)?;
+            .evaluate_load_cases(&self.rho, 1.0, settings.emin_rel)?;
         let volume = self.fraction_of(&self.rho);
 
         // (2) Sensitivity: the strain-energy density of the current material,
-        // normalized by its volume-weighted mean so d − λ is O(1).
-        let energy: Vec<f64> = self
-            .rho
+        // normalized by its volume-weighted mean so d − λ is O(1). Over
+        // several load cases it is their weighted mean, as the compliance is.
+        let energies: Vec<Vec<f64>> = evaluations
             .iter()
-            .zip(&evaluation.strain_energy)
-            .map(|(&density, &strain)| simp_scale(density, 1.0, settings.emin_rel) * strain)
+            .map(|evaluation| {
+                self.rho
+                    .iter()
+                    .zip(&evaluation.strain_energy)
+                    .map(|(&density, &strain)| simp_scale(density, 1.0, settings.emin_rel) * strain)
+                    .collect()
+            })
             .collect();
-        check_sensitivity(iteration, "strain energy", "element", &energy)?;
+        for energy in &energies {
+            check_sensitivity(iteration, "strain energy", "element", energy)?;
+        }
+        let energy = mean_field(
+            self.model.load_case_weights(),
+            energies.iter().map(Vec::as_slice),
+        );
         // The part of that energy the void's ersatz stiffness E_min·(1 − ρ_e)
         // stores: about E_min/E₀ while material carries the load, nearly all
-        // of it once a cut leaves only the void to bridge (KOF-629).
-        let void_energy: f64 = self
-            .rho
-            .iter()
-            .zip(&evaluation.strain_energy)
-            .map(|(&density, &strain)| settings.emin_rel * (1.0 - density) * strain)
-            .sum();
-        let total_energy: f64 = energy.iter().sum();
-        let mean_density = total_energy / self.total_volume;
-        if mean_density.is_nan() || mean_density <= 0.0 {
-            return Err(topology_error(
-                "the strain energy is zero everywhere — the load does no work on the structure",
-            ));
+        // of it once a cut leaves only the void to bridge (KOF-629). The
+        // design has to carry every load case, so the worst one counts.
+        let mut void_work_share = 0.0_f64;
+        for (evaluation, case_energy) in evaluations.iter().zip(&energies) {
+            let void_energy: f64 = self
+                .rho
+                .iter()
+                .zip(&evaluation.strain_energy)
+                .map(|(&density, &strain)| settings.emin_rel * (1.0 - density) * strain)
+                .sum();
+            let total_energy: f64 = case_energy.iter().sum();
+            if total_energy.is_nan() || total_energy <= 0.0 {
+                return Err(topology_error(
+                    "the strain energy is zero everywhere — the load does no work on the \
+                     structure",
+                ));
+            }
+            void_work_share = void_work_share.max(void_energy / total_energy);
         }
+        let mean_density = energy.iter().sum::<f64>() / self.total_volume;
         let mesh = self.model.mesh();
         let mut forcing = vec![0.0; self.phi.len()];
         for (element, &element_energy) in energy.iter().enumerate() {
@@ -538,7 +558,7 @@ impl LevelSetOptimizer {
                 .zip(&self.rho)
                 .map(|(next, current)| (next - current).abs()),
         );
-        let compliance = evaluation.compliance;
+        let compliance = mean_compliance(self.model.load_case_weights(), &evaluations);
         let entry = HistoryEntry {
             iteration,
             compliance,
@@ -549,8 +569,8 @@ impl LevelSetOptimizer {
             beta: None,
         };
         self.history.push(entry);
-        self.displacements = evaluation.displacements;
-        self.void_work_share = void_energy / total_energy;
+        self.displacements = evaluations.swap_remove(0).displacements;
+        self.void_work_share = void_work_share;
 
         // Converged once the analysed design meets the volume target and
         // either the densities stop moving or the compliance has flattened out
@@ -621,16 +641,20 @@ impl LevelSetOptimizer {
         let mut phi = vec![1.0; self.pins.len()];
         self.apply_pins(&mut phi);
         let rho = density_of(self.model.mesh(), &phi);
-        Ok(self
-            .model
-            .evaluate_compliance_alone(&rho, 1.0, self.settings.emin_rel)?
-            .compliance)
+        let evaluations =
+            self.model
+                .evaluate_load_cases_alone(&rho, 1.0, self.settings.emin_rel)?;
+        Ok(mean_compliance(
+            self.model.load_case_weights(),
+            &evaluations,
+        ))
     }
 
     /// The share of the analysed design's strain energy stored in the ersatz
     /// stiffness of its void, in [0, 1]. Near `E_min/E₀` while material
     /// carries the load; near 1 when the design is cut between the load and
-    /// the supports and the void bridges the gap.
+    /// the supports and the void bridges the gap. Of several load cases, the
+    /// largest share.
     #[must_use]
     pub fn void_work_share(&self) -> f64 {
         self.void_work_share

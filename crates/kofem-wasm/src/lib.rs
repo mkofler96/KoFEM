@@ -71,7 +71,7 @@ pub use shellize::{
     ShellizeInput,
 };
 pub use tie::{tie_mortar_weights, MasterFaces, MortarSurface, MortarTies, Ties};
-pub use topology::{TopologyRun, TopologySettings, TopologyStep};
+pub use topology::{LoadCases, TopologyRun, TopologySettings, TopologyStep};
 
 use kofem_fem::contact::ContactCg;
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatus};

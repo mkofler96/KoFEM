@@ -615,6 +615,64 @@ pub struct PreparedMixed {
     pub prepared: PreparedStatic,
     pub reduction: CoupledReduction,
     pub preconditioner: AppliedPreconditioner,
+    /// What holds each reduced unknown, for [`PreparedMixed::further_load`].
+    held: Vec<Held>,
+}
+
+/// What holds a reduced unknown of a prepared system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Held {
+    Free,
+    /// At zero, by a support or an equation.
+    AtZero,
+    /// At a prescribed displacement, whose force on the free unknowns is part
+    /// of the right-hand side.
+    Prescribed,
+    /// At zero, because nothing stiffens it: it takes no load.
+    Unstiffened,
+}
+
+impl PreparedMixed {
+    /// The right-hand side of another load case, `forces` (6 per node), on
+    /// the prepared system, which one assembly and one preconditioner then
+    /// serve for all of them.
+    ///
+    /// # Errors
+    /// A load the system has no unknown or no stiffness for, or a system with
+    /// a prescribed displacement or a gap offset, whose right-hand side is
+    /// more than the loads.
+    pub fn further_load(&self, forces: &[f64]) -> Result<Vec<f64>, FemError> {
+        if !self.reduction.offset_rows.is_empty() || self.held.contains(&Held::Prescribed) {
+            return Err(FemError::CouplingInput {
+                reason: "a further load case needs supports that hold at zero and no gap offsets"
+                    .into(),
+            });
+        }
+        if forces.len() != self.reduction.slot_of.len() {
+            return Err(FemError::ForceLength {
+                len: forces.len(),
+                count: self.reduction.slot_of.len(),
+            });
+        }
+        let mut rhs = reduced_load(&self.reduction, forces)?;
+        for (slot, held) in self.held.iter().enumerate() {
+            if *held == Held::Unstiffened && rhs[slot] != 0.0 {
+                return Err(load_without_stiffness(&self.reduction, slot));
+            }
+            if *held != Held::Free {
+                rhs[slot] = 0.0;
+            }
+        }
+        Ok(rhs)
+    }
+}
+
+fn load_without_stiffness(reduction: &CoupledReduction, slot: usize) -> FemError {
+    let dof = reduction.dof_of_slot[slot];
+    FemError::LoadWithoutStiffness {
+        node: dof / DOFS_PER_NODE,
+        component: dof % DOFS_PER_NODE,
+    }
 }
 
 /// Solve one mixed load case in one go (see [`prepare_mixed_static`]).
@@ -985,7 +1043,18 @@ fn prepare_reduced(
         reduced_load(&reduction, &offset_load(&reduction, &parts, forces))?
     };
     let mut prescribed = reduced_constraints(&reduction, &fixed_dofs, &fixed_values)?;
+    let supported: Vec<bool> = prescribed.iter().map(Option::is_some).collect();
     let held_nodes = hold_unstiffened(&reduction, &blocks, &matrix, &rhs, &mut prescribed)?;
+    let held = prescribed
+        .iter()
+        .zip(&supported)
+        .map(|(value, supported)| match value {
+            None => Held::Free,
+            Some(_) if !supported => Held::Unstiffened,
+            Some(value) if *value == 0.0 => Held::AtZero,
+            Some(_) => Held::Prescribed,
+        })
+        .collect();
     let (dofs, values): (Vec<u32>, Vec<f64>) = prescribed
         .iter()
         .enumerate()
@@ -1007,6 +1076,7 @@ fn prepare_reduced(
         },
         reduction,
         preconditioner: applied,
+        held,
     })
 }
 
@@ -1849,11 +1919,7 @@ fn hold_unstiffened(
                 continue;
             }
             if rhs[slot] != 0.0 {
-                let dof = reduction.dof_of_slot[slot];
-                return Err(FemError::LoadWithoutStiffness {
-                    node: dof / DOFS_PER_NODE,
-                    component: dof % DOFS_PER_NODE,
-                });
+                return Err(load_without_stiffness(reduction, slot));
             }
             prescribed[slot] = Some(0.0);
             held += 1;

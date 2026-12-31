@@ -7,7 +7,7 @@
 //! draw the emerging design between them.
 
 use kofem_fem::topology::{
-    Aggregation, KeepSolid, LevelSetOptimizer, LevelSetSettings, MixedSimpModel, MixedSolver,
+    self, Aggregation, KeepSolid, LevelSetOptimizer, LevelSetSettings, MixedSimpModel, MixedSolver,
     Objective, PlaneSimpModel, ProjectionSettings, SimpModel, SimpOptimizer, SimpSettings,
     SimpSolver, StepReport, StressConstraint,
 };
@@ -175,6 +175,34 @@ impl TopologySettings {
     }
 }
 
+/// The load cases of a run, added one by one: what the design has to carry,
+/// one at a time, on the same supports.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct LoadCases {
+    cases: Vec<(f64, Vec<f64>)>,
+}
+
+#[wasm_bindgen]
+impl LoadCases {
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new() -> LoadCases {
+        LoadCases::default()
+    }
+
+    /// Add a case: its weight (> 0) in the mean compliance a
+    /// minimum-compliance run minimizes, and its nodal forces in the model's
+    /// DOF numbering. The run checks both when it starts.
+    pub fn add(&mut self, weight: f64, forces: Vec<f64>) {
+        self.cases.push((weight, forces));
+    }
+
+    fn build(&self) -> Result<topology::LoadCases, JsError> {
+        topology::LoadCases::new(self.cases.clone()).map_err(|error| to_js(&error))
+    }
+}
+
 /// The design domain of a run.
 enum Optimizer {
     Solid(SimpOptimizer<SimpModel>),
@@ -211,8 +239,8 @@ fn check_homogeneous(fixed_dofs: &[u32], fixed_values: &[f64]) -> Result<(), JsE
 #[wasm_bindgen]
 impl TopologyRun {
     /// Optimize `model` (linear elements, one design density per element)
-    /// with the DOFs `fixedDofs` (3·node + component) held and the nodal
-    /// `forces`, solved with multigrid CG. The compliance objective needs
+    /// with the DOFs `fixedDofs` (3·node + component) held under the
+    /// load `cases`, solved with multigrid CG. The compliance objective needs
     /// homogeneous supports, so every `fixedValues` entry must be 0.
     ///
     /// # Errors
@@ -223,14 +251,14 @@ impl TopologyRun {
         model: &ElasticModel,
         fixed_dofs: &[u32],
         fixed_values: &[f64],
-        forces: Vec<f64>,
+        cases: &LoadCases,
         settings: &TopologySettings,
     ) -> Result<TopologyRun, JsError> {
         check_homogeneous(fixed_dofs, fixed_values)?;
         let simp = SimpModel::new(
             model.mesh.clone(),
             fixed_dofs,
-            forces,
+            cases.build()?,
             SimpSolver::default(),
         )
         .map_err(|error| to_js(&error))?;
@@ -242,8 +270,8 @@ impl TopologyRun {
     }
 
     /// Optimize the facets of a shell `model` (one design density per
-    /// facet) with the DOFs `fixedDofs` (6·vertex + component) held and the
-    /// nodal forces and moments `forces` (6 per vertex), solved with IC(0)
+    /// facet) with the DOFs `fixedDofs` (6·vertex + component) held under
+    /// the load `cases` (forces and moments, 6 per vertex), solved with IC(0)
     /// CG to ‖f − K·u‖/‖f‖ ≤ `relativeTolerance`.
     ///
     /// # Errors
@@ -252,7 +280,7 @@ impl TopologyRun {
         model: &ShellModel,
         fixed_dofs: &[u32],
         fixed_values: &[f64],
-        forces: Vec<f64>,
+        cases: &LoadCases,
         settings: &TopologySettings,
         relative_tolerance: f64,
     ) -> Result<TopologyRun, JsError> {
@@ -262,7 +290,7 @@ impl TopologyRun {
             Some(model.mesh.clone()),
             Vec::new(),
             fixed_dofs,
-            forces,
+            cases.build()?,
             MixedSolver {
                 preconditioner: MixedPreconditioner::IncompleteCholesky,
                 relative_tolerance,
@@ -274,7 +302,7 @@ impl TopologyRun {
 
     /// Optimize the tets and shell facets of a coupled `model` (one design
     /// density per element, tets first, then facets) joined by `couplings`,
-    /// which are not design variables. DOFs, forces and the tolerance as for
+    /// which are not design variables. DOFs, load cases and the tolerance as for
     /// [`TopologyRun::shell`]; `preconditioner` is `"incomplete-cholesky"` (the
     /// default), `"amg"` or `"gauss-seidel"`.
     ///
@@ -289,7 +317,7 @@ impl TopologyRun {
         couplings: &Couplings,
         fixed_dofs: &[u32],
         fixed_values: &[f64],
-        forces: Vec<f64>,
+        cases: &LoadCases,
         settings: &TopologySettings,
         relative_tolerance: f64,
         preconditioner: &str,
@@ -320,7 +348,7 @@ impl TopologyRun {
             model.shell().cloned(),
             couplings.couplings.clone(),
             fixed_dofs,
-            forces,
+            cases.build()?,
             MixedSolver {
                 preconditioner,
                 relative_tolerance,
@@ -331,8 +359,8 @@ impl TopologyRun {
     }
 
     /// Optimize the triangles of a 2D `model` (one design density per
-    /// triangle, linear or quadratic) under the supports and loads added to
-    /// it, solved with IC(0) CG to ‖f − K·u‖/‖f‖ ≤ `relativeTolerance`.
+    /// triangle, linear or quadratic) under the supports and load cases
+    /// added to it, solved with IC(0) CG to ‖f − K·u‖/‖f‖ ≤ `relativeTolerance`.
     ///
     /// # Errors
     /// A load case the plane solve refuses, a prescribed (non-zero)
@@ -343,8 +371,12 @@ impl TopologyRun {
         settings: &TopologySettings,
         relative_tolerance: f64,
     ) -> Result<TopologyRun, JsError> {
-        let simp = PlaneSimpModel::new(model.mesh().clone(), model.load_case(), relative_tolerance)
-            .map_err(|error| to_js(&error))?;
+        let simp = PlaneSimpModel::with_load_cases(
+            model.mesh().clone(),
+            &model.load_cases()?,
+            relative_tolerance,
+        )
+        .map_err(|error| to_js(&error))?;
         let optimizer =
             SimpOptimizer::new(simp, &settings.settings).map_err(|error| to_js(&error))?;
         Ok(TopologyRun {
@@ -354,7 +386,7 @@ impl TopologyRun {
 
     /// Optimize `model` (linear tetrahedra and hexahedra) with the
     /// reaction–diffusion level-set method, minimum compliance at
-    /// `volumeFraction`. Supports and forces as for [`TopologyRun::new`].
+    /// `volumeFraction`. Supports and load cases as for [`TopologyRun::new`].
     /// `regularizationLength`: > 0, or undefined for the mean element size.
     /// Elements `passiveSolid` / `passiveVoid` (tets, then hexes) keep their
     /// vertices at φ = +1 / −1.
@@ -373,7 +405,7 @@ impl TopologyRun {
         model: &ElasticModel,
         fixed_dofs: &[u32],
         fixed_values: &[f64],
-        forces: Vec<f64>,
+        cases: &LoadCases,
         volume_fraction: f64,
         regularization_length: Option<f64>,
         max_iterations: usize,
@@ -387,7 +419,7 @@ impl TopologyRun {
         let simp = SimpModel::new(
             model.mesh.clone(),
             fixed_dofs,
-            forces,
+            cases.build()?,
             SimpSolver::default(),
         )
         .map_err(|error| to_js(&error))?;
