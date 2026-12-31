@@ -5,6 +5,7 @@
 // lifecycle of the reference-point node each one owns.
 
 import { nextReferenceNodeId } from "../lib/waitingGroups";
+import { rebuildShownLoads } from "./boundarySlice";
 import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { SliceCreator } from "./modelStore";
 import { invalidateResults } from "./invalidateResults";
@@ -25,8 +26,6 @@ import {
 } from "./boundaryGroups";
 import {
   rebuildConstraints,
-  rebuildLoads,
-  rebuildSurfaceLoads,
   type Constraint,
   type Load,
   type SurfaceLoad,
@@ -180,7 +179,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set, get) => ({
       }
       placeOnBeam(s, group);
       // Moving the point changes the lever arms of a moment applied to it.
-      s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
+      rebuildShownLoads(s);
       invalidateResults(s);
     }),
 
@@ -245,6 +244,7 @@ function removeCoupling(
     couplingGroups: CouplingGroup[];
     bcGroups: NamedBcGroup[];
     loadGroups: NamedLoadGroup[];
+    activeLoadCaseId: number | null;
     nodes: Node[];
     elements: Element[];
     midSurfaceLinks: MidSurfaceLinks | null;
@@ -273,13 +273,7 @@ function removeCoupling(
   s.bcGroups = withoutPoint(s.bcGroups);
   s.loadGroups = withoutPoint(s.loadGroups);
   s.constraints = rebuildConstraints(s.bcGroups);
-  s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
-  s.surfaceLoads = rebuildSurfaceLoads(
-    s.loadGroups,
-    s.elements,
-    s.couplingGroups,
-    s.midSurfaceLinks,
-  );
+  rebuildShownLoads(s);
 }
 
 interface BeamState {

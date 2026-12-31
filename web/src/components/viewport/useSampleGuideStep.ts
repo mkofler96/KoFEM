@@ -3,6 +3,7 @@
 
 import { useEffect } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { useShownLoads } from "../../hooks/useShownLoads";
 import {
   dismissSampleGuide,
   guideStep,
@@ -17,7 +18,7 @@ export function useSampleGuideStep(): GuideStep | null {
   const stepSurface = useModelStore((s) => s.stepSurface);
   const meshed = useModelStore((s) => s.nodes.length > 0);
   const bcGroups = useModelStore((s) => s.bcGroups);
-  const loadGroups = useModelStore((s) => s.loadGroups);
+  const loadGroups = useShownLoads();
   const solved = useModelStore((s) => s.result !== null);
   const ours = geometry !== null && geometry === stepSurface;
 

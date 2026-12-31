@@ -3,6 +3,7 @@
 
 import { useMemo } from "react";
 import { useModelStore } from "../store/modelStore";
+import { useShownLoads } from "./useShownLoads";
 import { nodeExtremes, plottedField } from "../lib/resultField";
 import { fieldPeakLocation, type PeakLocation } from "../lib/resultStatistics";
 import { useFemModule } from "./useFemModule";
@@ -25,7 +26,7 @@ export function usePeakLocation(): PeakReading | null {
   const shellSurface = useModelStore((s) => s.shellSurface);
   const averaging = useModelStore((s) => s.resultAveraging);
   const bcGroups = useModelStore((s) => s.bcGroups);
-  const loadGroups = useModelStore((s) => s.loadGroups);
+  const loadGroups = useShownLoads();
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   const locale = useLocale();
   return useMemo((): PeakReading | null => {

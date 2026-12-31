@@ -76,6 +76,9 @@ export interface NamedLoadGroup {
   components?: [number, number, number];
   faces: BcFaceEntry[];
   kind?: LoadKind;
+  // The load cases it acts in (KOF-685), at least one; absent while the model
+  // has one case (lib/loadCases).
+  loadCaseIds?: number[];
 }
 
 // Physical kind of a load group, defaulting from `dof` for older payloads that

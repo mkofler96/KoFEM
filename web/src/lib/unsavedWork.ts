@@ -37,7 +37,9 @@ const IS_WORK: Record<keyof AnalysisState, boolean> = {
   midSurfaceLinks: true,
   shellRoutes: true,
   planeMesh: true,
+  // Read with the other load cases' (workPart).
   result: true,
+  loadCases: true,
   topOpt: true,
   // A finished optimization took a run to make (KOF-632).
   densityResult: true,
@@ -54,9 +56,12 @@ const IS_WORK: Record<keyof AnalysisState, boolean> = {
   mode: false,
   viewRepr: false,
   resultType: false,
+  activeLoadCaseId: false,
+  loadCaseResults: false,
   // Counters that only follow the lists above.
   nextBcGroupId: false,
   nextLoadGroupId: false,
+  nextLoadCaseId: false,
   nextTieGroupId: false,
   nextContactGroupId: false,
   nextCouplingGroupId: false,
@@ -81,8 +86,14 @@ function remember(value: unknown): Remembered {
   const held = new WeakRef(value);
   return { is: (current) => held.deref() === current };
 }
+// A part as it counts as work: showing another load case swaps the result and
+// changes nothing, so with several it is all of theirs.
+const workPart = (state: AnalysisState, part: keyof AnalysisState): unknown =>
+  part === "result" && state.loadCases.length > 0
+    ? state.loadCaseResults
+    : state[part];
 const rememberWork = (state: AnalysisState) =>
-  new Map(WORK.map((part) => [part, remember(state[part])]));
+  new Map(WORK.map((part) => [part, remember(workPart(state, part))]));
 
 const saved = createStore(() => ({
   work: rememberWork(useModelStore.getState()),
@@ -100,7 +111,7 @@ export function markSaved(state: AnalysisState): void {
 export function hasUnsavedWork(): boolean {
   const state: AnalysisState = useModelStore.getState();
   for (const [part, value] of saved.getState().work)
-    if (!value.is(state[part])) return true;
+    if (!value.is(workPart(state, part))) return true;
   return false;
 }
 

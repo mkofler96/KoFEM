@@ -74,6 +74,7 @@ export interface DiagnosticsModel {
   readonly materials: readonly Named[];
   readonly bcGroups: readonly Named[];
   readonly loadGroups: readonly Named[];
+  readonly loadCases: readonly Named[];
   readonly tieGroups: readonly Named[];
   readonly couplingGroups: readonly Named[];
   readonly treeSelection: { readonly group: TreeGroup };
@@ -132,6 +133,7 @@ export function buildDiagnostics(
               model.materials,
               model.bcGroups,
               model.loadGroups,
+              model.loadCases,
               model.tieGroups,
               model.couplingGroups,
             ].flatMap((list) => list.map((item) => item.name)),

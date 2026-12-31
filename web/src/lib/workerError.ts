@@ -130,5 +130,9 @@ export class WorkerResetError extends Error {
   }
 }
 
+/** A failure of one load case of several: its message names the case, and its
+ *  cause is the failure (lib/analytics classifies that). */
+export class LoadCaseError extends Error {}
+
 /** What a request in flight rejects with when the worker dies mid-task. */
 export class WorkerCrashError extends Error {}

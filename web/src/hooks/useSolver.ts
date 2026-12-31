@@ -6,8 +6,6 @@ import { useEffect, useMemo, useState } from "react";
 import { requireTerms } from "../store/termsGate";
 import { useModelStore } from "../store/modelStore";
 import type { Check, CheckAction } from "../lib/preflight";
-import { solvePayload } from "../lib/solve/payload";
-import type { SolvePayload } from "../workers/solverTypes";
 import { preconditionerName } from "../lib/solve/amg";
 import {
   checkRigidBody,
@@ -15,14 +13,20 @@ import {
   NO_THIN_WALLS,
   NOTHING_LOOSE,
   rigidBodyModel,
-  solveStatic,
   staticChecks,
-  staticRoute,
   thinWallNotes,
   type RigidBodyCheck,
 } from "../lib/solve/staticCase";
-import { useWorkerLogs } from "./useWorkerLogs";
-import { usePlaneSolveInput } from "./usePlaneSolveInput";
+import {
+  casesRefusal,
+  payloadCases,
+  routedCases,
+  shownCase,
+  solveCases,
+  storeCaseResults,
+} from "../lib/solve/staticCases";
+import { appendWorkerLog, useWorkerLogs } from "./useWorkerLogs";
+import { useCaseModels } from "./useCaseModels";
 import {
   classifyFailure,
   startTimer,
@@ -39,65 +43,14 @@ import { solveMessages } from "../i18n/messages/solve";
 // stream (issue #278 — same live progress feed as the mesher, including the
 // CG residual minimization), and the hand-off to results mode.
 export function useSolver() {
-  const nodes = useModelStore((s) => s.nodes);
-  const elements = useModelStore((s) => s.elements);
-  const materials = useModelStore((s) => s.materials);
-  const properties = useModelStore((s) => s.properties);
-  const constraints = useModelStore((s) => s.constraints);
-  const loads = useModelStore((s) => s.loads);
-  const bcGroups = useModelStore((s) => s.bcGroups);
-  const loadGroups = useModelStore((s) => s.loadGroups);
-  const planeMesh = useModelStore((s) => s.planeMesh);
-  const surfaceLoads = useModelStore((s) => s.surfaceLoads);
-  const temperature = useModelStore((s) => s.temperature);
-  const acceleration = useModelStore((s) => s.acceleration);
-  const setResult = useModelStore((s) => s.setResult);
-  const setMode = useModelStore((s) => s.setMode);
-  const elementOrder = useModelStore((s) => s.elementOrder);
-  const setElementOrder = useModelStore((s) => s.setElementOrder);
-  // A solve or a study runs with the settings it started with.
-  const settingsLocked = useModelStore(
-    (s) => s.activeRun?.kind === "solve" || s.activeRun?.kind === "study",
-  );
-  const solverMethod = useModelStore((s) => s.solverMethod);
-  const setSolverMethod = useModelStore((s) => s.setSolverMethod);
-  const tieGroups = useModelStore((s) => s.tieGroups);
-  const couplingGroups = useModelStore((s) => s.couplingGroups);
-  const contactGroups = useModelStore((s) => s.contactGroups);
-  const largeDeformation = useModelStore((s) => s.largeDeformation);
-  const setLargeDeformation = useModelStore((s) => s.setLargeDeformation);
-  const loadIncrements = useModelStore((s) => s.loadIncrements);
-  const setLoadIncrements = useModelStore((s) => s.setLoadIncrements);
-  const generalContact = useModelStore((s) => s.generalContact);
-  // Surface mesh + CAD face ids drive auto-shell idealisation of thin bodies
-  // in the worker's coupled solve.
-  const surfaceTriangles = useModelStore((s) => s.surfaceTriangles);
-  const surfaceFaceIds = useModelStore((s) => s.surfaceFaceIds);
-  const [error, setError] = useState<FailureNotice | null>(null);
-  const text = useT(solveMessages);
-  const { logs, startRun, finishRun, failRun, dropRun } =
-    useWorkerLogs("solve");
-
-  const interfaces = useModelStore((s) => s.interfaces);
-  const meshSuppressedIds = useModelStore((s) => s.meshSuppressedIds);
-  const meshRemovedInterfaceIds = useModelStore(
-    (s) => s.meshRemovedInterfaceIds,
-  );
-  const model = {
+  const { model, cases } = useCaseModels();
+  const {
     nodes,
     elements,
     materials,
     properties,
     constraints,
-    loads,
-    surfaceLoads,
-    bcGroups,
-    loadGroups,
-    planeMesh,
-    temperature,
-    acceleration,
     elementOrder,
-    solverMethod,
     tieGroups,
     couplingGroups,
     contactGroups,
@@ -106,14 +59,32 @@ export function useSolver() {
     loadIncrements,
     surfaceTriangles,
     surfaceFaceIds,
-    interfaces,
-    meshSuppressedIds,
-    meshRemovedInterfaceIds,
-  };
+  } = model;
+  const setMode = useModelStore((s) => s.setMode);
+  const setElementOrder = useModelStore((s) => s.setElementOrder);
+  // A solve or a study runs with the settings it started with.
+  const settingsLocked = useModelStore(
+    (s) => s.activeRun?.kind === "solve" || s.activeRun?.kind === "study",
+  );
+  const setSolverMethod = useModelStore((s) => s.setSolverMethod);
+  const setLargeDeformation = useModelStore((s) => s.setLargeDeformation);
+  const setLoadIncrements = useModelStore((s) => s.setLoadIncrements);
+  const [error, setError] = useState<FailureNotice | null>(null);
+  const text = useT(solveMessages);
+  const { logs, startRun, finishRun, failRun, dropRun } =
+    useWorkerLogs("solve");
+
   const solveNodes = useMeshNodeCount();
-  const plane = usePlaneSolveInput();
-  const routed = staticRoute(model, plane);
-  const { solveModel, choice, refusal } = routed;
+  const routed = routedCases(cases);
+  const shown = shownCase(routed, model.activeLoadCaseId);
+  const { plane } = shown;
+  const { solveModel, choice } = shown.routed;
+  const refusal = casesRefusal(
+    routed.map((each) => ({
+      loadCase: each.loadCase,
+      refusal: each.routed.refusal,
+    })),
+  );
 
   // The refusal the solve would make for a loose body, checked in the worker on
   // the model the route solves (KOF-388): it says which body is loose and how.
@@ -185,6 +156,7 @@ export function useSolver() {
   };
   const { checks, allOk } = staticChecks(
     model,
+    cases,
     refusal,
     rigidBody,
     solveNodes,
@@ -220,9 +192,9 @@ export function useSolver() {
     const workflow = workflowParams();
     const elapsed = startTimer();
     track("solve_started", { ...workflow, analysis_type: "static" });
-    let payload: SolvePayload;
+    let toSolve: ReturnType<typeof payloadCases>;
     try {
-      payload = solvePayload(model);
+      toSolve = payloadCases(routed);
     } catch (err) {
       // A 2D model's group that cannot act in the plane (lib/planeLoads); the
       // panel names it before the solve, so this is the same refusal.
@@ -232,9 +204,13 @@ export function useSolver() {
       setError(failureNotice(classifyFailure(err), err.message));
       return;
     }
-    solveStatic(model, payload, routed, () => runIsActive(runId))
-      .then((result) => {
-        setResult(result);
+    solveCases(
+      toSolve,
+      () => runIsActive(runId),
+      (line) => appendWorkerLog("solve", line),
+    )
+      .then((solved) => {
+        storeCaseResults(solved);
         finishRun();
         trackSolveCompleted({
           ...workflow,

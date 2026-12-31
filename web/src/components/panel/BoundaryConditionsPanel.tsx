@@ -6,6 +6,7 @@ import { useModelStore } from "../../store/modelStore";
 import type { BoundaryKind, TreeTarget } from "../../store/viewSlice";
 import { AccelerationTable } from "./AccelerationTable";
 import { BcSection } from "./BcSection";
+import { LoadCaseSection } from "./LoadCaseSection";
 import { LoadSection } from "./LoadSection";
 import { TemperatureSection } from "./TemperatureSection";
 import { TieSection } from "./TieSection";
@@ -15,6 +16,7 @@ import { CouplingSection } from "./CouplingSection";
 import { InterfaceSection } from "./InterfaceSection";
 import type { SectionFocus } from "./sectionFocus";
 import { useT } from "../../i18n/useLocale";
+import { loadCaseMessages } from "../../i18n/messages/loadCases";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
 
@@ -85,7 +87,10 @@ export function useBoundaryKinds(): typeof BOUNDARY_KINDS {
 
 function AddChooser() {
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
+  // A load case has nothing to fill in: it is there at once (KOF-685).
+  const addLoadCase = useModelStore((s) => s.addLoadCase);
   const kinds = useBoundaryKinds();
+  const caseText = useT(loadCaseMessages);
   return (
     <div className={styles.addChooser}>
       {kinds.map(({ kind, label, hint }) => (
@@ -101,6 +106,14 @@ function AddChooser() {
           <span className={styles.addChoiceHint}>{hint}</span>
         </button>
       ))}
+      <button
+        className={styles.addChoice}
+        data-testid="add-boundary-loadCase"
+        onClick={addLoadCase}
+      >
+        <span className={styles.addChoiceLabel}>{caseText.loadCase}</span>
+        <span className={styles.addChoiceHint}>{caseText.loadCaseHint}</span>
+      </button>
     </div>
   );
 }
@@ -142,6 +155,9 @@ export function BoundaryConditionsPanel({ target }: { target: TreeTarget }) {
             {bc !== undefined && <BcSection onError={setError} focus={bc} />}
             {load !== undefined && (
               <LoadSection onError={setError} focus={load} />
+            )}
+            {target.type === "item" && target.kind === "loadCase" && (
+              <LoadCaseSection id={target.id} />
             )}
             {tie !== undefined && <TieSection onError={setError} focus={tie} />}
             {contact !== undefined && (

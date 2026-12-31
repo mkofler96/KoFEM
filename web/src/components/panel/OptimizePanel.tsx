@@ -7,6 +7,11 @@ import { autoLengthOf } from "../../store/topOptSlice";
 import type { Study, TopOptNumericField } from "../../store/modelStore";
 import { useTopOpt, type FieldErrors } from "../../hooks/useTopOpt";
 import { resultUnit } from "../../lib/resultField";
+import {
+  LoadCaseWeights,
+  weightsValid,
+  type WeightDrafts,
+} from "./LoadCaseWeights";
 import { LogSection } from "./LogSection";
 import { useRunGate } from "../../hooks/useRunGate";
 import { NotConvergedNotice } from "./NotConvergedNotice";
@@ -137,7 +142,14 @@ export function OptimizePanel({
     caseChecks,
     ownChecks,
   );
-  const allOk = modelOk && staticCase !== null;
+  // The weight fields are shown for minimum compliance only.
+  const intl = useIntlTag();
+  const loadCases = useModelStore((s) => s.loadCases);
+  const [weightDrafts, setWeightDrafts] = useState<WeightDrafts>({});
+  const weightsOk =
+    objective !== "min_compliance" ||
+    weightsValid(loadCases, weightDrafts, intl);
+  const allOk = modelOk && staticCase !== null && weightsOk;
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   // A run that stopped at its iteration limit (KOF-412) offers to run again
@@ -148,7 +160,6 @@ export function OptimizePanel({
   const rerunTopOpt = useModelStore((s) => s.rerunTopOpt);
   // An empty radius is sized from the mesh: once a run has done so with this
   // method, the field shows that length (KOF-629).
-  const intl = useIntlTag();
   const usedLength = useModelStore((s) =>
     autoLengthOf(s.densityResult ?? s.parkedDesign, s.topOpt.method),
   );
@@ -229,6 +240,15 @@ export function OptimizePanel({
             errors={errors}
             unit={COMPLIANCE_UNIT}
             placeholder={measuringFullPart ? "…" : undefined}
+          />
+        )}
+
+        {objective === "min_compliance" && (
+          <LoadCaseWeights
+            drafts={weightDrafts}
+            onDraft={(id, typed) =>
+              setWeightDrafts((drafts) => ({ ...drafts, [id]: typed }))
+            }
           />
         )}
 

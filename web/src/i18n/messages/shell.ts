@@ -364,6 +364,14 @@ export const shellMessages = defineMessages({
     es: "Carga",
     pt: "Carga",
   },
+  kindLoadCase: {
+    en: "Load case",
+    de: "Lastfall",
+    fr: "Cas de charge",
+    it: "Caso di carico",
+    es: "Caso de carga",
+    pt: "Caso de carga",
+  },
   kindContact: {
     en: "Contact",
     de: "Kontakt",

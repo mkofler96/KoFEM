@@ -7,7 +7,7 @@
 import type { ThinWallCheck } from "../lib/solve/thinWall";
 import { CONTACT_FIELDS, type ContactResult } from "../lib/contact";
 import { PLANE_FIELDS, type PlaneResult } from "../lib/planeResult";
-import type { SliceCreator } from "./modelStore";
+import type { ModelState, SliceCreator } from "./modelStore";
 import type { HandCheck } from "../lib/handCheck";
 import { anchorAtPoint, type ResultProbe } from "../lib/resultProbe";
 import type { ReactionSummary } from "../lib/solve/reactions";
@@ -177,6 +177,8 @@ export interface ResultsSlice {
   // the cut refused its input), or null.
   sectionError: string | null;
 
+  // The shown load case's result alone: the others are no longer solved. A
+  // solve of every case is setLoadCaseResults.
   setResult(result: SolverResult): void;
   setResultType(t: ResultType): void;
   setElementOrder(order: number): void;
@@ -206,6 +208,19 @@ export interface ResultsSlice {
   setMode(mode: AppMode): void;
 }
 
+/** Show the result a static solve just finished with. */
+export function showStaticResult(s: ModelState, result: SolverResult): void {
+  s.result = result;
+  s.resultType = "Displacement (magnitude)";
+  // Limits set on the last result's values do not fit the new ones.
+  editEveryView(s, (view) => {
+    view.legendRanges = {};
+  });
+  // It, not any earlier density field, is what Results should show.
+  s.activeResult = "static";
+  ensurePlot(s, "static");
+}
+
 export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   result: null,
   resultType: "Displacement (magnitude)",
@@ -233,16 +248,11 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
 
   setResult: (result) =>
     set((s) => {
-      s.result = result;
-      s.resultType = "Displacement (magnitude)";
-      // Limits set on the last result's values do not fit the new ones.
-      editEveryView(s, (view) => {
-        view.legendRanges = {};
-      });
-      // A static solve just finished — it, not any earlier density field, is
-      // what Results should show.
-      s.activeResult = "static";
-      ensurePlot(s, "static");
+      s.loadCaseResults =
+        s.activeLoadCaseId === null
+          ? []
+          : [{ loadCaseId: s.activeLoadCaseId, result }];
+      showStaticResult(s, result);
     }),
   // Switching the field changes both the quantity and its unit, so the
   // limits drawn are the ones set for the new field, if any.

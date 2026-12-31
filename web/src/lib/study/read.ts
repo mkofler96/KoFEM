@@ -28,6 +28,8 @@ type Displacement = Partial<Record<(typeof DIRECTIONS)[number], number>>;
 
 export type StudyLoad = Named & {
   region: string;
+  /** The load cases it acts in; absent in a study without load cases. */
+  loadCases?: string[];
 } & ({ force: Vec3 } | { moment: Vec3 } | { pressure: number });
 
 /** A study in KoFEM's units: N, mm, MPa and t. */
@@ -39,6 +41,8 @@ export interface Study extends Named {
   bolts: (Named & HostBolt)[];
   regions: (Named & { faces: Vec3[] })[];
   supports: (Named & { region: string; displacement: Displacement })[];
+  /** Empty, or two or more (KOF-685). */
+  loadCases: Named[];
   loads: StudyLoad[];
   mesh: { maxSize: number; minSize: number; order: 1 | 2 };
   solver: {
@@ -71,8 +75,10 @@ interface StudyFile extends Named {
     region: string;
     displacement: Partial<Record<(typeof DIRECTIONS)[number], Quantity>>;
   })[];
+  loadCases?: Named[];
   loads: (Named & {
     region: string;
+    loadCases?: string[];
     force?: Vector;
     moment?: Vector;
     pressure?: Quantity;
@@ -271,8 +277,32 @@ const LISTS = [
   "bolts",
   "regions",
   "supports",
+  "loadCases",
   "loads",
 ] as const;
+
+/** Every load of a study with load cases acts in some, and every case has a
+ *  load. */
+function checkLoadCases(
+  { loadCases, loads }: StudyFile,
+  refer: (at: string, name: string, to: readonly Named[]) => void,
+  reasons: string[],
+): void {
+  loads.forEach((load, i) => {
+    if (loadCases !== undefined && load.loadCases === undefined)
+      reasons.push(`loads[${i}] has no "loadCases"`);
+    load.loadCases?.forEach((name) =>
+      refer(
+        `loads[${i}].loadCases`,
+        name,
+        loadCases === undefined ? [] : loadCases,
+      ),
+    );
+  });
+  const loaded = new Set(loads.flatMap((load) => load.loadCases ?? []));
+  for (const { name } of loadCases ?? [])
+    if (!loaded.has(name)) reasons.push(`the load case "${name}" has no load`);
+}
 
 /** What the schema cannot say: names, ids, references and sizes. */
 function checkReferences(file: StudyFile): void {
@@ -302,6 +332,7 @@ function checkReferences(file: StudyFile): void {
     file[key].forEach(({ region }, i) =>
       refer(`${key}[${i}].region`, region, file.regions),
     );
+  checkLoadCases(file, refer, reasons);
   const used = new Set(
     [...file.supports, ...file.loads].map(({ region }) => region),
   );
@@ -321,8 +352,8 @@ function vector(quantity: "point" | "force" | "moment", given: Vector): Vec3 {
 }
 
 function loadOf(load: StudyFile["loads"][number]): StudyLoad {
-  const { id, name, region, force, moment, pressure } = load;
-  const base = { id, name, region };
+  const { id, name, region, loadCases, force, moment, pressure } = load;
+  const base = { id, name, region, ...(loadCases && { loadCases }) };
   if (force) return { ...base, force: vector("force", force) };
   if (moment) return { ...base, moment: vector("moment", moment) };
   if (pressure)
@@ -338,7 +369,7 @@ function loadOf(load: StudyFile["loads"][number]): StudyLoad {
 export function readStudy(bytes: Uint8Array): Study {
   const file = checkSchema(parseYaml(decode(bytes)));
   checkReferences(file);
-  const { apart = [], bolts = [], extensions = {} } = file;
+  const { apart = [], bolts = [], loadCases = [], extensions = {} } = file;
   return {
     id: file.id,
     name: file.name,
@@ -384,6 +415,7 @@ export function readStudy(bytes: Uint8Array): Study {
         }),
       ),
     })),
+    loadCases,
     loads: file.loads.map(loadOf),
     mesh: {
       maxSize: inKofemUnits("size", file.mesh.maxSize),

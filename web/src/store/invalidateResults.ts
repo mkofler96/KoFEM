@@ -25,9 +25,13 @@ function outdateRun(s: Pick<ModelState, "activeRun">, kind: RunKind): void {
 
 // A change only the static solve reads, such as its element order.
 export function invalidateStaticResult(
-  s: Pick<ModelState, "result" | "refinementLevelShown" | "activeRun">,
+  s: Pick<
+    ModelState,
+    "result" | "loadCaseResults" | "refinementLevelShown" | "activeRun"
+  >,
 ): void {
   s.result = null;
+  s.loadCaseResults = [];
   s.refinementLevelShown = null;
   outdateRun(s, "solve");
 }
@@ -87,7 +91,8 @@ export function settingsChanged(
 // new mesh or geometry drops the element set a density was computed over
 // (KOF-233), so a stale design does not read as complete.
 export function invalidateResults(
-  s: Pick<ModelState, "result" | "refinementLevelShown"> & DesignState,
+  s: Pick<ModelState, "result" | "loadCaseResults" | "refinementLevelShown"> &
+    DesignState,
 ): void {
   invalidateStaticResult(s);
   invalidateDesign(s);

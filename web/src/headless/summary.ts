@@ -5,6 +5,7 @@
 // In TypeScript like the result fields themselves (lib/stressFields): it reads
 // what the store holds, once per solve.
 
+import { loadsInCase } from "../lib/loadCases";
 import { cornerCount, principalStresses } from "../lib/stressFields";
 import type { ModelState } from "../store/modelStore";
 import type { SolverResult } from "../store/resultsSlice";
@@ -86,6 +87,28 @@ function highest(
 function mostlyBelow(values: number[]): number {
   const sorted = Float64Array.from(values).sort();
   return rounded(sorted[Math.floor(0.999 * (sorted.length - 1))]);
+}
+
+type Summary = ReturnType<typeof summarize>;
+
+/** The answers of the solve; of each load case by its name where the model
+ *  has several (KOF-685). Null for an unsolved model. */
+export function summarizeCases(
+  model: ModelState,
+): Summary | { loadCases: ({ loadCase: string } & Summary)[] } | null {
+  if (model.result === null) return null;
+  if (model.loadCases.length === 0) return summarize(model, model.result);
+  return {
+    loadCases: model.loadCases.map(({ id, name }) => {
+      const solved = model.loadCaseResults.find((r) => r.loadCaseId === id);
+      if (!solved) throw new Error(`the load case ${name} has no result`);
+      const loadGroups = loadsInCase(model.loadGroups, id);
+      return {
+        loadCase: name,
+        ...summarize({ ...model, loadGroups }, solved.result),
+      };
+    }),
+  };
 }
 
 export function summarize(model: ModelState, result: SolverResult) {

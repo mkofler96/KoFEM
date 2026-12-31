@@ -5,7 +5,6 @@
 // study file (runStudy): open the part, check, mesh and solve.
 
 import { useModelStore } from "../store/modelStore";
-import type { SolverResult } from "../store/resultsSlice";
 import type { HostMessage } from "../lib/embedMessages";
 import { loadFemModule } from "../lib/femModule";
 import { prepareHostBolts } from "../lib/hostBolts";
@@ -13,18 +12,25 @@ import { applyHostMaterials } from "../lib/hostMaterials";
 import { meshNodeCount } from "../lib/meshStatistics";
 import { meshOpenModel } from "../lib/meshOpenModel";
 import { openCadGeometry } from "../lib/openCadGeometry";
-import { solvePayload } from "../lib/solve/payload";
 import {
   checkRigidBody,
   incompressibleWarnings,
   NO_THIN_WALLS,
   NOTHING_LOOSE,
   rigidBodyModel,
-  solveStatic,
   staticChecks,
-  staticRoute,
   thinWallNotes,
 } from "../lib/solve/staticCase";
+import {
+  caseModels,
+  casesRefusal,
+  payloadCases,
+  routedCases,
+  shownCase,
+  solveCases,
+  storeCaseResults,
+  type SolvedCase,
+} from "../lib/solve/staticCases";
 import { applyCase, prepareMesh, type StaticSetup } from "./setup";
 
 export type Part = Extract<HostMessage, { kofem: "open" }>;
@@ -58,9 +64,15 @@ export async function check() {
   const model = store();
   if (model.planeMesh !== null)
     throw new Error("2D models are solved in the app only");
-  const plane = { input: null, refusal: null };
-  const routed = staticRoute(model, plane);
-  const asked = rigidBodyModel(model, null, routed.refusal);
+  const cases = routedCases(caseModels(model));
+  const refusal = casesRefusal(
+    cases.map(({ loadCase, routed }) => ({
+      loadCase,
+      refusal: routed.refusal,
+    })),
+  );
+  const { routed } = shownCase(cases, model.activeLoadCaseId);
+  const asked = rigidBodyModel(model, null, refusal);
   const rigidBody =
     asked === null ? NOTHING_LOOSE : await checkRigidBody(asked, always);
   const { nodes, elements, elementOrder } = model;
@@ -80,13 +92,14 @@ export async function check() {
   ];
   const { checks, allOk } = staticChecks(
     model,
-    routed.refusal,
+    cases,
+    refusal,
     rigidBody,
     count,
     warnings.map((label) => ({ ok: false, label })),
   );
   return {
-    routed,
+    cases,
     answer: {
       ready: allOk,
       checks: checks.map(({ ok, label }) => ({ ok, says: label })),
@@ -94,8 +107,13 @@ export async function check() {
   };
 }
 
-/** Meshes the open part and solves the case on it; without a result where the
- *  Solve panel would not solve it. */
+/** What the solves warned of, once each. */
+export const solveWarnings = (solved: SolvedCase[]): string[] => [
+  ...new Set(solved.flatMap(({ result }) => result.run?.warnings ?? [])),
+];
+
+/** Meshes the open part and solves every load case on it; without results
+ *  where the Solve panel would not solve it. */
 export async function solveCase(setup: StaticSetup) {
   prepareMesh(setup);
   stage("Meshing");
@@ -105,16 +123,10 @@ export async function solveCase(setup: StaticSetup) {
       `the surface mesh runs into itself at ${overlaps.length} places: try smaller elements`,
     );
   applyCase(setup);
-  const { routed, answer } = await check();
-  if (!answer.ready) return { answer, result: null };
+  const { cases, answer } = await check();
+  if (!answer.ready) return { answer, solved: null };
   stage("Solving");
-  const model = store();
-  const result: SolverResult = await solveStatic(
-    model,
-    solvePayload(model),
-    routed,
-    always,
-  );
-  store().setResult(result);
-  return { answer, result };
+  const solved = await solveCases(payloadCases(cases), always, stage);
+  storeCaseResults(solved);
+  return { answer, solved };
 }
