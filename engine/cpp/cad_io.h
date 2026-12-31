@@ -6,6 +6,7 @@
 #pragma once
 
 #include <TopTools_DataMapOfShapeInteger.hxx>
+#include <TopTools_ListOfShape.hxx>
 #include <TopoDS_Shape.hxx>
 
 #include <cstdint>
@@ -34,6 +35,29 @@ std::vector<int32_t> step_entities_of_faces(const TopoDS_Shape& shape, const Cad
 // solid, so the volume mesher has a region to fill (issue #276). Returns the
 // shape unchanged when it already contains a solid or when no closed shell forms.
 TopoDS_Shape sew_faces_into_solid(const TopoDS_Shape& shape);
+
+// The gap (mm) the import sews across unasked: 1e-4 of the shape's diagonal.
+double import_sewing_tolerance(const TopoDS_Shape& shape);
+
+// The faces of a shape joined wherever their edges lie within a tolerance, and
+// how many faces were so small that the sewing dropped them.
+struct SewnFaces {
+    TopoDS_Shape shape;
+    int deleted_faces;
+};
+SewnFaces sew_faces(const TopoDS_Shape& shape, double tolerance);
+
+// The solids the watertight shells of `sewn` enclose: a solid, a compound of
+// several, or a null shape when no shell is watertight.
+TopoDS_Shape solids_of_closed_shells(const TopoDS_Shape& sewn);
+
+// Whether an edge is a free boundary, given the faces that use it: a watertight
+// shell has none. A seam is used twice by its one face, and a degenerate edge
+// is a point.
+bool is_open_edge(const TopoDS_Shape& edge, const TopTools_ListOfShape& faces);
+
+// STEP AP214 text of `shape`, the form every geometry edit is handed back in.
+std::vector<uint8_t> step_bytes(const TopoDS_Shape& shape);
 
 // Diagnose the imported shape with BRepCheck_Analyzer and, when defects are
 // found, repair them with ShapeFix_Shape (small/degenerate edges, wire gaps

@@ -34,6 +34,7 @@ import { DensityField } from "./DensityField";
 import { BoundaryConditionLayer } from "./BoundaryConditionLayer";
 import { SampleGuideTargets } from "./SampleGuideTargets";
 import { MeshOverlapLayer } from "./MeshOverlapLayer";
+import { OpenSurfaceLayer } from "./OpenSurfaceLayer";
 import { useDisplayedDensity } from "./useDisplayedDensity";
 import { ProbeLayer } from "./ProbeLayer";
 import { ReactionArrows } from "./ReactionArrows";
@@ -321,6 +322,7 @@ export function MeshScene() {
         />
       )}
       <MeshOverlapLayer />
+      <OpenSurfaceLayer />
     </group>
   );
 }

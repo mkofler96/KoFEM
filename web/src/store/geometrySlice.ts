@@ -360,6 +360,16 @@ export interface Element {
 // each mesh), so the reader needs to know which format the retained bytes are.
 export type GeometryFormat = "step" | "iges";
 
+// Where the faces of a part that is no closed solid do not meet (KOF-669).
+export interface OpenSurface {
+  // The open edges as line segments: xyz of both ends, in mm.
+  edges: number[];
+  // The widest distance from an open edge to the nearest other one, in mm:
+  // across a missing face, the width of the hole. Null when an edge has no
+  // other to meet.
+  gap: number | null;
+}
+
 export interface StepTessellation {
   points: [number, number, number][];
   triangles: [number, number, number][];
@@ -373,6 +383,9 @@ export interface StepTessellation {
   // mesh's surfaceFaceIds. Absent on analyses saved before the split tool: such
   // a tessellation draws fine but its faces cannot be picked for a split.
   faceIds?: number[];
+  // Set when the file holds no closed solid, null when it does. Absent on
+  // analyses saved before KOF-669; the engine then refuses the mesh.
+  openSurface?: OpenSurface | null;
 }
 
 // The 1-based body of triangle `t` of the tessellation: one accessor for the

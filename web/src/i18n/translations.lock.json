@@ -3303,6 +3303,14 @@
     "es": "47dff2d88963",
     "pt": "8edccfd8e026"
   },
+  "geometry.ts:geometryMessages.noFileToCloseGaps": {
+    "en": "9699a2f399c8",
+    "de": "db37cc21030b",
+    "fr": "0a565e222d95",
+    "it": "96f36842466c",
+    "es": "e03860882fb3",
+    "pt": "6cf5abd7bad9"
+  },
   "geometry.ts:geometryMessages.noFileToCombine": {
     "en": "9325fb59c9f5",
     "de": "84c308188a34",
@@ -4391,6 +4399,22 @@
     "es": "f182888d1895",
     "pt": "84aeb756df21"
   },
+  "mesh.ts:meshMessages.closeGaps": {
+    "en": "c5c49ce1e419",
+    "de": "e62de93d6716",
+    "fr": "bfa6123f1eec",
+    "it": "7ad8b09a39a1",
+    "es": "3f6e14844c06",
+    "pt": "0196148430df"
+  },
+  "mesh.ts:meshMessages.closeGapsTip": {
+    "en": "ecc3cb0ac306",
+    "de": "d7c4836e1c7f",
+    "fr": "1cbf145341fd",
+    "it": "07089778bb62",
+    "es": "2ee7cadc19d6",
+    "pt": "b9327a6d0e81"
+  },
   "mesh.ts:meshMessages.coneWarning": {
     "en": "376d765b0f86",
     "de": "da4a8477aa63",
@@ -4910,6 +4934,22 @@
     "it": "53239f516c8e",
     "es": "991a0e43ed3a",
     "pt": "53239f516c8e"
+  },
+  "mesh.ts:meshMessages.openSurface": {
+    "en": "d04eb8afeca1",
+    "de": "f84189b3a347",
+    "fr": "139f6a3605fb",
+    "it": "bba6368b2105",
+    "es": "91aec6f9932b",
+    "pt": "5ed9fca43044"
+  },
+  "mesh.ts:meshMessages.openSurfaceGap": {
+    "en": "8bf1104797b5",
+    "de": "db4d22c97971",
+    "fr": "4a562e82448b",
+    "it": "9d7d8c5d8069",
+    "es": "ac7368fa2f33",
+    "pt": "ad47028c3c3f"
   },
   "mesh.ts:meshMessages.orderLinear": {
     "en": "88783d5270dc",

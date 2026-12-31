@@ -51,8 +51,6 @@
 #include <Bnd_Box.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_Surface.hxx>
-#include <IFSelect_ReturnStatus.hxx>
-#include <STEPControl_Writer.hxx>
 #include <ShapeBuild_ReShape.hxx>
 #include <ShapeFix_Edge.hxx>
 #include <ShapeFix_FixSmallFace.hxx>
@@ -78,15 +76,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <fstream>
-#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
 #include <sstream>
 #include <stdexcept>
-#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -375,33 +369,6 @@ SplitShape split_bodies(const TopoDS_Shape& shape, const std::vector<int>& body_
     if (n_split == 0)
         throw std::runtime_error(not_crossed(body_ids, plane));
     return split_result(shape, splitter);
-}
-
-// STEP AP214 text of `shape`, through Emscripten's in-memory /tmp — the writer,
-// like the reader, only speaks file paths.
-std::vector<uint8_t> step_bytes(const TopoDS_Shape& shape) {
-    STEPControl_Writer writer;
-    if (writer.Transfer(shape, STEPControl_AsIs) != IFSelect_RetDone)
-        throw std::runtime_error("geometry edit: STEPControl_Writer could not transfer the edited shape");
-
-    std::array<char, 32> path{};
-    std::strcpy(path.data(), "/tmp/kofem_XXXXXX.stp");
-    const int fd = mkstemps(path.data(), 4);
-    if (fd < 0)
-        throw std::runtime_error("geometry edit: failed to create a /tmp STEP file");
-    close(fd);
-    const IFSelect_ReturnStatus status = writer.Write(path.data());
-    if (status != IFSelect_RetDone) {
-        unlink(path.data());
-        throw std::runtime_error("geometry edit: STEPControl_Writer::Write failed");
-    }
-    std::ifstream file(path.data(), std::ios::binary);
-    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),
-                               std::istreambuf_iterator<char>());
-    unlink(path.data());
-    if (bytes.empty())
-        throw std::runtime_error("geometry edit: the written STEP file is empty");
-    return bytes;
 }
 
 SplitShape split_by_mode(const std::string& mode, const TopoDS_Shape& shape,

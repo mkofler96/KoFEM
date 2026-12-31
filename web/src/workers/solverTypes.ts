@@ -185,6 +185,12 @@ export interface RepairFacesPayload {
   // mm
   maxWidth: number;
 }
+export interface CloseGapsPayload {
+  bytes: Uint8Array;
+  format: string;
+  // mm
+  maxGap: number;
+}
 export interface VolumeMeshPayload {
   mesher: Mesher;
   bytes?: Uint8Array;

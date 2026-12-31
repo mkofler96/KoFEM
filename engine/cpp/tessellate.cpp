@@ -9,6 +9,7 @@
 #include "cad_io.h"
 #include "geometry_cache.h"
 #include "json_util.h"
+#include "open_surface.h"
 #include "wasm_util.h"
 
 #include <BRep_Tool.hxx>
@@ -152,12 +153,13 @@ val tessellate_step(val bytes_val, const std::string& opts_json) {
     // geometry view. triangleFaceIds lets it pick whole CAD faces before any
     // mesh exists (the split tool) and draw the face boundaries. 0 bodyCount
     // means the file held no closed solid (surface-only geometry that failed
-    // sewing).
+    // sewing); openSurface then says where it is open, and is null otherwise.
     val result = val::object();
     result.set("vertices",        float32_array(verts));
     result.set("triangles",       uint32_array(tris));
     result.set("triangleBodyIds", uint32_array(tri_bodies));
     result.set("triangleFaceIds", uint32_array(tri_faces));
     result.set("bodyCount",       n_bodies);
+    result.set("openSurface",     n_bodies == 0 ? describe_open_surface(shape) : val::null());
     return result;
 }

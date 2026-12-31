@@ -40,6 +40,7 @@ import {
   type RepairHingesPayload,
   type SplitConeTipsPayload,
   type RepairFacesPayload,
+  type CloseGapsPayload,
   type VolumeMeshPayload,
   type PlaneBasisPayload,
   type BeamCheckPayload,
@@ -319,8 +320,14 @@ function chunk3(
 // which both end in a freshly loaded file.
 function loadGeometry(bytes: Uint8Array, format: string) {
   const opts = JSON.stringify({ ...TESSELLATION_OPTIONS, format });
-  const { vertices, triangles, triangleBodyIds, triangleFaceIds, bodyCount } =
-    m().tessellate_step(bytes, opts);
+  const {
+    vertices,
+    triangles,
+    triangleBodyIds,
+    triangleFaceIds,
+    bodyCount,
+    openSurface,
+  } = m().tessellate_step(bytes, opts);
   // tessellate_step stores the OCCT shape in the module — record that so a
   // subsequent volume_mesh in this same worker can skip the reload.
   geometryLoaded = true;
@@ -337,6 +344,10 @@ function loadGeometry(bytes: Uint8Array, format: string) {
     triangles: chunk3(triangles),
     bodyIds: Array.from(triangleBodyIds),
     faceIds: Array.from(triangleFaceIds),
+    openSurface: openSurface && {
+      edges: Array.from(openSurface.edges),
+      gap: openSurface.gap,
+    },
     bodyCount,
     cadFaces,
   };
@@ -1368,6 +1379,14 @@ function dispatchRequest({
         const { faceIds, maxWidth } = payload as RepairFacesPayload;
         handleShapeEdit(id, payload as RepairFacesPayload, () =>
           m().repair_faces(JSON.stringify({ faceIds, maxWidth })),
+        );
+      }
+      return null;
+    case "close_gaps":
+      {
+        const { maxGap } = payload as CloseGapsPayload;
+        handleShapeEdit(id, payload as CloseGapsPayload, () =>
+          m().close_gaps(JSON.stringify({ maxGap })),
         );
       }
       return null;

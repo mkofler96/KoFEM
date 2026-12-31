@@ -4,7 +4,13 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { GA_ID, withAnalytics } from "./fixtures/analytics";
-import { importStep, startEmptyAnalysis, waitForStore } from "./fixtures/app";
+import {
+  fixturePath,
+  importIges,
+  importStep,
+  startEmptyAnalysis,
+  waitForStore,
+} from "./fixtures/app";
 import {
   bootstrapCantilever,
   hingeBlockOnCantilever,
@@ -460,6 +466,54 @@ test.describe("workflow events", () => {
       model_type: "solid",
       duration_bucket: "lt_1s",
       error_category: "invalid_input",
+      defect: "none",
+      repair_offered: "no",
+    });
+  });
+
+  test("a defect found while meshing is named with its repair (KOF-669)", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await importStep(page, fixturePath("cone_tip_bore.step"));
+    await page.getByTestId("mesh-generate").click();
+    await expect.poll(() => eventNames(page)).toContain("mesh_failed");
+    expect(
+      (await gaEvents(page)).find((e) => e.name === "mesh_failed")?.params,
+    ).toMatchObject({
+      error_category: "geometry_defect",
+      defect: "cone",
+      repair_offered: "yes",
+    });
+  });
+
+  test("a part with a gap and its repair are told apart (KOF-669)", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    const params = async (name: string) =>
+      (await gaEvents(page)).find((e) => e.name === name)?.params;
+
+    await importIges(page, fixturePath("plate_surfaces_gap.igs"));
+    await expect
+      .poll(() => eventNames(page))
+      .toContain("geometry_import_success");
+    expect(await params("geometry_import_success")).toMatchObject({
+      format: "iges",
+      defect: "open_surface",
+      repair_offered: "yes",
+    });
+
+    await page.getByTestId("close-gaps").click();
+    await expect
+      .poll(() => eventNames(page))
+      .toContain("geometry_repair_completed");
+    expect(await params("geometry_repair_completed")).toEqual({
+      workflow: "cad_import",
+      example_id: "none",
+      defect: "open_surface",
     });
   });
 
@@ -526,7 +580,12 @@ test.describe("workflow events", () => {
     expect(
       (await gaEvents(page)).find((e) => e.name === "geometry_import_success")
         ?.params,
-    ).toMatchObject({ workflow: "cad_import", format: "step" });
+    ).toMatchObject({
+      workflow: "cad_import",
+      format: "step",
+      defect: "none",
+      repair_offered: "no",
+    });
 
     // A refused element size is a mesh failure caused by the input.
     const maxSize = page.getByTestId("max-element-size");

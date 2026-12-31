@@ -5,7 +5,7 @@
 // and the command line (headless/main).
 
 import { clearWorkerLogs } from "../hooks/useWorkerLogs";
-import type { GeometryFormat } from "../store/geometrySlice";
+import type { GeometryFormat, OpenSurface } from "../store/geometrySlice";
 import { useModelStore } from "../store/modelStore";
 import { sendToWorker } from "../workers/sharedWorker";
 import type { CadFaceProperties } from "./cadFaceProperties";
@@ -20,15 +20,23 @@ export async function openCadGeometry(
   name: string,
   wanted: () => boolean,
 ): Promise<boolean> {
-  const { points, triangles, bodyIds, faceIds, bodyCount, cadFaces } =
-    await sendToWorker<{
-      points: [number, number, number][];
-      triangles: [number, number, number][];
-      bodyIds: number[];
-      faceIds: number[];
-      bodyCount: number;
-      cadFaces: CadFaceProperties[];
-    }>("parse_step", { bytes, format }, "geometry");
+  const {
+    points,
+    triangles,
+    bodyIds,
+    faceIds,
+    openSurface,
+    bodyCount,
+    cadFaces,
+  } = await sendToWorker<{
+    points: [number, number, number][];
+    triangles: [number, number, number][];
+    bodyIds: number[];
+    faceIds: number[];
+    openSurface: OpenSurface | null;
+    bodyCount: number;
+    cadFaces: CadFaceProperties[];
+  }>("parse_step", { bytes, format }, "geometry");
   if (!wanted()) throw new WorkerResetError();
   if (points.length === 0) return false;
   const store = useModelStore.getState();
@@ -36,7 +44,13 @@ export async function openCadGeometry(
   // re-mesh (the worker is reset after each mesh and loses the shape).
   store.setStepBytes(bytes, cadFaces);
   store.setGeometryFormat(format);
-  store.setStepSurface({ points, triangles, bodyIds, faceIds });
+  store.setStepSurface({
+    points,
+    triangles,
+    bodyIds,
+    faceIds,
+    openSurface,
+  });
   store.setModelName(name);
   // A new part is a new model: the previous one's logs no longer apply.
   clearWorkerLogs();

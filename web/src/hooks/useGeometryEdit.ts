@@ -6,6 +6,8 @@ import { useModelStore } from "../store/modelStore";
 import type { SplitMode, StepTessellation } from "../store/modelStore";
 import { resetWorker, sendToWorker } from "../workers/sharedWorker";
 import { isCadBody } from "../store/geometrySlice";
+import { parseStored } from "../i18n/numbers";
+import { track, workflowParams, type DefectKind } from "../lib/analytics";
 import { booleanBodySources } from "../lib/booleanBodies";
 import type { RepairHingesOptions } from "../wasm/pkg/kofem_wasm";
 import type { CadFaceProperties } from "../lib/cadFaceProperties";
@@ -21,6 +23,14 @@ type EditReply = Required<StepTessellation> & {
   bytes: Uint8Array;
   bodyCount: number;
   cadFaces: CadFaceProperties[];
+};
+
+// The edits that repair a defect which kept the part from meshing.
+const REPAIRED_DEFECT: Partial<Record<string, DefectKind>> = {
+  repair_hinges: "hinge",
+  split_cone_tips: "cone",
+  repair_faces: "unmeshed_face",
+  close_gaps: "open_surface",
 };
 
 const AXIS_NORMAL: Record<SplitAxis, [number, number, number]> = {
@@ -176,6 +186,16 @@ export function useGeometryEdit() {
     return run("repair_faces", { faceIds, maxWidth });
   }
 
+  // Close the gaps of an imported part that is no closed solid, up to the
+  // minimum element size (mm, as field text).
+  function closeGaps(minElementSize: string): Promise<boolean> {
+    if (!stepBytes) {
+      setSplitError(tr(geometryMessages).noFileToCloseGaps);
+      return Promise.resolve(false);
+    }
+    return run("close_gaps", { maxGap: parseStored(minElementSize) });
+  }
+
   // `bodySources` maps the edited model's bodies back to the old ones when the
   // edit knows it (a Boolean, a hinge repair), so their settings survive the
   // renumbering.
@@ -185,7 +205,8 @@ export function useGeometryEdit() {
       | "boolean_geometry"
       | "repair_hinges"
       | "split_cone_tips"
-      | "repair_faces",
+      | "repair_faces"
+      | "close_gaps",
     edit: Record<string, unknown>,
     bodySources?: (reply: Reply) => number[],
     piecesAs?: "regions" | "bodies",
@@ -201,6 +222,7 @@ export function useGeometryEdit() {
     }
     setSplitError(null);
     setIsSplitting(true);
+    const defect = REPAIRED_DEFECT[type];
     try {
       const reply = await sendToWorker<Reply>(
         type,
@@ -216,12 +238,15 @@ export function useGeometryEdit() {
           triangles: reply.triangles,
           bodyIds: reply.bodyIds,
           faceIds: reply.faceIds,
+          openSurface: reply.openSurface,
         },
         reply.bodyCount,
         bodySources?.(reply),
         piecesAs,
         faceSources?.(reply),
       );
+      if (defect)
+        track("geometry_repair_completed", { ...workflowParams(), defect });
       return true;
     } catch (err) {
       // New analysis replaced the model and the worker with it.
@@ -233,6 +258,8 @@ export function useGeometryEdit() {
       // the worker prefixes it with says nothing to the user.
       const message = err instanceof Error ? err.message : String(err);
       setSplitError(message.replace(/^std::\w+: /, ""));
+      if (defect)
+        track("geometry_repair_failed", { ...workflowParams(), defect });
       return false;
     } finally {
       setIsSplitting(false);
@@ -255,6 +282,7 @@ export function useGeometryEdit() {
     repairHinges,
     splitConeTips,
     repairFaces,
+    closeGaps,
     undo,
     isSplitting,
     splitError,
