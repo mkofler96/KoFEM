@@ -191,6 +191,7 @@ export type RefinementLevelSnapshot = Pick<
   | "loads"
   | "surfaceLoads"
   | "result"
+  | "loadCaseResults"
 >;
 
 export interface RefinementStudyRun {

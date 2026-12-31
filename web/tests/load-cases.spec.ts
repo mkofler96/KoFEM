@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { gotoExample } from "./fixtures/app";
+import { saveReport } from "./fixtures/report";
 import { openTree } from "./fixtures/tree";
 
 interface Load {
@@ -130,6 +131,18 @@ test("one solve gives every case's result, and the file keeps them @pipeline", a
   const pull = await largest(page);
   if (side === null || pull === null) throw new Error("a case has no result");
   expect(side).not.toBeCloseTo(pull, 6);
+
+  // The report is about the shown case, and sets both beside each other.
+  const report = await saveReport(page);
+  await expect(report.getByTestId("report-load-case-shown")).toHaveText(
+    "Load case 1",
+  );
+  await expect(
+    report.getByRole("row").filter({
+      has: report.getByTestId("report-load-case-2"),
+    }),
+  ).toContainText("MPa");
+  await report.close();
 
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save analysis" }).click();

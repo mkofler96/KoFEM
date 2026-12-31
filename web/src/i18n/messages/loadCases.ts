@@ -14,6 +14,14 @@ export const loadCaseMessages = defineMessages({
     es: "Caso de carga",
     pt: "Caso de carga",
   },
+  loadCases: {
+    en: "Load cases",
+    de: "Lastfälle",
+    fr: "Cas de charge",
+    it: "Casi di carico",
+    es: "Casos de carga",
+    pt: "Casos de carga",
+  },
   loadCaseHint: {
     en: "Loads that act at another time, on the same supports",
     de: "Lasten, die zu einer anderen Zeit auf dieselben Lager wirken",

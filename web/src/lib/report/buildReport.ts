@@ -33,6 +33,7 @@ import {
   type GeneralContactSetting,
 } from "../contact";
 import { bodyOfNode } from "../solve/rigidBody";
+import { casesOfLoad } from "../loadCases";
 import { tieMethod } from "../tie";
 import type {
   BeamSection,
@@ -84,6 +85,8 @@ export interface ReportInput {
   beamSections: ReadonlyMap<number, BeamSection>;
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
+  // Null in a model with one load case (KOF-685).
+  loadCases: ReportLoadCases | null;
   // Null when the geometry cannot tell (lib/interfaces detectInterfaces).
   interfaces: BodyInterface[] | null;
   tieGroups: TieGroup[];
@@ -117,6 +120,17 @@ export interface ReportInput {
   probes: ReportProbe[];
   probeField: string;
   probeUnit: string;
+}
+
+// Every load case with the largest values of its result, null for one that is
+// not solved, and the name of the case the rest of the report is about.
+export interface ReportLoadCases {
+  shown: string;
+  rows: {
+    id: number;
+    name: string;
+    largest: Pick<ReportStats, "maxDisplacement" | "maxVonMises"> | null;
+  }[];
 }
 
 // A probe as the report lists it: its name, its point on the undeformed
@@ -243,7 +257,10 @@ export interface SupportRow {
 }
 
 export interface LoadRow {
+  id: number;
   name: string;
+  // The cases it acts in; null in a model with one.
+  loadCases: string[] | null;
   kind: string;
   faces: string[];
   // The pressure, or the force or moment vector, in `unit`.
@@ -268,6 +285,7 @@ export interface ReportDocument {
   solidStressOnly: boolean;
   supports: SupportRow[];
   loads: LoadRow[];
+  loadCases: ReportLoadCases | null;
   interfaces: InterfaceRow[];
   ties: TieRow[];
   contacts: ContactRow[];
@@ -434,6 +452,15 @@ function loadValue(
   return { kind: text.force, value: loadComponents(group), unit: "N" };
 }
 
+function loadCaseNames(
+  group: NamedLoadGroup,
+  loadCases: ReportLoadCases | null,
+): string[] | null {
+  if (loadCases === null) return null;
+  const ids = casesOfLoad(group);
+  return loadCases.rows.filter(({ id }) => ids.includes(id)).map((c) => c.name);
+}
+
 // A study still running, or one that failed, has no verdict to report; one
 // level cannot be compared.
 function refinement(study: RefinementStudyRun | null): ReportRefinement | null {
@@ -580,10 +607,13 @@ export function buildReport(input: ReportInput): ReportDocument {
       values: group.values,
     })),
     loads: input.loadGroups.map((group) => ({
+      id: group.id,
       name: group.name,
+      loadCases: loadCaseNames(group, input.loadCases),
       faces: group.faces.map((face, i) => faceEntryName(face, i)),
       ...loadValue(group),
     })),
+    loadCases: input.loadCases,
     interfaces: listedInterfaces(input.interfaces, input.properties)
       .filter((i) => isInterfaceActive(i, input.properties))
       .map((i) => ({

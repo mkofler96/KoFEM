@@ -183,6 +183,7 @@ function levelSnapshot(s: ModelState): RefinementLevelSnapshot {
     loads: s.loads,
     surfaceLoads: s.surfaceLoads,
     result: s.result,
+    loadCaseResults: s.loadCaseResults,
   };
 }
 

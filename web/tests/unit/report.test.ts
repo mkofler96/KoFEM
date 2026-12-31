@@ -129,6 +129,7 @@ function input(
     tieGroups: [],
     contactGroups: [],
     generalContact: null,
+    loadCases: null,
     temperature: null,
     acceleration: null,
     meshSizes: { max: 5, min: 0.5, regions: {} },
@@ -1502,5 +1503,48 @@ describe("the report's interfaces", () => {
   test("a model without interfaces has no interface table", () => {
     const html = renderReport(buildReport({ ...base(), interfaces: null }));
     expect(html).not.toContain("report-interface-");
+  });
+});
+
+describe("the report's load cases (KOF-685)", () => {
+  const base = () =>
+    input(
+      [{ id: 1, materialId: 1 }],
+      [element(1, "CTETRA", 1)],
+      result(run("solid")),
+    );
+  const [tip] = base().loadGroups;
+
+  test("a model with one case names none", () => {
+    const html = renderReport(buildReport(base()));
+    expect(html).not.toContain("report-load-case");
+  });
+
+  test("each case has its loads and its largest results, the shown one named", () => {
+    const html = renderReport(
+      buildReport({
+        ...base(),
+        loadGroups: [
+          { ...tip, loadCaseIds: [1, 2] },
+          { ...tip, id: 2, name: "Side", loadCaseIds: [2] },
+        ],
+        loadCases: {
+          shown: "Braking",
+          rows: [
+            { id: 1, name: "Dead", largest: null },
+            {
+              id: 2,
+              name: "Braking",
+              largest: { maxDisplacement: 1.5, maxVonMises: 200 },
+            },
+          ],
+        },
+      }),
+    );
+    expect(html).toMatch(/data-testid="report-load-case-shown">Braking</);
+    expect(html).toMatch(/data-testid="report-load-case-1"[^>]*>Dead</);
+    expect(html).toMatch(/data-testid="report-load-case-2"[^>]*>Braking</);
+    expect(html).toMatch(/data-testid="report-load-cases-1">Dead, Braking</);
+    expect(html).toMatch(/data-testid="report-load-cases-2">Braking</);
   });
 });

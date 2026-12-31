@@ -105,8 +105,9 @@ export default {
     <p>A converged run meets the optimization problem it was given. The
       design can still be inadequate because that problem left things out:</p>
     <ul>
-      <li><strong>One load case.</strong> The layout is stiff for the applied
-        loads and may be weak for any other direction or combination.</li>
+      <li><strong>Only the given loads.</strong> The layout is stiff for the
+        <a href="/theory/optimization/simp/#load-cases">load cases</a> of the
+        model and may be weak for any other direction or combination.</li>
       <li><strong>Linear statics.</strong> There is no buckling, contact,
         large deformation, plasticity, fatigue or dynamics. Slender compression
         members found by a stiffness optimizer deserve a stability check.</li>
@@ -146,8 +147,8 @@ export default {
         ],
         [
           "Loads and supports",
-          "One load case; fixed supports with zero displacement; design-independent loads.",
-          "Multiple load cases, prescribed displacements, self-weight.",
+          "One or more load cases, weighted for minimum compliance; fixed supports with zero displacement; design-independent loads.",
+          "Prescribed displacements, self-weight, supports that differ between load cases.",
         ],
         [
           "Materials",

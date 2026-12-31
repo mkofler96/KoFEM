@@ -25,6 +25,7 @@ export default {
     ["interpolation", "Penalized stiffness and its floor"],
     ["problems", "Objectives and constraints"],
     ["sensitivities", "Compliance sensitivity without an extra solve"],
+    ["load-cases", "Several load cases"],
     ["worked-example", "Two bars sharing one load"],
     ["domains", "Solid, shell, coupled and 2D design domains"],
     ["references", "Implementation and references"],
@@ -135,6 +136,24 @@ export default {
       sensitivity is quadratic in the displacement, so a loose solve would
       bias it. Shell and coupled runs stop at ${tex("10^{-5}")}, because thin-wall
       systems with void regions condition poorly.</p>
+
+    <h2 id="load-cases">Several load cases</h2>
+    <p>Loads that act at different times are <em>load cases</em>
+      ${tex("k")}: each has its own load vector ${tex("\\mathbf{f}_k")} on the
+      same supports. The stiffness does not depend on the load, so every
+      design is analysed once per case,
+      ${tex("\\mathbf{K}(ρ)\\mathbf{d}_k=\\mathbf{f}_k")}, and case
+      ${tex("k")} has the compliance ${tex("c_k=\\mathbf{f}_k^{\\mathrm{T}}\\mathbf{d}_k")}.
+      Minimum compliance then minimizes their weighted mean,</p>
+    ${equation("c_{\\mathrm{mean}}(ρ)=\\frac{\\sum_k w_k\\,c_k(ρ)}{\\sum_k w_k},\\quad \\frac{∂c_{\\mathrm{mean}}}{∂ρ_e}=\\frac{1}{\\sum_k w_k}\\sum_k w_k\\frac{∂c_k}{∂ρ_e}.", "The mean compliance is the sum of weight times compliance over the load cases, divided by the sum of the weights; its sensitivity is the same mean of the sensitivities of the cases")}
+    <p>with the weights ${tex("w_k>0")} set per case, 1 by default. Only their
+      ratios matter. A limit is not averaged: in a minimum-volume run
+      ${tex("c_k≤c_{\\mathrm{allow}}")} holds for every case, and so does a
+      stress limit, each as a constraint of its own. The reported compliance is
+      then the largest of the cases.</p>
+    <p>This is not the same as applying all loads together. Two opposite loads
+      in one case cancel and need no material; in two cases each has to be
+      carried.</p>
 
     <h2 id="worked-example">Two bars sharing one load</h2>
     <p>Two parallel bars connect a fixed support to one loaded node, so they
@@ -247,6 +266,8 @@ export default {
     <ol class="refs">
       <li>Bendsøe and Sigmund, <cite>Topology Optimization: Theory, Methods and Applications</cite>, Springer (2003); and Bendsøe and Sigmund (1999), <cite>Material interpolation schemes in topology optimization</cite>, Archive of Applied Mechanics 69, 635–654.</li>
       <li>Andreassen, Clausen, Schevenels, Lazarov and Sigmund (2011), <cite>Efficient topology optimization in MATLAB using 88 lines of code</cite>, Structural and Multidisciplinary Optimization 43, 1–16. Source of the modified SIMP form used here.</li>
+      <li>Sigmund (2001), <cite>A 99 line topology optimization code written in Matlab</cite>, Structural and Multidisciplinary Optimization 21, 120–127: the sum over several load cases, here with weights, in
+        ${sourceLink("crates/kofem-fem/src/topology/load_cases.rs", "pub struct LoadCases", "the load cases of a design")}.</li>
       <li>${sourceLink("crates/kofem-fem/src/topology/simp.rs", "pub fn simp_scale(rho:", "interpolation and slope")},
         ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "pub fn new(", "once-per-run element stiffness cache")},
         ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "pub fn evaluate_compliance(", "compliance and self-adjoint sensitivity")},

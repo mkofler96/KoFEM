@@ -811,7 +811,7 @@
         </div></details>
         <nav class="crumbs" aria-label="Breadcrumb"><a href="/">KoFEM</a> / <a href="/theory/">Theory</a> / Optimization / SIMP</nav>
         <h1>SIMP</h1>
-        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#design-variables">One density per element</a></li><li><a href="#interpolation">Penalized stiffness and its floor</a></li><li><a href="#problems">Objectives and constraints</a></li><li><a href="#sensitivities">Compliance sensitivity without an extra solve</a></li><li><a href="#worked-example">Two bars sharing one load</a></li><li><a href="#domains">Solid, shell, coupled and 2D design domains</a></li><li><a href="#references">Implementation and references</a></li></ul></details>
+        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#design-variables">One density per element</a></li><li><a href="#interpolation">Penalized stiffness and its floor</a></li><li><a href="#problems">Objectives and constraints</a></li><li><a href="#sensitivities">Compliance sensitivity without an extra solve</a></li><li><a href="#load-cases">Several load cases</a></li><li><a href="#worked-example">Two bars sharing one load</a></li><li><a href="#domains">Solid, shell, coupled and 2D design domains</a></li><li><a href="#references">Implementation and references</a></li></ul></details>
 
     <p class="lede">How does SIMP turn a solid FEM problem into a density optimization problem?</p>
     <p>A static analysis answers “how does this part deform?”. Topology
@@ -922,6 +922,24 @@
       bias it. Shell and coupled runs stop at <span class="math-nowrap"><math><msup><mn>10</mn><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>5</mn></mrow></msup></math>,</span> because thin-wall
       systems with void regions condition poorly.</p>
 
+    <h2 id="load-cases">Several load cases</h2>
+    <p>Loads that act at different times are <em>load cases</em>
+      <span class="math-nowrap"><math><mi>k</mi></math>:</span> each has its own load vector <math><msub><mi mathvariant="bold" class="math-bold">f</mi><mi>k</mi></msub></math> on the
+      same supports. The stiffness does not depend on the load, so every
+      design is analysed once per case,
+      <math><mi mathvariant="bold" class="math-bold">K</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>ρ</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><msub><mi mathvariant="bold" class="math-bold">d</mi><mi>k</mi></msub><mo>=</mo></math>​<span class="math-nowrap"><math><msub><mi mathvariant="bold" class="math-bold">f</mi><mi>k</mi></msub></math>,</span> and case
+      <math><mi>k</mi></math> has the compliance <math><msub><mi>c</mi><mi>k</mi></msub><mo>=</mo></math>​<span class="math-nowrap"><math><msubsup><mi mathvariant="bold" class="math-bold">f</mi><mi>k</mi><mrow><mi mathvariant="normal">T</mi></mrow></msubsup><msub><mi mathvariant="bold" class="math-bold">d</mi><mi>k</mi></msub></math>.</span>
+      Minimum compliance then minimizes their weighted mean,</p>
+    <div class="equation" tabindex="0" role="region" aria-label="The mean compliance is the sum of weight times compliance over the load cases, divided by the sum of the weights; its sensitivity is the same mean of the sensitivities of the cases; scroll horizontally if needed"><math display="block"><msub><mi>c</mi><mrow><mi mathvariant="normal">mean</mi></mrow></msub><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>ρ</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>=</mo><mfrac><mrow><msub><mo largeop="true">∑</mo><mi>k</mi></msub><msub><mi>w</mi><mi>k</mi></msub><mspace width="0.17em"/><msub><mi>c</mi><mi>k</mi></msub><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>ρ</mi><mo stretchy="false" lspace="0" rspace="0">)</mo></mrow><mrow><msub><mo largeop="true">∑</mo><mi>k</mi></msub><msub><mi>w</mi><mi>k</mi></msub></mrow></mfrac><mo>,</mo><mspace width="1em"/><mfrac><mrow><mo lspace="0" rspace="0">∂</mo><msub><mi>c</mi><mrow><mi mathvariant="normal">mean</mi></mrow></msub></mrow><mrow><mo lspace="0" rspace="0">∂</mo><msub><mi>ρ</mi><mi>e</mi></msub></mrow></mfrac><mo>=</mo><mfrac><mrow><mn>1</mn></mrow><mrow><msub><mo largeop="true">∑</mo><mi>k</mi></msub><msub><mi>w</mi><mi>k</mi></msub></mrow></mfrac><msub><mo largeop="true">∑</mo><mi>k</mi></msub><msub><mi>w</mi><mi>k</mi></msub><mfrac><mrow><mo lspace="0" rspace="0">∂</mo><msub><mi>c</mi><mi>k</mi></msub></mrow><mrow><mo lspace="0" rspace="0">∂</mo><msub><mi>ρ</mi><mi>e</mi></msub></mrow></mfrac><mo lspace="0" rspace="0">.</mo></math></div>
+    <p>with the weights <math><msub><mi>w</mi><mi>k</mi></msub><mo>&gt;</mo></math>​<math><mn>0</mn></math> set per case, 1 by default. Only their
+      ratios matter. A limit is not averaged: in a minimum-volume run
+      <math><msub><mi>c</mi><mi>k</mi></msub><mo>≤</mo></math>​<math><msub><mi>c</mi><mrow><mi mathvariant="normal">allow</mi></mrow></msub></math> holds for every case, and so does a
+      stress limit, each as a constraint of its own. The reported compliance is
+      then the largest of the cases.</p>
+    <p>This is not the same as applying all loads together. Two opposite loads
+      in one case cancel and need no material; in two cases each has to be
+      carried.</p>
+
     <h2 id="worked-example">Two bars sharing one load</h2>
     <p>Two parallel bars connect a fixed support to one loaded node, so they
       share the same extension <span class="math-nowrap"><math><mi>u</mi></math>.</span> Each has
@@ -990,6 +1008,8 @@
     <ol class="refs">
       <li>Bendsøe and Sigmund, <cite>Topology Optimization: Theory, Methods and Applications</cite>, Springer (2003); and Bendsøe and Sigmund (1999), <cite>Material interpolation schemes in topology optimization</cite>, Archive of Applied Mechanics 69, 635–654.</li>
       <li>Andreassen, Clausen, Schevenels, Lazarov and Sigmund (2011), <cite>Efficient topology optimization in MATLAB using 88 lines of code</cite>, Structural and Multidisciplinary Optimization 43, 1–16. Source of the modified SIMP form used here.</li>
+      <li>Sigmund (2001), <cite>A 99 line topology optimization code written in Matlab</cite>, Structural and Multidisciplinary Optimization 21, 120–127: the sum over several load cases, here with weights, in
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/load_cases.rs#__KOFEM_LINE_OF__pub%20struct%20LoadCases">the load cases of a design</a>.</li>
       <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__pub%20fn%20simp_scale(rho%3A">interpolation and slope</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__pub%20fn%20new(">once-per-run element stiffness cache</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__pub%20fn%20evaluate_compliance(">compliance and self-adjoint sensitivity</a>,
@@ -1011,7 +1031,7 @@
       <a class="prev" rel="prev" href="/theory/beams/formulation/"><small>Previous</small>← Beams</a>
       <a class="next" rel="next" href="/theory/optimization/constraints-and-convergence/"><small>Next</small>Constraints and convergence →</a></nav>
       </main>
-      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#design-variables">One density per element</a></li><li><a href="#interpolation">Penalized stiffness and its floor</a></li><li><a href="#problems">Objectives and constraints</a></li><li><a href="#sensitivities">Compliance sensitivity without an extra solve</a></li><li><a href="#worked-example">Two bars sharing one load</a></li><li><a href="#domains">Solid, shell, coupled and 2D design domains</a></li><li><a href="#references">Implementation and references</a></li></ul></nav>
+      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#design-variables">One density per element</a></li><li><a href="#interpolation">Penalized stiffness and its floor</a></li><li><a href="#problems">Objectives and constraints</a></li><li><a href="#sensitivities">Compliance sensitivity without an extra solve</a></li><li><a href="#load-cases">Several load cases</a></li><li><a href="#worked-example">Two bars sharing one load</a></li><li><a href="#domains">Solid, shell, coupled and 2D design domains</a></li><li><a href="#references">Implementation and references</a></li></ul></nav>
     </div><footer class="site-footer">
       <span>KoFEM — finite element analysis in your browser</span>
       <nav aria-label="Footer">

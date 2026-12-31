@@ -18,6 +18,7 @@ import type {
   ReportSliding,
   ReportContact,
   ReportDocument,
+  ReportLoadCases,
   ReportRefinement,
   ReportTopology,
 } from "./buildReport";
@@ -43,6 +44,7 @@ import { scientificChart } from "./chart";
 import { escapeHtml, tex } from "../tex";
 import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
+import { loadCaseMessages } from "../../i18n/messages/loadCases";
 import { materialsMessages } from "../../i18n/messages/materials";
 import type { MaterialLaw } from "../materialLaw";
 import { resultsMessages } from "../../i18n/messages/results";
@@ -243,6 +245,15 @@ function keyResults(doc: ReportDocument): string {
   ];
   const { stats } = doc;
   const rows: KvRow[] = [
+    ...(doc.loadCases === null
+      ? []
+      : [
+          [
+            tr(loadCaseMessages).loadCase,
+            escapeHtml(doc.loadCases.shown),
+            ' data-testid="report-load-case-shown"',
+          ] satisfies KvRow,
+        ]),
     value(
       text.maxDisplacement,
       "report-max-displacement",
@@ -284,6 +295,28 @@ function keyResults(doc: ReportDocument): string {
     : "";
   return block(
     `${heading(text.results)}${kv(rows)}<p class="note" data-testid="report-averaging" data-method="${doc.averaging.method}">${escapeHtml(averagingNote(doc.averaging))}</p>${solidOnly}`,
+  );
+}
+
+// The largest results of every load case beside each other (KOF-685).
+function loadCasesSection(
+  loadCases: ReportLoadCases,
+  numbering: Numbering,
+): string {
+  const text = tr(reportMessages);
+  const cases = tr(loadCaseMessages);
+  const cell = (value: number | undefined, unit: string) =>
+    value === undefined ? "–" : withUnit(sig4(value), unit);
+  return block(
+    `${heading(cases.loadCases)}${numbering.table(escapeHtml(cases.loadCases))}${table(
+      [cases.loadCase, text.maxDisplacement, text.maxVonMises],
+      loadCases.rows.map(({ id, name, largest }) => [
+        `<span data-testid="report-load-case-${id}">${escapeHtml(name)}</span>`,
+        cell(largest?.maxDisplacement, "mm"),
+        cell(largest?.maxVonMises, "MPa"),
+      ]),
+      [1, 2],
+    )}`,
   );
 }
 
@@ -659,9 +692,20 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
         : ""
       : numbering.table(escapeHtml(text.loads)) +
         table(
-          [text.load, text.kind, text.faces, text.value],
+          [
+            text.load,
+            ...(doc.loadCases === null ? [] : [tr(loadCaseMessages).loadCase]),
+            text.kind,
+            text.faces,
+            text.value,
+          ],
           doc.loads.map((l) => [
             escapeHtml(l.name),
+            ...(l.loadCases === null
+              ? []
+              : [
+                  `<span data-testid="report-load-cases-${l.id}">${escapeHtml(l.loadCases.join(", "))}</span>`,
+                ]),
             escapeHtml(l.kind),
             faces(l.faces),
             withUnit(
@@ -671,7 +715,7 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
               l.unit,
             ),
           ]),
-          [3],
+          [doc.loadCases === null ? 3 : 4],
         );
   const connection = (row: ConnectionRow, kind: string, extra: string[]) => [
     `<span data-testid="report-${kind}-${row.id}">${escapeHtml(row.name)}</span>`,
@@ -741,7 +785,7 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
   const total =
     doc.appliedTotal === null
       ? ""
-      : `<p data-testid="report-applied-total" data-force="${doc.appliedTotal.join(",")}">${escapeHtml(text.totalApplied)}: ${math(
+      : `<p data-testid="report-applied-total" data-force="${doc.appliedTotal.join(",")}">${escapeHtml(text.totalApplied)}${doc.loadCases === null ? "" : ` (${escapeHtml(doc.loadCases.shown)})`}: ${math(
           `(${doc.appliedTotal.map((c) => sig4(c)).join(",~")})~\\u{N}`,
         )}</p>`;
   return block(
@@ -1085,6 +1129,9 @@ export function renderReport(doc: ReportDocument): string {
   ).replace("PAGE_OF", pageOfContent());
   const sections = [
     keyResults(doc),
+    ...(doc.loadCases === null
+      ? []
+      : [loadCasesSection(doc.loadCases, numbering)]),
     staticFigures(doc, numbering),
     reactionsSection(
       doc.reactions,

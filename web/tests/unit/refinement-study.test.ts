@@ -342,6 +342,7 @@ describe("studyFingerprint", () => {
         faces: [{ cadFaceId: 7, nodeIds: [9] }],
       },
     ],
+    activeLoadCaseId: null as number | null,
     tieGroups: [],
     contactGroups: [],
     couplingGroups: [
@@ -387,6 +388,26 @@ describe("studyFingerprint", () => {
   test("load increments without large deformation keep it", () => {
     const unread = { ...model, loadIncrements: 20 };
     expect(studyFingerprint(unread)).toBe(studyFingerprint(model));
+  });
+
+  // The levels solve the shown load case (KOF-685), and opening one puts the
+  // loads of every case back.
+  test("another shown load case, or a load edited in another, changes it", () => {
+    const [load] = model.loadGroups;
+    const cases = {
+      ...model,
+      activeLoadCaseId: 1,
+      loadGroups: [
+        { ...load, loadCaseIds: [1] },
+        { ...load, id: 3, loadCaseIds: [2] },
+      ],
+    };
+    expect(studyFingerprint({ ...cases, activeLoadCaseId: 2 })).not.toBe(
+      studyFingerprint(cases),
+    );
+    const edited = structuredClone(cases);
+    edited.loadGroups[1].totalForce = -7;
+    expect(studyFingerprint(edited)).not.toBe(studyFingerprint(cases));
   });
 
   test("a temperature change applied, edited or removed changes it", () => {
