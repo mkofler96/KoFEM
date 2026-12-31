@@ -15,11 +15,6 @@
 import { Quaternion, Vector3 } from "three";
 import type { Camera } from "three";
 
-// The world's up direction: the view's vertical while it is upright.
-// `camera.up` follows the view instead, and points down while it is upside
-// down (see orbitAboutPivot).
-export const WORLD_UP: Readonly<Vector3> = new Vector3(0, 1, 0);
-
 const offset = new Vector3();
 const right = new Vector3();
 const screenUp = new Vector3();

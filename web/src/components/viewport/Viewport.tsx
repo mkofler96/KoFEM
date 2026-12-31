@@ -11,6 +11,7 @@ import { ProjectionSwitch } from "./ProjectionSwitch";
 import { pickingEvents } from "./pickingEvents";
 import { ColorBar } from "./ColorBar";
 import { GIZMO_MARGIN } from "./viewCovers";
+import { asSeen, UP_AXIS, WORLD_UP } from "../../lib/upAxis";
 import { DensityColorBar } from "./DensityColorBar";
 import { CancelledDesignNotice } from "./CancelledDesignNotice";
 import { StartScreen } from "./StartScreen";
@@ -116,7 +117,11 @@ export function Viewport() {
       <Canvas
         frameloop="demand"
         events={pickingEvents}
-        camera={{ position: [5, 5, 5], fov: VIEW_FOV }}
+        camera={{
+          position: [5, 5, 5],
+          up: WORLD_UP.toArray(),
+          fov: VIEW_FOV,
+        }}
         gl={{ antialias: true, preserveDrawingBuffer: true }}
         // Materials clip at the result section plane (KOF-390).
         onCreated={({ gl }) => {
@@ -131,8 +136,15 @@ export function Viewport() {
         }}
       >
         <ambientLight intensity={0.7} />
-        <directionalLight position={[8, 10, 8]} intensity={0.9} castShadow />
-        <directionalLight position={[-5, 5, -5]} intensity={0.3} />
+        <directionalLight
+          position={asSeen([8, 10, 8], UP_AXIS)}
+          intensity={0.9}
+          castShadow
+        />
+        <directionalLight
+          position={asSeen([-5, 5, -5], UP_AXIS)}
+          intensity={0.3}
+        />
         <MeshScene />
         {/* The orbit controls, with the camera in the chosen projection. */}
         <ProjectionSwitch />

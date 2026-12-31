@@ -4,12 +4,13 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./reducedMotion.css";
-import { LanguageNotLoaded } from "./components/LanguageNotLoaded";
+import { StartError } from "./components/StartError";
 import { loadLocale } from "./i18n/loadLocale";
 import { LOCALE_NAMES } from "./i18n/locale";
+import { topbarMessages } from "./i18n/messages/topbar";
 import { useLocaleStore } from "./i18n/useLocale";
 import { listenForInstallPrompt, registerServiceWorker } from "./lib/offline";
-import { EMBEDDED } from "./lib/embedded";
+import { EMBEDDED, hostUpAxis } from "./lib/embedded";
 import { useEngineStatus } from "./store/engineStore";
 import {
   sendToWorker,
@@ -46,6 +47,15 @@ const root = ReactDOM.createRoot(container);
 const { locale } = useLocaleStore.getState();
 loadLocale(locale).then(
   async () => {
+    // The workspace's modules read it as they load, too early to show why
+    // they fail.
+    try {
+      hostUpAxis();
+    } catch (err) {
+      console.error(err);
+      root.render(<StartError message={(err as Error).message} />);
+      return;
+    }
     const { default: App } = await import("./App");
     root.render(
       <React.StrictMode>
@@ -55,7 +65,12 @@ loadLocale(locale).then(
   },
   (err: unknown) => {
     console.error(err);
-    root.render(<LanguageNotLoaded language={LOCALE_NAMES[locale]} />);
+    // English is the only text the app holds without fetching.
+    root.render(
+      <StartError
+        message={topbarMessages.en.languageNotLoaded(LOCALE_NAMES[locale])}
+      />,
+    );
   },
 );
 
