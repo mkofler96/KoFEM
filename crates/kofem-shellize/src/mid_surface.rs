@@ -763,42 +763,70 @@ fn refuse_curved_t_junctions(
     Ok(())
 }
 
-/// Area mismatch allowed between a curved wall's two faces, as for a planar
-/// pair: the offset faces of a thin wall differ by about t·2H (t over the
-/// radius for a cylinder), while a bore facing a flat side face (a hole near a
-/// plate's edge) differs by far more.
+/// Area mismatch allowed between a curved wall's two faces beyond what their
+/// offset explains ([`offset_area`]): a bore facing a side face differs by more.
 const MAX_AREA_RATIO: f64 = 0.4;
 
-/// The curved walls that collapse, as walls with their partner face: faces of
-/// similar area, neither already part of another wall, and not two edges of
-/// one plate.
+/// The area `face` has once each of its nodes moves `distance` into the
+/// material along its own normal: that of the wall's opposite face, if the two
+/// are offset surfaces.
+fn offset_area(
+    mesh: &ShellizeMesh,
+    normals: &NodeNormals,
+    face: i32,
+    distance: f64,
+) -> Result<f64, ShellizeError> {
+    let mut area = 0.0;
+    for (tri, _) in mesh
+        .surf_tris
+        .iter()
+        .zip(&mesh.surf_face)
+        .filter(|&(_, &id)| id == face)
+    {
+        let mut corners = [[0.0; 3]; 3];
+        for (corner, &vertex) in corners.iter_mut().zip(tri) {
+            let inward = scale(normals.at(face, vertex)?, -distance);
+            *corner = add(mesh.vertices[vertex], inward);
+        }
+        let [first, second, third] = corners;
+        area += 0.5 * norm(cross(sub(second, first), sub(third, first)));
+    }
+    Ok(area)
+}
+
+/// The curved walls that collapse, as walls with their partner face: faces
+/// whose areas fit an offset of each other, neither already part of another
+/// wall, and not two edges of one plate.
 ///
-/// The larger (convex) face is kept, as the planar pass keeps the outer face,
-/// so tangent curved walls (a cylinder into its spherical cap) share their
-/// kept faces' edge nodes. Where a planar wall continues the curved one on the
-/// other side — its kept face meets the curved wall's partner and its partner
-/// meets the larger face (a bend whose flat legs are kept on the inside) — the
-/// curved wall follows it, so the walls still share their edge nodes.
+/// The larger (convex) face is kept until [`keep_one_side`] decides.
 fn collapsible_curved_walls(
     mesh: &ShellizeMesh,
     faces: &[FaceProp],
     planar: &[PairedWall],
     curved: &[CurvedWall],
-) -> Vec<PairedWall> {
+    touches: impl Fn(i32, i32) -> bool,
+) -> Result<Vec<PairedWall>, ShellizeError> {
     if curved.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
+    let measured = curved
+        .iter()
+        .flat_map(|wall| [wall.face, wall.partner])
+        .collect();
+    let normals = NodeNormals::of(mesh, &measured);
+    // Asked of both faces: one may be too coarse for its normals to show how
+    // it curves.
+    let mismatch = |own: f64, opposite: f64, face: i32, thickness: f64| {
+        offset_area(mesh, &normals, face, thickness).map(|offset| {
+            let expected = opposite.clamp(own.min(offset), own.max(offset));
+            (expected - opposite).abs() / expected.max(opposite)
+        })
+    };
     let area: HashMap<i32, f64> = faces.iter().map(|face| (face.id, face.area)).collect();
     let mut used: HashSet<i32> = planar
         .iter()
         .flat_map(|paired| std::iter::once(paired.wall.keep).chain(paired.partners.iter().copied()))
         .collect();
-    let adjacency = face_adjacency(mesh);
-    let touches = |first: i32, second: i32| {
-        adjacency
-            .get(&first)
-            .is_some_and(|neighbours| neighbours.contains(&second))
-    };
     // A face that both faces of one planar wall meet runs through that wall's
     // thickness: an edge of a plate (its bore, a rounded end). Two such edges
     // facing each other across the plate (a hole near a rounded end) are part
@@ -814,13 +842,17 @@ fn collapsible_curved_walls(
         })
     };
     let mut walls = Vec::new();
-    let mut anchors: Vec<usize> = Vec::new();
     for wall in curved {
-        let (Some(&larger), Some(&smaller)) = (area.get(&wall.face), area.get(&wall.partner))
+        let (Some(&own), Some(&partner_area)) = (area.get(&wall.face), area.get(&wall.partner))
         else {
             continue;
         };
-        if (larger - smaller).abs() / larger.max(smaller) > MAX_AREA_RATIO
+        if mismatch(own, partner_area, wall.face, wall.thickness)?.min(mismatch(
+            partner_area,
+            own,
+            wall.partner,
+            wall.thickness,
+        )?) > MAX_AREA_RATIO
             || used.contains(&wall.face)
             || used.contains(&wall.partner)
             || (plate_edge(wall.face) && plate_edge(wall.partner))
@@ -829,88 +861,79 @@ fn collapsible_curved_walls(
         }
         used.insert(wall.face);
         used.insert(wall.partner);
-        let flipped = planar.iter().any(|paired| {
-            touches(paired.wall.keep, wall.partner)
-                && paired
-                    .partners
-                    .iter()
-                    .any(|&partner| touches(partner, wall.face))
-        });
-        let anchored = planar.iter().any(|paired| {
-            std::iter::once(paired.wall.keep)
-                .chain(paired.partners.iter().copied())
-                .any(|face| touches(face, wall.face) || touches(face, wall.partner))
-        });
-        if anchored {
-            anchors.push(walls.len());
-        }
-        let (keep, partner) = if flipped {
-            (wall.partner, wall.face)
-        } else {
-            (wall.face, wall.partner)
-        };
         walls.push(PairedWall {
             wall: Wall {
-                keep,
+                keep: wall.face,
                 normal: [0.0; 3],
                 thickness: wall.thickness,
                 body: wall.body,
                 curved: true,
-                partner,
+                partner: wall.partner,
             },
-            partners: vec![partner],
+            partners: vec![wall.partner],
         });
     }
-    follow_curved_neighbours(&mut walls, &anchors, touches);
-    walls
+    Ok(walls)
 }
 
-/// Tangent curved walls of opposite curvature (a knuckle running into a dished
-/// end, an S-bend) have their larger faces on opposite sides, so keeping each
-/// wall's larger face would leave them sharing no edge nodes. Walk the curved
-/// walls outwards from the ones a planar wall decided (then from the largest
-/// left), and flip each wall that continues a decided one on the other side —
-/// its partner meets the decided wall's kept face and its kept face meets the
-/// decided wall's partner — so neighbouring walls are kept on one side.
-fn follow_curved_neighbours(
+/// Keep the walls that a curved wall joins on one side, so they share their
+/// kept faces' edge nodes. Each pass keeps the larger face of a wall, which
+/// says nothing about its neighbours': tangent curved walls of opposite
+/// curvature (a knuckle running into a dished end, an S-bend) have their larger
+/// faces on opposite sides, and the two faces of a flat wall are often equally
+/// large (every side of a square tube), so that rounding picks one.
+///
+/// Walks from wall to wall and turns each one that continues a decided wall on
+/// the other side: its partner meets the decided wall's kept face and its kept
+/// face meets the decided wall's partner. It starts at the walls with several
+/// partner faces, which cannot be turned, then at the largest flat wall left.
+/// Two flat walls that meet directly may be kept on different sides
+/// ([`crate::corner`]).
+fn keep_one_side(
     walls: &mut [PairedWall],
-    anchors: &[usize],
+    faces: &[FaceProp],
     touches: impl Fn(i32, i32) -> bool,
-) {
-    let mut decided = vec![false; walls.len()];
-    for &anchor in anchors {
-        decided[anchor] = true;
-    }
-    let roots: Vec<usize> = anchors.iter().copied().chain(0..walls.len()).collect();
-    for root in roots {
-        if decided[root] && !anchors.contains(&root) {
-            continue;
-        }
-        decided[root] = true;
-        let mut queue = VecDeque::from([root]);
+) -> Result<(), ShellizeError> {
+    let normal: HashMap<i32, Vec3> = faces.iter().map(|face| (face.id, face.normal)).collect();
+    let meets = |face: i32, others: &[i32]| others.iter().any(|&other| touches(face, other));
+    let mut decided: Vec<bool> = walls.iter().map(|wall| wall.partners.len() > 1).collect();
+    let mut queue: VecDeque<usize> = (0..walls.len()).filter(|&wall| decided[wall]).collect();
+    for root in 0..walls.len() {
         while let Some(current) = queue.pop_front() {
-            let (keep, partner) = (walls[current].wall.keep, walls[current].wall.partner);
             for next in 0..walls.len() {
-                if decided[next] {
+                let (from, to) = (&walls[current], &walls[next]);
+                if decided[next] || !(from.wall.curved || to.wall.curved) {
                     continue;
                 }
-                let (next_keep, next_partner) = (walls[next].wall.keep, walls[next].wall.partner);
-                let continues = touches(keep, next_keep) || touches(partner, next_partner);
-                let crossed = touches(keep, next_partner) && touches(partner, next_keep);
+                let continues = touches(from.wall.keep, to.wall.keep)
+                    || from.partners.iter().any(|&face| meets(face, &to.partners));
+                let crossed =
+                    meets(from.wall.keep, &to.partners) && meets(to.wall.keep, &from.partners);
                 if !continues && !crossed {
                     continue;
                 }
-                if crossed && !continues {
-                    let wall = &mut walls[next];
-                    wall.wall.keep = next_partner;
-                    wall.wall.partner = next_keep;
-                    wall.partners = vec![next_keep];
+                if !continues {
+                    let turned = &mut walls[next];
+                    let (keep, partner) = (turned.wall.partner, turned.wall.keep);
+                    turned.wall.keep = keep;
+                    turned.wall.partner = partner;
+                    turned.partners = vec![partner];
+                    if !turned.wall.curved {
+                        turned.wall.normal = *normal
+                            .get(&keep)
+                            .ok_or(ShellizeError::UnknownWallFace { face: keep })?;
+                    }
                 }
                 decided[next] = true;
                 queue.push_back(next);
             }
         }
+        if !decided[root] {
+            decided[root] = true;
+            queue.push_back(root);
+        }
     }
+    Ok(())
 }
 
 /// The collapsed walls before welding: one node per (wall, original node).
@@ -1261,32 +1284,29 @@ pub fn extract_thin_wall_shells(
     let faces = face_props(mesh);
     let max_wall = shell_max_wall(mesh, options);
     let planar = detect_walls(mesh, &faces, max_wall);
+    let adjacency = face_adjacency(mesh);
+    let touches = |first: i32, second: i32| {
+        adjacency
+            .get(&first)
+            .is_some_and(|neighbours| neighbours.contains(&second))
+    };
     let curved = collapsible_curved_walls(
         mesh,
         &faces,
         &planar,
         &curved_walls(mesh, &faces, &planar, max_wall),
-    );
-    let planar: Vec<PairedWall> = planar
-        .into_iter()
-        .filter(|paired| requested(paired.wall.body))
-        .collect();
-    let curved: Vec<PairedWall> = curved
-        .into_iter()
-        .filter(|paired| requested(paired.wall.body))
-        .collect();
-    let Some(shell_body) = planar
-        .first()
-        .or(curved.first())
-        .map(|paired| paired.wall.body)
-    else {
-        return Ok(ShellExtraction::default());
-    };
+        touches,
+    )?;
     let mut walls: Vec<PairedWall> = planar
         .into_iter()
         .chain(curved)
-        .filter(|paired| paired.wall.body == shell_body)
+        .filter(|paired| requested(paired.wall.body))
         .collect();
+    let Some(shell_body) = walls.first().map(|paired| paired.wall.body) else {
+        return Ok(ShellExtraction::default());
+    };
+    walls.retain(|paired| paired.wall.body == shell_body);
+    keep_one_side(&mut walls, &faces, touches)?;
     let curved_faces: HashSet<i32> = walls
         .iter()
         .filter(|paired| paired.wall.curved)
