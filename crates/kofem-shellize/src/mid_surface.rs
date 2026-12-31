@@ -763,14 +763,8 @@ fn refuse_curved_t_junctions(
     Ok(())
 }
 
-/// How far the area of a curved wall's partner face may lie outside the range
-/// from the measured face's own area to the one it has when offset by the
-/// wall's thickness ([`offset_area`]), as for a planar pair. Offset faces
-/// differ by their curvature alone: t over the outer radius for a cylinder,
-/// which is half for a square tube's corner bent about a radius of one wall.
-/// Where blends trim one of them (a boss around a bore) the partner lies
-/// nearer the measured face's own area. A bore facing a flat side face (a hole
-/// near a plate's edge) differs by far more than either.
+/// Area mismatch allowed between a curved wall's two faces beyond what their
+/// offset explains ([`offset_area`]): a bore facing a side face differs by more.
 const MAX_AREA_RATIO: f64 = 0.4;
 
 /// The area `face` has once each of its nodes moves `distance` into the
@@ -820,10 +814,8 @@ fn collapsible_curved_walls(
         .flat_map(|wall| [wall.face, wall.partner])
         .collect();
     let normals = NodeNormals::of(mesh, &measured);
-    // How far `opposite` lies outside the areas `face` has from where it is to
-    // `thickness` into the material. Asked of both faces: a tight bend's outer
-    // face may have two elements around it, whose node normals say little of
-    // its curvature, where its inner face is meshed finely.
+    // Asked of both faces: one may be too coarse for its normals to show how
+    // it curves.
     let mismatch = |own: f64, opposite: f64, face: i32, thickness: f64| {
         offset_area(mesh, &normals, face, thickness).map(|offset| {
             let expected = opposite.clamp(own.min(offset), own.max(offset));
@@ -897,7 +889,11 @@ fn collapsible_curved_walls(
 /// partner faces, which cannot be turned, then at the largest flat wall left.
 /// Two flat walls that meet directly may be kept on different sides
 /// ([`crate::corner`]).
-fn keep_one_side(walls: &mut [PairedWall], faces: &[FaceProp], touches: impl Fn(i32, i32) -> bool) {
+fn keep_one_side(
+    walls: &mut [PairedWall],
+    faces: &[FaceProp],
+    touches: impl Fn(i32, i32) -> bool,
+) -> Result<(), ShellizeError> {
     let normal: HashMap<i32, Vec3> = faces.iter().map(|face| (face.id, face.normal)).collect();
     let meets = |face: i32, others: &[i32]| others.iter().any(|&other| touches(face, other));
     let mut decided: Vec<bool> = walls.iter().map(|wall| wall.partners.len() > 1).collect();
@@ -906,10 +902,7 @@ fn keep_one_side(walls: &mut [PairedWall], faces: &[FaceProp], touches: impl Fn(
         while let Some(current) = queue.pop_front() {
             for next in 0..walls.len() {
                 let (from, to) = (&walls[current], &walls[next]);
-                if decided[next]
-                    || from.wall.body != to.wall.body
-                    || !(from.wall.curved || to.wall.curved)
-                {
+                if decided[next] || !(from.wall.curved || to.wall.curved) {
                     continue;
                 }
                 let continues = touches(from.wall.keep, to.wall.keep)
@@ -925,8 +918,10 @@ fn keep_one_side(walls: &mut [PairedWall], faces: &[FaceProp], touches: impl Fn(
                     turned.wall.keep = keep;
                     turned.wall.partner = partner;
                     turned.partners = vec![partner];
-                    if let (false, Some(&outward)) = (turned.wall.curved, normal.get(&keep)) {
-                        turned.wall.normal = outward;
+                    if !turned.wall.curved {
+                        turned.wall.normal = *normal
+                            .get(&keep)
+                            .ok_or(ShellizeError::UnknownWallFace { face: keep })?;
                     }
                 }
                 decided[next] = true;
@@ -938,6 +933,7 @@ fn keep_one_side(walls: &mut [PairedWall], faces: &[FaceProp], touches: impl Fn(
             queue.push_back(root);
         }
     }
+    Ok(())
 }
 
 /// The collapsed walls before welding: one node per (wall, original node).
@@ -1310,7 +1306,7 @@ pub fn extract_thin_wall_shells(
         return Ok(ShellExtraction::default());
     };
     walls.retain(|paired| paired.wall.body == shell_body);
-    keep_one_side(&mut walls, &faces, touches);
+    keep_one_side(&mut walls, &faces, touches)?;
     let curved_faces: HashSet<i32> = walls
         .iter()
         .filter(|paired| paired.wall.curved)
