@@ -768,9 +768,9 @@ impl<M: DesignModel> SimpOptimizer<M> {
         }
     }
 
-    /// The compliance of the full part, over the load cases as the history
-    /// records it: every design element solid, the passive regions as pinned
-    /// (KOF-629). A minimum-volume run starts from
+    /// The compliance of the full part, in its worst load case: every design
+    /// element solid, the passive regions as pinned (KOF-629). A
+    /// minimum-volume run starts from
     /// it; a limit is chosen against it. It is the part itself, so it is not
     /// passed through the run's density filter or projection, which would
     /// lower the elements beside a void region.
@@ -788,7 +788,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
             .collect();
         let (penalty, emin) = (self.settings.penalty, self.settings.emin_rel);
         let evaluations = self.model.evaluate_load_cases_alone(&rho, penalty, emin)?;
-        Ok(self.judged_compliance(&evaluations))
+        Ok(worst_compliance(&evaluations))
     }
 
     /// The filter radius in use (the default when the settings name none).

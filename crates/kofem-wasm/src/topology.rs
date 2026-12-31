@@ -492,8 +492,8 @@ impl TopologyRun {
         }
     }
 
-    /// The compliance of the full part (KOF-629): one solve with every design
-    /// element solid, the passive regions as pinned.
+    /// The compliance of the full part (KOF-629), in its worst load case: one
+    /// solve per case with every design element solid, the passive regions as pinned.
     ///
     /// # Errors
     /// A failed solve.

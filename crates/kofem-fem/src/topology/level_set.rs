@@ -44,7 +44,7 @@ use crate::mesh::{ElementShape, TetMesh};
 use crate::sparse::CsrMatrix;
 
 use super::filter::mean_element_size;
-use super::load_cases::{mean_compliance, mean_field};
+use super::load_cases::{mean_compliance, mean_field, worst_compliance};
 use super::optimize::{DesignModel, HistoryEntry, StepReport};
 use super::simp::{simp_scale, SimpModel};
 use super::{check_sensitivity, topology_error};
@@ -273,6 +273,8 @@ pub struct LevelSetOptimizer {
     next: Option<(Vec<f64>, Vec<f64>)>,
     displacements: Vec<f64>,
     history: Vec<HistoryEntry>,
+    /// See [`LevelSetOptimizer::full_compliance`]; measured by the first step.
+    full_compliance: Option<f64>,
     /// See [`LevelSetOptimizer::void_work_share`].
     void_work_share: f64,
     finished: bool,
@@ -354,6 +356,7 @@ impl LevelSetOptimizer {
             next: None,
             displacements: Vec::new(),
             history: Vec::new(),
+            full_compliance: None,
             void_work_share: 0.0,
             finished: false,
             converged: false,
@@ -362,22 +365,7 @@ impl LevelSetOptimizer {
             model,
         };
 
-        // The reachable range with the pins applied: every free vertex at −1
-        // (the emptiest design) to every free vertex at +1 (the fullest).
-        let least = optimizer.extreme_fraction(-1.0);
-        let most = optimizer.extreme_fraction(1.0);
-        let target = optimizer.settings.volume_fraction;
-        if target < least - 1e-9 || target > most + 1e-9 {
-            return Err(topology_error(format!(
-                "volume fraction {target} is infeasible — with the passive solid/void regions{} \
-                 the design can only reach volume fractions in [{least}, {most}]",
-                if optimizer.settings.keep_loads_and_supports_solid {
-                    " and the solid elements at loads and supports"
-                } else {
-                    ""
-                }
-            )));
-        }
+        optimizer.check_reachable()?;
 
         optimizer.regularization_length = match optimizer.settings.regularization_length {
             Some(length) => length,
@@ -394,6 +382,27 @@ impl LevelSetOptimizer {
         optimizer.rho = density_of(optimizer.model.mesh(), &phi);
         optimizer.phi = phi;
         Ok(optimizer)
+    }
+
+    /// Refuse a volume fraction the pinned vertices put out of reach.
+    fn check_reachable(&self) -> Result<(), FemError> {
+        // The reachable range with the pins applied: every free vertex at −1
+        // (the emptiest design) to every free vertex at +1 (the fullest).
+        let least = self.extreme_fraction(-1.0);
+        let most = self.extreme_fraction(1.0);
+        let target = self.settings.volume_fraction;
+        if target < least - 1e-9 || target > most + 1e-9 {
+            return Err(topology_error(format!(
+                "volume fraction {target} is infeasible — with the passive solid/void regions{} \
+                 the design can only reach volume fractions in [{least}, {most}]",
+                if self.settings.keep_loads_and_supports_solid {
+                    " and the solid elements at loads and supports"
+                } else {
+                    ""
+                }
+            )));
+        }
+        Ok(())
     }
 
     fn apply_pins(&self, phi: &mut [f64]) {
@@ -444,6 +453,9 @@ impl LevelSetOptimizer {
         let mut evaluations = self
             .model
             .evaluate_load_cases(&self.rho, 1.0, settings.emin_rel)?;
+        if iteration == 1 {
+            self.full_compliance = Some(worst_compliance(&evaluations));
+        }
         let volume = self.fraction_of(&self.rho);
 
         // (2) Sensitivity: the strain-energy density of the current material,
@@ -628,15 +640,15 @@ impl LevelSetOptimizer {
         self.model.mesh().dof_count()
     }
 
-    /// The compliance of the full part: every free vertex at φ = +1, the
-    /// passive regions as pinned (KOF-629). The run starts from it, so it is
-    /// its first step's compliance.
+    /// The compliance of the full part, in its worst load case: every free
+    /// vertex at φ = +1, the passive regions as pinned (KOF-629). The run
+    /// starts from it, so its first step measures it.
     ///
     /// # Errors
     /// A failed solve.
     pub fn full_compliance(&mut self) -> Result<f64, FemError> {
-        if let Some(first) = self.history.first() {
-            return Ok(first.compliance);
+        if let Some(full) = self.full_compliance {
+            return Ok(full);
         }
         let mut phi = vec![1.0; self.pins.len()];
         self.apply_pins(&mut phi);
@@ -644,10 +656,7 @@ impl LevelSetOptimizer {
         let evaluations =
             self.model
                 .evaluate_load_cases_alone(&rho, 1.0, self.settings.emin_rel)?;
-        Ok(mean_compliance(
-            self.model.load_case_weights(),
-            &evaluations,
-        ))
+        Ok(worst_compliance(&evaluations))
     }
 
     /// The share of the analysed design's strain energy stored in the ersatz

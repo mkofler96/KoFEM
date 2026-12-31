@@ -25,6 +25,7 @@ import {
   tieMortarWeights,
   TopologyRun,
   TopologySettings,
+  LoadCases,
 } from "../wasm/fem/kofem_wasm.js";
 import { FemLoadError, loadFemModule } from "../lib/femModule.js";
 import type {
@@ -95,7 +96,6 @@ import {
   routePlane,
   routeSolve,
   routeTopOpt,
-  topOptPlaneInput,
   routeVolume,
   topOptStartLog,
   type TopOptDomain,
@@ -150,6 +150,11 @@ import {
   type OnDensity,
   type TopOptRunResult,
 } from "../lib/solve/topOptRust.js";
+import {
+  coupledTopologyInputs,
+  planeTopologyInput,
+  shellTopologyInputs,
+} from "../lib/solve/topOptCases.js";
 import {
   keepSolidAtPool,
   keepSolidAtVertices,
@@ -1213,10 +1218,10 @@ function onTopologyRun<R>(
   if (domain === "plane") {
     // The 2D load case refuses a part its supports leave free in the plane,
     // as the 2D solve does (planeRust.ts); routeTopOpt has checked the input.
-    const plane = topOptPlaneInput(payload);
+    const plane = planeTopologyInput(payload);
     startLog(plane.mesh.triangles.length / 3);
     return planeTopologyRun(
-      { PlaneModel, PlaneSettings, TopologySettings, TopologyRun },
+      { PlaneModel, PlaneSettings, TopologySettings, TopologyRun, LoadCases },
       plane,
       payload.settings,
       log,
@@ -1228,10 +1233,10 @@ function onTopologyRun<R>(
   if (domain === "shell") {
     // SIMP on the shell domain takes the shell solve's inputs (KOF-310);
     // routeTopOpt has refused the level-set method.
-    const inputs = buildShellEngineInputs(payload);
+    const inputs = shellTopologyInputs(payload);
     startLog(payload.elements.length);
     return shellTopologyRun(
-      { ShellModel, TopologySettings, TopologyRun },
+      { ShellModel, TopologySettings, TopologyRun, LoadCases },
       inputs,
       payload.settings,
       log,
@@ -1240,11 +1245,11 @@ function onTopologyRun<R>(
     );
   }
   if (domain === "coupled") {
-    const inp = buildCoupledEngineInputs(payload, log);
+    const inp = coupledTopologyInputs(payload, log);
     refuseUnheldBodies(coupledRigidBodyInput(payload, inp), payload);
     startLog(inp.solidElements.length + inp.shellElements.length);
     return coupledTopologyRun(
-      { MixedModel, Couplings, TopologySettings, TopologyRun },
+      { MixedModel, Couplings, TopologySettings, TopologyRun, LoadCases },
       inp,
       payload.settings,
       log,
@@ -1256,7 +1261,7 @@ function onTopologyRun<R>(
   // too (KOF-358). routeTopOpt has refused a tied model already.
   startLog(payload.elements.length);
   return solidTopologyRun(
-    { ElasticModel, TopologySettings, TopologyRun },
+    { ElasticModel, TopologySettings, TopologyRun, LoadCases },
     payload,
     log,
     finish,

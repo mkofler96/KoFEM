@@ -26,10 +26,12 @@ export interface KeepSolidModel {
   loads: readonly Pick<Load, "nodeId">[];
   surfaceLoads?: readonly Pick<SurfaceLoad, "faces">[];
   couplings?: readonly CouplingDefinition[];
+  // Every load case of a model with several, in place of the loads above.
+  loadCases?: readonly Pick<KeepSolidModel, "loads" | "surfaceLoads">[];
 }
 
-// The store node ids, ascending, of the supports and of every load that
-// does not act on shell facets. A support or load on a coupling's reference
+// The store node ids, ascending, of the supports and of every load, of
+// any load case, that does not act on shell facets. A support or load on a coupling's reference
 // point counts at the surface the coupling grips.
 export function keepSolidNodeIds(model: KeepSolidModel): number[] {
   const gripped = new Map(
@@ -50,10 +52,16 @@ export function keepSolidNodeIds(model: KeepSolidModel): number[] {
     else for (const id of surface) kept.add(id);
   };
   for (const { nodeId } of model.constraints) keep(nodeId);
-  for (const { nodeId } of model.loads) keep(nodeId);
-  for (const { faces } of model.surfaceLoads ?? [])
-    for (const face of faces)
+  const keepLoaded = ({
+    loads,
+    surfaceLoads = [],
+  }: Pick<KeepSolidModel, "loads" | "surfaceLoads">) => {
+    for (const { nodeId } of loads) keep(nodeId);
+    for (const face of surfaceLoads.flatMap(({ faces }) => faces))
       if (!facets.has(faceKey(face))) for (const id of face) keep(id);
+  };
+  if (model.loadCases === undefined) keepLoaded(model);
+  else model.loadCases.forEach(keepLoaded);
   return [...kept].sort((a, b) => a - b);
 }
 

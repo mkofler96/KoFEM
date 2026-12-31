@@ -186,9 +186,23 @@ export function createShellModel(
     section.materialOfTriangle,
     section.materials,
   );
-  const forces = new Float64Array(model.dofCount);
-  for (const [dof, value] of bcs.loads) forces[dof] += value;
+  const forces = denseForces(bcs, model.dofCount);
   return { model, section, bcs, forces, nodeCount, triangleCount };
+}
+
+function denseForces(bcs: ShellBcs, dofCount: number): Float64Array {
+  const forces = new Float64Array(dofCount);
+  for (const [dof, value] of bcs.loads) forces[dof] += value;
+  return forces;
+}
+
+// The dense load vector of another load case on `model`.
+export function shellForces(model: ShellModel, bcsJson: string): Float64Array {
+  const { dofCount } = model;
+  return denseForces(
+    readShellBcs(JSON.parse(bcsJson) as unknown, dofCount / 6),
+    dofCount,
+  );
 }
 
 interface ShellSection {

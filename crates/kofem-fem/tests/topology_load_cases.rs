@@ -17,9 +17,9 @@
 mod topology_support;
 
 use kofem_fem::topology::{
-    optimize, optimize_level_set, DesignModel, LevelSetSettings, LoadCases, Objective, SimpModel,
-    SimpOptimizer, SimpResult, SimpSettings, SimpSolver, StressConstraint, COMPLIANCE_LIMIT_SLACK,
-    STRESS_LIMIT_SLACK,
+    optimize, optimize_level_set, DesignModel, LevelSetOptimizer, LevelSetSettings, LoadCases,
+    Objective, SimpModel, SimpOptimizer, SimpResult, SimpSettings, SimpSolver, StressConstraint,
+    COMPLIANCE_LIMIT_SLACK, STRESS_LIMIT_SLACK,
 };
 use kofem_fem::FemError;
 use topology_support::{cantilever, cantilever_of, tight_solver, Problem, TOL};
@@ -285,6 +285,36 @@ fn a_compliance_limit_holds_in_every_case() {
     let largest = two[0].max(two[1]);
     assert!((last.compliance - largest).abs() < 1e-5 * largest);
     assert!(last.volume < 0.95, "volume {}", last.volume);
+}
+
+/// A compliance limit starts from the full part and holds in every case, so
+/// every run measures the full part's worst case, a minimum-compliance run
+/// too, whose own compliance is the mean.
+#[test]
+fn the_full_part_is_measured_in_its_worst_case() {
+    let problem = cantilever();
+    let (down, side) = (problem.forces.clone(), turned(&problem, 2, 2.0));
+    let solid = vec![1.0; problem.mesh.element_count()];
+    let worst = compliance_under(&problem, &side, &solid);
+    let model = || {
+        under(
+            &problem,
+            cases(vec![(3.0, down.clone()), (1.0, side.clone())]),
+            SimpSolver::default(),
+        )
+    };
+    let simp = SimpOptimizer::new(model(), &settings())
+        .expect("valid run")
+        .full_compliance()
+        .expect("solve");
+    assert!((simp - worst).abs() < 1e-6 * worst, "{simp} vs {worst}");
+    let mut level_set =
+        LevelSetOptimizer::new(model(), &LevelSetSettings::default()).expect("valid run");
+    for _ in 0..2 {
+        let full = level_set.full_compliance().expect("solve");
+        assert!((full - worst).abs() < 1e-6 * worst, "{full} vs {worst}");
+        level_set.step().expect("step");
+    }
 }
 
 #[test]

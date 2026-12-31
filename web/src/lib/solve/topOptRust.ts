@@ -21,10 +21,10 @@
 import type { TopOptHistoryEntry, TopOptSettings } from "./contracts.js";
 import type {
   ElasticModel,
+  LoadCases,
   TopologyRun,
   TopologySettings,
 } from "../../wasm/fem/kofem_wasm.js";
-import type { ShellMesh } from "./contracts.js";
 import type { TopOptPayload } from "../../workers/solverTypes.js";
 import { buildVertexIndexer } from "../solveMeshPacking.js";
 import {
@@ -35,16 +35,27 @@ import {
 } from "./amg.js";
 import {
   createMixedModel,
+  mixedForces,
   type CoupledEngineArgs,
   type MixedFemModule,
 } from "./coupledRust.js";
-import { createShellModel, type ShellFemModule } from "./shellRust.js";
 import {
+  createShellModel,
+  shellForces,
+  type ShellFemModule,
+} from "./shellRust.js";
+import {
+  addPlaneLoads,
   createPlaneModel,
   type PlaneFemModule,
-  type PlaneSolveInput,
 } from "./planeRust.js";
 import { release } from "./rustFailure.js";
+import {
+  topOptLoadCases,
+  type CoupledLoadCases,
+  type PlaneTopologyInput,
+  type ShellTopologyInputs,
+} from "./topOptCases.js";
 
 // The classes of the Rust module the optimizer needs, passed in so the worker
 // and the node-side tests can each load the module their own way.
@@ -52,20 +63,24 @@ export interface TopologyFemModule {
   ElasticModel: typeof ElasticModel;
   TopologySettings: typeof TopologySettings;
   TopologyRun: typeof TopologyRun;
+  LoadCases: typeof LoadCases;
 }
 
 // The classes the shell and coupled optimizers need.
 export interface ShellTopologyFemModule extends ShellFemModule {
   TopologySettings: typeof TopologySettings;
   TopologyRun: typeof TopologyRun;
+  LoadCases: typeof LoadCases;
 }
 export interface CoupledTopologyFemModule extends MixedFemModule {
   TopologySettings: typeof TopologySettings;
   TopologyRun: typeof TopologyRun;
+  LoadCases: typeof LoadCases;
 }
 export interface PlaneTopologyFemModule extends PlaneFemModule {
   TopologySettings: typeof TopologySettings;
   TopologyRun: typeof TopologyRun;
+  LoadCases: typeof LoadCases;
 }
 
 // The shell SIMP solves stop at ‖f − K·u‖/‖f‖ ≤ 1e-5: as void regions form, a
@@ -461,25 +476,36 @@ export function solidTopologyRun<R>(
   try {
     const transitions = transitionNote(elastic);
     if (transitions !== null) log(`[topopt] ${transitions}`);
-    const { fixedDofs, fixedValues, forces } = rustSolidBoundaryConditions(
-      elastic,
-      payload,
-      vid,
+    // The supports are the same in every case.
+    const [first, ...rest] = topOptLoadCases(payload).map(
+      ({ weight, loads, surfaceLoads }) => ({
+        weight,
+        ...rustSolidBoundaryConditions(
+          elastic,
+          { constraints: payload.constraints, loads, surfaceLoads },
+          vid,
+        ),
+      }),
     );
+    if (first === undefined) throw new Error("topOptLoadCases gave no case");
+    const { fixedDofs, fixedValues } = first;
+    const loadCases = [first, ...rest];
     if (levelSetArgs !== null) {
-      const run = fem.TopologyRun.levelSetMethod(
-        elastic,
-        fixedDofs,
-        fixedValues,
-        forces,
-        levelSetArgs.volumeFraction,
-        lengthScale(settings),
-        levelSetArgs.maxIterations,
-        settings.tolerance,
-        levelSetArgs.streamEvery,
-        levelSetArgs.passiveSolid,
-        levelSetArgs.passiveVoid,
-        levelSetArgs.keepLoadsAndSupportsSolid,
+      const run = withLoadCases(fem, loadCases, (cases) =>
+        fem.TopologyRun.levelSetMethod(
+          elastic,
+          fixedDofs,
+          fixedValues,
+          cases,
+          levelSetArgs.volumeFraction,
+          lengthScale(settings),
+          levelSetArgs.maxIterations,
+          settings.tolerance,
+          levelSetArgs.streamEvery,
+          levelSetArgs.passiveSolid,
+          levelSetArgs.passiveVoid,
+          levelSetArgs.keepLoadsAndSupportsSolid,
+        ),
       );
       try {
         log(
@@ -499,7 +525,12 @@ export function solidTopologyRun<R>(
       settings,
       LOADS_AND_SUPPORTS,
       (rust) =>
-        new fem.TopologyRun(elastic, fixedDofs, fixedValues, forces, rust),
+        withLoadCases(
+          fem,
+          loadCases,
+          (cases) =>
+            new fem.TopologyRun(elastic, fixedDofs, fixedValues, cases, rust),
+        ),
       (run, header, penalty, moveLimit) =>
         `[topopt] ${header}: ${describeSolidElements(tetCount, hexCount)}, ${run.dofCount} dofs, ` +
         `${describeLoop(run, settings, penalty, moveLimit)} — solving with Rust multigrid CG`,
@@ -508,6 +539,21 @@ export function solidTopologyRun<R>(
     );
   } finally {
     release(elastic);
+  }
+}
+
+// Hand the load cases to `start` as Rust holds them, and free them after.
+function withLoadCases(
+  fem: { LoadCases: typeof LoadCases },
+  loadCases: readonly { weight: number; forces: Float64Array }[],
+  start: (cases: LoadCases) => TopologyRun,
+): TopologyRun {
+  const cases = new fem.LoadCases();
+  try {
+    for (const { weight, forces } of loadCases) cases.add(weight, forces);
+    return start(cases);
+  } finally {
+    release(cases);
   }
 }
 
@@ -583,12 +629,6 @@ export function optimizeShellInRust(
   );
 }
 
-type ShellTopologyInputs = {
-  mesh: ShellMesh;
-  matJson: string;
-  bcsJson: string;
-};
-
 // Build the run of a pure-shell model, log its header and `finish` it.
 export function shellTopologyRun<R>(
   fem: ShellTopologyFemModule,
@@ -603,18 +643,27 @@ export function shellTopologyRun<R>(
     inputs,
   );
   try {
+    const loadCases =
+      inputs.loadCases === undefined
+        ? [{ weight: 1, forces }]
+        : inputs.loadCases.map(({ weight, bcsJson }) => ({
+            weight,
+            forces: shellForces(model, bcsJson),
+          }));
     return runRust(
       fem,
       settings,
       keepSolidAt,
       (rust) =>
-        fem.TopologyRun.shell(
-          model,
-          Uint32Array.from(bcs.fixedDofs),
-          Float64Array.from(bcs.fixedValues),
-          forces,
-          rust,
-          SHELL_CG_TOLERANCE,
+        withLoadCases(fem, loadCases, (cases) =>
+          fem.TopologyRun.shell(
+            model,
+            Uint32Array.from(bcs.fixedDofs),
+            Float64Array.from(bcs.fixedValues),
+            cases,
+            rust,
+            SHELL_CG_TOLERANCE,
+          ),
         ),
       (run, header, penalty, moveLimit) =>
         `[topopt] shell ${header}: ${triangleCount} facets, ${nodeCount} nodes, ` +
@@ -636,7 +685,7 @@ export function shellTopologyRun<R>(
 // an ill-posed problem.
 export function optimizeCoupledInRust(
   fem: CoupledTopologyFemModule,
-  args: CoupledEngineArgs,
+  args: CoupledEngineArgs & CoupledLoadCases,
   settings: TopOptSettings,
   log: (line: string) => void,
   onDensity: OnDensity,
@@ -655,7 +704,7 @@ export function optimizeCoupledInRust(
 // Build the run of a coupled model, log its header and `finish` it.
 export function coupledTopologyRun<R>(
   fem: CoupledTopologyFemModule,
-  args: CoupledEngineArgs,
+  args: CoupledEngineArgs & CoupledLoadCases,
   settings: TopOptSettings,
   log: (line: string) => void,
   keepSolidAt: Uint32Array,
@@ -666,20 +715,29 @@ export function coupledTopologyRun<R>(
     args,
   );
   try {
+    const loadCases =
+      args.loadCases === undefined
+        ? [{ weight: 1, forces }]
+        : args.loadCases.map(({ weight, bcs }) => ({
+            weight,
+            forces: mixedForces(model, bcs),
+          }));
     return runRust(
       fem,
       settings,
       keepSolidAt,
       (rust) =>
-        fem.TopologyRun.coupled(
-          model,
-          couplings,
-          fixedDofs,
-          fixedValues,
-          forces,
-          rust,
-          SHELL_CG_TOLERANCE,
-          "incomplete-cholesky",
+        withLoadCases(fem, loadCases, (cases) =>
+          fem.TopologyRun.coupled(
+            model,
+            couplings,
+            fixedDofs,
+            fixedValues,
+            cases,
+            rust,
+            SHELL_CG_TOLERANCE,
+            "incomplete-cholesky",
+          ),
         ),
       (run, header, penalty, moveLimit) =>
         `[topopt] coupled ${header}: ${args.mesh.tets.length / 4} tets + ` +
@@ -697,11 +755,11 @@ export function coupledTopologyRun<R>(
 
 // Optimize the triangles of a 2D model (one design density per triangle, in
 // the order of the input's triangles) with SIMP in Rust. Takes the plane
-// solve's input (planeSolveInput), so the design sees exactly the supports
+// solve's input (planeTopologyInput), so the design sees exactly the supports
 // and loads the solve applies. Throws on an ill-posed problem.
 export function optimizePlaneInRust(
   fem: PlaneTopologyFemModule,
-  input: PlaneSolveInput,
+  input: PlaneTopologyInput,
   settings: TopOptSettings,
   log: (line: string) => void,
   onDensity: OnDensity,
@@ -718,13 +776,20 @@ export function optimizePlaneInRust(
 // Build the run of a 2D model, log its header and `finish` it.
 export function planeTopologyRun<R>(
   fem: PlaneTopologyFemModule,
-  input: PlaneSolveInput,
+  input: PlaneTopologyInput,
   settings: TopOptSettings,
   log: (line: string) => void,
   finish: FinishRun<R>,
 ): R {
   const model = createPlaneModel(fem, input);
   try {
+    // createPlaneModel gave the model the first case's loads.
+    const [first, ...rest] = input.loadCases ?? [];
+    if (first !== undefined) model.closeLoadCase(first.weight);
+    for (const loadCase of rest) {
+      addPlaneLoads(model, loadCase);
+      model.closeLoadCase(loadCase.weight);
+    }
     return runRust(
       fem,
       settings,

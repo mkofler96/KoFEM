@@ -141,16 +141,33 @@ export function createPlaneModel(
     release(settings);
   }
   try {
-    for (const group of input.edgeGroups)
-      model.addEdgeGroup(Uint32Array.from(group.edges.flat()));
+    addPlaneLoads(model, input);
     for (const support of input.supports)
       model.addSupport(support.group, support.ux, support.uy);
-    for (const load of input.loads) addLoad(model, load);
   } catch (err) {
     release(model);
     throw err;
   }
   return model;
+}
+
+// Add a load case's edge groups and the loads on them. The model numbers its
+// groups on, so the loads of a further case keep to their own.
+export function addPlaneLoads(
+  model: PlaneModel,
+  { edgeGroups, loads }: Pick<PlaneSolveInput, "edgeGroups" | "loads">,
+): void {
+  const groups = edgeGroups.map((group) =>
+    model.addEdgeGroup(Uint32Array.from(group.edges.flat())),
+  );
+  for (const load of loads) {
+    const group = groups[load.group];
+    if (group === undefined)
+      throw new Error(
+        `2D model: a load on edge group ${load.group} of ${groups.length}`,
+      );
+    addLoad(model, { ...load, group });
+  }
 }
 
 function addLoad(model: PlaneModel, load: PlaneLoad): void {

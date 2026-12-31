@@ -250,6 +250,14 @@ function addSolidSurfaceLoad(
   );
 }
 
+// The dense load vector of another load case on a `model` of linear tets.
+export function mixedForces(
+  model: MixedModel,
+  bcs: EngineCoupledBcs,
+): Float64Array {
+  return readBcs(bcs, bcs, model.dofCount).forces;
+}
+
 // A mixed model read from the arguments, not yet assembled, with its couplings,
 // supports and dense load vector (6 per vertex).
 export interface MixedModelInputs {
