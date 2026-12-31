@@ -436,6 +436,14 @@ export const meshMessages = defineMessages({
     pt: (gap: string) =>
       `As faces desta peça estão afastadas em até ${gap} mm ao longo das arestas destacadas, por isso não é possível gerar a malha.`,
   },
+  leftOut: {
+    en: "The highlighted faces enclose no solid, so they are left out of the mesh.",
+    de: "Die hervorgehobenen Flächen umschließen keinen Volumenkörper und werden deshalb nicht vernetzt.",
+    fr: "Les faces mises en évidence n'enferment aucun solide et sont donc exclues du maillage.",
+    it: "Le facce evidenziate non racchiudono alcun solido, quindi sono escluse dalla mesh.",
+    es: "Las caras resaltadas no encierran ningún sólido, así que quedan fuera de la malla.",
+    pt: "As faces destacadas não encerram nenhum sólido, por isso ficam fora da malha.",
+  },
   closeGaps: {
     en: "Close gaps",
     de: "Spalte schließen",

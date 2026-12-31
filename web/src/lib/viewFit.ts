@@ -125,7 +125,13 @@ export function forEachDrawnPoint(
     return;
   }
   for (const n of nodes) visit(n.x, n.y, n.z);
-  if (stepSurface) for (const [x, y, z] of stepSurface.points) visit(x, y, z);
+  if (!stepSurface) return;
+  for (const [x, y, z] of stepSurface.points) visit(x, y, z);
+  const { openSurface } = stepSurface;
+  if (!openSurface) return;
+  const { leftOut } = openSurface;
+  for (let i = 0; i < leftOut.length; i += 3)
+    visit(leftOut[i], leftOut[i + 1], leftOut[i + 2]);
 }
 
 /**

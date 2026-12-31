@@ -48,6 +48,7 @@ export function MeshScene() {
   const reactionsShown = useModelStore((s) => s.reactionsShown);
   const stepSurface = useModelStore((s) => s.stepSurface);
   const viewRepr = useModelStore((s) => s.viewRepr);
+  const meshSelected = useModelStore((s) => s.treeSelection.group === "mesh");
   const highlightBodyId = useModelStore((s) => s.highlightBodyId);
   const faceSizePicking = useModelStore((s) => s.faceSizePicking);
   const bodySizePicking = useModelStore((s) => s.bodySizePicking);
@@ -322,7 +323,11 @@ export function MeshScene() {
         />
       )}
       <MeshOverlapLayer />
-      <OpenSurfaceLayer />
+      {/* Past the Mesh step the mesh stands for the model: what it left out
+          would only cover the supports, loads and results. */}
+      {(showStepSurface || (meshSelected && !showResult && !showDensity)) && (
+        <OpenSurfaceLayer />
+      )}
     </group>
   );
 }

@@ -122,7 +122,9 @@ export function nextBodyNumber(properties: Property[]): number {
 
 // The CAD solids' properties after a geometry edit that knows where each new
 // solid came from (a split, a Boolean, a hinge repair): entry j of
-// `bodySources` is the old id of new solid j+1, whose settings it inherits.
+// `bodySources` is the old id of new solid j+1, whose settings it inherits, or
+// 0 for a solid that was none before (faces whose gaps were closed): it starts
+// as `imported` has it.
 // The pieces of one solid join its body as regions — connected at the cut —
 // or, after a hinge repair, every piece past the first becomes a body of its
 // own. Bodies are then numbered 1, 2, … in the order of their first solid, so
@@ -131,10 +133,19 @@ export function propertiesAfterEdit(
   cadBodies: Property[],
   bodySources: number[],
   piecesAs: "regions" | "bodies",
+  imported: Property[] = [],
 ): Property[] {
   let nextBody = nextBodyNumber(cadBodies);
   const seen = new Set<number>();
   const properties = bodySources.map((sourceId, j) => {
+    if (sourceId === 0) {
+      const added = imported.find((p) => p.id === j + 1);
+      if (!added)
+        throw new Error(
+          `Geometry edit: new Body ${j + 1} was no body before, and has no settings to start with`,
+        );
+      return { ...added, body: nextBody++ };
+    }
     const source = cadBodies.find((p) => p.id === sourceId);
     if (!source)
       throw new Error(

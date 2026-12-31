@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useModelStore } from "../store/modelStore";
 import { modelNameFromFile } from "../lib/downloadName";
 import { openCadGeometry } from "../lib/openCadGeometry";
+import { openDefect } from "../lib/geometryDefect";
 import { closableGap } from "../lib/openSurface";
 import {
   cadFormatFromName,
@@ -23,7 +24,7 @@ import { runningText } from "./useRunGate";
 import { tr } from "../i18n/useLocale";
 import { geometryMessages } from "../i18n/messages/geometry";
 
-// Whether the part just opened is a closed solid, for analytics.
+// Whether all of the part just opened is closed solids, for analytics.
 function importedDefect(): Pick<
   AnalyticsEvents["geometry_import_success"],
   "defect" | "repair_offered"
@@ -32,7 +33,7 @@ function importedDefect(): Pick<
   const openSurface = stepSurface?.openSurface;
   if (!openSurface) return { defect: "none", repair_offered: "no" };
   return {
-    defect: "open_surface",
+    defect: openDefect(openSurface),
     repair_offered:
       closableGap(openSurface, minElementSize) === null ? "no" : "yes",
   };

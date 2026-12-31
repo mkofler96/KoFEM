@@ -92,6 +92,24 @@ describe("the property table after a geometry edit", () => {
     ]);
   });
 
+  test("a body made of closed gaps starts as an imported one", () => {
+    const imported = [1, 2].map((id) => ({ id, materialId: 1 }));
+    expect(
+      propertiesAfterEdit(
+        [{ id: 1, materialId: 2 }],
+        [1, 0],
+        "bodies",
+        imported,
+      ),
+    ).toEqual([
+      { id: 1, materialId: 2, body: 1 },
+      { id: 2, materialId: 1, body: 2 },
+    ]);
+    expect(() =>
+      propertiesAfterEdit([{ id: 1, materialId: 2 }], [1, 0], "bodies"),
+    ).toThrow("no body before");
+  });
+
   test("pieces that become bodies of their own get the next body numbers", () => {
     expect(
       propertiesAfterEdit(before, [1, 1, 2], "bodies").map((p) => p.body),

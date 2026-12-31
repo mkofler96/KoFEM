@@ -347,6 +347,7 @@ function loadGeometry(bytes: Uint8Array, format: string) {
     openSurface: openSurface && {
       edges: Array.from(openSurface.edges),
       gap: openSurface.gap,
+      leftOut: Array.from(openSurface.leftOut),
     },
     bodyCount,
     cadFaces,

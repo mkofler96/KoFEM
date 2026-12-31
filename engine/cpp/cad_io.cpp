@@ -92,28 +92,67 @@ SewnFaces sew_faces(const TopoDS_Shape& shape, double tolerance) {
     return SewnFaces{sewing.SewedShape(), sewing.NbDeletedFaces()};
 }
 
-TopoDS_Shape solids_of_closed_shells(const TopoDS_Shape& sewn) {
+namespace {
+// Collects faces that bound no body into one compound, null when there are none.
+class LeftOutFaces {
+public:
+    void add_faces_of(const TopoDS_Shape& shape, TopAbs_ShapeEnum avoid = TopAbs_SHAPE) {
+        for (TopExp_Explorer e(shape, TopAbs_FACE, avoid); e.More(); e.Next())
+            faces_.push_back(e.Current());
+    }
+    TopoDS_Shape shape() const { return faces_.empty() ? TopoDS_Shape() : compound_of(faces_); }
+
+private:
+    std::vector<TopoDS_Shape> faces_;
+};
+
+std::vector<TopoDS_Shape> solids_in(const TopoDS_Shape& shape) {
+    std::vector<TopoDS_Shape> solids;
+    for (TopExp_Explorer e(shape, TopAbs_SOLID); e.More(); e.Next())
+        solids.push_back(e.Current());
+    return solids;
+}
+}  // namespace
+
+TopoDS_Shape compound_of(const std::vector<TopoDS_Shape>& shapes) {
     BRep_Builder builder;
-    TopoDS_Compound solids;
-    builder.MakeCompound(solids);
-    int nsolids = 0;
-    for (TopExp_Explorer e(sewn, TopAbs_SHELL); e.More(); e.Next()) {
-        const TopoDS_Shell& shell = TopoDS::Shell(e.Current());
-        if (!shell_is_closed(shell))
-            continue;
+    TopoDS_Compound compound;
+    builder.MakeCompound(compound);
+    for (const TopoDS_Shape& shape : shapes)
+        if (!shape.IsNull())
+            builder.Add(compound, shape);
+    return compound;
+}
+
+ClosedBodies solids_of_closed_shells(const TopoDS_Shape& sewn) {
+    std::vector<TopoDS_Shell> shells;
+    for (TopExp_Explorer e(sewn, TopAbs_SHELL); e.More(); e.Next())
+        shells.push_back(TopoDS::Shell(e.Current()));
+    // Sewing leaves a face with no neighbour bare. It can still be closed by
+    // itself, as a sphere or a torus is.
+    for (TopExp_Explorer e(sewn, TopAbs_FACE, TopAbs_SHELL); e.More(); e.Next()) {
+        const BRep_Builder builder;
+        TopoDS_Shell shell;
+        builder.MakeShell(shell);
+        builder.Add(shell, e.Current());
+        shells.push_back(shell);
+    }
+
+    std::vector<TopoDS_Shape> solids;
+    LeftOutFaces left_out;
+    for (const TopoDS_Shell& shell : shells) {
         // SolidFromShell orients the shell so the solid has positive volume,
         // which Netgen needs to tell inside from outside.
-        TopoDS_Solid solid = ShapeFix_Solid().SolidFromShell(shell);
+        const TopoDS_Solid solid =
+            shell_is_closed(shell) ? ShapeFix_Solid().SolidFromShell(shell) : TopoDS_Solid();
         if (solid.IsNull())
-            continue;
-        builder.Add(solids, solid);
-        ++nsolids;
+            left_out.add_faces_of(shell);
+        else
+            solids.push_back(solid);
     }
-    if (nsolids == 0)
-        return {};
-    if (nsolids == 1)
-        return TopoDS::Solid(TopExp_Explorer(solids, TopAbs_SOLID).Current());
-    return solids;
+    if (solids.empty())
+        return {{}, left_out.shape()};
+    return {solids.size() == 1 ? solids.front() : compound_of(solids), left_out.shape()};
 }
 
 // IGES (and occasionally STEP) files frequently store only free trimmed
@@ -122,37 +161,46 @@ TopoDS_Shape solids_of_closed_shells(const TopoDS_Shape& sewn) {
 // (issue #276). Sew the loose faces into shells and promote every watertight
 // shell to a solid so the volume mesher has a region to fill.
 //
-// The original shape is returned unchanged when it already contains a solid (the
-// normal STEP case — this is then a no-op) or when no closed shell can be formed
-// (the geometry is genuinely not watertight; describe_open_surface says where).
-TopoDS_Shape sew_faces_into_solid(const TopoDS_Shape& shape) {
-    if (count_subshapes(shape, TopAbs_SOLID) > 0)
-        return shape;  // already a solid — nothing to do
+// A shape that already holds solids (the normal STEP case) is not sewn: a
+// surface beside them can be a construction aid as well as a body that failed to
+// close, so the user is told of it (describe_open_surface) and decides.
+ClosedBodies sew_faces_into_solid(const TopoDS_Shape& shape) {
+    if (count_subshapes(shape, TopAbs_SOLID) > 0) {
+        LeftOutFaces loose;
+        loose.add_faces_of(shape, TopAbs_SOLID);
+        const TopoDS_Shape left_out = loose.shape();
+        if (left_out.IsNull())
+            return {shape, {}};
+        return {compound_of(solids_in(shape)), left_out};
+    }
 
     const int nfaces = count_subshapes(shape, TopAbs_FACE);
     if (nfaces == 0)
-        return shape;  // no surfaces to sew
+        return {shape, {}};  // no surfaces to sew
 
     const double tol = import_sewing_tolerance(shape);
     const SewnFaces sewn = sew_faces(shape, tol);
     if (sewn.shape.IsNull())
-        return shape;
+        return {shape, {}};
 
-    const TopoDS_Shape solids = solids_of_closed_shells(sewn.shape);
-    if (solids.IsNull()) {
+    ClosedBodies closed = solids_of_closed_shells(sewn.shape);
+    if (closed.bodies.IsNull()) {
         // Diagnostic output: the printf/fflush return values are intentionally
         // discarded (void cast) — a failed log write must not abort meshing.
         (void)printf("[occt] sew_faces_into_solid: sewed %d surface faces but found no "
                      "watertight shell — geometry is surface-only and not closed; "
                      "volume meshing cannot fill it (tol=%.4g mm)\n", nfaces, tol);
         (void)fflush(stdout);
-        return shape;
+        return {shape, {}};
     }
 
-    (void)printf("[occt] sew_faces_into_solid: built %d solid(s) from %d surface faces "
-                 "(sew tol=%.4g mm)\n", count_subshapes(solids, TopAbs_SOLID), nfaces, tol);
+    (void)printf("[occt] sew_faces_into_solid: built %d solid(s) from %d surface faces, "
+                 "%d face(s) left out (sew tol=%.4g mm)\n",
+                 count_subshapes(closed.bodies, TopAbs_SOLID), nfaces,
+                 closed.left_out.IsNull() ? 0 : count_subshapes(closed.left_out, TopAbs_FACE),
+                 tol);
     (void)fflush(stdout);
-    return solids;
+    return closed;
 }
 
 // Diagnose and repair the imported shape (see cad_io.h). CAD exports routinely

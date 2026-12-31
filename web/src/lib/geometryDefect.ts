@@ -4,6 +4,7 @@
 // What analytics is told about geometry that cannot be meshed (KOF-669).
 
 import type { MeshOverlap } from "../wasm/pkg/kofem_wasm";
+import type { OpenSurface } from "../store/geometrySlice";
 import type { DefectKind, YesNo } from "./analytics";
 import {
   coneTipFaces,
@@ -17,6 +18,13 @@ const DEFECT_OF_OVERLAP = {
   unmeshed: "unmeshed_face",
   surface: "surface_overlap",
 } as const satisfies Record<MeshOverlap["kind"], DefectKind>;
+
+/** Whether the whole part is open or only a body beside closed ones. */
+export function openDefect({
+  leftOut,
+}: OpenSurface): Extract<DefectKind, "open_surface" | "open_body"> {
+  return leftOut.length > 0 ? "open_body" : "open_surface";
+}
 
 export function meshDefect(overlaps: MeshOverlap[]): DefectKind {
   const [first, ...others] = new Set(

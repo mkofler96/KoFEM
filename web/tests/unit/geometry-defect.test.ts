@@ -5,8 +5,12 @@
 // of defect and whether KoFEM offered a repair, never where or how large.
 
 import { describe, expect, test } from "bun:test";
-import { meshDefect, repairOffered } from "../../src/lib/geometryDefect";
-import { closableGap } from "../../src/lib/openSurface";
+import {
+  meshDefect,
+  openDefect,
+  repairOffered,
+} from "../../src/lib/geometryDefect";
+import { closableGap, hasClosedBody } from "../../src/lib/openSurface";
 
 type MeshOverlap = Parameters<typeof meshDefect>[0][number];
 
@@ -59,7 +63,7 @@ describe("whether a repair was offered", () => {
 
 describe("the gap that may be closed", () => {
   test("only one narrower than the smallest element", () => {
-    const part = { edges: [0, 0, 0, 1, 0, 0], gap: 0.02 };
+    const part = { edges: [0, 0, 0, 1, 0, 0], gap: 0.02, leftOut: [] };
     expect(closableGap(part, "0.4")).toBe(0.02);
     expect(closableGap(part, "0.02")).toBeNull();
     expect(closableGap(part, "0")).toBeNull();
@@ -68,7 +72,23 @@ describe("the gap that may be closed", () => {
 
   test("none when an open edge has no other to meet", () => {
     expect(
-      closableGap({ edges: [0, 0, 0, 1, 0, 0], gap: null }, "5"),
+      closableGap({ edges: [0, 0, 0, 1, 0, 0], gap: null, leftOut: [] }, "5"),
     ).toBeNull();
+  });
+});
+
+describe("faces that bound no solid", () => {
+  const whole = { edges: [], gap: null, leftOut: [] };
+  const beside = { edges: [], gap: null, leftOut: [0, 0, 0, 1, 0, 0, 0, 1, 0] };
+
+  test("beside a closed body they leave something to mesh", () => {
+    expect(hasClosedBody(beside)).toBe(true);
+    expect(hasClosedBody(whole)).toBe(false);
+    expect(hasClosedBody(null)).toBe(true);
+  });
+
+  test("analytics tells the two apart", () => {
+    expect(openDefect(beside)).toBe("open_body");
+    expect(openDefect(whole)).toBe("open_surface");
   });
 });

@@ -9,6 +9,12 @@
 // The fixtures are a 40 × 30 × 20 mm plate with a Ø10 mm through hole, written
 // as free IGES surfaces: in one the top face sits 0.02 mm too high, in the
 // other it is missing.
+//
+// Beside a closed body the open one used to vanish (IGES) or be drawn and
+// meshed as a skin of body 1 (STEP). The fixtures for that are a closed box of
+// 30 × 30 × 20 mm and, 30 mm beside it, one of 20 × 30 × 20 mm whose top face
+// is too high or missing; the STEP files list the open one first, and one of
+// them has a second closed box.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -98,6 +104,7 @@ describe("faces 0.02 mm apart", () => {
 
   test("the import reports no body and both sides of the gap", () => {
     expect(opened.bodyCount).toBe(0);
+    expect(opened.openSurface.leftOut).toHaveLength(0);
     expect(segmentLength(opened.openSurface.edges)).toBeCloseTo(
       2 * OPEN_EDGE_LENGTH,
       0,
@@ -168,10 +175,109 @@ test("a closed set of surfaces has no open edges", async () => {
   expect(opened.openSurface).toBeNull();
 });
 
+test("a face closed by itself is a body", async () => {
+  const engine = await loadEngine();
+  const opened = load(engine, fixture("sphere_surface.igs"), "iges");
+  expect(opened.bodyCount).toBe(1);
+  expect(opened.openSurface).toBeNull();
+});
+
 test("a part that is already solid has no gap to close", async () => {
   const engine = await loadEngine();
   load(engine, fixture("cube_surfaces.igs"), "iges");
   expect(
     errorOf(engine, () => engine.close_gaps(JSON.stringify({ maxGap: 1 }))),
   ).toContain("already a closed solid");
+});
+
+const OPEN_BOX_AREA = 2 * (20 + 30) * 20 + 20 * 30; // mm², without its top face
+const OPEN_BOX_EDGES = 2 * (20 + 30); // mm, around the missing top face
+
+function triangleArea(corners) {
+  let total = 0;
+  for (let i = 0; i < corners.length; i += 9) {
+    const [u, v] = [3, 6].map((k) =>
+      [0, 1, 2].map((c) => corners[i + k + c] - corners[i + c]),
+    );
+    total +=
+      Math.hypot(
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+      ) / 2;
+  }
+  return total;
+}
+
+const usedNodes = ({ tetrahedra }) => new Set(tetrahedra).size;
+
+describe.each([
+  ["closed_box_and_open_box.igs", "iges", 1, 6],
+  ["open_box_and_solid.step", "step", 1, 6],
+  ["open_box_and_two_solids.step", "step", 2, 11],
+])("an open body beside closed ones: %s", (file, format, bodies, faces) => {
+  let engine = null;
+  let opened = null;
+  let mesh = null;
+
+  beforeAll(async () => {
+    engine = await loadEngine();
+    opened = load(engine, fixture(file), format);
+    mesh = engine.generate_fem_mesh(OPTIONS);
+  });
+
+  test("only the closed ones are bodies", () => {
+    expect(opened.bodyCount).toBe(bodies);
+    expect(new Set(opened.triangleFaceIds).size).toBe(faces);
+  });
+
+  test("the open one is reported with its faces and open edges", () => {
+    expect(triangleArea(opened.openSurface.leftOut)).toBeCloseTo(
+      OPEN_BOX_AREA,
+      1,
+    );
+    expect(segmentLength(opened.openSurface.edges)).toBeCloseTo(
+      OPEN_BOX_EDGES,
+      3,
+    );
+  });
+
+  test("the closed ones mesh without it", () => {
+    expect(meshVolume(mesh)).toBeCloseTo(
+      30 * 30 * 20 + (bodies - 1) * 20 * 30 * 20,
+      0,
+    );
+    expect(usedNodes(mesh)).toBe(mesh.vertices.length / 3);
+  });
+});
+
+test("closing the gap of an open body adds it after the closed one", async () => {
+  const engine = await loadEngine();
+  const opened = load(engine, fixture("closed_box_and_gap_box.igs"), "iges");
+  expect(opened.bodyCount).toBe(1);
+  expect(opened.openSurface.gap).toBeCloseTo(GAP, 4);
+
+  const edit = engine.close_gaps(JSON.stringify({ maxGap: 0.4 }));
+  const closed = load(engine, edit.bytes, "step");
+  expect(Array.from(edit.bodySources)).toEqual([1, 0]);
+  expect(closed.bodyCount).toBe(2);
+  expect(closed.openSurface).toBeNull();
+  // The closed box ends at x = 30 mm, where the open one is yet to start.
+  const firstCorner = closed.vertices[3 * closed.triangles[0]];
+  expect(closed.triangleBodyIds[0]).toBe(1);
+  expect(firstCorner).toBeLessThanOrEqual(30);
+});
+
+test("a geometry edit keeps the open body in the file", async () => {
+  const engine = await loadEngine();
+  load(engine, fixture("open_box_and_two_solids.step"), "step");
+  const { bytes } = engine.boolean_geometry(
+    JSON.stringify({ op: "union", target: 1, tools: [2] }),
+  );
+  const joined = load(engine, bytes, "step");
+  expect(joined.bodyCount).toBe(1);
+  expect(triangleArea(joined.openSurface.leftOut)).toBeCloseTo(
+    OPEN_BOX_AREA,
+    1,
+  );
 });

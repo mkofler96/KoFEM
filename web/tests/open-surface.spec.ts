@@ -8,9 +8,10 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { fixturePath, importIges } from "./fixtures/app";
-import { drawnSegments } from "./fixtures/viewport";
+import { drawnObjects, drawnSegments } from "./fixtures/viewport";
 
 const generate = (page: Page) => page.getByTestId("mesh-generate");
+const leftOut = (page: Page) => drawnObjects(page, "left-out-faces");
 const openEdges = (page: Page) => drawnSegments(page, "open-edges");
 
 test("a small gap is reported, closed and meshed @pipeline", async ({
@@ -71,4 +72,73 @@ test("a missing face is marked and sent back to CAD", async ({ page }) => {
   await expect(page.getByTestId("close-gaps")).toHaveCount(0);
   await expect.poll(() => openEdges(page)).toBeGreaterThan(0);
   await expect(generate(page)).toBeDisabled();
+});
+
+test("a missing face of one body leaves the other to be meshed @pipeline", async ({
+  page,
+}) => {
+  await importIges(page, fixturePath("closed_box_and_open_box.igs"));
+  await expect(page.getByTestId("open-surface-warning")).toContainText(
+    "left out",
+  );
+  await expect(page.getByTestId("close-gaps")).toHaveCount(0);
+  await expect.poll(() => leftOut(page)).toBe(1);
+
+  await page.getByTestId("max-element-size").fill("6");
+  await generate(page).click();
+  await expect(generate(page)).toContainText("Regenerate mesh");
+  await expect(page.getByTestId("open-surface-warning")).toContainText(
+    "left out",
+  );
+});
+
+test("closing the gap of one body adds it and keeps the other's material", async ({
+  page,
+}) => {
+  await importIges(page, fixturePath("closed_box_and_gap_box.igs"));
+  await expect.poll(() => leftOut(page)).toBe(1);
+  const bodies = () =>
+    page.evaluate(() =>
+      (
+        window as unknown as {
+          __kofemStore: {
+            getState(): { properties: { id: number; materialId: number }[] };
+          };
+        }
+      ).__kofemStore
+        .getState()
+        .properties.map(({ id, materialId }) => ({ id, materialId })),
+    );
+  const [closed] = await bodies();
+  await page.evaluate(() => {
+    const state = (
+      window as unknown as {
+        __kofemStore: {
+          getState(): {
+            createMaterial(material: Record<string, unknown>): number;
+            assignBodyMaterial(body: number, material: number): void;
+          };
+        };
+      }
+    ).__kofemStore.getState();
+    state.assignBodyMaterial(
+      1,
+      state.createMaterial({
+        name: "Aluminium",
+        young: 70000,
+        poisson: 0.33,
+        density: 2.7e-9,
+      }),
+    );
+  });
+  const [assigned] = await bodies();
+  expect(assigned.materialId).not.toBe(closed.materialId);
+
+  await page.getByTestId("close-gaps").click();
+  await expect(page.getByTestId("open-surface-card")).toHaveCount(0);
+  await expect.poll(() => leftOut(page)).toBe(0);
+  expect(await bodies()).toEqual([
+    assigned,
+    { id: 2, materialId: closed.materialId },
+  ]);
 });

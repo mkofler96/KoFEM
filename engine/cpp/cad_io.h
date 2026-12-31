@@ -31,10 +31,18 @@ CadRead read_cad_shape(const std::vector<uint8_t>& bytes, const std::string& for
 // reads the STEP file itself, matches its faces to OCCT's by it.
 std::vector<int32_t> step_entities_of_faces(const TopoDS_Shape& shape, const CadRead& read);
 
+// The closed bodies of a shape apart from the faces that bound none of them.
+struct ClosedBodies {
+    TopoDS_Shape bodies;
+    TopoDS_Shape left_out;  // compound of faces; null when there are none
+};
+
 // Sew loose surface faces into shells and promote every watertight shell to a
-// solid, so the volume mesher has a region to fill (issue #276). Returns the
-// shape unchanged when it already contains a solid or when no closed shell forms.
-TopoDS_Shape sew_faces_into_solid(const TopoDS_Shape& shape);
+// solid, so the volume mesher has a region to fill (issue #276). A shape that
+// already contains a solid keeps its solids, and its loose faces are left out
+// (KOF-669). When no closed shell forms, the whole shape is returned as
+// `bodies`: there is nothing it could be left out of.
+ClosedBodies sew_faces_into_solid(const TopoDS_Shape& shape);
 
 // The gap (mm) the import sews across unasked: 1e-4 of the shape's diagonal.
 double import_sewing_tolerance(const TopoDS_Shape& shape);
@@ -47,9 +55,13 @@ struct SewnFaces {
 };
 SewnFaces sew_faces(const TopoDS_Shape& shape, double tolerance);
 
-// The solids the watertight shells of `sewn` enclose: a solid, a compound of
-// several, or a null shape when no shell is watertight.
-TopoDS_Shape solids_of_closed_shells(const TopoDS_Shape& sewn);
+// The solids the watertight shells of `sewn` enclose (`bodies`: a solid, a
+// compound of several, or a null shape when no shell is watertight) and the
+// faces of all else.
+ClosedBodies solids_of_closed_shells(const TopoDS_Shape& sewn);
+
+// A compound of what the given shapes hold; null ones are passed over.
+TopoDS_Shape compound_of(const std::vector<TopoDS_Shape>& shapes);
 
 // Whether an edge is a free boundary, given the faces that use it: a watertight
 // shell has none. A seam is used twice by its one face, and a degenerate edge

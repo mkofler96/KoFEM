@@ -26,6 +26,7 @@ import { ADD_REFINEMENT, itemSelection } from "../../store/viewSlice";
 import { ProgressCard } from "./ProgressCard";
 import { MeshOverlapCard } from "./MeshOverlapCard";
 import { OpenSurfaceCard } from "./OpenSurfaceCard";
+import { hasClosedBody } from "../../lib/openSurface";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import { useShownText } from "../../hooks/useShownText";
@@ -100,7 +101,7 @@ export function MeshPanel() {
         <MeshSettings
           hasMesh={hasMesh}
           isMeshing={isMeshing}
-          isClosed={!openSurface}
+          isClosed={hasClosedBody(openSurface)}
           mesh={mesh}
         />
       ) : hasMesh ? (

@@ -107,7 +107,10 @@ double distance_to_edge(const gp_Pnt& p, const TopoDS_Edge& edge) {
 // The widest distance from an open edge to the nearest other one. The polylines
 // find the pair, the curves themselves give its distance. The edge nearest to
 // one sample is tried first for the next, so the boxes rule out most others.
+// 0 when the import's sewing left no edge open.
 std::optional<double> widest_gap(const std::vector<OpenEdge>& edges) {
+    if (edges.empty())
+        return 0.0;
     if (edges.size() < 2)
         return std::nullopt;
     double widest = 0.0;
@@ -173,8 +176,9 @@ val close_gaps(const std::string& opts_json) {
     const double max_gap = jdouble(parse_json(opts_json), "maxGap", 0.0);
     if (!(max_gap > 0.0))
         throw std::runtime_error("close_gaps: maxGap must be a positive width in mm");
-    const TopoDS_Shape& shape = cached_shape();
-    if (count_solids(shape) > 0)
+    const int n_bodies = count_solids(cached_shape());
+    const TopoDS_Shape& shape = n_bodies > 0 ? cached_left_out() : cached_shape();
+    if (shape.IsNull())
         throw std::runtime_error("The part is already a closed solid: it has no gaps to close.");
 
     const std::optional<double> gap = widest_gap(open_edges_after_import_sewing(shape));
@@ -192,10 +196,10 @@ val close_gaps(const std::string& opts_json) {
     if (sewn.shape.IsNull() || sewn.deleted_faces > 0 ||
         !open_edges(sewn.shape, shape_bbox_diagonal(shape)).empty())
         throw std::runtime_error(NOT_CLOSED);
-    const TopoDS_Shape solids = solids_of_closed_shells(sewn.shape);
-    if (solids.IsNull())
+    const ClosedBodies solids = solids_of_closed_shells(sewn.shape);
+    if (solids.bodies.IsNull() || !solids.left_out.IsNull())
         throw std::runtime_error(NOT_CLOSED);
-    const TopoDS_Shape closed = heal_shape(solids);
+    const TopoDS_Shape closed = heal_shape(solids.bodies);
     if (!BRepCheck_Analyzer(closed).IsValid())
         throw std::runtime_error(
             "Closing the gaps left invalid geometry. Close them in CAD and import the part "
@@ -203,11 +207,20 @@ val close_gaps(const std::string& opts_json) {
     (void)printf("[occt] closed gaps up to %s mm\n", mm(*gap).c_str());
     (void)fflush(stdout);
 
-    const std::vector<uint8_t> bytes = step_bytes(closed);
+    // Surface-only geometry was one body before; next to closed ones, every
+    // solid made here is new.
+    std::vector<int> sources(static_cast<size_t>(count_solids(closed)), 0);
+    if (n_bodies == 0)
+        sources.front() = 1;
+    for (int body = n_bodies; body >= 1; --body)
+        sources.insert(sources.begin(), body);
+    const std::vector<uint8_t> bytes =
+        step_bytes(n_bodies == 0 ? closed : compound_of({cached_shape(), closed}));
     // As for a split: the edit lives in the returned file from here on.
     free_geometry_cache();
 
     val result = val::object();
     result.set("bytes", uint8_array(bytes));
+    result.set("bodySources", val::array(sources));
     return result;
 }

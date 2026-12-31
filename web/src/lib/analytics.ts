@@ -91,6 +91,7 @@ export type ModelType = "solid" | "shell" | "mixed" | "plane" | "beam";
 // the engine names no defect, so GA4's "(not set)" means an older build.
 export type DefectKind =
   | "open_surface"
+  | "open_body"
   | "hinge"
   | "cone"
   | "unmeshed_face"
@@ -119,7 +120,7 @@ export interface AnalyticsEvents {
     format: CadFormat;
     duration_bucket: DurationBucket;
     // The file opened, but its faces do not close into a solid (KOF-669).
-    defect: "none" | "open_surface";
+    defect: "none" | "open_surface" | "open_body";
     repair_offered: YesNo;
   };
   geometry_import_failed: {

@@ -10,8 +10,9 @@ import { closableGap } from "../../lib/openSurface";
 import type { OpenSurface } from "../../store/geometrySlice";
 import styles from "./Panel.module.css";
 
-// The imported part is no closed solid (KOF-669), so no element size can mesh
-// it. Its open edges are marked in the viewport (OpenSurfaceLayer). Closing the
+// Some imported faces bound no closed solid (KOF-669), so no element size can
+// mesh them: the whole part, or a body left out beside closed ones. They are
+// marked in the viewport (OpenSurfaceLayer). Closing the
 // gaps is a geometry edit like the repairs of MeshOverlapCard.
 export function OpenSurfaceCard({
   openSurface,
@@ -35,9 +36,11 @@ export function OpenSurfaceCard({
       )}
       <div className={styles.errorBanner} data-testid="open-surface-warning">
         <span>
-          {gap === null
-            ? text.openSurface
-            : text.openSurfaceGap(formatSignificant(gap, 2, intlTag()))}
+          {openSurface.leftOut.length > 0
+            ? text.leftOut
+            : gap === null
+              ? text.openSurface
+              : text.openSurfaceGap(formatSignificant(gap, 2, intlTag()))}
         </span>
       </div>
       {gap !== null && (

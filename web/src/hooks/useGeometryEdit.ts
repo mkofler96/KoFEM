@@ -8,6 +8,7 @@ import { resetWorker, sendToWorker } from "../workers/sharedWorker";
 import { isCadBody } from "../store/geometrySlice";
 import { parseStored } from "../i18n/numbers";
 import { track, workflowParams, type DefectKind } from "../lib/analytics";
+import { openDefect } from "../lib/geometryDefect";
 import { booleanBodySources } from "../lib/booleanBodies";
 import type { RepairHingesOptions } from "../wasm/pkg/kofem_wasm";
 import type { CadFaceProperties } from "../lib/cadFaceProperties";
@@ -25,12 +26,12 @@ type EditReply = Required<StepTessellation> & {
   cadFaces: CadFaceProperties[];
 };
 
-// The edits that repair a defect which kept the part from meshing.
+// The edits that repair a defect which kept the part from meshing. The one
+// close_gaps repairs depends on the part (openDefect).
 const REPAIRED_DEFECT: Partial<Record<string, DefectKind>> = {
   repair_hinges: "hinge",
   split_cone_tips: "cone",
   repair_faces: "unmeshed_face",
-  close_gaps: "open_surface",
 };
 
 const AXIS_NORMAL: Record<SplitAxis, [number, number, number]> = {
@@ -186,14 +187,19 @@ export function useGeometryEdit() {
     return run("repair_faces", { faceIds, maxWidth });
   }
 
-  // Close the gaps of an imported part that is no closed solid, up to the
+  // Close the gaps between imported faces that bound no closed solid, up to the
   // minimum element size (mm, as field text).
   function closeGaps(minElementSize: string): Promise<boolean> {
     if (!stepBytes) {
       setSplitError(tr(geometryMessages).noFileToCloseGaps);
       return Promise.resolve(false);
     }
-    return run("close_gaps", { maxGap: parseStored(minElementSize) });
+    return run<EditReply & { bodySources: number[] }>(
+      "close_gaps",
+      { maxGap: parseStored(minElementSize) },
+      (reply) => reply.bodySources,
+      "bodies",
+    );
   }
 
   // `bodySources` maps the edited model's bodies back to the old ones when the
@@ -222,7 +228,11 @@ export function useGeometryEdit() {
     }
     setSplitError(null);
     setIsSplitting(true);
-    const defect = REPAIRED_DEFECT[type];
+    const openSurface = useModelStore.getState().stepSurface?.openSurface;
+    const defect =
+      type === "close_gaps" && openSurface
+        ? openDefect(openSurface)
+        : REPAIRED_DEFECT[type];
     try {
       const reply = await sendToWorker<Reply>(
         type,
