@@ -38,6 +38,7 @@ const _pending = new Map<
   {
     message: { id: number; type: string; payload: unknown; locale: Locale };
     log: LogChannel | null;
+    onLoadCase: ((index: number) => void) | undefined;
     resolve: (v: unknown) => void;
     reject: (e: Error) => void;
   }
@@ -119,6 +120,7 @@ function createWorker(): Worker {
       stageProgress,
       engineStatus,
       cgLimit,
+      loadCase,
       ...rest
     } = e.data as {
       id: number;
@@ -128,6 +130,7 @@ function createWorker(): Worker {
       stageProgress?: StageProgress;
       engineStatus?: EngineStatusMessage;
       cgLimit?: { requestId: number; progress: CgLimitProgress };
+      loadCase?: number;
       [k: string]: unknown;
     };
     if (cgLimit !== undefined) {
@@ -160,6 +163,11 @@ function createWorker(): Worker {
       // dropped.
       const request = _worker === worker ? _pending.get(id) : undefined;
       if (request?.log) advanceWorkerRun(request.log, stageProgress);
+      return;
+    }
+    // With a failure, the case that failed; alone, the one that starts.
+    if (loadCase !== undefined && ok === undefined) {
+      if (_worker === worker) _pending.get(id)?.onLoadCase?.(loadCase);
       return;
     }
     if (log !== undefined) {
@@ -207,7 +215,14 @@ function createWorker(): Worker {
       const rustClass = rustFailureClass(rest);
       if (stage === undefined || isFailureStage(stage))
         pending.reject(
-          new WorkerTaskError(msg, stage ?? null, english, rustClass),
+          new WorkerTaskError(
+            msg,
+            stage ?? null,
+            english,
+            rustClass,
+            // Absent where the failure is of no one load case.
+            loadCase ?? null,
+          ),
         );
       else {
         const unknownStep = ` (the worker also reported an unknown step "${String(stage)}")`;
@@ -217,6 +232,7 @@ function createWorker(): Worker {
             null,
             `${english}${unknownStep}`,
             rustClass,
+            loadCase ?? null,
           ),
         );
       }
@@ -260,12 +276,13 @@ function getWorker(): Worker {
 /**
  * Send a request to the worker. Its log lines and stages go to the `log` of
  * the run that sends it, whichever panel is open; with null, to the browser
- * console only.
+ * console only. `onLoadCase` hears of each load case a solve of several starts.
  */
 export function sendToWorker<T = unknown>(
   type: string,
   payload: unknown,
   log: LogChannel | null,
+  onLoadCase?: (index: number) => void,
 ): Promise<T> {
   // A failed engine stays failed until retryEngine(); a request must not
   // silently start a second attempt behind the status bar's back.
@@ -285,6 +302,7 @@ export function sendToWorker<T = unknown>(
     _pending.set(id, {
       message,
       log,
+      onLoadCase,
       resolve: (v) => resolve(v as T),
       reject,
     });

@@ -266,26 +266,24 @@ export const buildCoupledEngineInputs = (
   log: SolveLog,
 ): CoupledEngineInputs => buildCoupledEngineModel(payload, log).inputs;
 
-// The inputs, and the boundary conditions of the same model under other loads
-// (a load case, KOF-685).
+// What the inputs hold of one load case.
+export type CoupledEngineLoads = Pick<
+  CoupledEngineInputs,
+  "elementOrder" | "bcs" | "pointLoads" | "poolSurfaceLoads"
+>;
+
+// The inputs, and what they hold of the same model under other loads (a load
+// case, KOF-685).
 export interface CoupledEngineModel {
   inputs: CoupledEngineInputs;
-  bcsUnder: (loads: ModelLoads) => EngineCoupledBcs;
+  loadsUnder: (loads: ModelLoads) => CoupledEngineLoads;
 }
 
 export function buildCoupledEngineModel(
   payload: VolumeModelData,
   log: SolveLog,
 ): CoupledEngineModel {
-  const {
-    nodes,
-    elements,
-    materials,
-    properties,
-    constraints,
-    loads,
-    surfaceLoads,
-  } = payload;
+  const { nodes, elements, materials, properties, constraints } = payload;
 
   const shellElements = elements.filter((e) => e.type === "CTRIA3");
   const beamElements = elements.filter((e) => e.type === "CBEAM");
@@ -403,12 +401,13 @@ export function buildCoupledEngineModel(
   );
   const beamEndOf = (nodeId: number) => beamEnds.get(nodeId);
   const facets = shellElements.map((element) => element.nodeIds);
-  const bcsUnder = (applied: ModelLoads) =>
-    engineCoupledBcs(
+  const elementOrder = tetOrder(elementOrderOf(payload));
+  const loadsUnder = ({ loads, surfaceLoads }: ModelLoads) => {
+    const bcs = engineCoupledBcs(
       dirichlet,
       coupledLoads(
-        applied.loads,
-        solidFacesOutward(applied.surfaceLoads, elements, nodes, vid),
+        loads,
+        solidFacesOutward(surfaceLoads, elements, nodes, vid),
         poolOf,
         hasRotations,
         nodes,
@@ -417,25 +416,33 @@ export function buildCoupledEngineModel(
         beamEndOf,
       ),
     );
-  const elementOrder = tetOrder(elementOrderOf(payload));
-  const { onBeamEnds, onSolidFaces } = splitBeamEndLoads(
-    surfaceLoads,
-    elementOrder,
-  );
-  const pointLoads = coupledLoads(
-    loads,
-    onBeamEnds,
-    poolOf,
-    hasRotations,
-    nodes,
-    vid,
-    [],
-    beamEndOf,
-  );
-  const poolSurfaceLoads = onSolidFaces.map((surfaceLoad) => ({
-    ...surfaceLoad,
-    faces: surfaceLoad.faces.map((face) => face.map(poolOf)),
-  }));
+    const { onBeamEnds, onSolidFaces } = splitBeamEndLoads(
+      surfaceLoads,
+      elementOrder,
+    );
+    const pointLoads = coupledLoads(
+      loads,
+      onBeamEnds,
+      poolOf,
+      hasRotations,
+      nodes,
+      vid,
+      [],
+      beamEndOf,
+    );
+    return {
+      elementOrder,
+      bcs,
+      pointLoads: {
+        load_dofs: Int32Array.from(pointLoads.load_dofs),
+        load_vals: Float64Array.from(pointLoads.load_vals),
+      },
+      poolSurfaceLoads: onSolidFaces.map((surfaceLoad) => ({
+        ...surfaceLoad,
+        faces: surfaceLoad.faces.map((face) => face.map(poolOf)),
+      })),
+    };
+  };
   const {
     mat,
     solidAttributes,
@@ -464,13 +471,7 @@ export function buildCoupledEngineModel(
         : {}),
     },
     coupling: engineCoupling(coupling),
-    bcs: bcsUnder(payload),
-    elementOrder,
-    pointLoads: {
-      load_dofs: Int32Array.from(pointLoads.load_dofs),
-      load_vals: Float64Array.from(pointLoads.load_vals),
-    },
-    poolSurfaceLoads,
+    ...loadsUnder(payload),
     matJson: JSON.stringify(mat),
     solidMaterials: mat.solid,
     bodyLoad: payload.acceleration
@@ -488,7 +489,7 @@ export function buildCoupledEngineModel(
     couplingCount: coupling.ref.length,
     declaredCouplings: couplings.length,
   };
-  return { inputs, bcsUnder };
+  return { inputs, loadsUnder };
 }
 
 // The order of a model's tetrahedra, as the coupled solve takes it.

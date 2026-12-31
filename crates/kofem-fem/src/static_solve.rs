@@ -62,6 +62,26 @@ impl PreparedStatic {
         self.eliminated.as_ref().map_or(0, EliminatedEntries::len)
     }
 
+    /// The right-hand side of another load, `forces` (`node_dofs` per node),
+    /// on this system, which one assembly and one preconditioner then serve
+    /// for both. It is the one a set-up of its own makes of `forces`.
+    ///
+    /// # Errors
+    /// Forces that do not fit, a load on a vertex no element uses, or
+    /// [`FemError::ReducedSystem`] on a coupled, tied or mixed solve, whose
+    /// loads its reduction reduces first ([`crate::PreparedMixed::further_load`]).
+    pub fn further_load(&self, forces: &[f64], node_dofs: usize) -> Result<Vec<f64>, FemError> {
+        let eliminated = self.eliminated.as_ref().ok_or(FemError::ReducedSystem)?;
+        let matrix = self.system.matrix();
+        check_forces(forces, matrix.rows())?;
+        match eliminated.load_without_stiffness(matrix, forces) {
+            Some(dof) => Err(FemError::LoadOnUnusedVertex {
+                vertex: dof / node_dofs,
+            }),
+            None => Ok(eliminated.right_hand_side(matrix, forces)),
+        }
+    }
+
     /// The assembled matrix the solve took, given back exactly as it was
     /// handed in: the system's matrix with the supports' entries restored.
     ///
@@ -173,18 +193,7 @@ pub(crate) fn static_constraints(
     forces: &[f64],
 ) -> Result<Dirichlet, FemError> {
     let dof_count = mesh.dof_count();
-    if forces.len() != dof_count {
-        return Err(FemError::ForceLength {
-            len: forces.len(),
-            count: dof_count,
-        });
-    }
-    if let Some(&value) = forces.iter().find(|value| !value.is_finite()) {
-        return Err(FemError::NonFinite {
-            what: "a force component",
-            value,
-        });
-    }
+    check_forces(forces, dof_count)?;
     if fixed_dofs.len() != fixed_values.len() {
         return Err(FemError::ConstraintValueCount {
             dofs: fixed_dofs.len(),
@@ -215,6 +224,23 @@ pub(crate) fn static_constraints(
         }
     }
     Dirichlet::new(dof_count, &dofs, &values)
+}
+
+/// One finite force per DOF.
+pub(crate) fn check_forces(forces: &[f64], dof_count: usize) -> Result<(), FemError> {
+    if forces.len() != dof_count {
+        return Err(FemError::ForceLength {
+            len: forces.len(),
+            count: dof_count,
+        });
+    }
+    match forces.iter().find(|value| !value.is_finite()) {
+        Some(&value) => Err(FemError::NonFinite {
+            what: "a force component",
+            value,
+        }),
+        None => Ok(()),
+    }
 }
 
 /// Wrap a matrix whose `constraints` are already eliminated in the chosen

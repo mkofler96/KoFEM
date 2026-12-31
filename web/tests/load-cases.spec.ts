@@ -176,8 +176,14 @@ test("one solve gives every case's result, and the file keeps them @pipeline", a
 }) => {
   await openTwoCases(page);
   await openTree(page, "static");
+  const lines: string[] = [];
+  page.on("console", (message) => lines.push(message.text()));
   await solveButton(page).click();
   await expect(casePicker(page)).toHaveValue("2");
+  // The cases share the stiffness; each is a CG run on it.
+  const said = (what: string) => lines.filter((l) => l.includes(what)).length;
+  expect(said("stiffness entries assembled")).toBe(1);
+  expect(said("CG converged")).toBe(2);
   const side = await largest(page);
   await casePicker(page).selectOption({ label: "Load case 1" });
   const pull = await largest(page);

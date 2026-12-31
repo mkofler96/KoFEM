@@ -79,11 +79,11 @@ use kofem_fem::{
     assemble_stiffness, corner_stress_tensors, fold_onto_vertices, fold_onto_vertices_at,
     load_on_held_nodes, nodal_residual, prepare_coupled_static, prepare_static,
     prepare_tied_static, solve_pcg_with, summarize_solid_reactions, summarize_solid_reactions_at,
-    von_mises, widen_translations, with_outward_normals, AmgSettings, BoundaryFaces, CgSettings,
-    CoupledReduction, Coupling, CouplingKind, ElementOrder, FemError, IcPreconditioner, Isotropic,
-    PcgRun, PcgStatus, PreconditionerChoice, PreparedCoupled, PreparedIc, PreparedTied,
-    ReactionSummary, ShellSurface, StoppingRule, SurfaceLoadKind, TetMesh, TieReport, ALL_DOFS,
-    DOFS_PER_NODE,
+    translations, von_mises, widen_translations, with_outward_normals, AmgSettings, BoundaryFaces,
+    CgSettings, CoupledReduction, Coupling, CouplingKind, ElementOrder, FemError, IcPreconditioner,
+    Isotropic, PcgRun, PcgStatus, PreconditionerChoice, PreparedIc, PreparedMixed, PreparedStatic,
+    PreparedTied, ReactionSummary, ShellSurface, StoppingRule, SurfaceLoadKind, TetMesh, TieReport,
+    ALL_DOFS, DOFS_PER_NODE,
 };
 use kofem_fem::{
     body_load, corner_stress_tensors_thermal, count_as_f64, index_as_u32, thermal_load,
@@ -612,24 +612,13 @@ impl ElasticModel {
         forces: &[f64],
         options: &SolveOptions,
     ) -> Result<SolveRun, JsError> {
-        let mut prepared =
-            self.lend_prepared("startSolve", fixed_dofs, fixed_values, forces, options)?;
-        let system = prepared.get_mut()?;
-        let run = PcgRun::start(
-            system.system.as_mut(),
-            &system.rhs,
+        let loan = self.lend_prepared("startSolve", fixed_dofs, fixed_values, forces, options)?;
+        SolveRun::start(
+            System::Assembled { loan, node_dofs: 3 },
+            preconditioner_name(options.preconditioner).to_owned(),
             options.settings.relative_tolerance,
             options.settings.stopping,
         )
-        .map_err(|error| to_js(&error))?;
-        Ok(SolveRun {
-            prepared,
-            run,
-            preconditioner: preconditioner_name(options.preconditioner).to_owned(),
-            reduction: None,
-            output: RunOutput::Translations,
-            tie_report: None,
-        })
     }
 
     /// As `startSolve`, for a model with surface-to-point couplings.
@@ -655,10 +644,7 @@ impl ElasticModel {
         forces: &[f64],
         options: &SolveOptions,
     ) -> Result<SolveRun, JsError> {
-        let PreparedCoupled {
-            mut prepared,
-            reduction,
-        } = self.stiffness.with("startCoupledSolve", |assembled| {
+        let mixed = self.stiffness.with("startCoupledSolve", |assembled| {
             prepare_coupled_static(
                 &self.mesh,
                 assembled,
@@ -670,21 +656,15 @@ impl ElasticModel {
             )
             .map_err(|error| to_js(&error))
         })?;
-        let run = PcgRun::start(
-            prepared.system.as_mut(),
-            &prepared.rhs,
+        SolveRun::start(
+            System::Reduced {
+                mixed: Box::new(mixed),
+                output: RunOutput::Translations,
+            },
+            preconditioner_name(options.preconditioner).to_owned(),
             options.settings.relative_tolerance,
             options.settings.stopping,
         )
-        .map_err(|error| to_js(&error))?;
-        Ok(SolveRun {
-            prepared: Loan::owned(prepared),
-            run,
-            preconditioner: preconditioner_name(options.preconditioner).to_owned(),
-            reduction: Some(reduction),
-            output: RunOutput::Translations,
-            tie_report: None,
-        })
     }
 
     /// As `startSolve`, with the constraint ties `ties` eliminated
@@ -712,11 +692,7 @@ impl ElasticModel {
         let vertex_ties = ties
             .vertex_ties(self.mesh.vertex_count())
             .map_err(|error| to_js(&error))?;
-        let PreparedTied {
-            mut prepared,
-            reduction,
-            report,
-        } = self.stiffness.with("startTiedSolve", |assembled| {
+        let prepared = self.stiffness.with("startTiedSolve", |assembled| {
             prepare_tied_static(
                 &self.mesh,
                 assembled,
@@ -728,21 +704,12 @@ impl ElasticModel {
             )
             .map_err(|error| to_js(&error))
         })?;
-        let run = PcgRun::start(
-            prepared.system.as_mut(),
-            &prepared.rhs,
+        SolveRun::start(
+            System::Tied(Box::new(prepared)),
+            preconditioner_name(options.preconditioner).to_owned(),
             options.settings.relative_tolerance,
             options.settings.stopping,
         )
-        .map_err(|error| to_js(&error))?;
-        Ok(SolveRun {
-            prepared: Loan::owned(prepared),
-            run,
-            preconditioner: preconditioner_name(options.preconditioner).to_owned(),
-            reduction: Some(reduction),
-            output: RunOutput::Translations,
-            tie_report: Some(report),
-        })
     }
 
     /// Hexes solved as transition elements (`kofem_fem::transition`): each
@@ -1024,21 +991,128 @@ enum RunOutput {
     AllDofs,
 }
 
-/// A CG solve in progress (from `ElasticModel.startSolve` or
-/// `startCoupledSolve`, `ShellModel.startSolve` or `MixedModel.startSolve`).
+/// The system a run solves, and how it takes a further load.
+enum System {
+    /// The model's own matrix, on loan until the run is finished or freed.
+    Assembled { loan: Loan, node_dofs: usize },
+    /// A coupled or mixed reduction of it.
+    Reduced {
+        mixed: Box<PreparedMixed>,
+        output: RunOutput,
+    },
+    /// The reduction a tied solve makes; it returns translations.
+    Tied(Box<PreparedTied>),
+}
+
+impl System {
+    fn prepared(&self) -> Result<&PreparedStatic, JsError> {
+        match self {
+            Self::Assembled { loan, .. } => loan.get(),
+            Self::Reduced { mixed, .. } => Ok(&mixed.prepared),
+            Self::Tied(tied) => Ok(&tied.mixed.prepared),
+        }
+    }
+
+    fn prepared_mut(&mut self) -> Result<&mut PreparedStatic, JsError> {
+        match self {
+            Self::Assembled { loan, .. } => loan.get_mut(),
+            Self::Reduced { mixed, .. } => Ok(&mut mixed.prepared),
+            Self::Tied(tied) => Ok(&mut tied.mixed.prepared),
+        }
+    }
+
+    /// How the reduced unknowns expand to the nodes, and what the solution
+    /// holds of them; `None` on the assembled matrix.
+    fn reduction(&self) -> Option<(&CoupledReduction, RunOutput)> {
+        match self {
+            Self::Assembled { .. } => None,
+            Self::Reduced { mixed, output } => Some((&mixed.reduction, *output)),
+            Self::Tied(tied) => Some((&tied.mixed.reduction, RunOutput::Translations)),
+        }
+    }
+
+    fn further_load(&self, forces: &[f64]) -> Result<Vec<f64>, JsError> {
+        match self {
+            Self::Assembled { loan, node_dofs } => loan.get()?.further_load(forces, *node_dofs),
+            Self::Reduced { mixed, .. } => mixed.further_load(forces),
+            Self::Tied(tied) => tied.further_load(forces),
+        }
+        .map_err(|error| to_js(&error))
+    }
+
+    /// The converged `run` on this system as the caller gets it.
+    fn solution(&self, run: PcgRun) -> Result<ElasticSolution, JsError> {
+        let prepared = self.prepared()?;
+        let (solution, outcome) = run.into_solution().map_err(|error| to_js(&error))?;
+        let (displacements, full_dofs) = match self.reduction() {
+            None => (solution.clone(), solution),
+            Some((reduction, output)) => {
+                let full_dofs = reduction.expand(&solution);
+                let displacements = match output {
+                    RunOutput::AllDofs => full_dofs.clone(),
+                    RunOutput::Translations => translations(&full_dofs),
+                };
+                (displacements, full_dofs)
+            }
+        };
+        Ok(ElasticSolution {
+            displacements,
+            iterations: outcome.iterations,
+            relative_residual: outcome.relative_residual,
+            unused_vertices: prepared.unused_vertices,
+            level_sizes: level_sizes(prepared),
+            full_dofs,
+            reduction: self.reduction().map(|(reduction, _)| reduction.clone()),
+            internal_force: None,
+            contact_force: None,
+        })
+    }
+}
+
+fn level_sizes(prepared: &PreparedStatic) -> Vec<usize> {
+    prepared.levels.iter().map(|level| level.unknowns).collect()
+}
+
+/// A CG solve in progress (from `ElasticModel.startSolve`,
+/// `startCoupledSolve` or `startTiedSolve`, or `startSolve` of
+/// `ShellModel`, `BeamModel`, `MixedModel` or `PlaneModel`). Its system
+/// serves further loads too (`nextLoad`).
 #[wasm_bindgen]
 pub struct SolveRun {
-    /// The system; on an uncoupled solve, the model's matrix on loan, given
-    /// back when the run is finished or freed.
-    prepared: Loan,
+    system: System,
     run: PcgRun,
     /// The preconditioner, in words for the solve log.
     preconditioner: String,
-    /// How a coupled solve's reduced unknowns expand to the vertices.
-    reduction: Option<CoupledReduction>,
-    output: RunOutput,
-    /// What a tied solve's elimination did; `None` without ties.
-    tie_report: Option<TieReport>,
+}
+
+impl SolveRun {
+    fn start(
+        mut system: System,
+        preconditioner: String,
+        relative_tolerance: f64,
+        stopping: StoppingRule,
+    ) -> Result<Self, JsError> {
+        let prepared = system.prepared_mut()?;
+        let run = PcgRun::start(
+            prepared.system.as_mut(),
+            &prepared.rhs,
+            relative_tolerance,
+            stopping,
+        )
+        .map_err(|error| to_js(&error))?;
+        Ok(Self {
+            system,
+            run,
+            preconditioner,
+        })
+    }
+
+    fn tie_report(&self) -> Option<TieReport> {
+        match &self.system {
+            System::Tied(tied) => Some(tied.report),
+            System::Assembled { .. } | System::Reduced { .. } => None,
+        }
+    }
 }
 
 #[wasm_bindgen]
@@ -1051,7 +1125,7 @@ impl SolveRun {
         let until = self.run.iterations().saturating_add(steps);
         let status = self
             .run
-            .advance(self.prepared.get_mut()?.system.as_mut(), until)
+            .advance(self.system.prepared_mut()?.system.as_mut(), until)
             .map_err(|error| to_js(&error))?;
         Ok(status == PcgStatus::Converged)
     }
@@ -1090,14 +1164,14 @@ impl SolveRun {
     #[wasm_bindgen(getter, js_name = tiedNodes)]
     #[must_use]
     pub fn tied_nodes(&self) -> usize {
-        self.tie_report.map_or(0, |report| report.tied_nodes)
+        self.tie_report().map_or(0, |report| report.tied_nodes)
     }
 
     /// Slave DOFs a tied solve eliminates; 0 without ties.
     #[wasm_bindgen(getter, js_name = tieEliminated)]
     #[must_use]
     pub fn tie_eliminated(&self) -> usize {
-        self.tie_report.map_or(0, |report| report.eliminated)
+        self.tie_report().map_or(0, |report| report.eliminated)
     }
 
     /// Slave DOFs a tied solve leaves to the support that prescribes them;
@@ -1105,7 +1179,7 @@ impl SolveRun {
     #[wasm_bindgen(getter, js_name = tiePrescribed)]
     #[must_use]
     pub fn tie_prescribed(&self) -> usize {
-        self.tie_report.map_or(0, |report| report.prescribed)
+        self.tie_report().map_or(0, |report| report.prescribed)
     }
 
     /// The preconditioner the run uses, in words for the solve log.
@@ -1121,13 +1195,24 @@ impl SolveRun {
     /// # Errors
     /// None while the run exists: only a finished run has no system.
     pub fn level_sizes(&self) -> Result<Vec<usize>, JsError> {
-        Ok(self
-            .prepared
-            .get()?
-            .levels
-            .iter()
-            .map(|level| level.unknowns)
-            .collect())
+        Ok(level_sizes(self.system.prepared()?))
+    }
+
+    /// The solution, once converged; the run then starts on another load
+    /// case, `forces` as its start took them, with the same supports, on the
+    /// matrix and preconditioner it has.
+    ///
+    /// # Errors
+    /// The run has not converged, or a load the start would have refused.
+    #[wasm_bindgen(js_name = nextLoad)]
+    pub fn next_load(&mut self, forces: &[f64]) -> Result<ElasticSolution, JsError> {
+        self.run.check_converged().map_err(|error| to_js(&error))?;
+        let rhs = self.system.further_load(forces)?;
+        let next = self
+            .run
+            .start_again(self.system.prepared_mut()?.system.as_mut(), &rhs)
+            .map_err(|error| to_js(&error))?;
+        self.system.solution(std::mem::replace(&mut self.run, next))
     }
 
     /// The solution, once converged. Consumes the run.
@@ -1135,33 +1220,7 @@ impl SolveRun {
     /// # Errors
     /// The run has not converged.
     pub fn finish(self) -> Result<ElasticSolution, JsError> {
-        let level_sizes = self.level_sizes()?;
-        let unused_vertices = self.prepared.get()?.unused_vertices;
-        let (solution, outcome) = self.run.into_solution().map_err(|error| to_js(&error))?;
-        let full_dofs = match &self.reduction {
-            None => solution,
-            Some(reduction) => reduction.expand(&solution),
-        };
-        let displacements = match (&self.reduction, self.output) {
-            (None, _) | (Some(_), RunOutput::AllDofs) => full_dofs.clone(),
-            (Some(_), RunOutput::Translations) => full_dofs
-                .as_chunks::<DOFS_PER_NODE>()
-                .0
-                .iter()
-                .flat_map(|dofs| [dofs[0], dofs[1], dofs[2]])
-                .collect(),
-        };
-        Ok(ElasticSolution {
-            displacements,
-            iterations: outcome.iterations,
-            relative_residual: outcome.relative_residual,
-            unused_vertices,
-            level_sizes,
-            full_dofs,
-            reduction: self.reduction,
-            internal_force: None,
-            contact_force: None,
-        })
+        self.system.solution(self.run)
     }
 }
 
@@ -1170,17 +1229,10 @@ impl SolveRun {
 fn start_ic_run(
     stiffness: &Stiffness,
     ic: PreparedIc,
+    node_dofs: usize,
     relative_tolerance: f64,
 ) -> Result<SolveRun, JsError> {
-    let mut prepared = stiffness.loan(ic.prepared);
-    let system = prepared.get_mut()?;
-    let run = PcgRun::start(
-        system.system.as_mut(),
-        &system.rhs,
-        relative_tolerance,
-        StoppingRule::ResidualNorm,
-    )
-    .map_err(|error| to_js(&error))?;
+    let loan = stiffness.loan(ic.prepared);
     let preconditioner = match ic.preconditioner {
         IcPreconditioner::IncompleteCholesky { shift: 0.0 } => {
             "incomplete Cholesky IC(0)".to_owned()
@@ -1192,14 +1244,12 @@ fn start_ic_run(
             "symmetric Gauss–Seidel (IC(0) factorisation broke down)".to_owned()
         }
     };
-    Ok(SolveRun {
-        prepared,
-        run,
+    SolveRun::start(
+        System::Assembled { loan, node_dofs },
         preconditioner,
-        reduction: None,
-        output: RunOutput::Translations,
-        tie_report: None,
-    })
+        relative_tolerance,
+        StoppingRule::ResidualNorm,
+    )
 }
 
 /// How `ElasticModel.solve` iterates. Checked on construction, so a typo in a

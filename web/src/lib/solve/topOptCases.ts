@@ -14,9 +14,9 @@ import type {
 import {
   buildCoupledEngineModel,
   type CoupledEngineInputs,
-  type EngineCoupledBcs,
 } from "./coupled.js";
 import type { ShellMesh } from "./contracts.js";
+import type { MixedLoads } from "./coupledRust.js";
 import type { PlaneSolveInput } from "./planeRust.js";
 import { buildShellEngineModel } from "./shell.js";
 
@@ -72,9 +72,9 @@ export function shellTopologyInputs(
   };
 }
 
-// Every case; absent for the one of `bcs`.
+// Every case; absent for the one of the inputs themselves.
 export interface CoupledLoadCases {
-  loadCases?: { weight: number; bcs: EngineCoupledBcs }[];
+  loadCases?: { weight: number; loads: MixedLoads }[];
 }
 
 export function coupledTopologyInputs(
@@ -82,7 +82,7 @@ export function coupledTopologyInputs(
   log: (line: string) => void,
 ): CoupledEngineInputs & CoupledLoadCases {
   const cases = topOptLoadCases(payload);
-  const { inputs, bcsUnder } = buildCoupledEngineModel(
+  const { inputs, loadsUnder } = buildCoupledEngineModel(
     underCase(payload, cases[0]),
     log,
   );
@@ -90,7 +90,7 @@ export function coupledTopologyInputs(
     ...inputs,
     loadCases: cases.map((loadCase) => ({
       weight: loadCase.weight,
-      bcs: bcsUnder(loadCase),
+      loads: loadsUnder(loadCase),
     })),
   };
 }

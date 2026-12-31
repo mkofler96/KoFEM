@@ -15,16 +15,14 @@ use kofem_fem::{
     load_on_held_nodes, mixed_residual, prepare_mixed_static, shell_corner_stress_tensors,
     shell_von_mises, summarize_solid_reactions, von_mises, with_outward_normals, AmgSettings,
     AppliedPreconditioner, BeamPart, BoundaryFaces, CsrMatrix, ElementOrder, MixedParts,
-    MixedPreconditioner, PcgRun, PreconditionerChoice, PreparedMixed, ShellMesh, ShellPart,
-    StoppingRule, TetMesh,
+    MixedPreconditioner, PreconditionerChoice, ShellMesh, ShellPart, StoppingRule, TetMesh,
 };
 use wasm_bindgen::prelude::*;
 
 use crate::beam::parse_sections;
-use crate::stiffness::Loan;
 use crate::{
     add_surface_load, flatten_reactions, parse_materials, shell_surface, to_js, Couplings,
-    ElasticSolution, RunOutput, SolveRun, SurfaceLoadInput,
+    ElasticSolution, RunOutput, SolveRun, SurfaceLoadInput, System,
 };
 
 /// A validated mixed model: linear or quadratic tets and, when there are
@@ -336,7 +334,7 @@ impl MixedModel {
             (None, _) => None,
             (Some(_), None) => return Err(JsError::new("assemble() must be called first")),
         };
-        let prepared = prepare_mixed_static(
+        let mixed = prepare_mixed_static(
             &self.solid,
             solid_stiffness,
             MixedParts { shell, beam },
@@ -345,21 +343,9 @@ impl MixedModel {
             fixed_values,
             forces,
             choice,
-        );
-        let PreparedMixed {
-            mut prepared,
-            reduction,
-            preconditioner: applied,
-            ..
-        } = prepared.map_err(|error| to_js(&error))?;
-        let run = PcgRun::start(
-            prepared.system.as_mut(),
-            &prepared.rhs,
-            relative_tolerance,
-            StoppingRule::ResidualNorm,
         )
         .map_err(|error| to_js(&error))?;
-        let preconditioner = match applied {
+        let preconditioner = match mixed.preconditioner {
             AppliedPreconditioner::SymmetricGaussSeidel => "symmetric Gauss–Seidel".to_owned(),
             AppliedPreconditioner::SmoothedAggregation => "smoothed-aggregation AMG".to_owned(),
             AppliedPreconditioner::IncompleteCholesky { shift: 0.0 } => {
@@ -372,14 +358,15 @@ impl MixedModel {
                 "symmetric Gauss–Seidel (IC(0) factorisation broke down)".to_owned()
             }
         };
-        Ok(SolveRun {
-            prepared: Loan::owned(prepared),
-            run,
+        SolveRun::start(
+            System::Reduced {
+                mixed: Box::new(mixed),
+                output: RunOutput::AllDofs,
+            },
             preconditioner,
-            reduction: Some(reduction),
-            output: RunOutput::AllDofs,
-            tie_report: None,
-        })
+            relative_tolerance,
+            StoppingRule::ResidualNorm,
+        )
     }
 
     /// The reaction of each support for a solution of this model and the

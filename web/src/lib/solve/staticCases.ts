@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The static solve under every load case (KOF-685). Each case is routed,
-// checked and solved as the static case it is (staticCase.ts); a model with
-// one case has one, itself.
+// The static solve under every load case (KOF-685). Each case is routed and
+// checked as the static case it is (staticCase.ts), and the worker solves them
+// all on one model; a model with one case has one, itself.
 
 import { loadCaseMessages } from "../../i18n/messages/loadCases";
 import { tr } from "../../i18n/useLocale";
@@ -12,10 +12,15 @@ import type { SolverResult } from "../../store/resultsSlice";
 import { useModelStore } from "../../store/modelStore";
 import { loadCaseModels, type CaseSource } from "../loadCaseModels";
 import type { LoadCase } from "../loadCases";
-import { LoadCaseError, WorkerResetError } from "../workerError";
+import {
+  LoadCaseError,
+  WorkerResetError,
+  WorkerTaskError,
+} from "../workerError";
+import { sendToWorker } from "../../workers/sharedWorker";
 import { solvePayload, type SolveSource } from "./payload";
 import { planeReading, type PlaneReading } from "./planePayload";
-import { solveStatic, staticRoute } from "./staticCase";
+import { caseResult, staticRoute, type SolvedFields } from "./staticCase";
 
 export type CasesSource = SolveSource & CaseSource;
 
@@ -108,28 +113,65 @@ function inCase(loadCase: LoadCase | null, err: unknown): unknown {
   return new LoadCaseError(aboutCase(loadCase, message), { cause: err });
 }
 
-/** Solves every case, one after the other. An error names the case it is
- *  from; a run no longer `wanted` ends with a WorkerResetError. */
+// The cases as one request: they share all but their loads, so the worker
+// sets the model up once. A model without load cases is solved as it is.
+function solveRequest(cases: ReturnType<typeof payloadCases>): SolvePayload {
+  const [{ loadCase, payload }] = cases;
+  if (loadCase === null) return payload;
+  return {
+    ...payload,
+    loadCases: cases.map(({ payload: each }) =>
+      each.kind === "plane"
+        ? { loads: [], surfaceLoads: [], plane: each.plane }
+        : { loads: each.loads, surfaceLoads: each.surfaceLoads },
+    ),
+  };
+}
+
+/** Solves every case, one after the other. An error of one case names it; a
+ *  run no longer `wanted` ends with a WorkerResetError. */
 export async function solveCases(
   cases: ReturnType<typeof payloadCases>,
   wanted: () => boolean,
   onCase: (line: string) => void,
 ): Promise<SolvedCase[]> {
+  const loadCaseAt = (index: number) => {
+    const each = cases[index];
+    if (each === undefined)
+      throw new Error(`the solve named load case ${index} of ${cases.length}`);
+    return each.loadCase;
+  };
+  const request = solveRequest(cases);
+  // The worker transfers the solver's Float64Array buffers here zero-copy
+  // (issue #166): they are stored as they are, no per-element copy.
+  const answer = await sendToWorker<SolvedFields | { cases: SolvedFields[] }>(
+    "solve",
+    request,
+    "solve",
+    (index) => {
+      const loadCase = loadCaseAt(index);
+      if (loadCase !== null)
+        onCase(
+          tr(loadCaseMessages).solving(index + 1, cases.length, loadCase.name),
+        );
+    },
+  ).catch((err: unknown) => {
+    throw err instanceof WorkerTaskError && err.loadCase !== null
+      ? inCase(loadCaseAt(err.loadCase), err)
+      : err;
+  });
+  if (!wanted()) throw new WorkerResetError();
+  const fields = "cases" in answer ? answer.cases : [answer];
+  if (fields.length !== cases.length)
+    throw new Error(
+      `the solve gave ${fields.length} results for ${cases.length} load cases`,
+    );
   const solved: SolvedCase[] = [];
-  for (const [index, { loadCase, model, routed, payload }] of cases.entries()) {
-    if (loadCase !== null)
-      onCase(
-        tr(loadCaseMessages).solving(index + 1, cases.length, loadCase.name),
-      );
-    try {
-      solved.push({
-        loadCase,
-        result: await solveStatic(model, payload, routed, wanted),
-      });
-    } catch (err) {
-      throw inCase(loadCase, err);
-    }
-  }
+  for (const [index, { loadCase, model, routed }] of cases.entries())
+    solved.push({
+      loadCase,
+      result: await caseResult(model, fields[index], routed, wanted),
+    });
   return solved;
 }
 

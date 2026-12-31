@@ -638,14 +638,14 @@ export function shellTopologyRun<R>(
   keepSolidAt: Uint32Array,
   finish: FinishRun<R>,
 ): R {
-  const { model, bcs, forces, nodeCount, triangleCount } = createShellModel(
+  const { model, bcs, nodeCount, triangleCount } = createShellModel(
     fem,
     inputs,
   );
   try {
     const loadCases =
       inputs.loadCases === undefined
-        ? [{ weight: 1, forces }]
+        ? [{ weight: 1, forces: shellForces(model, inputs.bcsJson) }]
         : inputs.loadCases.map(({ weight, bcsJson }) => ({
             weight,
             forces: shellForces(model, bcsJson),
@@ -710,17 +710,17 @@ export function coupledTopologyRun<R>(
   keepSolidAt: Uint32Array,
   finish: FinishRun<R>,
 ): R {
-  const { model, couplings, fixedDofs, fixedValues, forces } = createMixedModel(
+  const { model, couplings, fixedDofs, fixedValues } = createMixedModel(
     fem,
     args,
   );
   try {
     const loadCases =
       args.loadCases === undefined
-        ? [{ weight: 1, forces }]
-        : args.loadCases.map(({ weight, bcs }) => ({
+        ? [{ weight: 1, forces: mixedForces(model, args) }]
+        : args.loadCases.map(({ weight, loads }) => ({
             weight,
-            forces: mixedForces(model, bcs),
+            forces: mixedForces(model, loads),
           }));
     return runRust(
       fem,

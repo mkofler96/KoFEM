@@ -4,13 +4,17 @@
 // The 2D plane stress / plane strain solve through the Rust module's
 // PlaneModel. The `kofem_fem::plane` module docs define the model.
 
-import type {
-  PlaneModel,
-  PlaneSettings,
-  SolveRun,
-} from "../../wasm/fem/kofem_wasm.js";
+import type { PlaneModel, PlaneSettings } from "../../wasm/fem/kofem_wasm.js";
 import type { PlaneEdgeMidpoint } from "../../store/geometrySlice.js";
-import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
+import type { ContinuationPrompt } from "./cgRun.js";
+import {
+  convergedLine,
+  loadsNote,
+  oneCase,
+  onlyResult,
+  solveOnSharedSystem,
+  type SolveCases,
+} from "./loadCaseRun.js";
 import { parseReactions, type ReactionSummary } from "./reactions.js";
 import { release } from "./rustFailure.js";
 
@@ -155,7 +159,7 @@ export function createPlaneModel(
 // groups on, so the loads of a further case keep to their own.
 export function addPlaneLoads(
   model: PlaneModel,
-  { edgeGroups, loads }: Pick<PlaneSolveInput, "edgeGroups" | "loads">,
+  { edgeGroups, loads }: PlaneLoads,
 ): void {
   const groups = edgeGroups.map((group) =>
     model.addEdgeGroup(Uint32Array.from(group.edges.flat())),
@@ -194,7 +198,7 @@ export function checkPlaneLoadCase(
   let model: PlaneModel | null = null;
   try {
     model = createPlaneModel(fem, input);
-    model.checkLoadCase();
+    model.checkLoadCase(0);
     return null;
   } catch (err) {
     if (!(err instanceof Error)) throw err;
@@ -211,49 +215,63 @@ export async function solvePlaneInRust(
   askToContinue: ContinuationPrompt,
   log: (line: string) => void,
 ): Promise<PlaneSolveResult> {
+  return onlyResult(
+    await solvePlaneCasesInRust(
+      fem,
+      input,
+      oneCase(input),
+      iterationLimit,
+      askToContinue,
+      log,
+    ),
+  );
+}
+
+export type PlaneLoads = Pick<PlaneSolveInput, "edgeGroups" | "loads">;
+
+// The solve under every load case; `input` holds the first one's loads.
+export async function solvePlaneCasesInRust(
+  fem: PlaneFemModule,
+  input: PlaneSolveInput,
+  cases: SolveCases<PlaneLoads>,
+  iterationLimit: number | undefined,
+  askToContinue: ContinuationPrompt,
+  log: (line: string) => void,
+): Promise<PlaneSolveResult[]> {
   const model = createPlaneModel(fem, input);
   try {
+    if (cases.count > 1) await addPlaneCases(model, cases);
     const started = performance.now();
     const nonzeros = model.assemble();
     log(
       `[2d] Rust ${input.idealisation.replace("_", " ")} solve: ${model.nodeCount} nodes, ` +
         `${model.triangleCount} triangles of order ${input.elementOrder}, t = ${input.thickness} mm; ` +
-        `${input.supports.length} supports, ${input.loads.length} loads; ` +
+        `${input.supports.length} supports, ${loadsNote(cases, input.loads.length)}; ` +
         `${nonzeros} stiffness entries assembled`,
     );
-    const run: SolveRun = model.startSolve(RELATIVE_TOLERANCE);
-    let finished = false;
-    try {
-      log(`[2d] preconditioner: ${run.preconditioner}`);
-      await iterateToConvergence(
-        run,
-        {
-          initialBudget:
-            iterationLimit ?? defaultIterationLimit(model.dofCount),
-          logEvery: LOG_EVERY,
-          tag: "[2d]",
-          started,
-        },
-        askToContinue,
-        log,
-      );
-      finished = true;
-      const solution = run.finish();
-      try {
+    return await solveOnSharedSystem({
+      cases: { ...cases, loads: (index) => index },
+      forces: (index) => model.loadCaseForces(index),
+      start: () => {
+        const run = model.startSolve(RELATIVE_TOLERANCE);
+        log(`[2d] preconditioner: ${run.preconditioner}`);
+        return run;
+      },
+      cg: {
+        initialBudget: iterationLimit ?? defaultIterationLimit(model.dofCount),
+        logEvery: LOG_EVERY,
+        tag: "[2d]",
+        started,
+      },
+      askToContinue,
+      log,
+      converged: convergedLine("[2d]"),
+      read: (solution, _forces, index) => {
         const dofs = solution.displacements;
         const centreStress = Float64Array.from(model.stresses(dofs));
         const vonMises = new Float64Array(model.triangleCount);
         for (let t = 0; t < vonMises.length; t++)
           vonMises[t] = centreStress[PLANE_STRESS_STRIDE * t + VON_MISES];
-        const reactions = parseReactions(
-          model.supportReactions(solution),
-          input.supports.length,
-        );
-        const seconds = (performance.now() - started) / 1000;
-        log(
-          `[2d] converged: ${solution.iterations} iterations, relative residual ` +
-            `${solution.relativeResidual.toExponential(3)}, ${seconds.toFixed(2)} s`,
-        );
         return {
           displacements: Float64Array.from(dofs),
           translations: Float64Array.from(model.translations(dofs)),
@@ -262,17 +280,28 @@ export async function solvePlaneInRust(
           cornerStress: Float64Array.from(model.cornerStresses(dofs)),
           stressTensors: Float64Array.from(model.stressTensors(dofs)),
           vonMises,
-          reactions,
+          reactions: parseReactions(
+            model.supportReactions(solution, index),
+            input.supports.length,
+          ),
           iterations: solution.iterations,
         };
-      } finally {
-        release(solution);
-      }
-    } finally {
-      // finish() consumes the run; free it only when it was not reached.
-      if (!finished) release(run);
-    }
+      },
+    });
   } finally {
     release(model);
   }
+}
+
+// The model's load cases. It has the first one's loads already.
+async function addPlaneCases(
+  model: PlaneModel,
+  cases: SolveCases<PlaneLoads>,
+): Promise<void> {
+  for (let index = 0; index < cases.count; index++)
+    await cases.of(index, () => {
+      if (index > 0) addPlaneLoads(model, cases.loads(index));
+      // A weight counts in an optimization only.
+      model.closeLoadCase(1);
+    });
 }

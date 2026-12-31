@@ -80,27 +80,19 @@ impl Stiffness {
     pub(crate) fn loan(&self, prepared: PreparedStatic) -> Loan {
         Loan {
             prepared: Some(prepared),
-            home: Some(Rc::clone(&self.0)),
+            home: Rc::clone(&self.0),
         }
     }
 }
 
-/// A run's prepared system. When it holds a model's matrix on loan, dropping
-/// it gives the matrix back.
+/// A run's prepared system, a model's matrix on loan inside it: dropping it
+/// gives the matrix back.
 pub(crate) struct Loan {
     prepared: Option<PreparedStatic>,
-    home: Option<Rc<RefCell<Held>>>,
+    home: Rc<RefCell<Held>>,
 }
 
 impl Loan {
-    /// A system of the run's own (a coupled, tied or mixed reduction).
-    pub(crate) fn owned(prepared: PreparedStatic) -> Self {
-        Self {
-            prepared: Some(prepared),
-            home: None,
-        }
-    }
-
     fn gone() -> JsError {
         JsError::new("the solve has finished; its system is gone")
     }
@@ -116,11 +108,11 @@ impl Loan {
 
 impl Drop for Loan {
     fn drop(&mut self) {
-        if let (Some(prepared), Some(home)) = (self.prepared.take(), self.home.take()) {
+        if let Some(prepared) = self.prepared.take() {
             // A loan is made only of an uncoupled system, whose matrix comes
             // back; nothing to give back otherwise, and the model then says
             // it needs assembling again.
-            *home.borrow_mut() = match prepared.into_stiffness() {
+            *self.home.borrow_mut() = match prepared.into_stiffness() {
                 Ok(matrix) => Held::Assembled(matrix),
                 Err(_) => Held::NotAssembled,
             };

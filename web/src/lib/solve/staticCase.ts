@@ -15,7 +15,7 @@ import {
   unconfirmedMaterialMessage,
 } from "../../store/geometrySlice";
 import type { SolverResult, SolveRun } from "../../store/resultsSlice";
-import type { SolveModel, SolvePayload } from "../../workers/solverTypes";
+import type { SolveModel } from "../../workers/solverTypes";
 import { sendToWorker } from "../../workers/sharedWorker";
 import {
   loadCounts,
@@ -372,22 +372,17 @@ async function checkThinWalls(
   }
 }
 
-/** Solves the case. What the pre-flight showed goes with the result into the
- *  report. A run no longer `wanted` ends with a WorkerResetError. */
-export async function solveStatic(
+/** What the worker's solve answers for a model or one of its load cases. */
+export type SolvedFields = Omit<SolverResult, "thinWalls" | "run">;
+
+/** The result of a solved case. What the pre-flight showed goes with it into
+ *  the report. A run no longer `wanted` ends with a WorkerResetError. */
+export async function caseResult(
   model: SolveSource,
-  payload: SolvePayload,
+  solved: SolvedFields,
   { solveModel, route, choice }: ReturnType<typeof staticRoute>,
   wanted: () => boolean,
 ): Promise<SolverResult> {
-  // The worker transfers the solver's Float64Array buffers here zero-copy
-  // (issue #166): they are stored as they are, no per-element copy.
-  const solved = await sendToWorker<Omit<SolverResult, "thinWalls" | "run">>(
-    "solve",
-    payload,
-    "solve",
-  );
-  if (!wanted()) throw new WorkerResetError();
   const { displacements, vonMises, stress, rotations } = solved;
   const { reactions, contact, plane, convergence } = solved;
   const thinWalls = await checkThinWalls(model, displacements, wanted);

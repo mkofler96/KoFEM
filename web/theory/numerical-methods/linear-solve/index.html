@@ -1058,6 +1058,12 @@
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#__KOFEM_LINE_OF__pub%20enum%20StoppingRule">residual-norm stopping rule</a>.
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__const%20RELATIVE_TOLERANCE">amg.ts</a> sets the tolerance
         and the default budget.</li>
+      <li>Load cases share the supports, so a linear solve of several assembles
+        the stiffness and builds the preconditioner once.
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/loadCaseRun.ts#__KOFEM_LINE_OF__export%20async%20function%20solveOnSharedSystem">solveOnSharedSystem</a>
+        then runs CG for each, from zero and to the same tolerance. Contact and
+        large deformation change the system with the load, so each case there
+        is a solve of its own.</li>
       <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/cgRun.ts#__KOFEM_LINE_OF__export%20async%20function">iterateToConvergence</a>
         logs progress every ten iterations and owns the budgets; the
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#__KOFEM_LINE_OF__pub%20fn%20still_descending(%26self%2C">progress policy</a>

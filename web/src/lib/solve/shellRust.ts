@@ -20,7 +20,15 @@
 import type { ElementStress } from "../stressFields.js";
 import type { ShellModel } from "../../wasm/fem/kofem_wasm.js";
 import type { ShellMesh } from "./contracts.js";
-import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
+import type { ContinuationPrompt } from "./cgRun.js";
+import {
+  convergedLine,
+  loadsNote,
+  oneCase,
+  onlyResult,
+  solveOnSharedSystem,
+  type SolveCases,
+} from "./loadCaseRun.js";
 import {
   readReactions,
   type ReactionSummary,
@@ -57,96 +65,109 @@ export function defaultShellIterationLimit(dofCount: number): number {
   return Math.max(20000, Math.floor(400 * Math.cbrt(dofCount)));
 }
 
+type ShellInputs = { mesh: ShellMesh; matJson: string; bcsJson: string };
+
 export async function solveShellInRust(
   fem: ShellFemModule,
-  inputs: { mesh: ShellMesh; matJson: string; bcsJson: string },
+  inputs: ShellInputs,
+  iterationLimit: number | undefined,
+  askToContinue: ContinuationPrompt,
+  log: (line: string) => void,
+  supports?: SupportOwners,
+): Promise<ShellSolveResult> {
+  return onlyResult(
+    await solveShellCasesInRust(
+      fem,
+      inputs,
+      oneCase(inputs.bcsJson),
+      iterationLimit,
+      askToContinue,
+      log,
+      supports,
+    ),
+  );
+}
+
+// The solve under every load case, each given by its bcsJson; the supports are
+// those of `inputs`.
+export async function solveShellCasesInRust(
+  fem: ShellFemModule,
+  inputs: ShellInputs,
+  cases: SolveCases<string>,
   iterationLimit: number | undefined,
   askToContinue: ContinuationPrompt,
   log: (line: string) => void,
   // Which support holds each vertex DOF; callers that report no reactions
   // (the stored-reference tests, the example generators) leave it out.
   supports?: SupportOwners,
-): Promise<ShellSolveResult> {
-  const { model, section, bcs, forces, nodeCount, triangleCount } =
-    createShellModel(fem, inputs);
+): Promise<ShellSolveResult[]> {
+  const { model, section, bcs, nodeCount, triangleCount } = createShellModel(
+    fem,
+    inputs,
+  );
   try {
     const started = performance.now();
     const nonzeros = model.assemble();
     log(
       `[shell] Rust solve: ${nodeCount} nodes, ${triangleCount} triangles, ` +
         `${section.description}; ${bcs.fixedDofs.length} constrained DOFs, ` +
-        `${bcs.loadCount} loads; ${nonzeros} stiffness entries assembled`,
+        `${loadsNote(cases, bcs.loadCount)}; ${nonzeros} stiffness entries assembled`,
     );
-    const run = model.startSolve(
-      Uint32Array.from(bcs.fixedDofs),
-      Float64Array.from(bcs.fixedValues),
-      forces,
-      RELATIVE_TOLERANCE,
-    );
-    let finished = false;
-    try {
-      log(`[shell] preconditioner: ${run.preconditioner}`);
-      await iterateToConvergence(
-        run,
-        {
-          // cgIterationLimit is optional in the solve message; absent means the
-          // default budget.
-          initialBudget:
-            iterationLimit === undefined
-              ? defaultShellIterationLimit(model.dofCount)
-              : iterationLimit,
-          logEvery: LOG_EVERY,
-          tag: "[shell]",
-          started,
-        },
-        askToContinue,
-        log,
-      );
-      finished = true;
-      const solution = run.finish();
-      try {
-        const dofs = solution.displacements;
-        const displacements = Float64Array.from(model.translations(dofs));
-        const vonMises = Float64Array.from(model.vonMises(dofs));
-        const stress: ElementStress = {
-          top: model.stressTensors(dofs, "top"),
-          middle: model.stressTensors(dofs, "middle"),
-          bottom: model.stressTensors(dofs, "bottom"),
-        };
-        const seconds = (performance.now() - started) / 1000;
-        log(
-          `[shell] converged: ${solution.iterations} iterations, relative residual ` +
-            `${solution.relativeResidual.toExponential(3)}, ${seconds.toFixed(2)} s`,
+    return await solveOnSharedSystem({
+      cases,
+      forces: (bcsJson) => shellForces(model, bcsJson),
+      start: (forces) => {
+        const run = model.startSolve(
+          Uint32Array.from(bcs.fixedDofs),
+          Float64Array.from(bcs.fixedValues),
+          forces,
+          RELATIVE_TOLERANCE,
         );
+        log(`[shell] preconditioner: ${run.preconditioner}`);
+        return run;
+      },
+      cg: {
+        // cgIterationLimit is optional in the solve message; absent means the
+        // default budget.
+        initialBudget:
+          iterationLimit === undefined
+            ? defaultShellIterationLimit(model.dofCount)
+            : iterationLimit,
+        logEvery: LOG_EVERY,
+        tag: "[shell]",
+        started,
+      },
+      askToContinue,
+      log,
+      converged: convergedLine("[shell]"),
+      read: (solution, forces) => {
+        const dofs = solution.displacements;
         return {
-          displacements,
-          von_mises: vonMises,
-          stress,
+          displacements: Float64Array.from(model.translations(dofs)),
+          von_mises: Float64Array.from(model.vonMises(dofs)),
+          stress: {
+            top: model.stressTensors(dofs, "top"),
+            middle: model.stressTensors(dofs, "middle"),
+            bottom: model.stressTensors(dofs, "bottom"),
+          },
           iterations: solution.iterations,
           reactions:
             supports === undefined
               ? null
               : readReactions(model, solution, forces, supports),
         };
-      } finally {
-        release(solution);
-      }
-    } finally {
-      // finish() consumes the run; free it only when it was not reached.
-      if (!finished) release(run);
-    }
+      },
+    });
   } finally {
     release(model);
   }
 }
 
-// A shell model read from the payload, not yet assembled, with its supports and
-// its dense load vector (forces and moments, 6 per vertex).
+// A shell model read from the payload, not yet assembled, with its supports.
 export interface ShellModelInputs {
   model: ShellModel;
   section: ShellSection;
   bcs: ShellBcs;
-  forces: Float64Array;
   nodeCount: number;
   triangleCount: number;
 }
@@ -154,7 +175,7 @@ export interface ShellModelInputs {
 // Read the payload into a Rust shell model. The caller frees it.
 export function createShellModel(
   fem: ShellFemModule,
-  inputs: { mesh: ShellMesh; matJson: string; bcsJson: string },
+  inputs: ShellInputs,
 ): ShellModelInputs {
   const { vertices, triangles } = inputs.mesh;
   if (vertices.length % 3 !== 0)
@@ -186,23 +207,16 @@ export function createShellModel(
     section.materialOfTriangle,
     section.materials,
   );
-  const forces = denseForces(bcs, model.dofCount);
-  return { model, section, bcs, forces, nodeCount, triangleCount };
+  return { model, section, bcs, nodeCount, triangleCount };
 }
 
-function denseForces(bcs: ShellBcs, dofCount: number): Float64Array {
-  const forces = new Float64Array(dofCount);
+// The dense load vector of a load case on `model`: forces and moments, 6 per
+// vertex.
+export function shellForces(model: ShellModel, bcsJson: string): Float64Array {
+  const forces = new Float64Array(model.dofCount);
+  const bcs = readShellBcs(JSON.parse(bcsJson) as unknown, model.dofCount / 6);
   for (const [dof, value] of bcs.loads) forces[dof] += value;
   return forces;
-}
-
-// The dense load vector of another load case on `model`.
-export function shellForces(model: ShellModel, bcsJson: string): Float64Array {
-  const { dofCount } = model;
-  return denseForces(
-    readShellBcs(JSON.parse(bcsJson) as unknown, dofCount / 6),
-    dofCount,
-  );
 }
 
 interface ShellSection {

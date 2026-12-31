@@ -256,7 +256,7 @@ export default {
         ${sourceLink("crates/kofem-fem/src/shell/normals.rs", "pub(crate) fn drilling_axes(", "drilling axes")},
         ${sourceLink("crates/kofem-fem/src/shell/element.rs", "/// The element-independent rigid-body projector", "rigid-body projector")},
         ${sourceLink("crates/kofem-fem/src/shell/stress.rs", "pub fn shell_von_mises(", "surface stress recovery")} and
-        ${sourceLink("web/src/lib/solve/shellRust.ts", "export async function", "the app’s shell solve")}.</li>
+        ${sourceLink("web/src/lib/solve/shellRust.ts", "export async function solveShellCasesInRust(", "the app’s shell solve")}.</li>
       <li>${sourceLink("web/src/lib/solve/autoShell.ts", "export function requireOneShellBody(shellBodyIds:", "one-Shell-body guard")},
         ${sourceLink("web/src/lib/solve/shell.ts", "export function resolveShellSection(", "shell material and thickness resolution")},
         ${sourceLink("crates/kofem-shellize/src/walls.rs", "pub fn detect_wall_pairs(", "wall pairing")},

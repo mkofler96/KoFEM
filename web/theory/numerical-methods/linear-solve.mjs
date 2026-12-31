@@ -279,6 +279,12 @@ export default {
         ${sourceLink("crates/kofem-fem/src/cg.rs", "pub enum StoppingRule", "residual-norm stopping rule")}.
         ${sourceLink("web/src/lib/solve/amg.ts", "const RELATIVE_TOLERANCE", "amg.ts")} sets the tolerance
         and the default budget.</li>
+      <li>Load cases share the supports, so a linear solve of several assembles
+        the stiffness and builds the preconditioner once.
+        ${sourceLink("web/src/lib/solve/loadCaseRun.ts", "export async function solveOnSharedSystem", "solveOnSharedSystem")}
+        then runs CG for each, from zero and to the same tolerance. Contact and
+        large deformation change the system with the load, so each case there
+        is a solve of its own.</li>
       <li>${sourceLink("web/src/lib/solve/cgRun.ts", "export async function", "iterateToConvergence")}
         logs progress every ten iterations and owns the budgets; the
         ${sourceLink("crates/kofem-fem/src/cg.rs", "pub fn still_descending(&self,", "progress policy")}

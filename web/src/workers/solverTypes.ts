@@ -324,13 +324,22 @@ export function unknownSolveModelKind(what: string, model: never): never {
   );
 }
 
-interface SolverChoice {
+interface SolveRequest {
   // CG preconditioner; null = first the model runs (solverChoice).
   solverMethod: Preconditioner | null;
+  // The load cases to solve (KOF-685), in place of the model's own loads,
+  // which are the first one's. The answer then holds `cases`, a result each.
+  loadCases?: CaseLoads[];
 }
 
-export type VolumeSolvePayload = VolumeSolveModel & SolverChoice;
-export type PlaneSolvePayload = PlaneSolveModel & SolverChoice;
+// What a load case has of its own.
+export interface CaseLoads extends ModelLoads {
+  // A 2D model's plane solve input under this case.
+  plane?: PlaneSolveInput;
+}
+
+export type VolumeSolvePayload = VolumeSolveModel & SolveRequest;
+export type PlaneSolvePayload = PlaneSolveModel & SolveRequest;
 export type SolvePayload = VolumeSolvePayload | PlaneSolvePayload;
 
 // Topology-optimization request: the same model the static solve takes (mesh +
@@ -342,12 +351,9 @@ export type SolvePayload = VolumeSolvePayload | PlaneSolvePayload;
 // domains take linear tets and DKT facets.
 // One load case of an optimization and its weight (> 0) in the mean
 // compliance that minimum compliance minimizes.
-export interface TopOptLoadCase {
+export interface TopOptLoadCase extends CaseLoads {
   weight: number;
-  loads: Load[];
   surfaceLoads: SurfaceLoad[];
-  // A 2D model's plane solve input under this case.
-  plane?: PlaneSolveInput;
 }
 
 export interface TopOptPayload {
