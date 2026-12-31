@@ -34,11 +34,11 @@ const HOST = `<!doctype html><title>host</title>
     document.querySelector("iframe").contentWindow.postMessage(message, location.origin);
 </script>`;
 
-async function openHost(
+async function loadHost(
   page: Page,
-  language = "en",
-  width = 1200,
-  options = "",
+  language: string,
+  width: number,
+  options: string,
 ) {
   await page.route("**/embed-host", (route) =>
     route.fulfill({
@@ -50,8 +50,18 @@ async function openHost(
     }),
   );
   await page.goto("/embed-host");
-  await expect.poll(() => heard(page, "ready")).toHaveLength(1);
   return page.frameLocator("iframe");
+}
+
+async function openHost(
+  page: Page,
+  language = "en",
+  width = 1200,
+  options = "",
+) {
+  const app = await loadHost(page, language, width, options);
+  await expect.poll(() => heard(page, "ready")).toHaveLength(1);
+  return app;
 }
 
 const heard = (page: Page, kind: string) =>
@@ -361,6 +371,14 @@ for (const [options, up] of [
     await app.getByRole("button", { name: "Fit View" }).click();
     await upright();
   });
+
+test("an axis KoFEM cannot put up is named in the frame", async ({ page }) => {
+  const app = await loadHost(page, "en", 1200, "&up=x");
+  await expect(app.getByRole("alert")).toHaveText(
+    "KoFEM can show y or z up, not up=x",
+  );
+  expect(await heard(page, "ready")).toHaveLength(0);
+});
 
 test("a bolt the host left out holds its holes as a rigid coupling @pipeline", async ({
   page,

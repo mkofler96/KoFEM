@@ -6,7 +6,8 @@
 
 import { expect, test } from "bun:test";
 import { Vector3 } from "three";
-import { asSeen, upAxisIn } from "../../src/lib/upAxis";
+import { upAxisIn } from "../../src/lib/embedded";
+import { asSeen } from "../../src/lib/upAxis";
 
 test("y is up, unless the host names z", () => {
   expect(upAxisIn("?embed&lang=de")).toBe("y");
