@@ -7,6 +7,7 @@
 import type { Vec3 } from "../lib/cadFaceProperties";
 import { isNumber, list, nameOf, record, vector } from "../lib/checkedValues";
 import { selectionName } from "../lib/facePick";
+import { casesOfLoad } from "../lib/loadCases";
 import { loadComponents, loadKind } from "../store/boundaryGroups";
 import { useModelStore, type ModelState } from "../store/modelStore";
 
@@ -21,7 +22,10 @@ interface OnFaces {
 
 export type CaseLoad = OnFaces &
   /** N, N·mm and MPa; a positive pressure pushes on the face. */
-  ({ force: Vec3 } | { moment: Vec3 } | { pressure: number });
+  ({ force: Vec3 } | { moment: Vec3 } | { pressure: number }) & {
+    /** The load cases it acts in, of a setup that has them. */
+    loadCases?: string[];
+  };
 
 export interface StaticSetup {
   /** Bodies left out of the analysis. */
@@ -36,6 +40,8 @@ export interface StaticSetup {
   supports: (OnFaces & {
     displacement: Partial<Record<Direction, number>>;
   })[];
+  /** Sets of loads that act one at a time (KOF-685): none, or two or more. */
+  loadCases: string[];
   loads: CaseLoad[];
 }
 
@@ -62,9 +68,34 @@ function onFaces(sent: Record<string, unknown>): OnFaces {
   return { name, faces };
 }
 
-function load(value: unknown): CaseLoad {
+function loadCases(value: unknown): string[] {
+  // A setup without them has the one case of all its loads.
+  if (value === undefined) return [];
+  const names = list(value, "the setup's load cases", (name) =>
+    nameOf({ name }, "a load case"),
+  );
+  if (names.length < 2) fail("load cases are two or more");
+  if (new Set(names).size !== names.length)
+    fail("a load case's name is there twice");
+  return names;
+}
+
+function casesOf(value: unknown, load: string, cases: string[]): string[] {
+  const names = list(value, `the load cases of ${load}`, (name) =>
+    cases.includes(name as string)
+      ? (name as string)
+      : fail(`${load}: there is no load case ${JSON.stringify(name)}`),
+  );
+  return names.length > 0 ? names : fail(`${load} acts in no load case`);
+}
+
+function load(value: unknown, cases: string[]): CaseLoad {
   const sent = record(value, "a load");
-  const base = onFaces(sent);
+  const on = onFaces(sent);
+  const base =
+    cases.length === 0
+      ? on
+      : { ...on, loadCases: casesOf(sent.loadCases, on.name, cases) };
   const given = ["force", "moment", "pressure"].filter(
     (kind) => sent[kind] !== undefined,
   );
@@ -86,6 +117,7 @@ export function parseSetup(value: unknown): StaticSetup {
   const sent = record(value, "the setup");
   const { order } = sent;
   if (order !== 1 && order !== 2) fail("the element order is 1 or 2");
+  const cases = loadCases(sent.loadCases);
   return {
     suppressed: list(sent.suppressed, "the setup's suppressed", id),
     apart: list(sent.apart, "the setup's apart", (pair) => {
@@ -111,7 +143,8 @@ export function parseSetup(value: unknown): StaticSetup {
         displacement: Object.fromEntries(directions.map((each) => [each, 0])),
       };
     }),
-    loads: list(sent.loads, "the setup's loads", load),
+    loadCases: cases,
+    loads: list(sent.loads, "the setup's loads", (each) => load(each, cases)),
   };
 }
 
@@ -167,7 +200,8 @@ function picksOn({ name, faces }: OnFaces) {
 }
 
 /** The supports and loads; once there is a mesh. */
-export function applyCase({ supports, loads }: StaticSetup): void {
+export function applyCase(setup: StaticSetup): void {
+  const { supports, loads } = setup;
   for (const support of supports) {
     const held = DIRECTIONS.flatMap((direction, dof) => {
       const value = support.displacement[direction];
@@ -180,7 +214,13 @@ export function applyCase({ supports, loads }: StaticSetup): void {
       support.name,
     );
   }
+  const cases = applyLoadCases(setup.loadCases);
   for (const each of loads) {
+    const [first, ...others] = (each.loadCases ?? []).map((name) => {
+      const loadCase = cases.get(name);
+      return loadCase ?? fail(`${each.name}: there is no load case ${name}`);
+    });
+    if (first !== undefined) store().selectLoadCase(first);
     const picks = picksOn(each);
     const { createLoadGroup } = store();
     if ("pressure" in each)
@@ -195,7 +235,26 @@ export function applyCase({ supports, loads }: StaticSetup): void {
     else if ("force" in each)
       createLoadGroup(picks, 0, 0, "force", each.force, each.name);
     else createLoadGroup(picks, 3, 0, "moment", each.moment, each.name);
+    // It was made last, in the first of its cases.
+    const made = store().loadGroups.at(-1);
+    if (made === undefined) throw new Error(`${each.name} was not applied`);
+    for (const other of others) store().setLoadInCase(made.id, other, true);
   }
+  const [shown] = cases.values();
+  if (shown !== undefined) store().selectLoadCase(shown);
+}
+
+/** The model's load cases under these names, by name. */
+function applyLoadCases(names: string[]): Map<string, number> {
+  // The first one added makes the model's own case the first of two.
+  for (const _ of names.slice(1)) store().addLoadCase();
+  const ids = store().loadCases.map(({ id: loadCase }) => loadCase);
+  return new Map(
+    names.map((name, index) => {
+      store().renameLoadCase(ids[index], name);
+      return [name, ids[index]];
+    }),
+  );
 }
 
 /** The supports and loads the model has, however they were made. */
@@ -204,6 +263,7 @@ export function describeCase(
     ModelState,
     | "bcGroups"
     | "loadGroups"
+    | "loadCases"
     | "couplingGroups"
     | "properties"
     | "elementOrder"
@@ -211,6 +271,7 @@ export function describeCase(
     | "minElementSize"
   >,
 ) {
+  const cased = model.loadCases.length > 0;
   const faces = (group: { faces: { cadFaceId?: number; label: string }[] }) =>
     group.faces.map(({ cadFaceId, label }) => cadFaceId ?? label);
   return {
@@ -225,10 +286,16 @@ export function describeCase(
       faces: faces(group),
       degrees: group.dofs.map((dof) => DEGREES[dof]),
     })),
+    ...(cased && { loadCases: model.loadCases.map(({ name }) => name) }),
     loads: model.loadGroups.map((group) => {
       const kind = loadKind(group);
       return {
         name: group.name,
+        ...(cased && {
+          loadCases: model.loadCases
+            .filter(({ id: loadCase }) => casesOfLoad(group).includes(loadCase))
+            .map(({ name }) => name),
+        }),
         faces: faces(group),
         [kind]: kind === "pressure" ? group.totalForce : loadComponents(group),
       };

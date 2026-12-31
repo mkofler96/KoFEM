@@ -10,11 +10,32 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   inStage,
   inStageAsync,
+  inLoadCase,
+  splitLoadCase,
   splitStage,
   WorkerTaskError,
 } from "../../src/lib/workerError.ts";
 
+import { FakeWorker, liveWorker, request } from "../support/fake-worker.ts";
+
 describe("inStage and splitStage (worker side)", () => {
+  // KOF-685: one solve goes through several load cases.
+  test("a failure of one load case keeps its step, its case and its error", async () => {
+    const original = new Error("PCG breakdown: p'Ap = 0");
+    const caught = await inStageAsync("solving", () =>
+      inLoadCase(2, () => {
+        throw original;
+      }),
+    ).catch((err: unknown) => err);
+    const { stage, error } = splitStage(caught);
+    expect(stage).toBe("solving");
+    expect(splitLoadCase(error)).toEqual({ loadCase: 2, error: original });
+    expect(splitLoadCase(original)).toEqual({
+      loadCase: null,
+      error: original,
+    });
+  });
+
   test("a step that succeeds returns its value", () => {
     expect(inStage("meshing", () => 42)).toBe(42);
   });
@@ -72,29 +93,6 @@ describe("inStage and splitStage (worker side)", () => {
   });
 });
 
-// Just enough of a Worker for sharedWorker: it records what the page posts and
-// lets the test answer as solver.worker would.
-class FakeWorker {
-  static last: FakeWorker | null = null;
-  posted: { id: number; type: string }[] = [];
-  onmessage: ((e: { data: unknown }) => void) | null = null;
-  onerror: ((e: unknown) => void) | null = null;
-  constructor() {
-    FakeWorker.last = this;
-  }
-  postMessage(message: { id: number; type: string }) {
-    this.posted.push(message);
-  }
-  terminated = false;
-  terminate() {
-    this.terminated = true;
-  }
-  reply(data: unknown) {
-    if (!this.onmessage) throw new Error("sharedWorker set no onmessage");
-    this.onmessage({ data });
-  }
-}
-
 describe("sendToWorker (page side)", () => {
   const scope = globalThis as { Worker?: unknown };
   const previousWorker = scope.Worker;
@@ -106,13 +104,12 @@ describe("sendToWorker (page side)", () => {
   });
 
   async function failedTask(answer: Record<string, unknown>) {
-    const { sendToWorker } = await import("../../src/workers/sharedWorker.ts");
+    const { resetWorker, sendToWorker } =
+      await import("../../src/workers/sharedWorker.ts");
+    resetWorker();
     const task = sendToWorker("volume_mesh", {}, "mesh");
-    const worker = FakeWorker.last;
-    if (!worker) throw new Error("sharedWorker created no worker");
-    const request = worker.posted.findLast((m) => m.type === "volume_mesh");
-    if (!request) throw new Error("the request never reached the worker");
-    worker.reply({ id: request.id, ok: false, ...answer });
+    const { id } = request("volume_mesh");
+    liveWorker().reply({ id, ok: false, ...answer });
     return task.then(
       () => {
         throw new Error(

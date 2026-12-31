@@ -197,6 +197,9 @@ export default {
       <li><strong>Adjoint sensitivity.</strong> Stress is not self-adjoint, so
         each iteration adds a second linear solve.</li>
     </ul>
+    <p>With several <a href="/theory/optimization/simp/#load-cases">load
+      cases</a>, each has its own aggregate and its own constraint, so the
+      limit holds in every case.</p>
     <p>These runs use a density filter: the analysed density is the
       ${tex("H")}-weighted average of the design variables, and every gradient
       is chained back exactly. The density lower bound is

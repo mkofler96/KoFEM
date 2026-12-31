@@ -16,16 +16,16 @@ import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { useModelStore } from "../store/modelStore";
-import type { SolverResult } from "../store/resultsSlice";
 import { serializeAnalysis } from "../lib/analysisFile";
 import { applyHostMaterials } from "../lib/hostMaterials";
 import { meshNodeCount } from "../lib/meshStatistics";
 import { locateStudy, type Located } from "../lib/study/locate";
 import { readStudy, type Study } from "../lib/study/read";
-import { openPart, solveCase, stage } from "./analysis";
+import type { SolvedCase } from "../lib/solve/staticCases";
+import { openPart, solveCase, solveWarnings, stage } from "./analysis";
 import { programIdentity } from "./identity";
 import type { StaticSetup } from "./setup";
-import { summarize } from "./summary";
+import { summarizeCases } from "./summary";
 import { summaryFile } from "./summaryFile";
 import { quantity, yamlText } from "./yamlText";
 
@@ -120,6 +120,7 @@ function setupOf(study: Study, { bodies, regions }: Located): StaticSetup {
       faces: facesOf(region),
       displacement,
     })),
+    loadCases: study.loadCases.map(({ name }) => name),
     loads: study.loads.map(({ region, ...load }) => ({
       ...load,
       faces: facesOf(region),
@@ -127,13 +128,24 @@ function setupOf(study: Study, { bodies, regions }: Located): StaticSetup {
   };
 }
 
+// Several linear solves, with contact say, have no one convergence.
+const convergenceOf = ({ result: { convergence } }: SolvedCase) =>
+  convergence && {
+    convergence: {
+      iterations: convergence.iterations,
+      residual: convergence.relativeResidual,
+      tolerance: convergence.tolerance,
+    },
+  };
+
 /** The settings and materials are as solved, in KoFEM's units. */
 function provenance(
   study: Study,
   { bodies, regions }: Located,
-  result: SolverResult,
+  solved: SolvedCase[],
 ) {
-  const { run, convergence } = result;
+  const [{ result }] = solved;
+  const { run } = result;
   if (!run) throw new Error("the solve does not say how it ran");
   const { nodes, elements, elementOrder } = store();
   return {
@@ -141,14 +153,14 @@ function provenance(
       name: study.solver.name,
       analysis: study.solver.analysis,
       method: run.preconditioner,
-      // Several linear solves, with contact say, have no one convergence.
-      ...(convergence && {
-        convergence: {
-          iterations: convergence.iterations,
-          residual: convergence.relativeResidual,
-          tolerance: convergence.tolerance,
-        },
-      }),
+      ...(solved.length === 1
+        ? convergenceOf(solved[0])
+        : {
+            loadCases: solved.map((each) => ({
+              loadCase: each.loadCase?.name,
+              ...convergenceOf(each),
+            })),
+          }),
     },
     mesh: {
       maxSize: quantity(study.mesh.maxSize, "mm"),
@@ -187,7 +199,7 @@ function provenance(
         face: regions.get(name)?.[index],
       })),
     })),
-    warnings: run.warnings,
+    warnings: solveWarnings(solved),
     // Kept in the study; they change nothing here.
     extensions: Object.keys(study.extensions),
   };
@@ -209,14 +221,15 @@ export async function runStudy(args: string[]): Promise<object> {
   const { method } = study.solver;
   if (method !== "auto") store().setSolverMethod(method);
 
-  const { answer, result } = await solveCase(setupOf(study, located));
-  if (result === null) return { ...answer, solved: false };
+  const { answer, solved } = await solveCase(setupOf(study, located));
+  if (solved === null) return { ...answer, solved: false };
 
   stage("Writing the results");
   const refers = {
     study: { id: study.id, name: study.name, sha256: sha256(text) },
   };
-  const results = summarize(store(), result);
+  const results = summarizeCases(store());
+  if (results === null) throw new Error("the solve left no result");
   const analysis = serializeAnalysis(store());
   const summary = yamlText({
     format: "kofem-summary",
@@ -231,7 +244,7 @@ export async function runStudy(args: string[]): Promise<object> {
     ...refers,
     geometry: { path, sha256: geometry },
     program: await programIdentity(),
-    ...provenance(study, located, result),
+    ...provenance(study, located, solved),
     results: [
       { path: RESULT, format: "vtu", sha256: sha256(analysis) },
       { path: SUMMARY, format: "kofem-summary", sha256: sha256(summary) },
@@ -248,7 +261,7 @@ export async function runStudy(args: string[]): Promise<object> {
   await Bun.write(join(out, PROVENANCE), record);
   return {
     ...answer,
-    notes: result.run?.warnings,
+    notes: solveWarnings(solved),
     mesh: { elements: store().elements.length },
     solved: true,
     results,

@@ -190,6 +190,24 @@
         }
       }
     },
+    "loadCases": {
+      "type": "array",
+      "minItems": 2,
+      "description": "Sets of loads that act one at a time, on the same supports; without them, every load acts at once.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "name": {
+            "$ref": "#/$defs/name"
+          }
+        }
+      }
+    },
     "loads": {
       "type": "array",
       "minItems": 1,
@@ -215,6 +233,15 @@
           },
           "pressure": {
             "$ref": "#/$defs/pressure"
+          },
+          "loadCases": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "The names of the load cases the load acts in. Every load has them where the study lists load cases.",
+            "items": {
+              "$ref": "#/$defs/name"
+            }
           }
         },
         "oneOf": [

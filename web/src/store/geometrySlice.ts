@@ -13,6 +13,8 @@ import { groupsAfterEdit } from "../lib/editGroups";
 import { current } from "immer";
 import { validGroupName } from "./boundaryGroups";
 import type { ModelState, SliceCreator } from "./modelStore";
+import { rebuildShownLoads } from "./boundaryRebuild";
+import { resetLoadCases } from "../lib/loadCases";
 import { invalidateDesign, invalidateResults } from "./invalidateResults";
 import { addSelection, noHiddenBoundary } from "./viewSlice";
 import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
@@ -61,11 +63,7 @@ import {
   type BodyInterface,
   type InterfaceType,
 } from "../lib/interfaces";
-import {
-  rebuildConstraints,
-  rebuildLoads,
-  rebuildSurfaceLoads,
-} from "./boundaryRebuild";
+import { rebuildConstraints } from "./boundaryRebuild";
 
 export interface Node {
   id: number;
@@ -696,6 +694,7 @@ function dropAnalysis(s: ModelState): void {
   s.constraints = [];
   s.loads = [];
   s.surfaceLoads = [];
+  resetLoadCases(s);
   s.nextBcGroupId = 1;
   s.nextLoadGroupId = 1;
   s.nextTieGroupId = 1;
@@ -1256,6 +1255,9 @@ function keepGroupsOnUnchangedFaces(
   );
   s.bcGroups = kept.bcGroups;
   s.loadGroups = kept.loadGroups;
+  s.loadCases = before.loadCases;
+  s.activeLoadCaseId = before.activeLoadCaseId;
+  s.nextLoadCaseId = before.nextLoadCaseId;
   s.tieGroups = kept.tieGroups;
   s.contactGroups = kept.contactGroups;
   s.couplingGroups = kept.couplingGroups;
@@ -1388,13 +1390,7 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
   s.contactGroups = carried.contactGroups;
   s.couplingGroups = carried.couplingGroups;
   s.constraints = rebuildConstraints(carried.bcGroups);
-  s.loads = rebuildLoads(carried.loadGroups, carried.couplingGroups);
-  s.surfaceLoads = rebuildSurfaceLoads(
-    carried.loadGroups,
-    elements,
-    carried.couplingGroups,
-    s.midSurfaceLinks,
-  );
+  rebuildShownLoads(s);
   s.remeshNotice = remeshNotice(carried);
   // A mesh of its own is no refinement level: invalidateResults closes one.
   invalidateResults(s);

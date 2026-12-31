@@ -33,9 +33,10 @@
 )]
 
 use kofem_fem::{
-    assemble_stiffness, mortar_weights, node_ties, solve_tied_static, tie_couplings, AmgSettings,
-    BoundaryFaces, CgSettings, Coupling, ElementOrder, FemError, Isotropic, MortarFace, MortarRow,
-    PreconditionerChoice, StoppingRule, SurfaceLoadKind, TetMesh, VertexTies,
+    assemble_stiffness, mortar_weights, node_ties, prepare_tied_static, solve_tied_static,
+    tie_couplings, AmgSettings, BoundaryFaces, CgSettings, Coupling, ElementOrder, FemError,
+    Isotropic, MortarFace, MortarRow, PreconditionerChoice, StoppingRule, SurfaceLoadKind, TetMesh,
+    VertexTies,
 };
 
 const YOUNG: f64 = 210_000.0;
@@ -1284,5 +1285,45 @@ fn a_tie_measures_the_rotation_on_its_own_interface_only() {
                 points[node]
             );
         }
+    }
+}
+
+/// KOF-685: the load cases of a solve share one tied system.
+#[test]
+fn a_further_load_on_tied_boxes_has_the_right_hand_side_of_its_own_set_up() {
+    let model = boxes(Shape::Tet, 3);
+    let ties = model.vertex_ties();
+    let mesh = model.mesh(ElementOrder::Quadratic);
+    let stiffness = assemble_stiffness(&mesh);
+    let (dofs, values) = patch_supports(mesh.node_coordinates());
+    let load = |component: usize| {
+        let mut forces = vec![0.0; mesh.dof_count()];
+        // On box B's tied face, whose forces go to the nodes it follows.
+        for slave in model.slaves() {
+            forces[3 * slave + component] = 7.0;
+        }
+        forces
+    };
+    for preconditioner in preconditioners() {
+        let prepare = |forces: &[f64]| {
+            prepare_tied_static(
+                &mesh,
+                &stiffness,
+                &ties,
+                &dofs,
+                &values,
+                forces,
+                preconditioner,
+            )
+            .expect("the tied boxes are valid")
+        };
+        let further = prepare(&load(0))
+            .further_load(&load(2))
+            .expect("a further load");
+        assert_eq!(further, prepare(&load(2)).mixed.prepared.rhs);
+        assert!(matches!(
+            prepare(&load(0)).further_load(&load(2)[1..]),
+            Err(FemError::ForceLength { .. })
+        ));
     }
 }

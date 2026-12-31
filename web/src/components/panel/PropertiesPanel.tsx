@@ -28,6 +28,7 @@ function kindLabel(text: ShellText, kind: TreeItemKind): string {
     faceRefinement: text.kindRefinement,
     bodyRefinement: text.kindRefinement,
     bc: text.kindSupport,
+    loadCase: text.kindLoadCase,
     load: text.kindLoad,
     tie: text.kindTie,
     contact: text.kindContact,

@@ -30,6 +30,7 @@ import type {
   LargeDeformation,
   Load,
   Material,
+  ModelLoads,
   Node,
   Property,
   SolveModel,
@@ -66,7 +67,14 @@ import { rustTieTables } from "./solid.js";
 import { shellMarkedBodies } from "./autoShell.js";
 import { elementOrderOf } from "./messageDefaults.js";
 import type { EngineCoupledBcs, EngineCoupling } from "./coupled.js";
-import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
+import type { ContinuationPrompt } from "./cgRun.js";
+import {
+  eachCase,
+  oneCase,
+  onlyResult,
+  solveOnSharedSystem,
+  type SolveCases,
+} from "./loadCaseRun.js";
 import { reportStage, type StageLog } from "../analysisProgress.js";
 import { uniformStress, type ElementStress } from "../stressFields.js";
 import { thermalInputs, type EvaluateField } from "./thermal.js";
@@ -397,7 +405,24 @@ export async function solveSolidInRust(
   iterationLimit: number | undefined,
   askToContinue: ContinuationPrompt,
   log: (line: string) => void,
-): Promise<{
+): Promise<SolidSolveResult> {
+  return onlyResult(
+    await solveSolidCasesInRust(
+      fem,
+      model,
+      oneCase(model),
+      elementOrder,
+      method,
+      vid,
+      refVid,
+      iterationLimit,
+      askToContinue,
+      log,
+    ),
+  );
+}
+
+export interface SolidSolveResult {
   displacements: Float64Array;
   vonMises: Float64Array;
   stress: ElementStress;
@@ -405,7 +430,23 @@ export async function solveSolidInRust(
   contact: ContactResult | null;
   // Of the one linear solve; absent where there were several.
   convergence?: Convergence;
-}> {
+}
+
+// The solve under every load case. A contact or large-deformation solve has a
+// system of its own in each case, on the one assembled model; a linear solve
+// shares its system.
+export async function solveSolidCasesInRust(
+  fem: SolidFemModule,
+  model: Omit<AmgSolidModel, "loads" | "surfaceLoads">,
+  cases: SolveCases<ModelLoads>,
+  elementOrder: number,
+  method: SolverMethod,
+  vid: VertexIndexer,
+  refVid: VertexIndexer,
+  iterationLimit: number | undefined,
+  askToContinue: ContinuationPrompt,
+  log: (line: string) => void,
+): Promise<SolidSolveResult[]> {
   const reason = amgUnavailableReason({
     elements: model.elements,
     properties: model.properties,
@@ -459,11 +500,12 @@ export async function solveSolidInRust(
     }
     const transitions = transitionNote(elastic);
     if (transitions !== null) log(transitions);
-    const { fixedDofs, fixedValues, forces } = rustSolidBoundaryConditions(
-      elastic,
-      model,
+    const { fixedDofs, fixedValues } = rustSolidSupports(
+      model.constraints,
       refVid,
     );
+    // What loads the model in every case.
+    const shared: Float64Array[] = [];
     // A temperature change adds its thermal load to the forces.
     const thermal = model.temperature
       ? thermalInputs(
@@ -479,28 +521,34 @@ export async function solveSolidInRust(
         )
       : null;
     if (thermal) {
-      const thermalForces = elastic.thermalLoad(thermal.alpha, thermal.deltaT);
-      for (let i = 0; i < forces.length; i++) forces[i] += thermalForces[i];
+      shared.push(elastic.thermalLoad(thermal.alpha, thermal.deltaT));
       log(
         `Temperature change ${model.temperature?.formula} °C applied as a thermal load`,
       );
     }
     if (model.acceleration) {
-      const weight = bodyForces(
-        elastic,
-        elementDensities(
-          [
-            ...model.elements.filter((e) => e.type === "CTETRA"),
-            ...model.elements.filter((e) => e.type === "CHEXA"),
-          ],
-          model.materials,
-          model.properties,
+      shared.push(
+        bodyForces(
+          elastic,
+          elementDensities(
+            [
+              ...model.elements.filter((e) => e.type === "CTETRA"),
+              ...model.elements.filter((e) => e.type === "CHEXA"),
+            ],
+            model.materials,
+            model.properties,
+          ),
+          model.acceleration,
         ),
-        model.acceleration,
       );
-      for (let i = 0; i < forces.length; i++) forces[i] += weight[i];
       log("Weight and inertia applied to every element");
     }
+    const forcesOf = (loads: ModelLoads) => {
+      const forces = rustSolidForces(elastic, loads, refVid);
+      for (const each of shared)
+        for (let i = 0; i < forces.length; i++) forces[i] += each[i];
+      return forces;
+    };
     const supports = supportOwners(
       model.constraints,
       elastic.vertexCount,
@@ -509,7 +557,7 @@ export async function solveSolidInRust(
 
     const constraintTies = model.constraintTies;
     // One triple per node: the vertices first, then any edge nodes.
-    const readSolution = (solution: ElasticSolution) => {
+    const readSolution = (solution: ElasticSolution, forces: Float64Array) => {
       const nodal = solution.displacements;
       return {
         displacements: nodal.slice(0, 3 * elastic.vertexCount),
@@ -526,47 +574,61 @@ export async function solveSolidInRust(
       // One law per material, in the order createRustSolidModel numbers
       // them; only the large-deformation solve reads them.
       elastic.setMaterialLaws(model.materials.map((material) => material.law));
-      return await solveLargeDeformation(
-        fem,
-        elastic,
-        { fixedDofs, fixedValues, forces },
-        { increments: largeDeformation.increments, method },
-        { contacts: model.contacts ?? [], model, refVid },
-        cgBudget(iterationLimit),
-        started,
-        log,
-        (solution) => {
-          const nodal = solution.displacements;
-          return {
-            displacements: nodal.slice(0, 3 * elastic.vertexCount),
-            vonMises: elastic.cauchyVonMises(nodal),
-            stress: uniformStress(elastic.cauchyStressTensors(nodal)),
-            reactions: readReactions(elastic, solution, forces, supports),
-          };
+      return await eachCase(
+        cases,
+        (loads, start) => {
+          const forces = forcesOf(loads);
+          return solveLargeDeformation(
+            fem,
+            elastic,
+            { fixedDofs, fixedValues, forces },
+            { increments: largeDeformation.increments, method },
+            { contacts: model.contacts ?? [], model, refVid },
+            cgBudget(iterationLimit),
+            start,
+            log,
+            (solution) => {
+              const nodal = solution.displacements;
+              return {
+                displacements: nodal.slice(0, 3 * elastic.vertexCount),
+                vonMises: elastic.cauchyVonMises(nodal),
+                stress: uniformStress(elastic.cauchyStressTensors(nodal)),
+                reactions: readReactions(elastic, solution, forces, supports),
+              };
+            },
+          );
         },
+        started,
       );
     }
     const contacts = model.contacts ?? [];
     const general = model.generalContact ?? null;
     if (contacts.length > 0 || general !== null)
-      return await solveWithContact(
-        fem,
-        elastic,
-        model,
-        { contacts, general },
-        refVid,
-        { fixedDofs, fixedValues, forces },
-        method,
-        cgBudget(iterationLimit),
+      return await eachCase(
+        cases,
+        (loads, start) => {
+          const forces = forcesOf(loads);
+          return solveWithContact(
+            fem,
+            elastic,
+            model,
+            { contacts, general },
+            refVid,
+            { fixedDofs, fixedValues, forces },
+            method,
+            cgBudget(iterationLimit),
+            start,
+            log,
+            (solution) => readSolution(solution, forces),
+          );
+        },
         started,
-        log,
-        readSolution,
       );
     const start =
       constraintTies === undefined || constraintTies.ties.length === 0
-        ? (options: SolveOptions) =>
+        ? (forces: Float64Array, options: SolveOptions) =>
             elastic.startSolve(fixedDofs, fixedValues, forces, options)
-        : (options: SolveOptions) => {
+        : (forces: Float64Array, options: SolveOptions) => {
             const ties = rustTies(fem, constraintTies, refVid);
             try {
               const run = elastic.startTiedSolve(
@@ -591,13 +653,15 @@ export async function solveSolidInRust(
     return await runRustSolve(
       fem,
       method,
+      cases,
+      forcesOf,
       cgBudget(iterationLimit),
       start,
       started,
       askToContinue,
       log,
-      (solution) => ({
-        ...readSolution(solution),
+      (solution, forces) => ({
+        ...readSolution(solution, forces),
         contact: null,
         convergence: {
           iterations: solution.iterations,
@@ -643,7 +707,7 @@ function rustTies(
 async function solveWithContact<T>(
   fem: SolidFemModule,
   elastic: ElasticModel,
-  model: AmgSolidModel,
+  model: Omit<AmgSolidModel, "loads" | "surfaceLoads">,
   {
     contacts,
     general,
@@ -993,16 +1057,29 @@ export function describeSolidElements(
 }
 
 // The supports (3·vertex + component, with their prescribed values) and the
-// nodal forces (3 per node of `elastic`) of a solid model: point loads, and
-// surface loads integrated by the Rust module. `refVid` resolves constraint,
-// load and surface-face node references.
+// nodal forces of a solid model.
 export function rustSolidBoundaryConditions(
   elastic: ElasticModel,
   model: Pick<AmgSolidModel, "constraints" | "loads" | "surfaceLoads">,
   refVid: VertexIndexer,
-): { fixedDofs: Uint32Array; fixedValues: Float64Array; forces: Float64Array } {
+): {
+  fixedDofs: Uint32Array;
+  fixedValues: Float64Array;
+  forces: Float64Array;
+} {
+  return {
+    ...rustSolidSupports(model.constraints, refVid),
+    forces: rustSolidForces(elastic, model, refVid),
+  };
+}
+
+// `refVid` resolves constraint, load and surface-face node references.
+function rustSolidSupports(
+  constraints: Constraint[],
+  refVid: VertexIndexer,
+): { fixedDofs: Uint32Array; fixedValues: Float64Array } {
   const { fixed_vertices, fixed_dofs, prescribed_dofs } = groupDirichlet(
-    model.constraints,
+    constraints,
     refVid,
   );
   const fixedDofList: number[] = [];
@@ -1021,27 +1098,35 @@ export function rustSolidBoundaryConditions(
     fixedDofList.push(3 * vertex + dof);
     fixedValueList.push(value);
   }
+  return {
+    fixedDofs: Uint32Array.from(fixedDofList),
+    fixedValues: Float64Array.from(fixedValueList),
+  };
+}
 
+// The nodal forces of a load case (3 per node of `elastic`): point loads, and
+// surface loads integrated by the Rust module.
+function rustSolidForces(
+  elastic: ElasticModel,
+  { loads, surfaceLoads }: ModelLoads,
+  refVid: VertexIndexer,
+): Float64Array {
   const forces = new Float64Array(elastic.dofCount);
-  for (const { vertex, force } of groupPointLoads(model.loads, refVid))
+  for (const { vertex, force } of groupPointLoads(loads, refVid))
     for (let component = 0; component < 3; component++)
       forces[3 * vertex + component] += force[component];
   addSurfaceLoads(
     elastic,
     forces,
-    surfaceLoadsToVertices(model.surfaceLoads, refVid),
+    surfaceLoadsToVertices(surfaceLoads, refVid),
   );
-  return {
-    fixedDofs: Uint32Array.from(fixedDofList),
-    fixedValues: Float64Array.from(fixedValueList),
-    forces,
-  };
+  return forces;
 }
 
 // What the Rust coupled solve reads: the coupled assembler's inputs
 // (CoupledEngineInputs, from buildCoupledEngineInputs) without the shell
 // fields.
-export interface AmgCoupledInputs {
+export interface AmgCoupledInputs extends AmgCoupledLoads {
   mesh: {
     vertices: Float64Array;
     tets: Int32Array;
@@ -1049,15 +1134,19 @@ export interface AmgCoupledInputs {
     attributes: Int32Array;
   };
   coupling: EngineCoupling;
+  // One material per 1-based `mesh.attributes` value.
+  solidMaterials: { young_modulus: number; poisson_ratio: number }[];
+  // The bodies' weight and inertia, with the density of every tet.
+  bodyLoad?: { densities: Float64Array; acceleration: BodyAcceleration } | null;
+}
+
+// What loads it in one load case.
+export interface AmgCoupledLoads {
   bcs: EngineCoupledBcs;
   // The loads split for an order-2 solve: point loads (6·pool+dof) and
   // surface loads over pool-index faces, which Rust integrates itself.
   pointLoads: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">;
   poolSurfaceLoads: SurfaceLoad[];
-  // One material per 1-based `mesh.attributes` value.
-  solidMaterials: { young_modulus: number; poisson_ratio: number }[];
-  // The bodies' weight and inertia, with the density of every tet.
-  bodyLoad?: { densities: Float64Array; acceleration: BodyAcceleration } | null;
 }
 
 // Solve an all-solid model with surface-to-point couplings in Rust, with
@@ -1080,17 +1169,46 @@ export async function solveCoupledSolidInRust(
   iterationLimit: number | undefined,
   askToContinue: ContinuationPrompt,
   log: (line: string) => void,
-  // Which support holds each pool DOF; callers that report no reactions (the
-  // stored-reference tests) leave it out.
   supports?: SupportOwners,
-): Promise<{
+): Promise<CoupledSolidResult> {
+  return onlyResult(
+    await solveCoupledSolidCasesInRust(
+      fem,
+      input,
+      oneCase(input),
+      elementOrder,
+      method,
+      iterationLimit,
+      askToContinue,
+      log,
+      supports,
+    ),
+  );
+}
+
+export interface CoupledSolidResult {
   displacements: Float64Array;
   von_mises_tets: Float64Array;
   von_mises_tris: Float64Array;
   stress_tets: Float64Array;
   stress_tris: ElementStress;
   reactions: ReactionSummary | null;
-}> {
+}
+
+// The solve under every load case; the supports are those of `input`.
+export async function solveCoupledSolidCasesInRust(
+  fem: CoupledFemModule,
+  input: AmgCoupledInputs,
+  cases: SolveCases<AmgCoupledLoads>,
+  elementOrder: number,
+  method: SolverMethod,
+  iterationLimit: number | undefined,
+  askToContinue: ContinuationPrompt,
+  log: (line: string) => void,
+  // Which support holds each pool DOF; callers that report no reactions (the
+  // stored-reference tests) leave it out.
+  supports?: SupportOwners,
+): Promise<CoupledSolidResult[]> {
   const { mesh, coupling, bcs, solidMaterials } = input;
   if (mesh.triangles.length > 0)
     throw new Error(
@@ -1145,40 +1263,47 @@ export async function solveCoupledSolidInRust(
         ...Array.from(bcs.fixed_dofs, () => 0),
         ...bcs.prescribed_vals,
       ]);
-      const forces = new Float64Array(perVertex * nodeCount);
-      const addLoads = (
-        loads: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">,
-      ) =>
-        loads.load_dofs.forEach((dof, index) => {
-          if (dof < 0 || dof >= perVertex * pointCount)
-            throw new Error(
-              `Load DOF ${dof} is out of range (the model has ${perVertex * pointCount})`,
-            );
-          forces[dof] += loads.load_vals[index];
-        });
-      const addTranslations = (translations: Float64Array) => {
+      const addTranslations = (
+        forces: Float64Array,
+        translations: Float64Array,
+      ) => {
         for (let node = 0; node < nodeCount; node++)
           for (let component = 0; component < 3; component++)
             forces[perVertex * node + component] +=
               translations[3 * node + component];
       };
-      if (elementOrder === 1) addLoads(bcs);
-      else {
-        addLoads(input.pointLoads);
-        const translations = new Float64Array(elastic.dofCount);
-        addSurfaceLoads(elastic, translations, input.poolSurfaceLoads);
-        addTranslations(translations);
-      }
+      let weight: Float64Array | null = null;
       if (input.bodyLoad) {
         const { densities, acceleration } = input.bodyLoad;
-        addTranslations(bodyForces(elastic, densities, acceleration));
+        weight = bodyForces(elastic, densities, acceleration);
         log("Weight and inertia applied to every element");
       }
+      const forcesOf = (loads: AmgCoupledLoads) => {
+        const forces = new Float64Array(perVertex * nodeCount);
+        const { load_dofs, load_vals } =
+          elementOrder === 1 ? loads.bcs : loads.pointLoads;
+        load_dofs.forEach((dof, index) => {
+          if (dof < 0 || dof >= perVertex * pointCount)
+            throw new Error(
+              `Load DOF ${dof} is out of range (the model has ${perVertex * pointCount})`,
+            );
+          forces[dof] += load_vals[index];
+        });
+        if (elementOrder === 2) {
+          const translations = new Float64Array(elastic.dofCount);
+          addSurfaceLoads(elastic, translations, loads.poolSurfaceLoads);
+          addTranslations(forces, translations);
+        }
+        if (weight !== null) addTranslations(forces, weight);
+        return forces;
+      };
       return await runRustSolve(
         fem,
         method,
+        cases,
+        forcesOf,
         cgBudget(iterationLimit),
-        (options) =>
+        (forces, options) =>
           elastic.startCoupledSolve(
             couplings,
             fixedDofs,
@@ -1189,7 +1314,7 @@ export async function solveCoupledSolidInRust(
         started,
         askToContinue,
         log,
-        (solution) => {
+        (solution, forces) => {
           // One triple per node: the pool vertices first, then any edge nodes.
           const nodal = solution.displacements;
           return {
@@ -1213,71 +1338,61 @@ export async function solveCoupledSolidInRust(
   }
 }
 
-// Set up the run with `start`, preconditioned by `method`, advance it to
-// convergence (asking to go on past the iteration budget) and read the result
-// with `read`. Frees the options, the run and the solution whatever happens.
-async function runRustSolve<T>(
+// Set up the system with `start`, preconditioned by `method`, solve every case
+// on it and read the results with `read`.
+async function runRustSolve<L, T>(
   fem: FemModule,
   method: SolverMethod,
+  cases: SolveCases<L>,
+  forces: (loads: L) => Float64Array,
   budget: number,
-  start: (options: SolveOptions) => SolveRun,
+  start: (forces: Float64Array, options: SolveOptions) => SolveRun,
   started: number,
   askToContinue: ContinuationPrompt,
   log: StageLog,
-  read: (solution: ElasticSolution) => T,
-): Promise<T> {
-  const options = new fem.SolveOptions(
-    RELATIVE_TOLERANCE,
-    budget,
-    method,
-    "residual",
-  );
-  // The hierarchy is built in one call; on large models that takes seconds,
-  // so say what is happening before it starts.
-  if (method === "amg") {
-    log("Building the AMG preconditioner…");
-    reportStage(log, { stage: "preconditioner" });
-  }
-  let run: SolveRun;
-  try {
-    run = start(options);
-  } finally {
-    release(options);
-  }
-  if (method === "amg")
-    log(
-      `AMG preconditioner ready: multigrid levels [${Array.from(run.levelSizes).join(", ")}] unknowns`,
-    );
-  let finished = false;
-  try {
-    await iterateToConvergence(
-      run,
-      {
-        initialBudget: budget,
-        logEvery: LOG_EVERY,
-        tag: `[${method}]`,
-        started,
-      },
-      askToContinue,
-      log,
-    );
-    finished = true;
-    const solution = run.finish();
-    try {
-      const result = read(solution);
-      const seconds = (performance.now() - started) / 1000;
-      log(
-        `${METHOD_LABEL[method]} CG converged: ${solution.iterations} iterations, force residual ` +
-          `${solution.relativeResidual.toExponential(2)}, ${seconds.toFixed(2)} s`,
+  read: (solution: ElasticSolution, forces: Float64Array) => T,
+): Promise<T[]> {
+  return await solveOnSharedSystem({
+    cases,
+    forces,
+    start: (first) => {
+      const options = new fem.SolveOptions(
+        RELATIVE_TOLERANCE,
+        budget,
+        method,
+        "residual",
       );
-      return result;
-    } finally {
-      release(solution);
-    }
-  } finally {
-    // finish() consumes the run; free it only when it was not reached.
-    if (!finished) release(run);
-  }
+      // The hierarchy is built in one call; on large models that takes
+      // seconds, so say what is happening before it starts.
+      if (method === "amg") {
+        log("Building the AMG preconditioner…");
+        reportStage(log, { stage: "preconditioner" });
+      }
+      let run: SolveRun;
+      try {
+        run = start(first, options);
+      } finally {
+        release(options);
+      }
+      if (method === "amg")
+        log(
+          `AMG preconditioner ready: multigrid levels [${Array.from(run.levelSizes).join(", ")}] unknowns`,
+        );
+      return run;
+    },
+    cg: {
+      initialBudget: budget,
+      logEvery: LOG_EVERY,
+      tag: `[${method}]`,
+      started,
+    },
+    askToContinue,
+    log,
+    converged: ({ iterations, relativeResidual }, seconds) =>
+      `${METHOD_LABEL[method]} CG converged: ${iterations} iterations, force residual ` +
+      `${relativeResidual.toExponential(2)}, ${seconds.toFixed(2)} s`,
+    read,
+  });
 }
 
 // Add the work-equivalent nodal forces of `surfaceLoads` (faces as vertex

@@ -101,7 +101,7 @@ impl BeamModel {
             &constraints,
             self.mesh.unused_vertex_count(),
         );
-        start_ic_run(&self.stiffness, ic, relative_tolerance)
+        start_ic_run(&self.stiffness, ic, BEAM_NODE_DOFS, relative_tolerance)
     }
 
     /// The three translations per vertex of a solution (6 DOFs per vertex),

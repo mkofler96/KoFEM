@@ -19,6 +19,7 @@ import type { CadFormat } from "./cadFormat";
 import { inEnglish } from "../i18n/english";
 import {
   rustFailureClass,
+  LoadCaseError,
   WorkerCrashError,
   WorkerResetError,
   WorkerTaskError,
@@ -445,6 +446,7 @@ const STAGE_CATEGORY: Record<FailureStage, PlainCategory> = {
 export function classifyFailure(err: unknown): FailureClass {
   // The visitor cancelled the run or started over.
   if (err instanceof WorkerResetError) return { error_category: "cancelled" };
+  if (err instanceof LoadCaseError) return classifyFailure(err.cause);
   const rust =
     err instanceof WorkerTaskError ? err.rustClass : rustFailureClass(err);
   if (rust !== null) return fromRust(rust);

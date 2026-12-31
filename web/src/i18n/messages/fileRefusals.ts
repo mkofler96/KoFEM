@@ -226,6 +226,14 @@ export const fileRefusalMessages = defineMessages({
     es: "Archivo de análisis no válido: «faceSizes» debe listar entradas de ids de caras y un tamaño",
     pt: 'Arquivo de análise inválido: "faceSizes" deve listar entradas de ids de faces e um tamanho',
   },
+  loadCases: {
+    en: 'Invalid analysis file: "loadCases" must list two or more load cases with ids, names and weights, the shown one among them, and each load must name the load cases it acts in',
+    de: "Ungültige Analysedatei: „loadCases“ muss mindestens zwei Lastfälle mit IDs, Namen und Gewichten auflisten, darunter den angezeigten, und jede Last muss ihre Lastfälle nennen",
+    fr: "Fichier d'analyse invalide : « loadCases » doit lister au moins deux cas de charge avec ids, noms et poids, dont celui affiché, et chaque charge doit nommer ses cas de charge",
+    it: "File di analisi non valido: «loadCases» deve elencare almeno due casi di carico con id, nomi e pesi, tra cui quello mostrato, e ogni carico deve indicare i propri casi di carico",
+    es: "Archivo de análisis no válido: «loadCases» debe listar al menos dos casos de carga con ids, nombres y pesos, entre ellos el mostrado, y cada carga debe nombrar sus casos de carga",
+    pt: 'Arquivo de análise inválido: "loadCases" deve listar pelo menos dois casos de carga com ids, nomes e pesos, entre eles o exibido, e cada carga deve indicar seus casos de carga',
+  },
   resultPlots: {
     en: 'Invalid analysis file: "resultPlots" must list plots of the results the file holds, each with its field, settings and probes, and name the shown plot among them',
     de: "Ungültige Analysedatei: „resultPlots“ muss Darstellungen der Ergebnisse der Datei auflisten, jede mit Feld, Einstellungen und Messpunkten, und die angezeigte unter ihnen nennen",

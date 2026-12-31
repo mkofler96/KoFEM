@@ -99,6 +99,8 @@ pub struct PlaneModel {
     mesh: PlaneMesh,
     stiffness: Stiffness,
     case: PlaneLoadCase,
+    /// The cases closed so far with their weights ([`PlaneModel::close_load_case`]).
+    closed: Vec<(f64, PlaneLoadCase)>,
 }
 
 #[wasm_bindgen]
@@ -174,6 +176,7 @@ impl PlaneModel {
             mesh,
             stiffness: Stiffness::new(),
             case: PlaneLoadCase::default(),
+            closed: Vec::new(),
         })
     }
 
@@ -181,8 +184,42 @@ impl PlaneModel {
         &self.mesh
     }
 
-    pub(crate) fn load_case(&self) -> &PlaneLoadCase {
-        &self.case
+    /// The closed load cases, or the one load case of a model that closed
+    /// none.
+    pub(crate) fn load_cases(&self) -> Result<Vec<(f64, PlaneLoadCase)>, JsError> {
+        if self.closed.is_empty() {
+            return Ok(vec![(1.0, self.case.clone())]);
+        }
+        if !self.case.loads.is_empty() {
+            return Err(invalid(format!(
+                "{} loads were added after the last load case was closed",
+                self.case.loads.len()
+            )));
+        }
+        Ok(self.closed.clone())
+    }
+
+    /// Closed load case `index`, or with 0 the one load case of a model that
+    /// closed none.
+    fn load_case(&self, index: usize) -> Result<&PlaneLoadCase, JsError> {
+        if self.closed.is_empty() && index == 0 {
+            return Ok(&self.case);
+        }
+        self.closed.get(index).map(|(_, case)| case).ok_or_else(|| {
+            invalid(format!(
+                "there is no load case {index}: the model has {}",
+                self.closed.len().max(1)
+            ))
+        })
+    }
+
+    /// Close the current load case: the loads added since the last call,
+    /// with `weight` (> 0) in the mean compliance an optimization minimizes.
+    /// The loads added next start another case on the same supports.
+    #[wasm_bindgen(js_name = closeLoadCase)]
+    pub fn close_load_case(&mut self, weight: f64) {
+        self.closed.push((weight, self.case.clone()));
+        self.case.loads.clear();
     }
 
     /// Two DOFs per node: ux, uy in the plane's frame.
@@ -274,27 +311,51 @@ impl PlaneModel {
         });
     }
 
-    /// Check the load case against the mesh without solving: the refusal
-    /// the solve would make, as an error.
+    /// Check load case `load_case` against the mesh without solving: the
+    /// refusal the solve would make, as an error.
     ///
     /// # Errors
-    /// Any refusal of the load case (see `kofem_fem::plane::PlaneLoadCase`).
+    /// Any refusal of the load case (see `kofem_fem::plane::PlaneLoadCase`),
+    /// or no such case.
     #[wasm_bindgen(js_name = checkLoadCase)]
-    pub fn check_load_case(&self) -> Result<(), JsError> {
-        self.case
+    pub fn check_load_case(&self, load_case: usize) -> Result<(), JsError> {
+        self.load_case(load_case)?
             .apply(&self.mesh)
             .map(|_| ())
             .map_err(|error| to_js(&error))
     }
 
-    /// Set up K·u = f for the load case as a run the caller advances in
-    /// steps, stopping on ‖f − K·u‖/‖f‖ ≤ `relative_tolerance`.
+    /// The nodal forces of load case `load_case`, 2 per node, for
+    /// `SolveRun.nextLoad` after `startSolve` of load case 0.
+    ///
+    /// # Errors
+    /// A refused load case, no such case, or one on other supports than load
+    /// case 0, which the run holds.
+    #[wasm_bindgen(js_name = loadCaseForces)]
+    pub fn load_case_forces(&self, load_case: usize) -> Result<Vec<f64>, JsError> {
+        let case = self.load_case(load_case)?;
+        if case.supports != self.load_case(0)?.supports {
+            return Err(invalid(format!(
+                "load case {load_case} is on other supports than load case 0"
+            )));
+        }
+        case.apply(&self.mesh)
+            .map(|applied| applied.forces)
+            .map_err(|error| to_js(&error))
+    }
+
+    /// Set up K·u = f for load case 0 as a run the caller advances in
+    /// steps, stopping on ‖f − K·u‖/‖f‖ ≤ `relative_tolerance`; the others
+    /// follow it on the same system (`loadCaseForces`).
     ///
     /// # Errors
     /// No assembly, a refused load case, or an invalid tolerance.
     #[wasm_bindgen(js_name = startSolve)]
     pub fn start_solve(&self, relative_tolerance: f64) -> Result<SolveRun, JsError> {
-        let applied = self.case.apply(&self.mesh).map_err(|error| to_js(&error))?;
+        let applied = self
+            .load_case(0)?
+            .apply(&self.mesh)
+            .map_err(|error| to_js(&error))?;
         let matrix = self.stiffness.lend("startSolve")?;
         let ic = prepare_ic_static(
             matrix,
@@ -302,7 +363,7 @@ impl PlaneModel {
             &applied.constraints,
             self.mesh.unused_vertex_count(),
         );
-        start_ic_run(&self.stiffness, ic, relative_tolerance)
+        start_ic_run(&self.stiffness, ic, PLANE_NODE_DOFS, relative_tolerance)
     }
 
     /// The stress state of every triangle at its centre,
@@ -357,17 +418,23 @@ impl PlaneModel {
             .map_err(|error| to_js(&error))
     }
 
-    /// The reaction summary of a solution of the load case, in the model's
+    /// The reaction summary of a solution of load case `load_case`, in the model's
     /// x, y, z and totalled over the thickness, laid out as
     /// `ElasticModel.supportReactions` returns a 3D solve's: one entry per
     /// support, in the load case's order.
     ///
     /// # Errors
-    /// No assembly, a refused load case, or a solution that does not fit.
+    /// No assembly, a refused load case, no such case, or a solution that does
+    /// not fit.
     #[wasm_bindgen(js_name = supportReactions)]
-    pub fn support_reactions(&self, solution: &ElasticSolution) -> Result<Vec<f64>, JsError> {
+    pub fn support_reactions(
+        &self,
+        solution: &ElasticSolution,
+        load_case: usize,
+    ) -> Result<Vec<f64>, JsError> {
+        let case = self.load_case(load_case)?;
         let summary = self.stiffness.with("supportReactions", |stiffness| {
-            plane_reactions(&self.mesh, stiffness, &self.case, &solution.full_dofs)
+            plane_reactions(&self.mesh, stiffness, case, &solution.full_dofs)
                 .map_err(|error| to_js(&error))
         })?;
         Ok(flatten_reactions(&summary))

@@ -10,6 +10,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { editMeta } from "../support/analysis-meta.mjs";
 import { buildHeadless, runHeadless } from "../support/headless.mjs";
 
 const STEP = fileURLToPath(
@@ -107,6 +108,94 @@ test("a case is solved, kept as an analysis and read back", async () => {
     },
   });
   expect(saved.answer.results.movement).toEqual(movement);
+});
+
+// KOF-685: the bars are linear, so the loads of a case add up.
+test("every load case is solved, kept and read back", async () => {
+  const out = join(dir, "cases.vtu");
+  const { answer } = await run({
+    do: "solve",
+    materials: [IRON, IRON],
+    setup: {
+      ...setup,
+      loadCases: ["Pull", "Push"],
+      loads: [
+        { ...setup.loads[0], loadCases: ["Pull", "Push"] },
+        {
+          name: "Back",
+          faces: [7],
+          force: [-3000, 0, 0],
+          loadCases: ["Push"],
+        },
+      ],
+    },
+    out,
+  });
+  expect(answer).toMatchObject({ ready: true, solved: true });
+  const [pull, push] = answer.results.loadCases;
+  expect([pull.loadCase, push.loadCase]).toEqual(["Pull", "Push"]);
+  expect(pull.reactions[0].force[0]).toBeCloseTo(-1000, 3);
+  expect(push.reactions[0].force[0]).toBeCloseTo(2000, 3);
+  expect(pull.movement.loads.map(({ name }) => name)).toEqual(["Pull"]);
+  expect(push.movement.loads.map(({ name }) => name)).toEqual(["Pull", "Back"]);
+  const pulled = pull.movement.loads[0].moved[0];
+  expect(push.movement.loads[0].moved[0] / pulled).toBeCloseTo(-2, 3);
+
+  const saved = await run({ do: "check", analysis: out });
+  expect(saved.answer).toMatchObject({
+    ready: true,
+    setup: {
+      loadCases: ["Pull", "Push"],
+      loads: [
+        { name: "Pull", loadCases: ["Pull", "Push"] },
+        { name: "Back", loadCases: ["Push"] },
+      ],
+    },
+  });
+  expect(
+    saved.answer.results.loadCases.map(({ movement }) => movement),
+  ).toEqual([pull.movement, push.movement]);
+
+  // A mesh refinement study leaves a result for the shown case only.
+  const partly = join(dir, "partly.vtu");
+  await Bun.write(
+    partly,
+    editMeta(await Bun.file(out).text(), ({ loadCases }) => {
+      expect(loadCases.otherResults).toHaveLength(1);
+      loadCases.otherResults = [];
+    }),
+  );
+  const part = await run({ do: "check", analysis: partly });
+  const [shown, unsolved] = part.answer.results.loadCases;
+  expect(shown).toMatchObject({ loadCase: "Pull", movement: pull.movement });
+  expect(unsolved).toEqual({ loadCase: "Push", solved: false });
+});
+
+test("a setup whose loads and cases do not fit is refused", async () => {
+  const solve = { do: "solve", materials: [IRON, IRON], out: join(dir, "no") };
+  const [load] = setup.loads;
+  for (const [loadCases, loads, reason] of [
+    [["Only"], [{ ...load, loadCases: ["Only"] }], "two or more"],
+    [["A", "A"], [{ ...load, loadCases: ["A"] }], "twice"],
+    [["A", "B"], [load], "Pull"],
+    [["A", "B"], [{ ...load, loadCases: ["C"] }], '"C"'],
+  ])
+    expect(
+      (await run({ ...solve, setup: { ...setup, loadCases, loads } })).error,
+    ).toContain(reason);
+  const idle = await run({
+    ...solve,
+    setup: {
+      ...setup,
+      loadCases: ["A", "B"],
+      loads: [{ ...load, loadCases: ["A"] }],
+    },
+  });
+  expect(idle.answer).toMatchObject({ ready: false, solved: false });
+  expect(idle.answer.checks).toContainEqual({
+    ok: false,
+    says: "B: No loads, prescribed displacement or temperature change",
+  });
 });
 
 test("what the Solve panel refuses is not solved", async () => {

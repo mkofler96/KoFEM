@@ -205,7 +205,7 @@ export default {
     <ul class="refs">
       <li>${sourceLink("crates/kofem-fem/src/stress.rs", "pub fn corner_stress_tensors(", "Element corner stresses")},
         ${sourceLink("crates/kofem-fem/src/stress.rs", "pub fn von_mises(mesh:", "element-centre recovery")}
-        and ${sourceLink("web/src/lib/solve/amg.ts", "const readSolution = (solution: ElasticSolution) => {", "vertex displacements and result arrays after the linear solve")}.</li>
+        and ${sourceLink("web/src/lib/solve/amg.ts", "const readSolution = (", "vertex displacements and result arrays after the linear solve")}.</li>
       <li>${sourceLink("crates/kofem-fem/src/patch_recovery.rs", "pub fn element_nodal_field(", "Nodal averaging and patch recovery")},
         ${sourceLink("web/src/lib/resultField.ts", "export function plottedField(", "plotted field")},
         ${sourceLink("web/src/components/viewport/ResultsColormap.tsx", "const nodeColor", "legend mapping and boundary colours per element")},

@@ -22,6 +22,7 @@ import { EYE_ICON, EYE_OFF_ICON } from "./bodyIcons";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import { requestDelete } from "../../store/confirmDelete";
 import { couplingDependents } from "../../store/couplingSlice";
+import { loadCaseDependents } from "../../lib/loadCases";
 import { useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
 import styles from "./ModelTree.module.css";
@@ -37,6 +38,14 @@ export const TREE_GROUPS: TreeGroup[] = [
   "studies",
   "results",
 ];
+
+// What deleting a row's object deletes with it.
+function dependents(kind: TreeItemKind, id: number): string[] {
+  const model = useModelStore.getState();
+  if (kind === "coupling") return couplingDependents(model, id);
+  if (kind === "loadCase") return loadCaseDependents(model.loadGroups, id);
+  return [];
+}
 
 type ShellText = (typeof shellMessages)["en"];
 
@@ -64,6 +73,7 @@ const SQUARE_KINDS: TreeItemKind[] = [
   "plot",
   "section",
   "reactions",
+  "loadCase",
 ];
 
 function Chevron({ open }: { open: boolean }) {
@@ -168,6 +178,7 @@ export function ModelTree() {
   const setBodiesHidden = useModelStore((s) => s.setBodiesHidden);
   const deleteBcGroup = useModelStore((s) => s.deleteBcGroup);
   const deleteLoadGroup = useModelStore((s) => s.deleteLoadGroup);
+  const deleteLoadCase = useModelStore((s) => s.deleteLoadCase);
   const deleteTieGroup = useModelStore((s) => s.deleteTieGroup);
   const deleteContactGroup = useModelStore((s) => s.deleteContactGroup);
   const deleteCouplingGroup = useModelStore((s) => s.deleteCouplingGroup);
@@ -210,6 +221,7 @@ export function ModelTree() {
       faceRefinement: deleteFaceRefinement,
       bodyRefinement: (id) => setRegionMaxElementSize(id, ""),
       bc: deleteBcGroup,
+      loadCase: deleteLoadCase,
       load: deleteLoadGroup,
       tie: deleteTieGroup,
       contact: deleteContactGroup,
@@ -420,12 +432,7 @@ export function ModelTree() {
                               requestDelete(
                                 item.label,
                                 () => deleteItem(id, kind, item.id),
-                                kind === "coupling"
-                                  ? couplingDependents(
-                                      useModelStore.getState(),
-                                      item.id,
-                                    )
-                                  : [],
+                                dependents(kind, item.id),
                               )
                             }
                           />

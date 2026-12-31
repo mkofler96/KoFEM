@@ -133,6 +133,58 @@ test("the cantilever beam comes out as published, twice the same", async () => {
   );
 });
 
+// KOF-685: the beam is linear, so half the load moves it half as far.
+test("every load case of a study is solved and summed up", async () => {
+  const beam = project("cantilever-beam", (text) =>
+    text.replace("order: 2", "order: 1").replace(
+      /\nloads:[\s\S]*?\n\nmesh:/,
+      `
+loadCases:
+  - { id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f07, name: Full }
+  - { id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f08, name: Half }
+
+loads:
+  - id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f06
+    name: Tip load
+    region: Loaded end
+    force: { value: [0, -5, 0], unit: kN }
+    loadCases: [Full, Half]
+  - id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f09
+    name: More
+    region: Loaded end
+    force: { value: [0, -5, 0], unit: kN }
+    loadCases: [Full]
+
+mesh:`,
+    ),
+  );
+  const solved = await solve(beam);
+  expect(solved.error).toBeUndefined();
+  const [full, half] = yaml(join(beam.out, "summary.yaml")).loadCases;
+  expect([full.loadCase, half.loadCase]).toEqual(["Full", "Half"]);
+  expect(full.reactions[0].force.value[1]).toBeCloseTo(10000, 0);
+  expect(half.reactions[0].force.value[1]).toBeCloseTo(5000, 0);
+  expect(full.movement.largest.value / half.movement.largest.value).toBeCloseTo(
+    2,
+    3,
+  );
+  const { solver } = yaml(join(beam.out, "provenance.yaml"));
+  expect(
+    solver.loadCases.map((each) => [
+      each.loadCase,
+      each.convergence.residual < 1e-6,
+    ]),
+  ).toEqual([
+    ["Full", true],
+    ["Half", true],
+  ]);
+  const state = parseAnalysisFile(
+    readFileSync(join(beam.out, "result.vtu"), "utf8"),
+  );
+  expect(state.loadCases.map(({ name }) => name)).toEqual(["Full", "Half"]);
+  expect(state.loadCaseResults).toHaveLength(2);
+});
+
 test("the plate with a hole comes out as published", async () => {
   const plate = project("plate-with-hole");
   expect((await solve(plate)).error).toBeUndefined();

@@ -99,7 +99,7 @@ pub use coupled_static::{
     constrained_reduction, mixed_residual, prepare_constrained_static, prepare_coupled_static,
     prepare_mixed_static, solve_coupled_static, solve_mixed_static, AppliedPreconditioner,
     BeamPart, CoupledReduction, CoupledSolution, MixedParts, MixedPreconditioner, NormalConstraint,
-    PreparedCoupled, PreparedMixed, ShellPart,
+    PreparedMixed, ShellPart,
 };
 pub use coupling::{
     patch_spans_a_surface, Coupling, CouplingConstraints, CouplingKind, ALL_DOFS, DOFS_PER_NODE,
@@ -157,8 +157,8 @@ pub use thermal::{
     thermal_strains_at_centres,
 };
 pub use tie::{
-    node_ties, prepare_tied_static, solve_tied_static, tie_couplings, NodeTie, PreparedTied,
-    TieReport, TiedSolution, VertexTies,
+    node_ties, prepare_tied_static, solve_tied_static, tie_couplings, translations, NodeTie,
+    PreparedTied, TieReport, TiedSolution, VertexTies,
 };
 pub use transition::{find_interface_faces, Diagonal, InterfaceFace};
 pub use wall_bending::{

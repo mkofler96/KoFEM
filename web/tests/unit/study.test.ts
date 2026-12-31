@@ -87,6 +87,81 @@ describe("a study file", () => {
   });
 });
 
+// KOF-685: the beam's load in two cases, with a second load in one of them.
+const CASES = `loadCases:
+  - id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f07
+    name: Lifting
+  - id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f08
+    name: Pushing
+`;
+const SIDE = `  - id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f09
+    name: Side load
+    region: Loaded end
+    force: { value: [0, 0, 5], unit: kN }
+`;
+const TIP = "force: { value: [0, -10, 0], unit: kN }\n";
+
+/** The beam's study with load cases, and these cases for each load. */
+const withCases = (tip: string, side: string, cases = CASES) =>
+  changed("\nloads:\n", `\n${cases}\nloads:\n`).replace(
+    TIP,
+    `${TIP}${tip}${SIDE}${side}`,
+  );
+const acts = (...names: string[]) => `    loadCases: [${names.join(", ")}]\n`;
+
+describe("a study's load cases", () => {
+  test("are none in a study without them", () => {
+    const { loadCases, loads } = read(BEAM);
+    expect(loadCases).toEqual([]);
+    expect(loads[0]).not.toHaveProperty("loadCases");
+  });
+
+  test("are read with the loads that act in them", () => {
+    const { loadCases, loads } = read(
+      withCases(acts("Lifting", "Pushing"), acts("Pushing")),
+    );
+    expect(loadCases.map(({ name }) => name)).toEqual(["Lifting", "Pushing"]);
+    expect(loads.map((load) => load.loadCases)).toEqual([
+      ["Lifting", "Pushing"],
+      ["Pushing"],
+    ]);
+  });
+
+  test.each([
+    [
+      "a load names none",
+      withCases(acts("Lifting", "Pushing"), ""),
+      'loads[1] has no "loadCases"',
+    ],
+    [
+      "a load names an unknown one",
+      withCases(acts("Lifting", "Pushing"), acts("Pulling")),
+      'loads[1].loadCases: there is no "Pulling"',
+    ],
+    [
+      "one has no load",
+      withCases(acts("Lifting"), acts("Lifting")),
+      'the load case "Pushing" has no load',
+    ],
+    [
+      "loads name them and the study does not",
+      withCases(acts("Lifting"), acts("Lifting"), ""),
+      'loads[0].loadCases: there is no "Lifting"',
+    ],
+    [
+      "two have one name",
+      withCases(
+        acts("Lifting"),
+        acts("Lifting"),
+        CASES.replace("Pushing", "Lifting"),
+      ),
+      'loadCases: "Lifting" is there twice',
+    ],
+  ])("are refused where %s", (_, text, reason) => {
+    expect(() => read(text)).toThrow(reason);
+  });
+});
+
 describe("a study is refused", () => {
   const refused: [string, string, RegExp][] = [
     [

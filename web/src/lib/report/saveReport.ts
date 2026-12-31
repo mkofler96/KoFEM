@@ -9,7 +9,11 @@
 
 import { beamSurfaces } from "../beamSurface";
 import { beamSections } from "../beamBodies";
-import { useModelStore, type ModelState } from "../../store/modelStore";
+import {
+  useModelStore,
+  type ModelState,
+  type SolverResult,
+} from "../../store/modelStore";
 import {
   reportStats,
   reportStatsElementNodes,
@@ -31,6 +35,7 @@ import {
 } from "../resultStatistics";
 import { probeLabel, readProbes } from "../resultProbe";
 import { appliedDeformFactor, modelExtent } from "../deformScale";
+import { loadsInCase, requireCase } from "../loadCases";
 import { fieldLegend, reactionLegend } from "../legend";
 import { APP_VERSION } from "../version";
 import { track, workflowParams } from "../analytics";
@@ -39,6 +44,7 @@ import { loadReportAssets } from "./assets";
 import {
   buildReport,
   type ReportContactFigure,
+  type ReportLoadCases,
   type ReportProbe,
   type ReportStats,
 } from "./buildReport";
@@ -87,6 +93,46 @@ function stats(
         ),
       );
   return { maxDisplacement, maxVonMises, p99VonMises };
+}
+
+// The stress as the app draws it, with the user's averaging.
+function vonMisesPlot(result: SolverResult, state: ModelState): PlottedField {
+  const plot = plottedField(
+    result,
+    "Von Mises stress",
+    state.nodes,
+    state.elements,
+    state.properties,
+    state.shellSurface,
+    state.resultAveraging,
+  );
+  if (plot === null) throw new Error(tr(reportMessages).noStress);
+  return plot;
+}
+
+function reportLoadCases(
+  state: ModelState,
+  mesh: PackedElements,
+): ReportLoadCases | null {
+  if (state.activeLoadCaseId === null) return null;
+  return {
+    shown: requireCase(state, state.activeLoadCaseId).name,
+    rows: state.loadCases.map(({ id, name }) => {
+      const solved = state.loadCaseResults.find((r) => r.loadCaseId === id);
+      return {
+        id,
+        name,
+        largest:
+          solved === undefined
+            ? null
+            : stats(
+                solved.result.displacements,
+                vonMisesPlot(solved.result, state),
+                mesh,
+              ),
+      };
+    }),
+  };
 }
 
 export const reportFileName = (modelName: string): string =>
@@ -168,7 +214,7 @@ function peakNotes(vonMises: PlottedField, state: ModelState): string[] {
     nodes,
     elements,
     state.bcGroups,
-    state.loadGroups,
+    loadsInCase(state.loadGroups, state.activeLoadCaseId),
     state.couplingGroups,
   );
   if (peak.on.length === 0) return [];
@@ -217,16 +263,7 @@ export async function saveReport(): Promise<void> {
   const { result, nodes, elements } = state;
   if (result === null) throw new Error(text.noResult);
   const [assets] = await Promise.all([loadReportAssets(), loadFemModule()]);
-  const vonMises = plottedField(
-    result,
-    "Von Mises stress",
-    nodes,
-    elements,
-    state.properties,
-    state.shellSurface,
-    state.resultAveraging,
-  );
-  if (vonMises === null) throw new Error(text.noStress);
+  const vonMises = vonMisesPlot(result, state);
   const legend = state.reactionsShown
     ? reactionLegend(result, state.reactionsDisplay)
     : (fieldLegend(
@@ -276,6 +313,7 @@ export async function saveReport(): Promise<void> {
     beamSections: beamSections(solved.properties, solved.materials),
     bcGroups: state.bcGroups,
     loadGroups: state.loadGroups,
+    loadCases: reportLoadCases(state, packed),
     interfaces: state.interfaces,
     tieGroups: state.tieGroups,
     contactGroups: state.contactGroups,

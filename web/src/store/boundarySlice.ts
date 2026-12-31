@@ -7,15 +7,11 @@
 // boundaryRebuild; ties, couplings and the face-pick session have their own
 // slices (tieSlice, couplingSlice, pickSlice).
 
-import { current, isDraft } from "immer";
-import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { BodyAcceleration, TemperatureLoad } from "../workers/solverTypes";
 import type { SliceCreator } from "./modelStore";
 import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
 import { namesMessages } from "../i18n/messages/names";
-import type { Element, Node } from "./geometrySlice";
-import type { CouplingGroup } from "./couplingSlice";
 import {
   faceEntry,
   summarizeComponents,
@@ -27,8 +23,7 @@ import {
 } from "./boundaryGroups";
 import {
   rebuildConstraints,
-  rebuildLoads,
-  rebuildSurfaceLoads,
+  rebuildShownLoads,
   type Constraint,
   type Load,
   type SurfaceLoad,
@@ -40,7 +35,8 @@ import {
 } from "../lib/waitingGroups";
 
 export interface BoundarySlice {
-  // flat arrays derived from bcGroups / loadGroups — used by solver and visualization
+  // flat arrays derived from bcGroups / loadGroups — used by solver and
+  // visualization; the loads are the shown load case's (lib/loadCases)
   constraints: Constraint[];
   loads: Load[];
   // work-equivalent surface tractions (force/pressure groups) handed to the solver
@@ -108,31 +104,6 @@ export interface BoundarySlice {
   // that knows how the part moves sets it (lib/embed).
   acceleration: BodyAcceleration | null;
   setAcceleration(acceleration: BodyAcceleration | null): void;
-}
-
-// Both load arrays, rebuilt together after any change to the load groups: a
-// group's faces are split between them (rebuildLoads takes the nodal ones,
-// rebuildSurfaceLoads the rest), so rebuilding only one would apply part of a
-// group twice or not at all.
-function rebuildAllLoads(s: {
-  loadGroups: NamedLoadGroup[];
-  nodes: Node[];
-  elements: Element[];
-  couplingGroups: CouplingGroup[];
-  midSurfaceLinks: MidSurfaceLinks | null;
-  loads: Load[];
-  surfaceLoads: SurfaceLoad[];
-}): void {
-  // Every face looks at every element. Read through immer's draft, that took
-  // seconds per load on a mesh of 200,000.
-  const elements = isDraft(s.elements) ? current(s.elements) : s.elements;
-  s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
-  s.surfaceLoads = rebuildSurfaceLoads(
-    s.loadGroups,
-    elements,
-    s.couplingGroups,
-    s.midSurfaceLinks,
-  );
 }
 
 export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
@@ -279,9 +250,12 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
         ...(components ? { components } : {}),
         faces: live,
         kind,
+        ...(s.activeLoadCaseId === null
+          ? {}
+          : { loadCaseIds: [s.activeLoadCaseId] }),
       });
       s.nextLoadGroupId++;
-      rebuildAllLoads(s);
+      rebuildShownLoads(s);
       invalidateResults(s);
     }),
 
@@ -290,7 +264,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       const group = s.loadGroups.find((g) => g.id === groupId);
       if (!group) return;
       group.faces.push(faceEntry(face, () => s.nextFaceEntryId++));
-      rebuildAllLoads(s);
+      rebuildShownLoads(s);
       invalidateResults(s);
     }),
 
@@ -315,7 +289,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       group.totalForce = totalForce;
       if (components) group.components = components;
       else delete group.components;
-      rebuildAllLoads(s);
+      rebuildShownLoads(s);
       invalidateResults(s);
     }),
 
@@ -327,7 +301,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       const group = s.loadGroups.find((g) => g.id === id);
       if (!group) return;
       group.name = valid;
-      rebuildAllLoads(s);
+      rebuildShownLoads(s);
     });
   },
 
@@ -338,14 +312,14 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       group.faces = group.faces.filter((f) => f.id !== faceId);
       if (group.faces.length === 0)
         s.loadGroups = s.loadGroups.filter((g) => g.id !== groupId);
-      rebuildAllLoads(s);
+      rebuildShownLoads(s);
       invalidateResults(s);
     }),
 
   deleteLoadGroup: (id: number) =>
     set((s) => {
       s.loadGroups = s.loadGroups.filter((g) => g.id !== id);
-      rebuildAllLoads(s);
+      rebuildShownLoads(s);
       invalidateResults(s);
     }),
 

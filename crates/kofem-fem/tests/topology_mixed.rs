@@ -20,8 +20,9 @@
 )]
 
 use kofem_fem::topology::{
-    optimize, DesignModel, KeepSolid, MixedSimpModel, MixedSolver, Objective, ProjectionSettings,
-    SimpOptimizer, SimpResult, SimpSettings, StressConstraint, COMPLIANCE_LIMIT_SLACK,
+    optimize, DesignModel, KeepSolid, LoadCases, MixedSimpModel, MixedSolver, Objective,
+    ProjectionSettings, SimpOptimizer, SimpResult, SimpSettings, StressConstraint,
+    COMPLIANCE_LIMIT_SLACK,
 };
 use kofem_fem::{
     assemble_shell_stiffness, solve_shell_static, AmgSettings, CgSettings, Coupling, CouplingKind,
@@ -301,6 +302,22 @@ fn full_material_reproduces_the_static_shell_compliance() {
 /// hanging from it on y = W/2, joined by distributing couplings; tets and
 /// facets form one design domain, the couplings do not.
 fn wall_on_block(solver: MixedSolver) -> MixedSimpModel {
+    wall_on_block_under(wall_edge_forces(0, 30.0).into(), solver)
+}
+
+/// Nodes of [`wall_on_block`]: 12 of the block, then 3 × 3 of the wall.
+const WALL_ON_BLOCK_NODES: usize = 12 + 9;
+
+/// `force` along `component` on each node of the wall's free edge.
+fn wall_edge_forces(component: usize, force: f64) -> Vec<f64> {
+    let mut forces = vec![0.0; DOFS_PER_NODE * WALL_ON_BLOCK_NODES];
+    for column in 0..3 {
+        forces[DOFS_PER_NODE * (12 + 3 * column + 2) + component] = force;
+    }
+    forces
+}
+
+fn wall_on_block_under(load_cases: LoadCases, solver: MixedSolver) -> MixedSimpModel {
     let (length, width, height, wall, thickness) = (40.0, 8.0, 8.0, 20.0, 1.5);
     let (nx, ny, nz, nzw) = (2usize, 1usize, 1usize, 2usize);
     let mut points: Vec<[f64; 3]> = Vec::new();
@@ -404,12 +421,15 @@ fn wall_on_block(solver: MixedSolver) -> MixedSimpModel {
             fixed.extend((0..3).map(|component| dof(sid(0, j, k), component)));
         }
     }
-    let mut forces = vec![0.0; DOFS_PER_NODE * points.len()];
-    for i in 0..=nx {
-        forces[DOFS_PER_NODE * wid(i, nzw)] = 30.0;
-    }
-    MixedSimpModel::new(Some(solid), Some(shell), couplings, &fixed, forces, solver)
-        .expect("valid coupled model")
+    MixedSimpModel::new(
+        Some(solid),
+        Some(shell),
+        couplings,
+        &fixed,
+        load_cases,
+        solver,
+    )
+    .expect("valid coupled model")
 }
 
 #[test]
@@ -724,4 +744,58 @@ fn a_model_without_supports_load_or_elements_is_refused() {
         coupled_without_solid.contains("solid body"),
         "{coupled_without_solid}"
     );
+}
+
+/// Every case of a shell and of a coupled model is solved as if it were
+/// alone (KOF-685): both reuse one factorization for all their loads.
+#[test]
+fn every_load_case_is_solved_as_if_it_were_alone() {
+    let plate_forces = |component: usize, force: f64| {
+        let mut forces = vec![0.0; DOFS_PER_NODE * 25];
+        forces[DOFS_PER_NODE * 12 + component] = force;
+        forces
+    };
+    let plate_with = |cases: LoadCases| {
+        MixedSimpModel::new(
+            None,
+            Some(plate(100.0, 4, 2.0)),
+            Vec::new(),
+            &simply_supported(4),
+            cases,
+            tight(),
+        )
+        .expect("valid plate model")
+    };
+    let push = plate_forces(2, -50.0);
+    let twist = plate_forces(3, 800.0);
+    assert_cases_match(plate_with, &push, &twist);
+
+    let across = wall_edge_forces(0, 30.0);
+    let along = wall_edge_forces(1, 45.0);
+    assert_cases_match(|cases| wall_on_block_under(cases, tight()), &across, &along);
+}
+
+fn assert_cases_match(build: impl Fn(LoadCases) -> MixedSimpModel, first: &[f64], second: &[f64]) {
+    let cases = LoadCases::new(vec![(1.0, first.to_vec()), (2.0, second.to_vec())])
+        .expect("valid load cases");
+    let mut model = build(cases);
+    let rho: Vec<f64> = (0..model.element_count())
+        .map(|element| 0.4 + 0.4 * ((element * 5) % 7) as f64 / 7.0)
+        .collect();
+    let together = model.evaluate_load_cases(&rho, 3.0, 1e-9).expect("solve");
+    assert_eq!(together.len(), 2);
+    for (evaluation, forces) in together.iter().zip([first, second]) {
+        let alone = build(forces.to_vec().into())
+            .evaluate_compliance(&rho, 3.0, 1e-9)
+            .expect("solve");
+        assert!(
+            (evaluation.compliance - alone.compliance).abs() < 1e-7 * alone.compliance,
+            "{} vs {}",
+            evaluation.compliance,
+            alone.compliance
+        );
+        for (got, want) in evaluation.dcompliance.iter().zip(&alone.dcompliance) {
+            assert!((got - want).abs() <= 1e-6 * alone.compliance);
+        }
+    }
 }

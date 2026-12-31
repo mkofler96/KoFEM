@@ -7,6 +7,7 @@
 
 import type { NodeCountReading } from "../../hooks/useMeshStatistics";
 import { tr } from "../../i18n/useLocale";
+import { loadCaseMessages } from "../../i18n/messages/loadCases";
 import { solveMessages } from "../../i18n/messages/solve";
 import {
   meshStaleMessage,
@@ -14,7 +15,7 @@ import {
   unconfirmedMaterialMessage,
 } from "../../store/geometrySlice";
 import type { SolverResult, SolveRun } from "../../store/resultsSlice";
-import type { SolveModel, SolvePayload } from "../../workers/solverTypes";
+import type { SolveModel } from "../../workers/solverTypes";
 import { sendToWorker } from "../../workers/sharedWorker";
 import {
   loadCounts,
@@ -22,6 +23,7 @@ import {
   materialCheckLabel,
   meshCheckLabel,
 } from "../modelDisplay";
+import type { LoadCase } from "../loadCases";
 import { volumeMeshOf2DRefusal } from "../planeModel";
 import type { Check } from "../preflight";
 import { WorkerResetError } from "../workerError";
@@ -33,6 +35,7 @@ import {
 import { largeDeformationSetting } from "./largeDeformation";
 import { prescribedValueOf } from "./messageDefaults";
 import { planeSolveModel, type SolveSource } from "./payload";
+import type { PlaneReading } from "./planePayload";
 import type { PlaneSolveInput } from "./planeRust";
 import { routeOrRefusal } from "./route";
 import {
@@ -42,12 +45,6 @@ import {
   type ThinWallFinding,
   type ThinWallWarning,
 } from "./thinWall";
-
-/** A 2D model's solve input, or why it has none; both null in 3D. */
-export interface PlaneReading {
-  input: PlaneSolveInput | null;
-  refusal: string | null;
-}
 
 /** The worker's rigid-body check: pending while it waits for the worker
  *  (KOF-630), then the solve's refusal for a loose body, or null. */
@@ -237,7 +234,7 @@ function supportsRow(
 
 // A load, a prescribed displacement, a temperature change (KOF-449) or an
 // acceleration: without any, the solve returns the trivial zero field.
-function drivingRow(model: SolveSource): Check {
+function drives(model: SolveSource): Check {
   const text = tr(solveMessages);
   const loaded =
     model.planeMesh === null
@@ -257,10 +254,30 @@ function drivingRow(model: SolveSource): Check {
   return { ok: false, label: text.nothingDrives };
 }
 
+// Every load case is a solve of its own (KOF-685). The row counts the model's
+// loads; a case nothing drives is named.
+function drivingRow(model: SolveSource, cases: readonly DrivenCase[]): Check {
+  const idle = cases.find(({ model: each }) => drives(each).ok !== true);
+  if (idle === undefined) return drives(model);
+  const row = drives(idle.model);
+  return idle.loadCase === null
+    ? row
+    : {
+        ...row,
+        label: tr(loadCaseMessages).inCase(idle.loadCase.name, row.label),
+      };
+}
+
+interface DrivenCase {
+  loadCase: LoadCase | null;
+  model: SolveSource;
+}
+
 /** The pre-flight rows of the case and whether it may be solved. The warnings
  *  among them do not stop the solve. */
 export function staticChecks(
   model: SolveSource & Parameters<typeof meshStaleMessage>[0],
+  cases: readonly DrivenCase[],
   refusal: string | null,
   rigidBody: RigidBodyCheck,
   nodeCount: NodeCountReading | null,
@@ -274,7 +291,7 @@ export function staticChecks(
   };
   const material = materialRow(model);
   const supports = supportsRow(model, rigidBody);
-  const driving = drivingRow(model);
+  const driving = drivingRow(model, cases);
   // A solve may start before the rigid-body check has answered, or without it:
   // the solve makes the same check itself.
   const held =
@@ -355,22 +372,17 @@ async function checkThinWalls(
   }
 }
 
-/** Solves the case. What the pre-flight showed goes with the result into the
- *  report. A run no longer `wanted` ends with a WorkerResetError. */
-export async function solveStatic(
+/** What the worker's solve answers for a model or one of its load cases. */
+export type SolvedFields = Omit<SolverResult, "thinWalls" | "run">;
+
+/** The result of a solved case. What the pre-flight showed goes with it into
+ *  the report. A run no longer `wanted` ends with a WorkerResetError. */
+export async function caseResult(
   model: SolveSource,
-  payload: SolvePayload,
+  solved: SolvedFields,
   { solveModel, route, choice }: ReturnType<typeof staticRoute>,
   wanted: () => boolean,
 ): Promise<SolverResult> {
-  // The worker transfers the solver's Float64Array buffers here zero-copy
-  // (issue #166): they are stored as they are, no per-element copy.
-  const solved = await sendToWorker<Omit<SolverResult, "thinWalls" | "run">>(
-    "solve",
-    payload,
-    "solve",
-  );
-  if (!wanted()) throw new WorkerResetError();
   const { displacements, vonMises, stress, rotations } = solved;
   const { reactions, contact, plane, convergence } = solved;
   const thinWalls = await checkThinWalls(model, displacements, wanted);

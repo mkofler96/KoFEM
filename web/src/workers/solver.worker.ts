@@ -25,6 +25,7 @@ import {
   tieMortarWeights,
   TopologyRun,
   TopologySettings,
+  LoadCases,
 } from "../wasm/fem/kofem_wasm.js";
 import { FemLoadError, loadFemModule } from "../lib/femModule.js";
 import type {
@@ -44,6 +45,7 @@ import {
   type PlaneBasisPayload,
   type BeamCheckPayload,
   type BeamBodiesPayload,
+  type CaseLoads,
   type PlaneSolvePayload,
   type SolveModel,
   type SolvePayload,
@@ -78,14 +80,20 @@ import { NETGEN_OPTIONS, TESSELLATION_OPTIONS } from "../lib/engineOptions.js";
 import {
   inStage,
   inStageAsync,
+  inLoadCase,
   rustFailureClass,
+  splitLoadCase,
   splitStage,
   type FailureStage,
 } from "../lib/workerError.js";
 import { explainRustFailure } from "../lib/solve/rustFailure.js";
-import { prepareAutoShellSolve } from "../lib/solve/autoShell.js";
 import {
-  buildCoupledEngineInputs,
+  prepareAutoShellSolve,
+  type AutoCoupledSolve,
+  type PureShellSolve,
+} from "../lib/solve/autoShell.js";
+import {
+  buildCoupledEngineModel,
   coupledSupportOwners,
   mapMixedResult,
   mapMixedStress,
@@ -95,28 +103,35 @@ import {
   routePlane,
   routeSolve,
   routeTopOpt,
-  topOptPlaneInput,
   routeVolume,
   topOptStartLog,
   type TopOptDomain,
+  type VolumeRoute,
 } from "../lib/solve/route.js";
-import { buildShellEngineInputs } from "../lib/solve/shell.js";
-import { solveShellInRust } from "../lib/solve/shellRust.js";
+import {
+  mapCases,
+  oneCase,
+  onlyResult,
+  type SolveCases,
+} from "../lib/solve/loadCaseRun.js";
+import { buildShellEngineModel } from "../lib/solve/shell.js";
+import { solveShellCasesInRust } from "../lib/solve/shellRust.js";
 import {
   checkPlaneLoadCase,
-  solvePlaneInRust,
+  solvePlaneCasesInRust,
 } from "../lib/solve/planeRust.js";
 import {
-  solveCoupledInRust,
+  solveCoupledCasesInRust,
+  type MixedLoads,
   type MixedPreconditionerName,
 } from "../lib/solve/coupledRust.js";
 import {
   isPreconditioner,
   isSolverMethod,
   modelAmgReason,
-  solveCoupledSolidInRust,
+  solveCoupledSolidCasesInRust,
   solvePreconditioner,
-  solveSolidInRust,
+  solveSolidCasesInRust,
   type Convergence,
   solverChoice,
   type Preconditioner,
@@ -150,6 +165,11 @@ import {
   type OnDensity,
   type TopOptRunResult,
 } from "../lib/solve/topOptRust.js";
+import {
+  coupledTopologyInputs,
+  planeTopologyInput,
+  shellTopologyInputs,
+} from "../lib/solve/topOptCases.js";
 import {
   keepSolidAtPool,
   keepSolidAtVertices,
@@ -657,50 +677,81 @@ type SolveResultFields = {
   rotations?: Float64Array;
 };
 
-// Each path's reactions are summed in the solve's own numbering, before its
-// result is mapped back to the store mesh (KOF-387). Only the solid path
-// solves contact; the other paths have no contact result.
+// One case's answer. Each path's reactions are summed in the solve's own
+// numbering, before its result is mapped back to the store mesh (KOF-387).
+// Only the solid path solves contact; the other paths have no contact result.
+interface CaseAnswer extends SolveResultFields {
+  reactions: ReactionSummary | null;
+  contact: ContactResult | null;
+  plane: PlaneResult | null;
+  convergence?: Convergence;
+}
+
+// A model without shells holds one stress array on every surface: each buffer
+// is transferred once.
+const answerBuffers = ({
+  displacements,
+  vonMises,
+  rotations,
+  stress,
+  contact,
+  plane,
+}: CaseAnswer) => [
+  displacements.buffer,
+  vonMises.buffer,
+  ...(rotations ? [rotations.buffer] : []),
+  ...SHELL_SURFACES.map((s) => stress[s].buffer),
+  ...(contact
+    ? [
+        contact.pressure.buffer,
+        contact.gap.buffer,
+        contact.closed.buffer,
+        contact.area.buffer,
+      ]
+    : []),
+  ...(plane ? [plane.outOfPlane.buffer] : []),
+];
+
+// A request without load cases is answered with its result, one with them
+// with `cases`.
 function postSolveResult(
   id: number,
-  result: SolveResultFields,
-  reactions: ReactionSummary | null,
-  contact: ContactResult | null = null,
-  plane: PlaneResult | null = null,
-  convergence?: Convergence,
+  payload: SolvePayload,
+  answers: CaseAnswer[],
 ) {
   self.postMessage(
     {
       id,
       ok: true,
-      displacements: result.displacements,
-      vonMises: result.vonMises,
-      stress: result.stress,
-      rotations: result.rotations,
-      reactions,
-      contact,
-      plane,
-      convergence,
+      ...(payload.loadCases === undefined
+        ? onlyResult(answers)
+        : { cases: answers }),
     },
-    // A model without shells holds one stress array on every surface: each
-    // buffer is transferred once.
-    [
-      ...new Set([
-        result.displacements.buffer,
-        result.vonMises.buffer,
-        ...(result.rotations ? [result.rotations.buffer] : []),
-        ...SHELL_SURFACES.map((s) => result.stress[s].buffer),
-        ...(contact
-          ? [
-              contact.pressure.buffer,
-              contact.gap.buffer,
-              contact.closed.buffer,
-              contact.area.buffer,
-            ]
-          : []),
-        ...(plane ? [plane.outOfPlane.buffer] : []),
-      ]),
-    ],
+    [...new Set(answers.flatMap(answerBuffers))],
   );
+}
+
+// The load cases of a solve request, each announced as { id, loadCase } when
+// its solve starts; a request without them has one, its own loads.
+function solveCasesOf(
+  id: number,
+  payload: SolvePayload,
+): SolveCases<CaseLoads> {
+  const { loadCases } = payload;
+  if (loadCases === undefined)
+    return oneCase(
+      payload.kind === "plane"
+        ? { loads: [], surfaceLoads: [], plane: payload.plane }
+        : { loads: payload.loads, surfaceLoads: payload.surfaceLoads },
+    );
+  if (loadCases.length === 0)
+    throw new Error("solve: a request with load cases needs at least one");
+  return {
+    count: loadCases.length,
+    loads: (index) => loadCases[index],
+    begin: (index) => self.postMessage({ id, loadCase: index }),
+    of: inLoadCase,
+  };
 }
 
 function logTo(id: number): StageLog {
@@ -719,14 +770,16 @@ function postStage(id: number, stageProgress: StageProgress) {
 // the Rust module (KOF-306). The tests compare it with the stored results of
 // the same payloads (tests/integration/shell-rust.test.mjs).
 function solveShell(
-  inputs: Parameters<typeof solveShellInRust>[1],
+  inputs: Parameters<typeof solveShellCasesInRust>[1],
+  cases: SolveCases<string>,
   payload: VolumeSolvePayload,
   log: SolveLog,
   supports: SupportOwners,
 ) {
-  return solveShellInRust(
+  return solveShellCasesInRust(
     { ShellModel },
     inputs,
+    cases,
     payload.cgIterationLimit,
     onCgLimit,
     log,
@@ -749,19 +802,31 @@ async function handlePlaneSolve(id: number, payload: PlaneSolvePayload) {
   );
   const { plane } = payload;
   const log = logTo(id);
-  const result = await solvePlaneInRust(
+  const results = await solvePlaneCasesInRust(
     { PlaneModel, PlaneSettings },
     plane,
+    mapCases(solveCasesOf(id, payload), ({ plane: input }) => {
+      if (input === undefined)
+        throw new Error("solve: a load case of a 2D model has no plane input");
+      return input;
+    }),
     payload.cgIterationLimit,
     onCgLimit,
     log,
   );
   log(
-    `2D solve complete: ${result.translations.length / 3} node displacements, ` +
-      `${result.vonMises.length} triangle stresses`,
+    `2D solve complete: ${results[0].translations.length / 3} node displacements, ` +
+      `${results[0].vonMises.length} triangle stresses`,
   );
-  const solved = planeSolveResult(plane, result);
-  postSolveResult(id, solved, result.reactions, null, solved.plane);
+  postSolveResult(
+    id,
+    payload,
+    results.map((result) => ({
+      ...planeSolveResult(plane, result),
+      reactions: result.reactions,
+      contact: null,
+    })),
+  );
 }
 
 // Solve a pure-shell (all-CTRIA3) model with the Kirchhoff shell solver. The
@@ -771,14 +836,15 @@ async function handlePlaneSolve(id: number, payload: PlaneSolvePayload) {
 // routeSolve refuses element order 2 and ties before this runs.
 async function handleShellSolve(id: number, payload: VolumeSolvePayload) {
   const { nodes, elements } = payload;
-  const inputs = buildShellEngineInputs(payload);
+  const { inputs, bcsUnder } = buildShellEngineModel(payload);
 
   self.postMessage({
     id,
     log: `Starting shell solve: ${nodes.length} nodes, ${elements.length} shell facets…`,
   });
-  const result = await solveShell(
+  const results = await solveShell(
     inputs,
+    mapCases(solveCasesOf(id, payload), bcsUnder),
     payload,
     logTo(id),
     payloadSupportOwners(payload),
@@ -786,16 +852,19 @@ async function handleShellSolve(id: number, payload: VolumeSolvePayload) {
 
   self.postMessage({
     id,
-    log: `Shell solve complete: ${result.displacements.length / 3} vertex displacements, ${result.von_mises.length} facet stresses`,
+    log: `Shell solve complete: ${results[0].displacements.length / 3} vertex displacements, ${results[0].von_mises.length} facet stresses`,
   });
   postSolveResult(
     id,
-    {
+    payload,
+    results.map((result) => ({
       displacements: result.displacements,
       vonMises: result.von_mises,
       stress: result.stress,
-    },
-    result.reactions,
+      reactions: result.reactions,
+      contact: null,
+      plane: null,
+    })),
   );
 }
 
@@ -804,7 +873,8 @@ async function handleShellSolve(id: number, payload: VolumeSolvePayload) {
 // Cholesky preconditioner. The tests compare it with the stored results of the
 // same inputs (tests/integration/coupled-rust.test.mjs).
 function solveMixed(
-  inputs: Parameters<typeof solveCoupledInRust>[1],
+  inputs: Parameters<typeof solveCoupledCasesInRust>[1],
+  cases: SolveCases<MixedLoads>,
   payload: VolumeSolvePayload,
   log: SolveLog,
   supports: SupportOwners,
@@ -813,9 +883,10 @@ function solveMixed(
     requestedSolver(payload) === "amg" && modelAmgReason(payload) === null
       ? "amg"
       : "incomplete-cholesky";
-  return solveCoupledInRust(
+  return solveCoupledCasesInRust(
     { MixedModel, Couplings },
     inputs,
+    cases,
     preconditioner,
     payload.cgIterationLimit,
     onCgLimit,
@@ -831,7 +902,10 @@ function solveMixed(
 // element order 2 on a model with shells, and an all-solid coupled model the
 // Rust solid solve does not take.
 async function handleMixedSolve(id: number, payload: VolumeSolvePayload) {
-  const inp = buildCoupledEngineInputs(payload, logTo(id));
+  const { inputs: inp, loadsUnder } = buildCoupledEngineModel(
+    payload,
+    logTo(id),
+  );
   refuseUnheldBodies(coupledRigidBodyInput(payload, inp), payload);
 
   self.postMessage({
@@ -845,11 +919,13 @@ async function handleMixedSolve(id: number, payload: VolumeSolvePayload) {
   const reason = modelAmgReason(payload);
   if (!mixed && reason !== null) throw new Error(solidModelRefusal(reason));
   const supports = coupledSupportOwners(payload, inp.model);
-  const result = mixed
-    ? await solveMixed(inp, payload, logTo(id), supports)
-    : await solveCoupledSolidInRust(
+  const cases = mapCases(solveCasesOf(id, payload), loadsUnder);
+  const results = mixed
+    ? await solveMixed(inp, cases, payload, logTo(id), supports)
+    : await solveCoupledSolidCasesInRust(
         { ElasticModel, SolveOptions, Couplings },
         inp,
+        cases,
         order,
         solidSolverMethod(payload),
         payload.cgIterationLimit,
@@ -857,16 +933,19 @@ async function handleMixedSolve(id: number, payload: VolumeSolvePayload) {
         logTo(id),
         supports,
       );
-  const fields = {
+  const answers = results.map((result) => ({
     ...mapMixedResult(payload, inp.model, result),
     stress: mapMixedStress(payload, result),
-  };
+    reactions: result.reactions,
+    contact: null,
+    plane: null,
+  }));
 
   self.postMessage({
     id,
-    log: `Mixed solve complete: ${fields.displacements.length / 3} vertex displacements, ${fields.vonMises.length} element stresses`,
+    log: `Mixed solve complete: ${answers[0].displacements.length / 3} vertex displacements, ${answers[0].vonMises.length} element stresses`,
   });
-  postSolveResult(id, fields, result.reactions);
+  postSolveResult(id, payload, answers);
 }
 
 // A body marked Shell: solve it as shells or fail loudly — never fall through
@@ -888,32 +967,61 @@ async function handleAutoShellSolve(
       : pureShellRigidBodyInput(prepared.solve),
     payload,
   );
-  const { supports } = prepared.solve;
-  const { fields, reactions } =
+  const cases = solveCasesOf(id, payload);
+  const answers =
     prepared.kind === "coupled"
-      ? await solveMixed(prepared.solve, payload, log, supports).then(
-          (result) => ({
-            fields: {
-              ...prepared.solve.mapResult(result),
-              stress: prepared.solve.mapStress(result),
-            },
-            reactions: result.reactions,
-          }),
-        )
-      : await solveShell(prepared.solve, payload, log, supports).then(
-          (result) => ({
-            fields: {
-              ...prepared.solve.mapResult(result),
-              stress: prepared.solve.mapStress(result),
-            },
-            reactions: result.reactions,
-          }),
-        );
+      ? await solveAutoCoupled(prepared.solve, cases, payload, log)
+      : await solvePureShell(prepared.solve, cases, payload, log);
   self.postMessage({
     id,
-    log: `Shell solve complete: ${fields.displacements.length / 3} vertex displacements`,
+    log: `Shell solve complete: ${answers[0].displacements.length / 3} vertex displacements`,
   });
-  postSolveResult(id, fields, reactions);
+  postSolveResult(id, payload, answers);
+}
+
+async function solveAutoCoupled(
+  solve: AutoCoupledSolve,
+  cases: SolveCases<CaseLoads>,
+  payload: VolumeSolvePayload,
+  log: SolveLog,
+): Promise<CaseAnswer[]> {
+  const { elementOrder, bcsUnder, supports } = solve;
+  const results = await solveMixed(
+    solve,
+    mapCases(cases, (loads) => ({ elementOrder, bcs: bcsUnder(loads) })),
+    payload,
+    log,
+    supports,
+  );
+  return results.map((result) => ({
+    ...solve.mapResult(result),
+    stress: solve.mapStress(result),
+    reactions: result.reactions,
+    contact: null,
+    plane: null,
+  }));
+}
+
+async function solvePureShell(
+  solve: PureShellSolve,
+  cases: SolveCases<CaseLoads>,
+  payload: VolumeSolvePayload,
+  log: SolveLog,
+): Promise<CaseAnswer[]> {
+  const results = await solveShell(
+    solve,
+    mapCases(cases, solve.bcsUnder),
+    payload,
+    log,
+    solve.supports,
+  );
+  return results.map((result) => ({
+    ...solve.mapResult(result),
+    stress: solve.mapStress(result),
+    reactions: result.reactions,
+    contact: null,
+    plane: null,
+  }));
 }
 
 // The solver the request asks for. The app always names one or null, for the
@@ -970,7 +1078,7 @@ async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
       ? tieWeighting(order, { MortarSurface, tieMortarWeights })
       : null,
   );
-  const result = await solveSolidInRust(
+  const results = await solveSolidCasesInRust(
     {
       ElasticModel,
       SolveOptions,
@@ -986,6 +1094,7 @@ async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
       elements: tied.tiedElements,
       constraintTies: tied.constraintTies,
     },
+    solveCasesOf(id, payload),
     order,
     solidSolverMethod(payload),
     tied.vid,
@@ -994,23 +1103,16 @@ async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
     onCgLimit,
     logTo(id),
   );
-  const displacements = expandTiedDisplacements(
-    nodes,
-    tied,
-    result.displacements,
-  );
+  const answers = results.map((result) => ({
+    ...result,
+    displacements: expandTiedDisplacements(nodes, tied, result.displacements),
+    plane: null,
+  }));
   self.postMessage({
     id,
-    log: `Solve complete: ${displacements.length / 3} vertex displacements, ${result.vonMises.length} element stresses`,
+    log: `Solve complete: ${answers[0].displacements.length / 3} vertex displacements, ${answers[0].vonMises.length} element stresses`,
   });
-  postSolveResult(
-    id,
-    { displacements, vonMises: result.vonMises, stress: result.stress },
-    result.reactions,
-    result.contact,
-    null,
-    result.convergence,
-  );
+  postSolveResult(id, payload, answers);
 }
 
 // Refuse a model whose supports leave a body free to slide or spin, naming
@@ -1081,9 +1183,27 @@ function volumeModel<M extends VolumeSolveModel>(given: M): M {
   return withBeamModel(given);
 }
 
+// The route of a model and every load case of it. A load can refuse a route,
+// never choose one, so the cases share the first one's.
+async function routeCases(payload: VolumeSolvePayload): Promise<VolumeRoute> {
+  const { loadCases } = payload;
+  if (loadCases === undefined) return routeVolume(payload);
+  const routes: VolumeRoute[] = [];
+  for (const [index, { loads, surfaceLoads }] of loadCases.entries())
+    routes.push(
+      await inLoadCase(index, () =>
+        routeVolume({ ...payload, loads, surfaceLoads }),
+      ),
+    );
+  const [first] = routes;
+  if (first === undefined)
+    throw new Error("solve: a request with load cases needs at least one");
+  return first;
+}
+
 async function handleVolumeSolve(id: number, given: VolumeSolvePayload) {
   const payload = volumeModel(given);
-  const route = routeVolume(payload);
+  const route = await routeCases(payload);
   solvePreconditioner(
     requestedSolver(payload),
     route,
@@ -1213,10 +1333,10 @@ function onTopologyRun<R>(
   if (domain === "plane") {
     // The 2D load case refuses a part its supports leave free in the plane,
     // as the 2D solve does (planeRust.ts); routeTopOpt has checked the input.
-    const plane = topOptPlaneInput(payload);
+    const plane = planeTopologyInput(payload);
     startLog(plane.mesh.triangles.length / 3);
     return planeTopologyRun(
-      { PlaneModel, PlaneSettings, TopologySettings, TopologyRun },
+      { PlaneModel, PlaneSettings, TopologySettings, TopologyRun, LoadCases },
       plane,
       payload.settings,
       log,
@@ -1228,10 +1348,10 @@ function onTopologyRun<R>(
   if (domain === "shell") {
     // SIMP on the shell domain takes the shell solve's inputs (KOF-310);
     // routeTopOpt has refused the level-set method.
-    const inputs = buildShellEngineInputs(payload);
+    const inputs = shellTopologyInputs(payload);
     startLog(payload.elements.length);
     return shellTopologyRun(
-      { ShellModel, TopologySettings, TopologyRun },
+      { ShellModel, TopologySettings, TopologyRun, LoadCases },
       inputs,
       payload.settings,
       log,
@@ -1240,11 +1360,11 @@ function onTopologyRun<R>(
     );
   }
   if (domain === "coupled") {
-    const inp = buildCoupledEngineInputs(payload, log);
+    const inp = coupledTopologyInputs(payload, log);
     refuseUnheldBodies(coupledRigidBodyInput(payload, inp), payload);
     startLog(inp.solidElements.length + inp.shellElements.length);
     return coupledTopologyRun(
-      { MixedModel, Couplings, TopologySettings, TopologyRun },
+      { MixedModel, Couplings, TopologySettings, TopologyRun, LoadCases },
       inp,
       payload.settings,
       log,
@@ -1256,7 +1376,7 @@ function onTopologyRun<R>(
   // too (KOF-358). routeTopOpt has refused a tied model already.
   startLog(payload.elements.length);
   return solidTopologyRun(
-    { ElasticModel, TopologySettings, TopologyRun },
+    { ElasticModel, TopologySettings, TopologyRun, LoadCases },
     payload,
     log,
     finish,
@@ -1433,7 +1553,8 @@ function isWasmTrap(err: unknown): boolean {
 const RUST_STAGES: readonly FailureStage[] = ["shell_idealisation", "solving"];
 
 function reportTaskError(id: number, type: string, failure: unknown): void {
-  const { stage, error: raw } = splitStage(failure);
+  const { stage, error: failed } = splitStage(failure);
+  const { loadCase, error: raw } = splitLoadCase(failed);
   const err =
     stage !== null && RUST_STAGES.includes(stage)
       ? explainRustFailure(raw, takePanicMessage)
@@ -1464,6 +1585,7 @@ function reportTaskError(id: number, type: string, failure: unknown): void {
     error: errorMessage,
     english: inEnglish(errorMessage),
     ...(stage === null ? {} : { stage }),
+    ...(loadCase === null ? {} : { loadCase }),
     ...(rustClass === null
       ? {}
       : {

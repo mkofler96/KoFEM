@@ -95,7 +95,7 @@ impl ShellModel {
             &constraints,
             self.mesh.unused_vertex_count(),
         );
-        start_ic_run(&self.stiffness, ic, relative_tolerance)
+        start_ic_run(&self.stiffness, ic, SHELL_NODE_DOFS, relative_tolerance)
     }
 
     /// The reaction of each support for a solution of this model and the

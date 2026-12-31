@@ -321,3 +321,61 @@ fn the_default_filter_radius_ignores_the_thickness() {
         );
     }
 }
+
+/// Every case of a 2D model is solved as if it were alone (KOF-685), and
+/// the run minimizes their weighted mean.
+#[test]
+fn every_load_case_is_solved_as_if_it_were_alone() {
+    let grid = rectangle(8, 4, 40.0, 20.0, true);
+    let model = Model::new(&grid, Idealisation::PlaneStress, ElementOrder::Quadratic);
+    let down = cantilever(&grid);
+    let pull = PlaneLoadCase {
+        loads: vec![force(1, [5000.0, 0.0])],
+        ..down.clone()
+    };
+    let both = [(1.0, down.clone()), (3.0, pull.clone())];
+    let mut design =
+        PlaneSimpModel::with_load_cases(model.mesh(), &both, TIGHT).expect("valid 2D design");
+    let rho = varied_density(design.element_count());
+    let together = design.evaluate_load_cases(&rho, 3.0, 1e-9).expect("solve");
+    assert_eq!(together.len(), 2);
+    for (evaluation, case) in together.iter().zip([&down, &pull]) {
+        let alone = PlaneSimpModel::new(model.mesh(), case, TIGHT)
+            .expect("valid 2D design")
+            .evaluate_compliance(&rho, 3.0, 1e-9)
+            .expect("solve");
+        assert!(relative(evaluation.compliance, alone.compliance) < 1e-9);
+    }
+
+    let settings = SimpSettings::default();
+    let start = vec![settings.volume_fraction; design.element_count()];
+    let at_start = design
+        .evaluate_load_cases(&start, settings.penalty, settings.emin_rel)
+        .expect("solve");
+    let mean = 0.25 * at_start[0].compliance + 0.75 * at_start[1].compliance;
+    let first = SimpOptimizer::new(design, &settings)
+        .expect("valid run")
+        .step()
+        .expect("step")
+        .entry
+        .compliance;
+    assert!(relative(first, mean) < 1e-9, "{first} vs {mean}");
+}
+
+#[test]
+fn load_cases_on_different_supports_are_refused() {
+    let grid = rectangle(8, 4, 40.0, 20.0, true);
+    let model = Model::new(&grid, Idealisation::PlaneStress, ElementOrder::Linear);
+    let clamped = cantilever(&grid);
+    let sliding = PlaneLoadCase {
+        supports: vec![support(0, Some(0.0), None), support(1, None, Some(0.0))],
+        loads: vec![force(1, [1000.0, 0.0])],
+        ..clamped.clone()
+    };
+    let Err(error) =
+        PlaneSimpModel::with_load_cases(model.mesh(), &[(1.0, clamped), (1.0, sliding)], TIGHT)
+    else {
+        panic!("one stiffness matrix cannot serve two sets of supports");
+    };
+    assert!(error.to_string().contains("same supports"), "{error}");
+}

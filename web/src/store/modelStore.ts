@@ -7,6 +7,7 @@
 //   geometrySlice — nodes/elements, imported CAD geometry, meshing pipeline
 //   materialSlice — material definitions + CRUD
 //   boundarySlice — BC / load groups and the solver-facing flat arrays
+//   loadCaseSlice — the load cases, the one shown, and their results
 //   tieSlice      — bonded tie connections between two surfaces
 //   contactSlice  — frictionless contacts between two surfaces
 //   couplingSlice — surface-to-point couplings and their reference nodes
@@ -45,11 +46,9 @@ import {
   type MaterialSlice,
 } from "./materialSlice";
 import { createBoundarySlice, type BoundarySlice } from "./boundarySlice";
-import {
-  rebuildConstraints,
-  rebuildLoads,
-  rebuildSurfaceLoads,
-} from "./boundaryRebuild";
+import { rebuildConstraints, rebuildShownLoads } from "./boundaryRebuild";
+import { createLoadCaseSlice, type LoadCaseSlice } from "./loadCaseSlice";
+import { resetLoadCases } from "../lib/loadCases";
 import { createTieSlice, type TieSlice } from "./tieSlice";
 import { createContactSlice, type ContactSlice } from "./contactSlice";
 import { createCouplingSlice, type CouplingSlice } from "./couplingSlice";
@@ -133,6 +132,8 @@ export type {
   TopOptView,
 } from "./topOptSlice";
 export { DEFAULT_TOPOPT_SETTINGS } from "./topOptSlice";
+export type { LoadCase } from "../lib/loadCases";
+export type { LoadCaseResult } from "./loadCaseSlice";
 export type { LoadDisplay, ViewRepr } from "./viewSlice";
 export type { Study, StudyKind, ResultPlot } from "./studySlice";
 
@@ -146,6 +147,7 @@ interface AnalysisActions {
 export type ModelState = GeometrySlice &
   MaterialSlice &
   BoundarySlice &
+  LoadCaseSlice &
   TieSlice &
   ContactSlice &
   CouplingSlice &
@@ -197,13 +199,10 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.temperature = a.temperature;
       s.acceleration = a.acceleration;
       s.constraints = rebuildConstraints(a.bcGroups);
-      s.loads = rebuildLoads(a.loadGroups, a.couplingGroups);
-      s.surfaceLoads = rebuildSurfaceLoads(
-        a.loadGroups,
-        a.elements,
-        a.couplingGroups,
-        a.midSurfaceLinks,
-      );
+      s.loadCases = a.loadCases;
+      s.activeLoadCaseId = a.activeLoadCaseId;
+      s.nextLoadCaseId = a.nextLoadCaseId;
+      s.loadCaseResults = a.loadCaseResults;
       s.nextBcGroupId = a.nextBcGroupId;
       s.nextLoadGroupId = a.nextLoadGroupId;
       s.nextTieGroupId = a.nextTieGroupId;
@@ -245,6 +244,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.surfaceTriangles = a.surfaceTriangles;
       s.surfaceFaceIds = a.surfaceFaceIds;
       s.midSurfaceLinks = a.midSurfaceLinks;
+      rebuildShownLoads(s);
       s.shellRoutes = a.shellRoutes;
       s.planeMesh = a.planeMesh;
       s.planeBasisPick = null;
@@ -363,6 +363,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.constraints = [];
       s.loads = [];
       s.surfaceLoads = [];
+      resetLoadCases(s);
       s.nextBcGroupId = 1;
       s.nextLoadGroupId = 1;
       s.nextTieGroupId = 1;
@@ -444,6 +445,7 @@ export const useModelStore = create<ModelState>()(
     ...createGeometrySlice(...args),
     ...createMaterialSlice(...args),
     ...createBoundarySlice(...args),
+    ...createLoadCaseSlice(...args),
     ...createTieSlice(...args),
     ...createContactSlice(...args),
     ...createCouplingSlice(...args),

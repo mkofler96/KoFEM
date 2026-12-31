@@ -6,7 +6,7 @@ use crate::error::FemError;
 use crate::sparse::CsrMatrix;
 
 /// Prescribed values for a set of DOFs (DOF 3·node + component).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Dirichlet {
     value_of_dof: Vec<Option<f64>>,
 }
@@ -150,14 +150,16 @@ pub fn apply_dirichlet(matrix: &mut CsrMatrix, rhs: &mut [f64], constraints: &Di
     eliminate(matrix, rhs, constraints, |_, _| {});
 }
 
-/// What [`eliminate_dirichlet`] overwrote: every entry in a prescribed row or
-/// column, by its position in the matrix and its assembled value. The
-/// prescribed DOFs are a small share of a model, so this is far smaller than
-/// the matrix.
-#[derive(Debug, Clone, Default)]
+/// What [`eliminate_dirichlet`] eliminated, and overwrote: every entry in a
+/// prescribed row or column, by its position in the matrix and its assembled
+/// value. The prescribed DOFs are a small share of a model, so this is far
+/// smaller than the matrix.
+#[derive(Debug, Clone)]
 pub struct EliminatedEntries {
+    /// In rising order, so row by row.
     positions: Vec<usize>,
     assembled: Vec<f64>,
+    constraints: Dirichlet,
 }
 
 impl EliminatedEntries {
@@ -180,6 +182,48 @@ impl EliminatedEntries {
             values[position] = assembled;
         }
     }
+
+    /// The right-hand side [`eliminate_dirichlet`] makes of `forces` on
+    /// `matrix`, whose conditions are eliminated already: for a further load
+    /// on the same system.
+    #[must_use]
+    pub fn right_hand_side(&self, matrix: &CsrMatrix, forces: &[f64]) -> Vec<f64> {
+        let mut rhs = forces.to_vec();
+        let mut kept = self.positions.iter().zip(&self.assembled).peekable();
+        for (row, load) in rhs.iter_mut().enumerate() {
+            let end = matrix.row_range(row).end;
+            let held = self.constraints.value(row);
+            while let Some((&position, &assembled)) = kept.next_if(|(&at, _)| at < end) {
+                let column = matrix.columns()[position] as usize;
+                if let (None, Some(prescribed)) = (held, self.constraints.value(column)) {
+                    *load -= assembled * prescribed;
+                }
+            }
+            if let Some(prescribed) = held {
+                *load = prescribed;
+            }
+        }
+        rhs
+    }
+
+    /// The first DOF `forces` loads though nothing stiffens it: a prescribed
+    /// DOF whose assembled diagonal is zero, which no element uses.
+    pub(crate) fn load_without_stiffness(
+        &self,
+        matrix: &CsrMatrix,
+        forces: &[f64],
+    ) -> Option<usize> {
+        self.constraints
+            .prescribed()
+            .map(|(dof, _)| dof)
+            .find(|&dof| {
+                forces[dof] != 0.0
+                    && self
+                        .positions
+                        .binary_search(&matrix.diagonal_position(dof))
+                        .is_ok_and(|kept| self.assembled[kept] == 0.0)
+            })
+    }
 }
 
 /// [`apply_dirichlet`], keeping what it overwrites, so that the assembled
@@ -190,7 +234,11 @@ pub fn eliminate_dirichlet(
     rhs: &mut [f64],
     constraints: &Dirichlet,
 ) -> EliminatedEntries {
-    let mut kept = EliminatedEntries::default();
+    let mut kept = EliminatedEntries {
+        positions: Vec::new(),
+        assembled: Vec::new(),
+        constraints: constraints.clone(),
+    };
     eliminate(matrix, rhs, constraints, |position, assembled| {
         kept.positions.push(position);
         kept.assembled.push(assembled);

@@ -787,3 +787,50 @@ fn shell_to_solid_couplings_need_shell_elements() {
         );
     }
 }
+
+/// KOF-685: the load cases of a solve share one prepared system, whose
+/// coupled surface here is driven by a prescribed displacement as well.
+#[test]
+fn a_further_load_has_the_right_hand_side_of_its_own_set_up() {
+    let (model, point, tip, mut fixed) = tip_coupled_cantilever();
+    for (index, (_, value)) in fixed.iter_mut().enumerate() {
+        *value = 1e-3 * (index % 4) as f64;
+    }
+    let dofs: Vec<u32> = fixed.iter().map(|&(dof, _)| dof as u32).collect();
+    let values: Vec<f64> = fixed.iter().map(|&(_, value)| value).collect();
+    let load = |component: usize| {
+        let mut forces = vec![0.0; model.dof_count()];
+        forces[dof(point, component)] = 500.0;
+        forces[dof(tip[0], 2)] = -20.0;
+        forces
+    };
+    for coupling in [
+        kinematic(point, tip.clone(), ALL_DOFS),
+        distributing(point, tip.clone()),
+    ] {
+        let prepare = |forces: &[f64]| {
+            prepare_coupled_static(
+                &model.mesh,
+                &model.stiffness,
+                std::slice::from_ref(&coupling),
+                &dofs,
+                &values,
+                forces,
+                amg(),
+            )
+            .expect("the model is valid")
+        };
+        let first = prepare(&load(1));
+        let further = first.further_load(&load(4)).expect("a further load");
+        assert_eq!(further, prepare(&load(4)).prepared.rhs);
+
+        // Only a point a coupling holds takes a moment.
+        let mut lost = load(1);
+        lost[dof(tip[0], 4)] = 1.0;
+        assert!(first.further_load(&lost).is_err());
+        assert!(matches!(
+            first.further_load(&lost[1..]),
+            Err(FemError::ForceLength { .. })
+        ));
+    }
+}

@@ -3,6 +3,7 @@
 
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { useShownLoads } from "../../hooks/useShownLoads";
 import { selectRunning } from "../../store/runSlice";
 import type {
   ResultPlot,
@@ -50,6 +51,7 @@ import { StressAveragingSection } from "./StressAveragingSection";
 import { SectionControls } from "./SectionControls";
 import { RefinementResult } from "./RefinementStudy";
 import { TopOptResult } from "./TopOptResult";
+import { LoadCasePicker } from "./LoadCasePicker";
 import { SupportReactions } from "./SupportReactions";
 import { useIntlTag, useLocale, useT } from "../../i18n/useLocale";
 import {
@@ -81,7 +83,7 @@ function HandCheckNote({
   const elements = useModelStore((s) => s.elements);
   const surfaceTriangles = useModelStore((s) => s.surfaceTriangles);
   const surfaceFaceIds = useModelStore((s) => s.surfaceFaceIds);
-  const loadGroups = useModelStore((s) => s.loadGroups);
+  const loadGroups = useShownLoads();
   const bcGroups = useModelStore((s) => s.bcGroups);
   const materials = useModelStore((s) => s.materials);
   const properties = useModelStore((s) => s.properties);
@@ -776,6 +778,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
     <div className={styles.panel}>
       <div className={styles.tabContent}>
         {handCheck && <HandCheckNote check={handCheck} result={result} />}
+        <LoadCasePicker />
         <PlotNameField key={plot.id} plot={plot} />
         <div className={styles.sectionLabel}>{text.field}</div>
         <select
@@ -855,6 +858,7 @@ function ReactionsPanel() {
   return (
     <div className={styles.panel}>
       <div className={styles.tabContent}>
+        <LoadCasePicker />
         <div className={styles.sectionHead}>
           <span className={styles.sectionLabel}>{text.arrowsInView}</span>
         </div>

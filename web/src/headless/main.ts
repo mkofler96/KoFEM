@@ -29,10 +29,18 @@ import { pointOnFace } from "../lib/faceAtPoint";
 import { openAnalysisText } from "../lib/loadAnalysisFile";
 import { logTo } from "../lib/log";
 import { useCgContinuation } from "../workers/cgContinuation";
-import { check, openPart, say, solveCase, stage, type Part } from "./analysis";
+import {
+  check,
+  openPart,
+  say,
+  solveCase,
+  solveWarnings,
+  stage,
+  type Part,
+} from "./analysis";
 import { runStudy } from "./runStudy";
 import { describeCase, parseSetup } from "./setup";
-import { summarize } from "./summary";
+import { summarizeCases } from "./summary";
 
 type Point = [number, number, number];
 
@@ -124,17 +132,17 @@ async function solve(job: Record<string, unknown>, part: Part) {
   if (typeof out !== "string") throw new Error("the job has no out file");
   const setup = parseSetup(job.setup);
   const notes = await openPart(part);
-  const { answer, result } = await solveCase(setup);
+  const { answer, solved } = await solveCase(setup);
   const mesh = { elements: store().elements.length };
-  if (result === null) return { ...answer, notes, mesh, solved: false };
+  if (solved === null) return { ...answer, notes, mesh, solved: false };
   stage("Writing the results");
   await Bun.write(out, serializeAnalysis(store()));
   return {
     ...answer,
-    notes: [...notes, ...(result.run?.warnings ?? [])],
+    notes: [...notes, ...solveWarnings(solved)],
     mesh,
     solved: true,
-    results: summarize(store(), result),
+    results: summarizeCases(store()),
   };
 }
 
@@ -152,7 +160,7 @@ async function checkSaved(job: Record<string, unknown>, part: Part) {
     ...answer,
     setup: describeCase(model),
     mesh: { elements: model.elements.length },
-    results: model.result && summarize(model, model.result),
+    results: summarizeCases(model),
   };
 }
 

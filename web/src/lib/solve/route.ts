@@ -33,7 +33,7 @@ import {
   topOptTieRefusal,
 } from "./refusals.js";
 import { elementOrderOf } from "./messageDefaults.js";
-import type { PlaneSolveInput } from "./planeRust.js";
+import { planeTopologyInput, topOptLoadCases } from "./topOptCases.js";
 import { tr } from "../../i18n/useLocale.js";
 import { planeMessages } from "../../i18n/messages/plane.js";
 import {
@@ -271,8 +271,11 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
     throw new ModelRefusal("top-opt-beams", tr(refusalMessages).topOptBeams);
 
   // A load no path can apply in full is refused here as by the solve (KOF-411).
-  const loadRefusal = surfaceLoadRefusal(elements, payload.surfaceLoads);
-  if (loadRefusal !== null) throw new ModelRefusal("surface-load", loadRefusal);
+  for (const { surfaceLoads } of topOptLoadCases(payload)) {
+    const loadRefusal = surfaceLoadRefusal(elements, surfaceLoads);
+    if (loadRefusal !== null)
+      throw new ModelRefusal("surface-load", loadRefusal);
+  }
 
   // No optimizer applies a temperature change (KOF-449).
   if (payload.temperature)
@@ -336,21 +339,12 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   return "solid";
 }
 
-// The plane solve's input a 2D model's optimization request carries.
-export function topOptPlaneInput(payload: TopOptPayload): PlaneSolveInput {
-  if (payload.plane === undefined)
-    throw new Error(
-      "routeTopOpt: the 2D model's plane input is missing; build it with planeSolveInput",
-    );
-  return payload.plane;
-}
-
 // SIMP optimizes a 2D model on the plane solve's input, which applies the
 // plane's supports and loads and nothing else: what the 2D solve refuses is
 // refused here in its words, and so are the solid-only level-set method and
 // stress limit.
 function routePlaneTopOpt(payload: TopOptPayload): "plane" {
-  const plane = topOptPlaneInput(payload);
+  const plane = planeTopologyInput(payload);
   const conflict = planeConflict({
     kind: "plane",
     materials: payload.materials,

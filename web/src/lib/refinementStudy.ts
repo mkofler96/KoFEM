@@ -335,6 +335,8 @@ export interface StudyModel {
   properties: { sourceBodyId?: number }[];
   bcGroups: unknown[];
   loadGroups: unknown[];
+  // The case the levels solve (KOF-685).
+  activeLoadCaseId: number | null;
   tieGroups: unknown[];
   contactGroups: unknown[];
   couplingGroups: unknown[];
@@ -371,6 +373,10 @@ export function studyFingerprint(model: StudyModel): string {
       ),
       elementOrder: model.elementOrder,
       solverMethod: model.solverMethod,
+      // Only in a model with several, so one with one load case keeps its own.
+      ...(model.activeLoadCaseId === null
+        ? {}
+        : { activeLoadCaseId: model.activeLoadCaseId }),
       // Only when one is removed, so a bonded model's fingerprint, and a study
       // saved before interfaces could be removed, stay as they were.
       ...(removedInterfaceIds(model.interfaces).length > 0

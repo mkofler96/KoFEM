@@ -39,6 +39,14 @@ export const namesMessages = defineMessages({
     es: (n: number) => `Carga ${n}`,
     pt: (n: number) => `Carga ${n}`,
   },
+  loadCase: {
+    en: (n: number) => `Load case ${n}`,
+    de: (n: number) => `Lastfall ${n}`,
+    fr: (n: number) => `Cas de charge ${n}`,
+    it: (n: number) => `Caso di carico ${n}`,
+    es: (n: number) => `Caso de carga ${n}`,
+    pt: (n: number) => `Caso de carga ${n}`,
+  },
   tie: {
     en: (n: number) => `Tie ${n}`,
     de: (n: number) => `Verbindung ${n}`,

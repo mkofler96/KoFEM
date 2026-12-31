@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { SAMPLE, useSampleGuide } from "../../lib/sampleGuide";
 import { useModelStore } from "../../store/modelStore";
 import { loadKind, type LoadKind } from "../../store/modelStore";
@@ -27,6 +27,7 @@ import {
 } from "./BcLoadFormControls";
 import { LoadValueForm } from "./GroupValueForms";
 import { GroupCard } from "./GroupCard";
+import { CasesOfLoad } from "./LoadCaseChecks";
 import {
   focusedId,
   showsItem,
@@ -288,49 +289,53 @@ export function LoadSection({
       {loadGroups
         .filter((group) => showsItem(focus, group.id))
         .map((group) => (
-          <GroupCard
-            key={group.id}
-            name={group.name}
-            meta={loadGroupMeta(group)}
-            summary={
-              femReady
-                ? loadSummaryText(
-                    loadFigures(group, cadFaces, couplingGroups, plane),
-                    group.faces,
-                    text,
-                    intl,
-                  )
-                : undefined
-            }
-            planeWarning={
-              plane?.context.section
-                ? planeLoadProblem(group, plane.context.section)
-                : null
-            }
-            symbol={loadKind(group)}
-            editTitle={text.editLoad}
-            deleteTitle={text.deleteLoad}
-            faces={group.faces}
-            editForm={
-              editingLoadId === group.id && (
-                <LoadValueForm
-                  group={group}
-                  onSave={(kind, totalForce, components) => {
-                    updateLoadGroup(group.id, kind, totalForce, components);
-                    setEditingLoadId(null);
-                  }}
-                  onCancel={() => setEditingLoadId(null)}
-                />
-              )
-            }
-            onStartPick={() => startPickForGroup("load", group.id)}
-            onToggleEdit={() =>
-              setEditingLoadId(editingLoadId === group.id ? null : group.id)
-            }
-            onDelete={() => deleteLoadGroup(group.id)}
-            onRemoveFace={(faceId) => removeFaceFromLoadGroup(group.id, faceId)}
-            onRename={(name) => renameLoadGroup(group.id, name)}
-          />
+          <Fragment key={group.id}>
+            <GroupCard
+              name={group.name}
+              meta={loadGroupMeta(group)}
+              summary={
+                femReady
+                  ? loadSummaryText(
+                      loadFigures(group, cadFaces, couplingGroups, plane),
+                      group.faces,
+                      text,
+                      intl,
+                    )
+                  : undefined
+              }
+              planeWarning={
+                plane?.context.section
+                  ? planeLoadProblem(group, plane.context.section)
+                  : null
+              }
+              symbol={loadKind(group)}
+              editTitle={text.editLoad}
+              deleteTitle={text.deleteLoad}
+              faces={group.faces}
+              editForm={
+                editingLoadId === group.id && (
+                  <LoadValueForm
+                    group={group}
+                    onSave={(kind, totalForce, components) => {
+                      updateLoadGroup(group.id, kind, totalForce, components);
+                      setEditingLoadId(null);
+                    }}
+                    onCancel={() => setEditingLoadId(null)}
+                  />
+                )
+              }
+              onStartPick={() => startPickForGroup("load", group.id)}
+              onToggleEdit={() =>
+                setEditingLoadId(editingLoadId === group.id ? null : group.id)
+              }
+              onDelete={() => deleteLoadGroup(group.id)}
+              onRemoveFace={(faceId) =>
+                removeFaceFromLoadGroup(group.id, faceId)
+              }
+              onRename={(name) => renameLoadGroup(group.id, name)}
+            />
+            <CasesOfLoad group={group} />
+          </Fragment>
         ))}
     </>
   );

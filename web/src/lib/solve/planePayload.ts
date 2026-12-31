@@ -33,6 +33,24 @@ export type PlaneSource = Pick<
   | "elementOrder"
 >;
 
+/** A 2D model's solve input, or why it has none; both null in 3D. */
+export interface PlaneReading {
+  input: PlaneSolveInput | null;
+  refusal: string | null;
+}
+
+// A 2D model's supports and loads act on the section's edges (KOF-522): its
+// plane solve input, or why a group cannot act in the plane, naming it.
+export function planeReading(s: PlaneSource): PlaneReading {
+  if (s.planeMesh === null) return { input: null, refusal: null };
+  try {
+    return { input: planeSolveInput(s), refusal: null };
+  } catch (err) {
+    if (!(err instanceof Error)) throw err;
+    return { input: null, refusal: err.message };
+  }
+}
+
 export function planeSolveInput(s: PlaneSource): PlaneSolveInput {
   const { planeMesh, nodes, elements, properties } = s;
   if (planeMesh === null)

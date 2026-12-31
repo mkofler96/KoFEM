@@ -10,6 +10,9 @@ import {
 } from "./waitingGroups";
 import { withoutExtent, type CadFaceProperties } from "./cadFaceProperties";
 import type { DensityResult } from "../store/topOptSlice";
+import type { SolverResult } from "../store/resultsSlice";
+import type { LoadCaseResult } from "../store/loadCaseSlice";
+import type { LoadCase } from "./loadCases";
 import { orderedDesignElements } from "./designElements";
 import { NotKofemFileError } from "./notKofemFile";
 import { AVERAGING_METHODS, type AveragingMethod } from "./resultAveraging";
@@ -17,7 +20,6 @@ import type { ResultPlot } from "../store/studySlice";
 import { isMaterialLaw, type MaterialLaw } from "./materialLaw";
 import type { PlaneMesh } from "../store/geometrySlice";
 import type { BeamBody } from "./beamBodies";
-import type { PlaneResult } from "./planeResult";
 import type { PlaneIdealisation } from "./solve/planeRust";
 import type { TopOptSettings } from "./solve/contracts";
 import { isPlaneDiscretization } from "./planeModel";
@@ -34,12 +36,7 @@ import {
   isLoadIncrementCount,
   MAX_LOAD_INCREMENTS,
 } from "./solve/largeDeformation";
-import {
-  cornerCount,
-  SHELL_SURFACES,
-  uniformStress,
-  type ElementStress,
-} from "./stressFields";
+import { cornerCount, SHELL_SURFACES, uniformStress } from "./stressFields";
 import {
   isContactLimit,
   type ContactResult,
@@ -102,7 +99,8 @@ import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
 //         <PointData>   NodeId (Int64), Displacement (Float64 ×3, per node)
 //         <CellData>    ElementId, PropertyId (Int64),
 //                       VonMises (Float64, per element)
-//       result arrays are present only when the analysis was solved
+//       result arrays are present only when the analysis was solved; those of
+//       a load case that is not the shown one end in _LoadCase<id>
 //
 // Everything ParaView has no native representation for — materials,
 // properties, named BC / load groups, the tessellated STEP surface, view /
@@ -167,14 +165,14 @@ export interface AnalysisState {
   shellRoutes: ShellRoute[];
   // The 2D mesh's body, plane and section edges (KOF-522); null for a 3D mesh.
   planeMesh: PlaneMesh | null;
-  result: {
-    displacements: Float64Array;
-    vonMises?: Float64Array;
-    stress?: ElementStress;
-    rotations?: Float64Array;
-    contact?: ContactResult | null;
-    plane?: PlaneResult | null;
-  } | null;
+  // The shown load case's result (KOF-685).
+  result: SolverResult | null;
+  // The load cases, empty for a model with one, and every case's result
+  // (store/loadCaseSlice).
+  loadCases: LoadCase[];
+  activeLoadCaseId: number | null;
+  nextLoadCaseId: number;
+  loadCaseResults: LoadCaseResult[];
   resultType: ResultType;
   // Topology-optimization setup (KOF-232). Absent in files written before TO
   // existed — such a file restores the default settings.
@@ -275,7 +273,7 @@ interface KofemFieldData {
   // result, whose values travel as the "OutOfPlane" field data. Written only
   // for a 2D model, so files without one are unchanged.
   planeMesh?: PlaneMesh;
-  planeResult?: { idealisation: PlaneIdealisation };
+  planeResult?: SavedResultParts["planeResult"];
   // Topology-optimization setup. Absent in files written before TO existed.
   topOpt?: TopOptSettingsState;
   // A finished optimization (KOF-632), its density (and level set) in the
@@ -286,6 +284,9 @@ interface KofemFieldData {
   // Written only with a plot, so files without results are unchanged.
   resultPlots?: ResultPlot[];
   shownPlotId?: number;
+  // Written only for a model with several load cases (KOF-685), whose loads
+  // then name the cases they act in, so files of one case are unchanged.
+  loadCases?: SavedLoadCases;
   // Absent in files written before the order was saved; they were solved with
   // whatever order the session had, and reopen linear (the app's default).
   elementOrder?: number;
@@ -596,28 +597,131 @@ function restoredContactResult(
   };
 }
 
-export function serializeAnalysis(state: AnalysisState): string {
-  const { nodes, elements, result } = state;
+type SavedResult = NonNullable<AnalysisState["result"]>;
 
-  if (result && result.displacements.length !== 3 * nodes.length)
+const cornersOf = (elements: Element[]): number =>
+  elements.reduce((n, el) => n + cornerCount(el), 0);
+
+// The arrays a load case's result is written in. The shown case's have their
+// plain names, which other tools and files of one case read; another case's
+// end in its id.
+const caseSuffix = (id: number): string => `_LoadCase${id}`;
+
+interface ResultArrays {
+  pointData: string[];
+  cellData: string[];
+  stress: string[];
+  plane: string[];
+}
+
+function resultArrays(
+  result: SavedResult,
+  nodes: Node[],
+  elements: Element[],
+  suffix: string,
+): ResultArrays {
+  if (result.displacements.length !== 3 * nodes.length)
     throw new Error(
       `Cannot save analysis: displacement field has ${result.displacements.length} values but the mesh has ${nodes.length} nodes (expected ${3 * nodes.length})`,
     );
-  if (result?.vonMises && result.vonMises.length !== elements.length)
+  if (result.vonMises && result.vonMises.length !== elements.length)
     throw new Error(
       `Cannot save analysis: von Mises field has ${result.vonMises.length} values but the mesh has ${elements.length} elements (von Mises is stored per element)`,
     );
-  const corners = elements.reduce((n, el) => n + cornerCount(el), 0);
-  if (result?.plane && result.plane.outOfPlane.length !== corners)
+  const corners = cornersOf(elements);
+  if (result.plane && result.plane.outOfPlane.length !== corners)
     throw new Error(
       `Cannot save analysis: the out-of-plane result has ${result.plane.outOfPlane.length} values but the mesh's elements have ${corners} corners (expected one per corner)`,
     );
-  if (result?.stress)
+  if (result.stress)
     for (const surface of SHELL_SURFACES)
       if (result.stress[surface].length !== 6 * corners)
         throw new Error(
           `Cannot save analysis: the ${surface} stress tensors have ${result.stress[surface].length} values but the mesh's elements have ${corners} corners (expected six per corner)`,
         );
+
+  const tuples = (name: string, values: Float64Array, size: number): string =>
+    dataArray(
+      "Float64",
+      `${name}${suffix}`,
+      joinTuples(values, size),
+      size === 1 ? undefined : size,
+    );
+  // One tensor per element corner (σxx σyy σzz τxy τyz τzx): field data, as a
+  // value per corner is no cell array. A model with shells keeps each surface;
+  // one without holds the same tensors on all three.
+  const stress: string[] = [];
+  if (result.stress) {
+    const { top, middle, bottom } = result.stress;
+    if (top === middle && middle === bottom)
+      stress.push(tuples("Stress", top, 6));
+    else
+      stress.push(
+        tuples("StressTop", top, 6),
+        tuples("StressMiddle", middle, 6),
+        tuples("StressBottom", bottom, 6),
+      );
+  }
+  return {
+    pointData: [
+      tuples("Displacement", result.displacements, 3),
+      ...(result.rotations ? [tuples("Rotation", result.rotations, 3)] : []),
+    ],
+    cellData: result.vonMises ? [tuples("VonMises", result.vonMises, 1)] : [],
+    stress,
+    // σzz or εzz per triangle corner of a 2D result.
+    plane: result.plane
+      ? [tuples("OutOfPlane", result.plane.outOfPlane, 1)]
+      : [],
+  };
+}
+
+// What of a result travels in the JSON beside its arrays.
+interface SavedResultParts {
+  planeResult?: { idealisation: PlaneIdealisation };
+  contactResult?: SavedContactResult;
+}
+
+// The load cases of a model with several (KOF-685): the shown one's result is
+// the file's result, the other solved cases' follow in arrays of their own.
+interface SavedLoadCases {
+  cases: LoadCase[];
+  shown: number;
+  next: number;
+  otherResults: ({ id: number } & SavedResultParts)[];
+}
+
+const otherCaseResults = (state: AnalysisState): LoadCaseResult[] =>
+  state.loadCaseResults.filter((r) => r.loadCaseId !== state.activeLoadCaseId);
+
+function savedLoadCases(
+  state: AnalysisState,
+): Pick<KofemFieldData, "loadCases"> {
+  if (state.activeLoadCaseId === null) return {};
+  return {
+    loadCases: {
+      cases: state.loadCases,
+      shown: state.activeLoadCaseId,
+      next: state.nextLoadCaseId,
+      otherResults: otherCaseResults(state).map(({ loadCaseId, result }) => ({
+        id: loadCaseId,
+        ...(result.plane
+          ? { planeResult: { idealisation: result.plane.idealisation } }
+          : {}),
+        ...(result.contact
+          ? { contactResult: savedContactResult(result.contact) }
+          : {}),
+      })),
+    },
+  };
+}
+
+export function serializeAnalysis(state: AnalysisState): string {
+  const { nodes, elements, result } = state;
+  const shown = result ? resultArrays(result, nodes, elements, "") : null;
+  const others = otherCaseResults(state).map((solved) =>
+    resultArrays(solved.result, nodes, elements, caseSuffix(solved.loadCaseId)),
+  );
 
   const idToIndex = new Map(nodes.map((n, i) => [n.id, i]));
   const connectivity: string[] = [];
@@ -717,26 +821,14 @@ export function serializeAnalysis(state: AnalysisState): string {
       ? { topOptRun: savedTopOptRun(state.densityResult) }
       : {}),
     ...savedPlots(state),
+    ...savedLoadCases(state),
   };
 
   const pointData: string[] = [
     dataArray("Int64", "NodeId", nodes.map((n) => n.id).join(" ")),
+    ...(shown ? shown.pointData : []),
+    ...others.flatMap((other) => other.pointData),
   ];
-  if (result) {
-    pointData.push(
-      dataArray(
-        "Float64",
-        "Displacement",
-        joinTuples(result.displacements, 3),
-        3,
-      ),
-    );
-    if (result.rotations)
-      pointData.push(
-        dataArray("Float64", "Rotation", joinTuples(result.rotations, 3), 3),
-      );
-  }
-
   const cellData = [
     dataArray("Int64", "ElementId", elements.map((el) => el.id).join(" ")),
     dataArray(
@@ -744,27 +836,10 @@ export function serializeAnalysis(state: AnalysisState): string {
       "PropertyId",
       elements.map((el) => el.propertyId).join(" "),
     ),
+    ...(shown ? shown.cellData : []),
+    ...others.flatMap((other) => other.cellData),
   ];
-  if (result?.vonMises)
-    cellData.push(
-      dataArray("Float64", "VonMises", joinTuples(result.vonMises, 1)),
-    );
-  // One tensor per element corner (σxx σyy σzz τxy τyz τzx): field data, as a
-  // value per corner is no cell array. A model with shells keeps each surface;
-  // one without holds the same tensors on all three.
-  const fieldData: string[] = [];
-  if (result?.stress) {
-    const { top, middle, bottom } = result.stress;
-    if (top === middle && middle === bottom)
-      fieldData.push(dataArray("Float64", "Stress", joinTuples(top, 6), 6));
-    else
-      for (const [name, values] of [
-        ["StressTop", top],
-        ["StressMiddle", middle],
-        ["StressBottom", bottom],
-      ] as const)
-        fieldData.push(dataArray("Float64", name, joinTuples(values, 6), 6));
-  }
+  const fieldData: string[] = shown ? [...shown.stress] : [];
   // A finished optimization: one density per design element, in the order
   // the optimizer takes them, and its level set per node.
   if (state.densityResult) {
@@ -784,15 +859,10 @@ export function serializeAnalysis(state: AnalysisState): string {
         ),
       );
   }
-  // σzz or εzz per triangle corner of a 2D result.
-  if (result?.plane)
-    fieldData.push(
-      dataArray(
-        "Float64",
-        "OutOfPlane",
-        joinTuples(result.plane.outOfPlane, 1),
-      ),
-    );
+  fieldData.push(
+    ...(shown ? shown.plane : []),
+    ...others.flatMap((other) => [...other.stress, ...other.plane]),
+  );
 
   const points = nodes.map((n) => `${n.x} ${n.y} ${n.z}`).join("\n");
   const encodedMeta = encodeVtkBinary(JSON.stringify(meta));
@@ -1380,6 +1450,51 @@ function checkSupportValues(groups: Record<string, unknown>[]): void {
   }
 }
 
+// The load cases (KOF-685): two or more, each with an id of its own, a name
+// and a weight, the shown one among them, and the solved ones beside it. Each
+// load names the cases it acts in, and none does in a file without cases.
+function checkLoadCases(value: unknown, loads: unknown[]): void {
+  const named = (load: unknown) =>
+    isRecord(load) ? load.loadCaseIds : undefined;
+  const refuse = () => new Error(tr(fileRefusalMessages).loadCases);
+  if (value === undefined) {
+    if (loads.some((load) => named(load) !== undefined)) throw refuse();
+    return;
+  }
+  if (!isRecord(value) || !Array.isArray(value.cases)) throw refuse();
+  const { cases, shown, next, otherResults } = value;
+  const isCase = (c: unknown) =>
+    isRecord(c) &&
+    isPositiveId(c.id) &&
+    typeof c.name === "string" &&
+    c.name.trim() !== "" &&
+    isPositive(c.weight);
+  if (cases.length < 2 || !cases.every(isCase)) throw refuse();
+  const ids = (cases as LoadCase[]).map((c) => c.id);
+  const known = (id: unknown) => ids.includes(id as number);
+  const distinct = (list: unknown[]) => new Set(list).size === list.length;
+  const isOther = (other: unknown) =>
+    isRecord(other) && known(other.id) && other.id !== shown;
+  if (
+    !distinct(ids) ||
+    !known(shown) ||
+    !isPositiveId(next) ||
+    (next as number) <= Math.max(...ids) ||
+    !Array.isArray(otherResults) ||
+    !otherResults.every(isOther) ||
+    !distinct(otherResults.map((other: { id: number }) => other.id))
+  )
+    throw refuse();
+  for (const { planeResult } of otherResults as SavedResultParts[])
+    if (planeResult !== undefined) checkPlaneResult(planeResult);
+  const inCases = (list: unknown) =>
+    Array.isArray(list) &&
+    list.length > 0 &&
+    list.every(known) &&
+    distinct(list);
+  if (!loads.every((load) => inCases(named(load)))) throw refuse();
+}
+
 function parseMetadata(xml: string): KofemFieldData {
   const match = xml.match(
     /<DataArray[^>]*Name="KoFEM"[^>]*>([\s\S]*?)<\/DataArray>/,
@@ -1442,6 +1557,7 @@ function parseMetadata(xml: string): KofemFieldData {
         throw new Error(blankName(String(group.id)));
     }
 
+  checkLoadCases(meta.loadCases, meta.loadGroups as unknown[]);
   checkSupportValues(meta.bcGroups as Record<string, unknown>[]);
   checkYieldStrengths(meta.materials as Record<string, unknown>[]);
   checkMaterialLaws(meta.materials as Record<string, unknown>[]);
@@ -1654,62 +1770,8 @@ export function parseAnalysisFile(text: string): AnalysisState {
     start = end;
   }
 
-  let result: AnalysisState["result"] = null;
-  if (/<DataArray[^>]*Name="Displacement"/.test(text)) {
-    const disp = parseNumbers(
-      dataArrayContent(text, "Displacement"),
-      "Displacement",
-    );
-    expectLength(disp.length, 3 * nPoints, "Displacement");
-    result = { displacements: new Float64Array(disp) };
-    if (/<DataArray[^>]*Name="Rotation"/.test(text)) {
-      const turns = parseNumbers(
-        dataArrayContent(text, "Rotation"),
-        "Rotation",
-      );
-      expectLength(turns.length, 3 * nPoints, "Rotation");
-      result.rotations = new Float64Array(turns);
-    }
-    if (/<DataArray[^>]*Name="VonMises"/.test(text)) {
-      const vm = parseNumbers(dataArrayContent(text, "VonMises"), "VonMises");
-      expectLength(vm.length, nCells, "VonMises");
-      result.vonMises = new Float64Array(vm);
-    }
-    const corners = elements.reduce((n, el) => n + cornerCount(el), 0);
-    const tensors = (name: string): Float64Array => {
-      const values = parseNumbers(dataArrayContent(text, name), name);
-      expectLength(values.length, 6 * corners, name);
-      return new Float64Array(values);
-    };
-    const has = (name: string) =>
-      new RegExp(`<DataArray[^>]*Name="${name}"`).test(text);
-    if (has("Stress")) result.stress = uniformStress(tensors("Stress"));
-    else if (has("StressTop") || has("StressMiddle") || has("StressBottom"))
-      result.stress = {
-        top: tensors("StressTop"),
-        middle: tensors("StressMiddle"),
-        bottom: tensors("StressBottom"),
-      };
-    if (meta.planeResult !== undefined) {
-      const values = parseNumbers(
-        dataArrayContent(text, "OutOfPlane"),
-        "OutOfPlane",
-      );
-      expectLength(values.length, corners, "OutOfPlane");
-      result.plane = {
-        idealisation: meta.planeResult.idealisation,
-        // The result was solved at the model's order: changing the order
-        // clears the result, so a file never holds one of another order.
-        order: meta.elementOrder === 2 ? 2 : 1,
-        outOfPlane: new Float64Array(values),
-      };
-    }
-    if (meta.contactResult !== undefined)
-      result.contact = restoredContactResult(
-        meta.contactResult,
-        new Set(nodes.map((node) => node.id)),
-      );
-  }
+  const result = restoredResult(text, meta, "", nodes, elements, meta);
+  const cases = restoredLoadCases(text, meta, result, nodes, elements);
 
   // A file written before ties existed carries none. The counter is then not
   // guessed but derived from the ties actually present, so an id can never be
@@ -1771,6 +1833,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
     // A file written before 2D models (KOF-522) has a 3D mesh.
     planeMesh: meta.planeMesh ?? null,
     result,
+    ...cases,
     resultType: meta.resultType,
     topOpt: meta.topOpt,
     // eslint-disable-next-line kofem/no-silent-fallback -- files written before the order was saved carry none; linear is the app's documented default order
@@ -1796,8 +1859,107 @@ export function parseAnalysisFile(text: string): AnalysisState {
   return {
     ...analysis,
     resultPlots: restoredPlots(meta, result, analysis.densityResult),
-    // eslint-disable-next-line kofem/no-silent-fallback -- a file saves which plot was shown only when it saved plots; without one the app opens on the plot of its active result, as for a file written before plots were saved
     shownPlotId: meta.shownPlotId ?? null,
+  };
+}
+
+// The result in the arrays that end in `suffix`, or null when there is none.
+function restoredResult(
+  text: string,
+  parts: SavedResultParts,
+  suffix: string,
+  nodes: Node[],
+  elements: Element[],
+  { elementOrder }: Pick<KofemFieldData, "elementOrder">,
+): SolverResult | null {
+  const has = (name: string) =>
+    new RegExp(`<DataArray[^>]*Name="${name}${suffix}"`).test(text);
+  const read = (name: string, count: number): Float64Array => {
+    const values = parseNumbers(
+      dataArrayContent(text, `${name}${suffix}`),
+      name,
+    );
+    expectLength(values.length, count, name);
+    return new Float64Array(values);
+  };
+  if (!has("Displacement")) return null;
+  const result: SolverResult = {
+    displacements: read("Displacement", 3 * nodes.length),
+  };
+  if (has("Rotation")) result.rotations = read("Rotation", 3 * nodes.length);
+  if (has("VonMises")) result.vonMises = read("VonMises", elements.length);
+  const corners = cornersOf(elements);
+  if (has("Stress")) result.stress = uniformStress(read("Stress", 6 * corners));
+  else if (has("StressTop") || has("StressMiddle") || has("StressBottom"))
+    result.stress = {
+      top: read("StressTop", 6 * corners),
+      middle: read("StressMiddle", 6 * corners),
+      bottom: read("StressBottom", 6 * corners),
+    };
+  if (parts.planeResult !== undefined)
+    result.plane = {
+      idealisation: parts.planeResult.idealisation,
+      // The result was solved at the model's order: changing the order
+      // clears the result, so a file never holds one of another order.
+      order: elementOrder === 2 ? 2 : 1,
+      outOfPlane: read("OutOfPlane", corners),
+    };
+  if (parts.contactResult !== undefined)
+    result.contact = restoredContactResult(
+      parts.contactResult,
+      new Set(nodes.map((node) => node.id)),
+    );
+  return result;
+}
+
+// The load cases (KOF-685) and their results; a file without them is of a
+// model with one case.
+function restoredLoadCases(
+  text: string,
+  meta: KofemFieldData,
+  shownResult: SolverResult | null,
+  nodes: Node[],
+  elements: Element[],
+): Pick<
+  AnalysisState,
+  "loadCases" | "activeLoadCaseId" | "nextLoadCaseId" | "loadCaseResults"
+> {
+  const saved = meta.loadCases;
+  if (saved === undefined)
+    return {
+      loadCases: [],
+      activeLoadCaseId: null,
+      nextLoadCaseId: 1,
+      loadCaseResults: [],
+    };
+  const loadCaseResults = saved.cases.flatMap(({ id }): LoadCaseResult[] => {
+    if (id === saved.shown)
+      return shownResult === null
+        ? []
+        : [{ loadCaseId: id, result: shownResult }];
+    const parts = saved.otherResults.find((other) => other.id === id);
+    if (parts === undefined) return [];
+    const result = restoredResult(
+      text,
+      parts,
+      caseSuffix(id),
+      nodes,
+      elements,
+      meta,
+    );
+    if (result === null)
+      throw new Error(
+        tr(fileRefusalMessages).missingDataArray(
+          `Displacement${caseSuffix(id)}`,
+        ),
+      );
+    return [{ loadCaseId: id, result }];
+  });
+  return {
+    loadCases: saved.cases,
+    activeLoadCaseId: saved.shown,
+    nextLoadCaseId: saved.next,
+    loadCaseResults,
   };
 }
 

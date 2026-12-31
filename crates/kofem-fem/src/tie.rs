@@ -40,14 +40,12 @@ use std::collections::{HashMap, HashSet};
 use crate::amg::LevelInfo;
 use crate::cg::{solve_pcg_with, CgSettings};
 use crate::count::{count_as_f64, index_as_u32};
-use crate::coupled_static::{
-    prepare_mixed_static, CoupledReduction, MixedParts, MixedPreconditioner, PreparedMixed,
-};
+use crate::coupled_static::{prepare_mixed_static, MixedParts, MixedPreconditioner, PreparedMixed};
 use crate::coupling::{Coupling, CouplingKind, DOFS_PER_NODE};
 use crate::error::FemError;
 use crate::mesh::{local_edge, local_hex_edge, ElementOrder, TetMesh, FACES_OF_HEX};
 use crate::sparse::CsrMatrix;
-use crate::static_solve::{extend_to_boundary_nodes, PreconditionerChoice, PreparedStatic};
+use crate::static_solve::{check_forces, extend_to_boundary_nodes, PreconditionerChoice};
 
 /// Shape functions sum to one exactly; this only absorbs the round-off of
 /// computing them in the caller.
@@ -863,10 +861,32 @@ pub struct TieReport {
 
 /// A tied load case ready for CG (see [`prepare_tied_static`]).
 pub struct PreparedTied {
-    /// The reduced system, its preconditioner and right-hand side.
-    pub prepared: PreparedStatic,
-    pub reduction: CoupledReduction,
+    /// The system with the ties eliminated.
+    pub mixed: PreparedMixed,
     pub report: TieReport,
+    /// Forces a load has: 3 per node.
+    dof_count: usize,
+}
+
+impl PreparedTied {
+    /// The right-hand side of another load, `forces` (3 per node), on this
+    /// system (see [`PreparedMixed::further_load`]).
+    ///
+    /// # Errors
+    /// Forces that do not fit, or a load on a node nothing stiffens.
+    pub fn further_load(&self, forces: &[f64]) -> Result<Vec<f64>, FemError> {
+        check_forces(forces, self.dof_count)?;
+        self.mixed.further_load(&with_rotations(forces))
+    }
+}
+
+/// `forces` (3 per node) as the reduction numbers them, 6 per node.
+fn with_rotations(forces: &[f64]) -> Vec<f64> {
+    let mut wide = vec![0.0; DOFS_PER_NODE * (forces.len() / 3)];
+    for (dof, &force) in forces.iter().enumerate() {
+        wide[DOFS_PER_NODE * (dof / 3) + dof % 3] = force;
+    }
+    wide
 }
 
 #[derive(Debug, Clone)]
@@ -901,9 +921,14 @@ pub fn solve_tied_static(
     preconditioner: PreconditionerChoice,
 ) -> Result<TiedSolution, FemError> {
     let PreparedTied {
-        mut prepared,
-        reduction,
+        mixed:
+            PreparedMixed {
+                mut prepared,
+                reduction,
+                ..
+            },
         report,
+        ..
     } = prepare_tied_static(
         mesh,
         stiffness,
@@ -1015,12 +1040,7 @@ pub fn prepare_tied_static(
     preconditioner: PreconditionerChoice,
 ) -> Result<PreparedTied, FemError> {
     let dof_count = mesh.dof_count();
-    if forces.len() != dof_count {
-        return Err(FemError::ForceLength {
-            len: forces.len(),
-            count: dof_count,
-        });
-    }
+    check_forces(forces, dof_count)?;
     if fixed_dofs.len() != fixed_values.len() {
         return Err(FemError::ConstraintValueCount {
             dofs: fixed_dofs.len(),
@@ -1030,27 +1050,19 @@ pub fn prepare_tied_static(
     let (couplings, report) = tie_couplings(mesh, ties, fixed_dofs, fixed_values)?;
     let wide = |dof: u32| index_as_u32(DOFS_PER_NODE * (dof as usize / 3) + dof as usize % 3);
     let wide_dofs: Vec<u32> = fixed_dofs.iter().map(|&dof| wide(dof)).collect();
-    let mut wide_forces = vec![0.0; DOFS_PER_NODE * mesh.node_count()];
-    for (dof, &force) in forces.iter().enumerate() {
-        wide_forces[DOFS_PER_NODE * (dof / 3) + dof % 3] = force;
-    }
-    let PreparedMixed {
-        prepared,
-        reduction,
-        ..
-    } = prepare_mixed_static(
+    let mixed = prepare_mixed_static(
         mesh,
         stiffness,
         MixedParts::default(),
         &couplings,
         &wide_dofs,
         fixed_values,
-        &wide_forces,
+        &with_rotations(forces),
         MixedPreconditioner::Choice(preconditioner),
     )?;
     Ok(PreparedTied {
-        prepared,
-        reduction,
+        mixed,
         report,
+        dof_count,
     })
 }

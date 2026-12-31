@@ -60,7 +60,7 @@ use std::collections::BTreeMap;
 use crate::amg::{NodeBlock, Preconditioner, SmoothedAggregation, SymmetricGaussSeidel};
 use crate::beam::BeamMesh;
 use crate::cg::{solve_pcg_with, CgSettings};
-use crate::constraints::{apply_dirichlet, Dirichlet};
+use crate::constraints::{eliminate_dirichlet, Dirichlet, EliminatedEntries};
 use crate::count::index_as_u32;
 use crate::coupling::{Coupling, CouplingConstraints, CouplingKind, DOFS_PER_NODE};
 use crate::error::FemError;
@@ -68,7 +68,9 @@ use crate::incomplete_cholesky::IncompleteCholesky;
 use crate::mesh::{cross, dot, sub, TetMesh};
 use crate::shell::{ShellMesh, SHELL_NODE_DOFS};
 use crate::sparse::CsrMatrix;
-use crate::static_solve::{extend_to_boundary_nodes, PreconditionerChoice, PreparedStatic};
+use crate::static_solve::{
+    check_forces, extend_to_boundary_nodes, PreconditionerChoice, PreparedStatic,
+};
 use crate::strong_components::{dual_basis, orthonormal_span, solve_components, Combination};
 use crate::surface::BoundaryFaces;
 use crate::LevelInfo;
@@ -432,15 +434,6 @@ pub fn mixed_residual(
     Ok(residual)
 }
 
-/// A coupled load case ready for CG (see [`prepare_coupled_static`]).
-pub struct PreparedCoupled {
-    /// The reduced system, its preconditioner and right-hand side.
-    /// `unused_vertices` counts the nodes held at zero because nothing
-    /// stiffens them.
-    pub prepared: PreparedStatic,
-    pub reduction: CoupledReduction,
-}
-
 #[derive(Debug, Clone)]
 pub struct CoupledSolution {
     /// Six DOFs per node, translations then rotations; rotations are zero on
@@ -471,9 +464,10 @@ pub fn solve_coupled_static(
     settings: CgSettings,
     preconditioner: PreconditionerChoice,
 ) -> Result<CoupledSolution, FemError> {
-    let PreparedCoupled {
+    let PreparedMixed {
         mut prepared,
         reduction,
+        ..
     } = prepare_coupled_static(
         mesh,
         stiffness,
@@ -518,13 +512,9 @@ pub fn prepare_coupled_static(
     fixed_values: &[f64],
     forces: &[f64],
     preconditioner: PreconditionerChoice,
-) -> Result<PreparedCoupled, FemError> {
+) -> Result<PreparedMixed, FemError> {
     refuse_shell_couplings(couplings)?;
-    let PreparedMixed {
-        prepared,
-        reduction,
-        ..
-    } = prepare_reduced(
+    prepare_reduced(
         mesh,
         stiffness,
         MixedParts::default(),
@@ -534,11 +524,7 @@ pub fn prepare_coupled_static(
         fixed_values,
         forces,
         MixedPreconditioner::Choice(preconditioner),
-    )?;
-    Ok(PreparedCoupled {
-        prepared,
-        reduction,
-    })
+    )
 }
 
 /// The relaxed MPC and the shell footprint tie a shell to a solid: a model
@@ -607,7 +593,8 @@ pub enum AppliedPreconditioner {
     GaussSeidelAfterIncompleteCholesky,
 }
 
-/// A mixed load case ready for CG (see [`prepare_mixed_static`]).
+/// A coupled or mixed load case ready for CG (see [`prepare_coupled_static`]
+/// and [`prepare_mixed_static`]).
 pub struct PreparedMixed {
     /// The reduced system, its preconditioner and right-hand side.
     /// `unused_vertices` counts the nodes held at zero because nothing
@@ -615,6 +602,45 @@ pub struct PreparedMixed {
     pub prepared: PreparedStatic,
     pub reduction: CoupledReduction,
     pub preconditioner: AppliedPreconditioner,
+    eliminated: EliminatedEntries,
+    /// The reduced unknowns held at zero because nothing stiffens them: they
+    /// take no load.
+    unstiffened: Vec<usize>,
+}
+
+impl PreparedMixed {
+    /// The right-hand side of another load case, `forces` (6 per node), on
+    /// the prepared system, which one assembly and one preconditioner then
+    /// serve for all of them. It is the one a set-up of its own makes of
+    /// `forces`.
+    ///
+    /// # Errors
+    /// Forces that do not fit, a load the system has no unknown or no
+    /// stiffness for, or a system with gap offsets, whose forces on the free
+    /// unknowns need the unreduced stiffness.
+    pub fn further_load(&self, forces: &[f64]) -> Result<Vec<f64>, FemError> {
+        if !self.reduction.offset_rows.is_empty() {
+            return Err(FemError::CouplingInput {
+                reason: "a further load case needs a system without gap offsets".into(),
+            });
+        }
+        check_forces(forces, self.reduction.slot_of.len())?;
+        let load = reduced_load(&self.reduction, forces)?;
+        if let Some(&slot) = self.unstiffened.iter().find(|&&slot| load[slot] != 0.0) {
+            return Err(load_without_stiffness(&self.reduction, slot));
+        }
+        Ok(self
+            .eliminated
+            .right_hand_side(self.prepared.system.matrix(), &load))
+    }
+}
+
+fn load_without_stiffness(reduction: &CoupledReduction, slot: usize) -> FemError {
+    let dof = reduction.dof_of_slot[slot];
+    FemError::LoadWithoutStiffness {
+        node: dof / DOFS_PER_NODE,
+        component: dof % DOFS_PER_NODE,
+    }
 }
 
 /// Solve one mixed load case in one go (see [`prepare_mixed_static`]).
@@ -985,14 +1011,18 @@ fn prepare_reduced(
         reduced_load(&reduction, &offset_load(&reduction, &parts, forces))?
     };
     let mut prescribed = reduced_constraints(&reduction, &fixed_dofs, &fixed_values)?;
+    let supported: Vec<bool> = prescribed.iter().map(Option::is_some).collect();
     let held_nodes = hold_unstiffened(&reduction, &blocks, &matrix, &rhs, &mut prescribed)?;
+    let unstiffened = (0..prescribed.len())
+        .filter(|&slot| prescribed[slot].is_some() && !supported[slot])
+        .collect();
     let (dofs, values): (Vec<u32>, Vec<f64>) = prescribed
         .iter()
         .enumerate()
         .filter_map(|(slot, value)| value.map(|value| (index_as_u32(slot), value)))
         .unzip();
     let dirichlet = Dirichlet::new(reduction.reduced_count(), &dofs, &values)?;
-    apply_dirichlet(&mut matrix, &mut rhs, &dirichlet);
+    let eliminated = eliminate_dirichlet(&mut matrix, &mut rhs, &dirichlet);
 
     let constrained: Vec<bool> = prescribed.iter().map(Option::is_some).collect();
     let (system, levels, applied) =
@@ -1007,6 +1037,8 @@ fn prepare_reduced(
         },
         reduction,
         preconditioner: applied,
+        eliminated,
+        unstiffened,
     })
 }
 
@@ -1292,18 +1324,7 @@ fn check_load_case(
         });
     }
     let dof_count = DOFS_PER_NODE * nodes;
-    if forces.len() != dof_count {
-        return Err(FemError::ForceLength {
-            len: forces.len(),
-            count: dof_count,
-        });
-    }
-    if let Some(&value) = forces.iter().find(|value| !value.is_finite()) {
-        return Err(FemError::NonFinite {
-            what: "a force component",
-            value,
-        });
-    }
+    check_forces(forces, dof_count)?;
     if fixed_dofs.len() != fixed_values.len() {
         return Err(FemError::ConstraintValueCount {
             dofs: fixed_dofs.len(),
@@ -1849,11 +1870,7 @@ fn hold_unstiffened(
                 continue;
             }
             if rhs[slot] != 0.0 {
-                let dof = reduction.dof_of_slot[slot];
-                return Err(FemError::LoadWithoutStiffness {
-                    node: dof / DOFS_PER_NODE,
-                    component: dof % DOFS_PER_NODE,
-                });
+                return Err(load_without_stiffness(reduction, slot));
             }
             prescribed[slot] = Some(0.0);
             held += 1;

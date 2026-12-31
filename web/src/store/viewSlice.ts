@@ -8,6 +8,7 @@ import { EMBEDDED } from "../lib/embedded";
 import type { HighlightTreeItem } from "./treeHover";
 import type { AppMode, ModelState, SliceCreator } from "./modelStore";
 import { editView } from "./plotView";
+import { showLoadCase } from "./showLoadCase";
 import { showPlot, studyOf, type Study, type StudyKind } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
 import type { Projection } from "../lib/projection";
@@ -60,6 +61,8 @@ export type TreeItemKind =
   | "faceRefinement"
   | "bodyRefinement"
   | "bc"
+  // A model with several load cases (KOF-685) lists them.
+  | "loadCase"
   | "load"
   | "tie"
   | "contact"
@@ -150,7 +153,7 @@ function selectionMode(
   if (group === "boundary") return "constraints";
   if (group === "results") return "results";
   if (group === "studies") {
-    if (target.type !== "item") return "solve";
+    if (target.type !== "item" || target.kind !== "study") return "solve";
     const study = studies.find((st) => st.id === target.id);
     return study?.kind === "topopt" ? "optimize" : "solve";
   }
@@ -254,6 +257,8 @@ export function applyTreeSelection(
   // The reactions come from the static solve: show it, even when an
   // optimization's density was on view.
   if (s.reactionsShown) s.activeResult = "static";
+  if (target.type === "item" && target.kind === "loadCase")
+    showLoadCase(s, target.id);
   if (
     target.type !== "item" ||
     (target.kind !== "plot" && target.kind !== "section")

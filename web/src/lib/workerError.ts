@@ -70,6 +70,38 @@ export function splitStage(err: unknown): {
     : { stage: null, error: err };
 }
 
+/** Worker side: an error of load case `loadCase` alone, kept in `error`. */
+class LoadCaseFailure extends Error {
+  constructor(
+    readonly loadCase: number,
+    readonly error: unknown,
+  ) {
+    super(`load case ${loadCase} failed`);
+  }
+}
+
+/** Do work of one load case; its failure is tagged with the case's index. */
+export async function inLoadCase<T>(
+  loadCase: number,
+  work: () => T | Promise<T>,
+): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    throw new LoadCaseFailure(loadCase, err);
+  }
+}
+
+/** The load case an error is of (null for the model's own), and the error. */
+export function splitLoadCase(err: unknown): {
+  loadCase: number | null;
+  error: unknown;
+} {
+  return err instanceof LoadCaseFailure
+    ? { loadCase: err.loadCase, error: err.error }
+    : { loadCase: null, error: err };
+}
+
 // The class the Rust module sets on a FemError it raises
 // (crates/kofem-fem/src/failure_class.rs, KOF-490), and cgRun on its own
 // stalled solve. Validated where it is classified (lib/analytics.ts).
@@ -107,7 +139,8 @@ export class ClassifiedError extends Error {
 /**
  * Page side: a worker task's failure, with the step the worker reported, the
  * English of its message (the message is in the user's language;
- * src/i18n/english.ts) and the class the Rust module gave it.
+ * src/i18n/english.ts), the class the Rust module gave it and, where the task
+ * has several load cases and one alone failed, its index.
  */
 export class WorkerTaskError extends Error {
   constructor(
@@ -115,6 +148,7 @@ export class WorkerTaskError extends Error {
     readonly stage: FailureStage | null,
     readonly english: string,
     readonly rustClass: RustFailureClass | null,
+    readonly loadCase: number | null = null,
   ) {
     super(message);
   }
@@ -129,6 +163,10 @@ export class WorkerResetError extends Error {
     super(tr(runMessages).engineRestarted);
   }
 }
+
+/** A failure of one load case of several: its message names the case, and its
+ *  cause is the failure (lib/analytics classifies that). */
+export class LoadCaseError extends Error {}
 
 /** What a request in flight rejects with when the worker dies mid-task. */
 export class WorkerCrashError extends Error {}

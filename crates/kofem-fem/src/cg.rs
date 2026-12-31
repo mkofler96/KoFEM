@@ -210,6 +210,32 @@ impl PcgRun {
         self.tolerance
     }
 
+    /// # Errors
+    /// [`FemError::NotConverged`] when the tolerance has not been met.
+    pub fn check_converged(&self) -> Result<(), FemError> {
+        if self.converged {
+            return Ok(());
+        }
+        Err(FemError::NotConverged {
+            iterations: self.iterations,
+            relative_residual: self.relative_residual(),
+            target: self.tolerance,
+        })
+    }
+
+    /// The same iteration, from zero, for another right-hand side `rhs` of
+    /// `system`: to this run's tolerance and stopping rule.
+    ///
+    /// # Errors
+    /// None that starting this run did not raise.
+    pub fn start_again(
+        &self,
+        system: &mut dyn Preconditioner,
+        rhs: &[f64],
+    ) -> Result<Self, FemError> {
+        Self::start(system, rhs, self.tolerance, self.stopping)
+    }
+
     /// Whether the residual is still falling over the last `window` iterations,
     /// so that more iterations are worth offering. CG residuals oscillate, so
     /// the geometric means of the two halves of the window are compared, and
@@ -253,13 +279,7 @@ impl PcgRun {
     /// # Errors
     /// [`FemError::NotConverged`] when the tolerance has not been met.
     pub fn into_solution(self) -> Result<(Vec<f64>, CgOutcome), FemError> {
-        if !self.converged {
-            return Err(FemError::NotConverged {
-                iterations: self.iterations,
-                relative_residual: self.relative_residual(),
-                target: self.tolerance,
-            });
-        }
+        self.check_converged()?;
         let outcome = CgOutcome {
             iterations: self.iterations,
             relative_residual: self.relative_residual(),

@@ -74,18 +74,19 @@ A file has no field for a command or a script.
 
 ## A study
 
-| Field       | Meaning                                                                                                                                |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `geometry`  | The STEP file and its SHA-256. Another file is refused.                                                                                |
-| `materials` | `young`, `poisson` and `density`; `expansion` and `yieldStrength` may be left out.                                                     |
-| `bodies`    | Every body of the STEP file once. `at` is a point on a face that only this body has. `suppressed: true` leaves it out of the analysis. |
-| `apart`     | Optional. Pairs of bodies that touch without being joined.                                                                             |
-| `bolts`     | Optional. Bolts that are not in the STEP file: two ends and a radius. Each ties the holes it sits in.                                  |
-| `regions`   | Faces under a name, each given by a point on it.                                                                                       |
-| `supports`  | The displacement of a region. A direction left out is free.                                                                            |
-| `loads`     | A `force`, `moment` or `pressure` on a region. A positive pressure pushes on the face.                                                 |
-| `mesh`      | The largest and smallest element size, and the element order, 1 or 2.                                                                  |
-| `solver`    | `name: kofem`, `analysis: static` and a `method`: `amg`, `gauss-seidel`, `incomplete-cholesky` or `auto`.                              |
+| Field       | Meaning                                                                                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `geometry`  | The STEP file and its SHA-256. Another file is refused.                                                                                                                      |
+| `materials` | `young`, `poisson` and `density`; `expansion` and `yieldStrength` may be left out.                                                                                           |
+| `bodies`    | Every body of the STEP file once. `at` is a point on a face that only this body has. `suppressed: true` leaves it out of the analysis.                                       |
+| `apart`     | Optional. Pairs of bodies that touch without being joined.                                                                                                                   |
+| `bolts`     | Optional. Bolts that are not in the STEP file: two ends and a radius. Each ties the holes it sits in.                                                                        |
+| `regions`   | Faces under a name, each given by a point on it.                                                                                                                             |
+| `supports`  | The displacement of a region. A direction left out is free.                                                                                                                  |
+| `loadCases` | Optional. Two or more sets of loads that act one at a time, on the same supports. Each load then names its own in `loadCases`; every case is solved and summed up by itself. |
+| `loads`     | A `force`, `moment` or `pressure` on a region. A positive pressure pushes on the face.                                                                                       |
+| `mesh`      | The largest and smallest element size, and the element order, 1 or 2.                                                                                                        |
+| `solver`    | `name: kofem`, `analysis: static` and a `method`: `amg`, `gauss-seidel`, `incomplete-cholesky` or `auto`.                                                                    |
 
 ### Why a point names a face
 

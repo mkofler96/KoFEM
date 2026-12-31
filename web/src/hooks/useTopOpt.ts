@@ -47,13 +47,36 @@ import { largeDeformationSetting } from "../lib/solve/largeDeformation";
 import { tr, useT } from "../i18n/useLocale";
 import { optimizeMessages } from "../i18n/messages/optimize";
 import { planeMessages } from "../i18n/messages/plane";
-import { usePlaneSolveInput } from "./usePlaneSolveInput";
+import {
+  aboutCase,
+  casesRefusal,
+  shownCase,
+  type CaseModel,
+} from "../lib/solve/staticCases";
+import type { PlaneReading } from "../lib/solve/planePayload";
+import { useCaseModels } from "./useCaseModels";
 import { fullPartSettings, parseTopOptSettings } from "../lib/topOptSettings";
-import type { TopOptPayload } from "../workers/solverTypes";
+import type { TopOptLoadCase, TopOptPayload } from "../workers/solverTypes";
 import { solveMessages } from "../i18n/messages/solve";
 import { finishedOutcome } from "../lib/topOptConvergence";
 
 export type { FieldErrors } from "../lib/topOptSettings";
+
+const planeOf = ({ input }: PlaneReading) =>
+  input === null ? {} : { plane: input };
+
+// A load case as the optimizer carries it: its loads and its weight in the
+// mean compliance.
+function topOptCase({ loadCase, model, plane }: CaseModel): TopOptLoadCase {
+  if (loadCase === null)
+    throw new Error("a load case of several has no weight");
+  return {
+    weight: loadCase.weight,
+    loads: model.loads,
+    surfaceLoads: model.surfaceLoads,
+    ...planeOf(plane),
+  };
+}
 
 // Topology optimization: the run hook mirroring useSolver (KOF-232). Owns the
 // pre-flight readiness checks, the setting validation, the worker's
@@ -63,31 +86,33 @@ export type { FieldErrors } from "../lib/topOptSettings";
 // Cancelling stops the worker (cancelRun) and keeps the last streamed design,
 // marked "Cancelled at iteration N — not converged" (KOF-629).
 export function useTopOpt() {
-  const nodes = useModelStore((s) => s.nodes);
-  const elements = useModelStore((s) => s.elements);
-  const materials = useModelStore((s) => s.materials);
-  const properties = useModelStore((s) => s.properties);
-  const constraints = useModelStore((s) => s.constraints);
-  const loads = useModelStore((s) => s.loads);
-  const surfaceLoads = useModelStore((s) => s.surfaceLoads);
-  const temperature = useModelStore((s) => s.temperature);
-  const acceleration = useModelStore((s) => s.acceleration);
+  const { model, cases } = useCaseModels();
+  // Couplings join solid bodies and idealised shells in the coupled TO path
+  // (KOF-237), exactly as the static solve consumes them. No optimizer applies
+  // a tie yet, so a tied model is refused (KOF-353), nor solves contact
+  // (KOF-485).
+  const {
+    nodes,
+    elements,
+    materials,
+    properties,
+    constraints,
+    temperature,
+    acceleration,
+    tieGroups,
+    couplingGroups,
+    contactGroups,
+    generalContact,
+    planeMesh,
+    bcGroups,
+    loadGroups,
+  } = model;
   const topOpt = useModelStore((s) => s.topOpt);
   const text = useT(optimizeMessages);
   const solveText = useT(solveMessages);
-  // Couplings join solid bodies and idealised shells in the coupled TO path
-  // (KOF-237), exactly as the static solve consumes them. No optimizer applies
-  // a tie yet, so a tied model is refused (KOF-353).
-  const tieGroups = useModelStore((s) => s.tieGroups);
-  const couplingGroups = useModelStore((s) => s.couplingGroups);
-  // No optimizer solves contact either (KOF-485).
-  const contactGroups = useModelStore((s) => s.contactGroups);
-  const generalContact = useModelStore((s) => s.generalContact);
-  const largeDeformation = useModelStore((s) => s.largeDeformation);
-  const loadIncrements = useModelStore((s) => s.loadIncrements);
   const largeDeformationRun = largeDeformationSetting(
-    largeDeformation,
-    loadIncrements,
+    model.largeDeformation,
+    model.loadIncrements,
   );
   const isOptimizing = useModelStore(selectRunning("optimize"));
   const setDensityResult = useModelStore((s) => s.setDensityResult);
@@ -114,18 +139,25 @@ export function useTopOpt() {
   const matOk = materialsExist && unconfirmedMaterial === null;
   // A 2D model is optimized on its plane solve input (KOF-611), with the
   // supports and loads the 2D solve applies to the section's edges.
-  const planeMesh = useModelStore((s) => s.planeMesh);
-  const bcGroups = useModelStore((s) => s.bcGroups);
-  const loadGroups = useModelStore((s) => s.loadGroups);
-  const plane = usePlaneSolveInput();
+  const { plane } = shownCase(cases, model.activeLoadCaseId);
+  const planeRefusal = casesRefusal(
+    cases.map((each) => ({
+      loadCase: each.loadCase,
+      refusal: each.plane.refusal,
+    })),
+  );
   const is2D = planeMesh !== null;
   const bcOk = is2D ? bcGroups.length > 0 : constraints.length > 0;
   // Minimum-compliance TO needs external work to minimize, so an applied load
   // is required (a prescribed-displacement-only model is degenerate here) —
   // unlike the static solve, which a non-zero prescribed displacement drives.
-  const loadOk = is2D
-    ? loadGroups.length > 0
-    : loads.length > 0 || surfaceLoads.length > 0;
+  // Every load case is a compliance of its own (KOF-685), so each needs one.
+  const unloaded = cases.find(({ model: each }) =>
+    is2D
+      ? each.loadGroups.length === 0
+      : each.loads.length === 0 && each.surfaceLoads.length === 0,
+  );
+  const loadOk = unloaded === undefined;
 
   const shellElements = elements.filter((e) => e.type === "CTRIA3");
 
@@ -181,7 +213,7 @@ export function useTopOpt() {
   // What the model must be for the optimizer to take it, whatever the
   // settings: the full-part solve for a minimum-volume limit waits for it too.
   const modelOk =
-    plane.refusal === null &&
+    planeRefusal === null &&
     tieRefusal === null &&
     contactRefusal === null &&
     largeDeformationRefusal === null &&
@@ -209,8 +241,8 @@ export function useTopOpt() {
       materials,
       properties,
       constraints,
-      loads,
-      surfaceLoads,
+      loads: model.loads,
+      surfaceLoads: model.surfaceLoads,
       temperature,
       acceleration,
       tieGroups,
@@ -218,7 +250,8 @@ export function useTopOpt() {
       contacts: contactGroups,
       generalContact,
       largeDeformation: largeDeformationRun,
-      ...(plane.input === null ? {} : { plane: plane.input }),
+      ...planeOf(plane),
+      ...(cases.length > 1 ? { loadCases: cases.map(topOptCase) } : {}),
       settings: runSettings,
     };
   }
@@ -406,7 +439,7 @@ export function useTopOpt() {
       ok: loadOk,
       label: loadOk
         ? loadsSummary(loadCounts(loadGroups, couplingGroups))
-        : text.noLoads,
+        : aboutCase(unloaded.loadCase, text.noLoads),
     },
   ];
 
@@ -423,7 +456,7 @@ export function useTopOpt() {
     levelSetObjectiveBlock ? text.levelSetObjective : null,
     hasPrescribed ? text.prescribedDisplacements : null,
     stressOnShell ? text.stressOnShells : null,
-    plane.refusal,
+    planeRefusal,
     levelSetPlaneBlock ? tr(planeMessages).topOptLevelSetRefusal : null,
     stressOn2D ? tr(planeMessages).topOptStressRefusal : null,
   ];

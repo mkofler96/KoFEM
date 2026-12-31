@@ -17,6 +17,8 @@ export const ROW_ACTIONS: Record<
   faceRefinement: { eye: false, cross: true },
   bodyRefinement: { eye: false, cross: true },
   bc: { eye: true, cross: true },
+  // Showing another case is opening it: no eye.
+  loadCase: { eye: false, cross: true },
   load: { eye: true, cross: true },
   tie: { eye: true, cross: true },
   contact: { eye: true, cross: true },

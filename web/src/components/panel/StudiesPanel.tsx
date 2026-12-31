@@ -5,20 +5,25 @@ import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { TreeTarget } from "../../store/viewSlice";
 import { studyName, type DerivedStudyKind } from "../../store/studySlice";
+import { LoadCaseSection } from "./LoadCaseSection";
 import { SolvePanel } from "./SolvePanel";
 import { OptimizePanel } from "./OptimizePanel";
 import { RefinementStudyPanel } from "./RefinementStudy";
 import { useT } from "../../i18n/useLocale";
 import { planeBodies } from "../../lib/planeModel";
+import { loadCaseMessages } from "../../i18n/messages/loadCases";
 import { studiesMessages } from "../../i18n/messages/studies";
 import styles from "./Panel.module.css";
 
 // Studies → + Add: a static solve, or a topology optimization or a mesh
-// refinement study of a static case.
+// refinement study of a static case; or a load case the studies solve.
 function AddStudy() {
   const studies = useModelStore((s) => s.studies);
   const addStudy = useModelStore((s) => s.addStudy);
+  // A load case has nothing to fill in: it is there at once (KOF-685).
+  const addLoadCase = useModelStore((s) => s.addLoadCase);
   const text = useT(studiesMessages);
+  const caseText = useT(loadCaseMessages);
   const statics = studies.filter((st) => st.kind === "static");
   // The refinement study re-meshes in 3D; a 2D model is not offered it
   // (KOF-629), as useRefinementStudy refuses it.
@@ -66,6 +71,14 @@ function AddStudy() {
           </span>
         </button>
       )}
+      <button
+        className={styles.addChoice}
+        data-testid="add-loadCase"
+        onClick={addLoadCase}
+      >
+        <span className={styles.addChoiceLabel}>{caseText.loadCase}</span>
+        <span className={styles.addChoiceHint}>{caseText.loadCaseHint}</span>
+      </button>
       {derived !== null && statics.length > 0 && (
         <div className={styles.inlineForm}>
           <div className={styles.formRow}>
@@ -160,6 +173,14 @@ function StudyDetail({ id }: { id: number }) {
 }
 
 export function StudiesPanel({ target }: { target: TreeTarget }) {
+  if (target.type === "item" && target.kind === "loadCase")
+    return (
+      <div className={styles.panel}>
+        <div className={styles.tabContent}>
+          <LoadCaseSection id={target.id} />
+        </div>
+      </div>
+    );
   if (target.type === "item") return <StudyDetail id={target.id} />;
   return (
     <div className={styles.panel}>

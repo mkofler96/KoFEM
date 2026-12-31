@@ -16,6 +16,7 @@ import {
 } from "../stressFields.js";
 import type {
   Element,
+  ModelLoads,
   Node,
   Property,
   SurfaceLoad,
@@ -531,6 +532,8 @@ export interface AutoCoupledSolve {
   };
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
+  // The boundary conditions of the same model under a load case (KOF-685).
+  bcsUnder: (loads: ModelLoads) => EngineCoupledBcs;
   matJson: string;
   elementOrder: typeof SHELL_MODEL_ORDER;
   // The body (property id) of each pool tet and shell facet, and the pool
@@ -606,15 +609,7 @@ export function prepareAutoCoupledSolve(
   shellBodyIds: Set<number>,
   log: SolveLog,
 ): AutoCoupledSolve | null {
-  const {
-    nodes,
-    elements,
-    materials,
-    properties,
-    constraints,
-    loads,
-    surfaceLoads,
-  } = payload;
+  const { nodes, elements, materials, properties, constraints } = payload;
   const input = tetShellizeInput(payload, shellBodyIds);
   const { tetElements } = input;
   if (new Set(elements.map((e) => e.propertyId)).size < 2) return null; // need a multibody assembly
@@ -692,30 +687,33 @@ export function prepareAutoCoupledSolve(
   // Faces wound outward from their tets, so a pressure pushes into the body.
   // Shell nodes and reference points carry rotations, and take a nodal moment.
   // A pressure on a whole face of a curved wall loads the wall's facets.
-  const pressures = curvedWallPressures(
-    solidFacesOutward(surfaceLoads, elements, nodes, vid),
-    shells,
-    { triangles: input.surfaceTriangles, faceIds: input.surfaceFaceIds },
-    (nodeId) => vertexOf(mesh, vid(nodeId, "surface load face")),
-  );
-  refuseEdgeLoadsOnShell(pressures.remaining, (nodeId) =>
-    isShellPoolIndex(model, poolOf(nodeId)),
-  );
-  const nodalLoads = coupledLoads(
-    loads,
-    pressures.remaining,
-    poolOf,
-    (pi) => isShellPoolIndex(model, pi) || isRefPoint(pi),
-    nodes,
-    vid,
-    [],
-  );
-  addShellForces(nodalLoads, pressures.shellForces, (local) => {
-    const pool = model.shellPool[local];
-    if (pool === undefined)
-      throw new Error(`auto-shell: shell node ${local} has no pool node`);
-    return pool;
-  });
+  const bcsUnder = ({ loads, surfaceLoads }: ModelLoads) => {
+    const pressures = curvedWallPressures(
+      solidFacesOutward(surfaceLoads, elements, nodes, vid),
+      shells,
+      { triangles: input.surfaceTriangles, faceIds: input.surfaceFaceIds },
+      (nodeId) => vertexOf(mesh, vid(nodeId, "surface load face")),
+    );
+    refuseEdgeLoadsOnShell(pressures.remaining, (nodeId) =>
+      isShellPoolIndex(model, poolOf(nodeId)),
+    );
+    const nodalLoads = coupledLoads(
+      loads,
+      pressures.remaining,
+      poolOf,
+      (pi) => isShellPoolIndex(model, pi) || isRefPoint(pi),
+      nodes,
+      vid,
+      [],
+    );
+    addShellForces(nodalLoads, pressures.shellForces, (local) => {
+      const pool = model.shellPool[local];
+      if (pool === undefined)
+        throw new Error(`auto-shell: shell node ${local} has no pool node`);
+      return pool;
+    });
+    return engineCoupledBcs(dirichlet, nodalLoads);
+  };
 
   log(
     `[auto-shell] body ${shells.shellBody}: ${shells.walls.length} thin walls → ${model.shellPool.length} shell nodes, ${model.tets.length / 4} solid tets, ${coupling.ref.length} couplings`,
@@ -757,7 +755,8 @@ export function prepareAutoCoupledSolve(
       shell_attributes: Int32Array.from(shellAttributes),
     },
     coupling: engineCoupling(coupling),
-    bcs: engineCoupledBcs(dirichlet, nodalLoads),
+    bcs: bcsUnder(payload),
+    bcsUnder,
     matJson: JSON.stringify(mat),
     // routeSolve refuses any other order on a model with a Shell body.
     elementOrder: SHELL_MODEL_ORDER,
@@ -801,6 +800,8 @@ export interface PureShellSolve {
   mesh: ShellMesh & { thicknesses: Float64Array };
   matJson: string;
   bcsJson: string;
+  // The bcsJson of the same model under a load case (KOF-685).
+  bcsUnder: (loads: ModelLoads) => string;
   // The idealised body and the essential BCs of bcsJson, for the rigid-body
   // check (lib/solve/rigidBody.ts), which must see the shell that is solved.
   shellBody: number;
@@ -832,8 +833,7 @@ export function preparePureShellSolve(
   shellBodyIds: Set<number>,
   log: SolveLog,
 ): PureShellSolve {
-  const { nodes, elements, materials, properties, constraints, loads } =
-    payload;
+  const { nodes, elements, materials, properties, constraints } = payload;
   const input = tetShellizeInput(payload, shellBodyIds);
   const { tetElements } = input;
   // Only when there is NO solid domain to preserve: every body is idealised as a
@@ -903,27 +903,32 @@ export function preparePureShellSolve(
   // Faces wound outward from their tets, so a pressure pushes into the body.
   // Every node is a shell node, so every node takes a nodal moment.
   // A pressure on a whole face of a curved wall loads the wall's facets.
-  const pressures = curvedWallPressures(
-    solidFacesOutward(payload.surfaceLoads, elements, nodes, vid),
-    shells,
-    { triangles: input.surfaceTriangles, faceIds: input.surfaceFaceIds },
-    (nodeId) => vertexOf(mesh, vid(nodeId, "surface load face")),
-  );
-  refuseEdgeLoadsOnShell(pressures.remaining, () => true);
-  const nodalLoads = coupledLoads(
-    loads,
-    pressures.remaining,
-    shellNodes.ofNode,
-    () => true,
-    nodes,
-    vid,
-    [],
-  );
-  addShellForces(nodalLoads, pressures.shellForces, (local) => local);
-  const point_loads = coupledToShellPointLoads(
-    nodalLoads.load_dofs,
-    nodalLoads.load_vals,
-  );
+  const bcsUnder = ({ loads, surfaceLoads }: ModelLoads) => {
+    const pressures = curvedWallPressures(
+      solidFacesOutward(surfaceLoads, elements, nodes, vid),
+      shells,
+      { triangles: input.surfaceTriangles, faceIds: input.surfaceFaceIds },
+      (nodeId) => vertexOf(mesh, vid(nodeId, "surface load face")),
+    );
+    refuseEdgeLoadsOnShell(pressures.remaining, () => true);
+    const nodalLoads = coupledLoads(
+      loads,
+      pressures.remaining,
+      shellNodes.ofNode,
+      () => true,
+      nodes,
+      vid,
+      [],
+    );
+    addShellForces(nodalLoads, pressures.shellForces, (local) => local);
+    return JSON.stringify({
+      ...dirichlet,
+      point_loads: coupledToShellPointLoads(
+        nodalLoads.load_dofs,
+        nodalLoads.load_vals,
+      ),
+    });
+  };
 
   log(
     `[auto-shell] body ${shells.shellBody}: ${shells.walls.length} thin walls → ${shells.shellVerts.length / 3} shell nodes, ${shells.shellTris.length / 3} facets (pure shell, no solid to couple)`,
@@ -939,7 +944,8 @@ export function preparePureShellSolve(
       young_modulus: mat.young,
       poisson_ratio: mat.poisson,
     }),
-    bcsJson: JSON.stringify({ ...dirichlet, point_loads }),
+    bcsJson: bcsUnder(payload),
+    bcsUnder,
     shellBody: shells.shellBody,
     dirichlet,
     supports: supportOwners(

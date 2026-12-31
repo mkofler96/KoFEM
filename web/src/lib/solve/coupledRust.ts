@@ -28,7 +28,15 @@ import type { ElementStress } from "../stressFields.js";
 import type { SurfaceLoad } from "../../workers/solverTypes.js";
 import type { BeamArrays } from "./beams.js";
 import type { Couplings, MixedModel } from "../../wasm/fem/kofem_wasm.js";
-import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
+import type { ContinuationPrompt } from "./cgRun.js";
+import {
+  convergedLine,
+  loadsNote,
+  oneCase,
+  onlyResult,
+  solveOnSharedSystem,
+  type SolveCases,
+} from "./loadCaseRun.js";
 import type { EngineCoupledBcs, EngineCoupling } from "./coupled.js";
 import { defaultShellIterationLimit } from "./shellRust.js";
 import {
@@ -71,7 +79,10 @@ export type MixedOrder =
       poolSurfaceLoads: SurfaceLoad[];
     };
 
-export type CoupledEngineArgs = MixedOrder & {
+/** What loads a mixed model in one load case. */
+export type MixedLoads = MixedOrder & { bcs: EngineCoupledBcs };
+
+export type CoupledEngineArgs = MixedLoads & {
   mesh: {
     vertices: Float64Array;
     tets: Int32Array;
@@ -82,7 +93,6 @@ export type CoupledEngineArgs = MixedOrder & {
     beams?: BeamArrays;
   };
   coupling: EngineCoupling;
-  bcs: EngineCoupledBcs;
   matJson: string;
 };
 
@@ -184,22 +194,13 @@ function requireIndices(
   return Uint32Array.from(values);
 }
 
-// The supports and loads as the Rust solve takes them: one list of
-// prescribed DOFs (fixed ones at zero) and a dense force vector of `dofCount`
-// entries, from `loads` (at order 2 the point loads alone).
-function readBcs(
-  bcs: EngineCoupledBcs,
-  loads: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">,
-  dofCount: number,
-) {
+// The supports as the Rust solve takes them: one list of prescribed DOFs,
+// fixed ones at zero.
+function readSupports(bcs: EngineCoupledBcs, dofCount: number) {
   if (bcs.prescribed_dofs.length !== bcs.prescribed_vals.length)
     throw new Error(
       `coupled: ${bcs.prescribed_dofs.length} bcs.prescribed_dofs but ` +
         `${bcs.prescribed_vals.length} bcs.prescribed_vals — one value per prescribed DOF`,
-    );
-  if (loads.load_dofs.length !== loads.load_vals.length)
-    throw new Error(
-      `coupled: ${loads.load_dofs.length} load DOFs but ${loads.load_vals.length} load values`,
     );
   const fixedDofs = requireIndices(
     Int32Array.from([...bcs.fixed_dofs, ...bcs.prescribed_dofs]),
@@ -210,18 +211,7 @@ function readBcs(
     ...Array.from(bcs.fixed_dofs, () => 0),
     ...bcs.prescribed_vals,
   ]);
-  const forces = new Float64Array(dofCount);
-  loads.load_dofs.forEach((dof, index) => {
-    if (dof < 0 || dof >= dofCount)
-      throw new Error(
-        `coupled: load DOF ${dof} is out of range [0, ${dofCount})`,
-      );
-    forces[dof] += requireNumber(
-      loads.load_vals[index],
-      `coupled: load value ${index}`,
-    );
-  });
-  return { fixedDofs, fixedValues, forces };
+  return { fixedDofs, fixedValues };
 }
 
 // One surface load on solid faces, integrated by Rust over the faces of the
@@ -250,14 +240,43 @@ function addSolidSurfaceLoad(
   );
 }
 
-// A mixed model read from the arguments, not yet assembled, with its couplings,
-// supports and dense load vector (6 per vertex).
+// The dense load vector of a load case on `model`, 6 per node.
+export function mixedForces(
+  model: MixedModel,
+  loads: MixedLoads,
+): Float64Array {
+  const { load_dofs, load_vals } =
+    loads.elementOrder === 1 ? loads.bcs : loads.pointLoads;
+  if (load_dofs.length !== load_vals.length)
+    throw new Error(
+      `coupled: ${load_dofs.length} load DOFs but ${load_vals.length} load values`,
+    );
+  const { dofCount } = model;
+  const forces = new Float64Array(dofCount);
+  load_dofs.forEach((dof, index) => {
+    if (dof < 0 || dof >= dofCount)
+      throw new Error(
+        `coupled: load DOF ${dof} is out of range [0, ${dofCount})`,
+      );
+    forces[dof] += requireNumber(
+      load_vals[index],
+      `coupled: load value ${index}`,
+    );
+  });
+  if (loads.elementOrder === 2)
+    loads.poolSurfaceLoads.forEach((surfaceLoad, index) =>
+      addSolidSurfaceLoad(model, forces, surfaceLoad, index),
+    );
+  return forces;
+}
+
+// A mixed model read from the arguments, not yet assembled, with its couplings
+// and supports.
 export interface MixedModelInputs {
   model: MixedModel;
   couplings: Couplings;
   fixedDofs: Uint32Array;
   fixedValues: Float64Array;
-  forces: Float64Array;
   solid: { count: number };
   shell: { count: number };
 }
@@ -341,15 +360,7 @@ export function createMixedModel(
         beams.materialOf,
         beams.materials,
       );
-    const { fixedDofs, fixedValues, forces } = readBcs(
-      bcs,
-      args.elementOrder === 1 ? bcs : args.pointLoads,
-      model.dofCount,
-    );
-    if (args.elementOrder === 2)
-      args.poolSurfaceLoads.forEach((surfaceLoad, index) =>
-        addSolidSurfaceLoad(model, forces, surfaceLoad, index),
-      );
+    const { fixedDofs, fixedValues } = readSupports(bcs, model.dofCount);
     const couplings = new fem.Couplings(
       requireIndices(coupling.ref, "coupling.ref", nodeCount),
       requireIndices(
@@ -369,7 +380,6 @@ export function createMixedModel(
       couplings,
       fixedDofs,
       fixedValues,
-      forces,
       solid: { count: solid.count },
       shell: { count: shell.count },
     };
@@ -386,13 +396,40 @@ export async function solveCoupledInRust(
   iterationLimit: number | undefined,
   askToContinue: ContinuationPrompt,
   log: (line: string) => void,
+  supports?: SupportOwners,
+): Promise<CoupledSolveResult> {
+  return onlyResult(
+    await solveCoupledCasesInRust(
+      fem,
+      args,
+      oneCase(args),
+      preconditioner,
+      iterationLimit,
+      askToContinue,
+      log,
+      supports,
+    ),
+  );
+}
+
+// The solve under every load case; the supports are those of `args`.
+export async function solveCoupledCasesInRust(
+  fem: MixedFemModule,
+  args: CoupledEngineArgs,
+  cases: SolveCases<MixedLoads>,
+  preconditioner: MixedPreconditionerName,
+  iterationLimit: number | undefined,
+  askToContinue: ContinuationPrompt,
+  log: (line: string) => void,
   // Which support holds each pool DOF; callers that report no reactions (the
   // stored-reference tests, the example generators) leave it out.
   supports?: SupportOwners,
-): Promise<CoupledSolveResult> {
+): Promise<CoupledSolveResult[]> {
   const { mesh, coupling, bcs } = args;
-  const { model, couplings, fixedDofs, fixedValues, forces, solid } =
-    createMixedModel(fem, args);
+  const { model, couplings, fixedDofs, fixedValues, solid } = createMixedModel(
+    fem,
+    args,
+  );
   const nodeCount = model.vertexCount;
   const tetCount = mesh.tets.length / 4;
   const triangleCount = mesh.triangles.length / 3;
@@ -406,42 +443,42 @@ export async function solveCoupledInRust(
           ? ""
           : `${mesh.beams.elements.length / 2} beam elements, `) +
         `${coupling.ref.length} couplings, ${fixedDofs.length} constrained DOFs, ` +
-        `${bcs.load_dofs.length} loads; ${nonzeros} stiffness entries assembled`,
+        `${loadsNote(cases, bcs.load_dofs.length)}; ${nonzeros} stiffness entries assembled`,
     );
-    const run = model.startSolve(
-      couplings,
-      fixedDofs,
-      fixedValues,
-      forces,
-      RELATIVE_TOLERANCE,
-      preconditioner,
-    );
-    let finished = false;
-    try {
-      log(`[coupled] preconditioner: ${run.preconditioner}`);
-      await iterateToConvergence(
-        run,
-        {
-          // cgIterationLimit is optional in the solve message; absent means the
-          // default budget.
-          initialBudget:
-            iterationLimit === undefined
-              ? defaultShellIterationLimit(model.dofCount)
-              : iterationLimit,
-          logEvery: LOG_EVERY,
-          tag: "[coupled]",
-          started,
-        },
-        askToContinue,
-        log,
-      );
-      finished = true;
-      const solution = run.finish();
-      try {
+    return await solveOnSharedSystem({
+      cases,
+      forces: (loads) => mixedForces(model, loads),
+      start: (forces) => {
+        const run = model.startSolve(
+          couplings,
+          fixedDofs,
+          fixedValues,
+          forces,
+          RELATIVE_TOLERANCE,
+          preconditioner,
+        );
+        log(`[coupled] preconditioner: ${run.preconditioner}`);
+        return run;
+      },
+      cg: {
+        // cgIterationLimit is optional in the solve message; absent means the
+        // default budget.
+        initialBudget:
+          iterationLimit === undefined
+            ? defaultShellIterationLimit(model.dofCount)
+            : iterationLimit,
+        logEvery: LOG_EVERY,
+        tag: "[coupled]",
+        started,
+      },
+      askToContinue,
+      log,
+      converged: convergedLine("[coupled]"),
+      read: (solution, forces) => {
         const dofs = solution.displacements;
         // One triple per node: the pool vertices, then on a quadratic mesh
         // its edge nodes, which no caller names.
-        const result = {
+        return {
           displacements: Float64Array.from(model.translations(dofs)).slice(
             0,
             3 * nodeCount,
@@ -464,19 +501,8 @@ export async function solveCoupledInRust(
               ? null
               : readReactions(model, solution, forces, supports),
         };
-        const seconds = (performance.now() - started) / 1000;
-        log(
-          `[coupled] converged: ${solution.iterations} iterations, relative residual ` +
-            `${solution.relativeResidual.toExponential(3)}, ${seconds.toFixed(2)} s`,
-        );
-        return result;
-      } finally {
-        release(solution);
-      }
-    } finally {
-      // finish() consumes the run; free it only when it was not reached.
-      if (!finished) release(run);
-    }
+      },
+    });
   } finally {
     release(couplings);
     release(model);

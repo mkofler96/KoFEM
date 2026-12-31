@@ -70,6 +70,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   const materials = useModelStore((s) => s.materials);
   const bcGroups = useModelStore((s) => s.bcGroups);
   const loadGroups = useModelStore((s) => s.loadGroups);
+  const loadCases = useModelStore((s) => s.loadCases);
   const waitingGroups = useModelStore((s) => s.waitingGroups);
   const tieGroups = useModelStore((s) => s.tieGroups);
   const joined = useJoinedBodies();
@@ -288,11 +289,19 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
           };
         }),
       ],
-      studies: studies.map((st) => ({
-        kind: "study" as const,
-        id: st.id,
-        label: studyName(studyText, st),
-      })),
+      studies: [
+        ...studies.map((st) => ({
+          kind: "study" as const,
+          id: st.id,
+          label: studyName(studyText, st),
+        })),
+        // None in a model with one (KOF-685).
+        ...loadCases.map(({ id, name }) => ({
+          kind: "loadCase" as const,
+          id,
+          label: name,
+        })),
+      ],
       // A plot's section cut follows it, indented (a result output of it).
       // The reactions output follows the plots.
       results: [
@@ -328,6 +337,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     materials,
     bcGroups,
     loadGroups,
+    loadCases,
     waitingGroups,
     tieGroups,
     contactGroups,

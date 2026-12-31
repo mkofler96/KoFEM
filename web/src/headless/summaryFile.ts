@@ -4,13 +4,28 @@
 // The answers of summary.ts as summary.yaml has them: each with its unit, and
 // the bodies by the study's names.
 
-import type { summarize } from "./summary";
+import type { summarize, summarizeCases } from "./summary";
 import { quantity } from "./yamlText";
 
 type Summary = ReturnType<typeof summarize>;
 type Stresses = NonNullable<Summary["stress"]>["tension"];
 
+/** Each load case's answers by its name, where the study has several. */
 export function summaryFile(
+  results: NonNullable<ReturnType<typeof summarizeCases>>,
+  bodies: ReadonlyMap<string, number>,
+) {
+  if (!("loadCases" in results)) return answers(results, bodies);
+  return {
+    loadCases: results.loadCases.map((summary) =>
+      "solved" in summary
+        ? summary
+        : { loadCase: summary.loadCase, ...answers(summary, bodies) },
+    ),
+  };
+}
+
+function answers(
   { movement, reactions, stress }: Summary,
   bodies: ReadonlyMap<string, number>,
 ) {

@@ -7,42 +7,7 @@
 // arriving after the user left the Optimize panel.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-
-// Just enough of a Worker for sharedWorker: it records what the page posts and
-// lets the test answer as solver.worker would.
-class FakeWorker {
-  static all: FakeWorker[] = [];
-  posted: { id: number; type: string }[] = [];
-  onmessage: ((e: { data: unknown }) => void) | null = null;
-  onerror: ((e: unknown) => void) | null = null;
-  terminated = false;
-  constructor() {
-    FakeWorker.all.push(this);
-  }
-  postMessage(message: { id: number; type: string }) {
-    this.posted.push(message);
-  }
-  terminate() {
-    this.terminated = true;
-  }
-  reply(data: unknown) {
-    if (!this.onmessage) throw new Error("sharedWorker set no onmessage");
-    this.onmessage({ data });
-  }
-}
-
-function liveWorker(): FakeWorker {
-  const live = FakeWorker.all.filter((w) => !w.terminated);
-  if (live.length !== 1)
-    throw new Error(`expected one live worker, found ${live.length}`);
-  return live[0];
-}
-
-function request(type: string): { id: number } {
-  const sent = liveWorker().posted.findLast((m) => m.type === type);
-  if (!sent) throw new Error(`the ${type} request never reached the worker`);
-  return sent;
-}
+import { FakeWorker, liveWorker, request } from "../support/fake-worker.ts";
 
 describe("worker log routing", () => {
   const scope = globalThis as { Worker?: unknown };

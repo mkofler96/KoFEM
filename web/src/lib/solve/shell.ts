@@ -8,6 +8,7 @@
 import type {
   Element,
   Material,
+  ModelLoads,
   Property,
   VolumeModelData,
 } from "../../workers/solverTypes.js";
@@ -77,18 +78,21 @@ export interface ShellEngineInputs {
   bcsJson: string;
 }
 
-export function buildShellEngineInputs(
+// The inputs, and the boundary conditions of the same model under other loads
+// (a load case, KOF-685).
+export interface ShellEngineModel {
+  inputs: ShellEngineInputs;
+  bcsUnder: (loads: ModelLoads) => string;
+}
+
+export const buildShellEngineInputs = (
   payload: VolumeModelData,
-): ShellEngineInputs {
-  const {
-    nodes,
-    elements,
-    materials,
-    properties,
-    constraints,
-    loads,
-    surfaceLoads,
-  } = payload;
+): ShellEngineInputs => buildShellEngineModel(payload).inputs;
+
+export function buildShellEngineModel(
+  payload: VolumeModelData,
+): ShellEngineModel {
+  const { nodes, elements, materials, properties, constraints } = payload;
 
   const vid = buildVertexIndexer(nodes);
   const vertices = new Float64Array(3 * nodes.length);
@@ -121,27 +125,26 @@ export function buildShellEngineInputs(
     const vi = vid(nodeId, "surface load face");
     return [vertices[3 * vi], vertices[3 * vi + 1], vertices[3 * vi + 2]];
   };
-  const point_loads = shellPointLoads(
-    loads,
-    surfaceLoads,
-    posOf,
-    vid,
-    elements.map((element) => element.nodeIds),
-  );
-
-  return {
-    mesh: { vertices, triangles, thicknesses, attributes },
-    matJson: JSON.stringify(
-      shellMaterials.map((mat) => ({
-        young_modulus: mat.young,
-        poisson_ratio: mat.poisson,
-      })),
-    ),
-    bcsJson: JSON.stringify({
+  const facets = elements.map((element) => element.nodeIds);
+  const bcsUnder = ({ loads, surfaceLoads }: ModelLoads) =>
+    JSON.stringify({
       fixed_vertices,
       fixed_dofs,
       prescribed_dofs,
-      point_loads,
-    }),
+      point_loads: shellPointLoads(loads, surfaceLoads, posOf, vid, facets),
+    });
+
+  return {
+    inputs: {
+      mesh: { vertices, triangles, thicknesses, attributes },
+      matJson: JSON.stringify(
+        shellMaterials.map((mat) => ({
+          young_modulus: mat.young,
+          poisson_ratio: mat.poisson,
+        })),
+      ),
+      bcsJson: bcsUnder(payload),
+    },
+    bcsUnder,
   };
 }
