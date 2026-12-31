@@ -5,7 +5,7 @@
 // lifecycle of the reference-point node each one owns.
 
 import { nextReferenceNodeId } from "../lib/waitingGroups";
-import { rebuildShownLoads } from "./boundarySlice";
+import { rebuildShownLoads } from "./boundaryRebuild";
 import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { SliceCreator } from "./modelStore";
 import { invalidateResults } from "./invalidateResults";

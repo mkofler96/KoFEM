@@ -72,6 +72,10 @@ function storeLike(overrides = {}) {
       { id: 1, name: "Pump pressure", components: [98765, 0, 0] },
       { id: 2, name: "Weight", components: [0, 0, -1] },
     ],
+    loadCases: [
+      { id: 1, name: "ACME start-up", weight: 1 },
+      { id: 2, name: "ACME stop", weight: 1 },
+    ],
     tieGroups: [{ id: 1, name: "Flange weld 3" }],
     couplingGroups: [{ id: 1, name: "ACME_Secret_Project" }],
     result: { displacement: [4.2e-7, 0, 0], vonMises: [98765] },
@@ -207,12 +211,12 @@ describe("the last error", () => {
     );
   });
 
-  test("unquoted material, group and tie names are redacted", () => {
+  test("unquoted material, group, load case and tie names are redacted", () => {
     expect(
       shown(
-        "Shell body uses ACME alloy X; Bolt hole ACME, Pump pressure and Flange weld 3 failed",
+        "ACME stop: shell body uses ACME alloy X; Bolt hole ACME, Pump pressure and Flange weld 3 failed",
       ),
-    ).toBe("Shell body uses [name]; [name], [name] and [name] failed");
+    ).toBe("[name]: shell body uses [name]; [name], [name] and [name] failed");
   });
 
   test("a quoted name that is not in the store is redacted too", () => {

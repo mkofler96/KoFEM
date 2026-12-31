@@ -6,8 +6,10 @@
 // group (boundarySlice, couplingSlice, geometrySlice on re-mesh) and the
 // whole-model lifecycle actions rebuild through these.
 
+import { current, isDraft } from "immer";
 import type { MidSurfaceLinks } from "../lib/cadShell";
-import type { Element } from "./geometrySlice";
+import type { Element, Node } from "./geometrySlice";
+import { loadsInCase } from "../lib/loadCases";
 import type { PickGeometry } from "../lib/facePick";
 import { referencePointIds } from "../lib/coupling";
 import {
@@ -449,4 +451,31 @@ function momentSurfaceLoads(
         unmatchedSelections: faces.length === 0 ? 1 : 0,
       };
     });
+}
+
+// Both load arrays of the shown load case (KOF-685), rebuilt together after any
+// change to the load groups or the case: a group's faces are split between them
+// (rebuildLoads takes the nodal ones, rebuildSurfaceLoads the rest), so
+// rebuilding only one would apply part of a group twice or not at all.
+export function rebuildShownLoads(s: {
+  loadGroups: NamedLoadGroup[];
+  activeLoadCaseId: number | null;
+  nodes: Node[];
+  elements: Element[];
+  couplingGroups: CouplingGroup[];
+  midSurfaceLinks: MidSurfaceLinks | null;
+  loads: Load[];
+  surfaceLoads: SurfaceLoad[];
+}): void {
+  // Every face looks at every element. Read through immer's draft, that took
+  // seconds per load on a mesh of 200,000.
+  const elements = isDraft(s.elements) ? current(s.elements) : s.elements;
+  const loadGroups = loadsInCase(s.loadGroups, s.activeLoadCaseId);
+  s.loads = rebuildLoads(loadGroups, s.couplingGroups);
+  s.surfaceLoads = rebuildSurfaceLoads(
+    loadGroups,
+    elements,
+    s.couplingGroups,
+    s.midSurfaceLinks,
+  );
 }

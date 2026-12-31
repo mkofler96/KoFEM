@@ -8,7 +8,7 @@ import { EMBEDDED } from "../lib/embedded";
 import type { HighlightTreeItem } from "./treeHover";
 import type { AppMode, ModelState, SliceCreator } from "./modelStore";
 import { editView } from "./plotView";
-import { showLoadCase } from "./loadCaseSlice";
+import { showLoadCase } from "./showLoadCase";
 import { showPlot, studyOf, type Study, type StudyKind } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
 import type { Projection } from "../lib/projection";

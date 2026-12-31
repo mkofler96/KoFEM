@@ -45,17 +45,10 @@ import {
   MATERIAL_PALETTE,
   type MaterialSlice,
 } from "./materialSlice";
-import {
-  createBoundarySlice,
-  rebuildShownLoads,
-  type BoundarySlice,
-} from "./boundarySlice";
-import { rebuildConstraints } from "./boundaryRebuild";
-import {
-  createLoadCaseSlice,
-  resetLoadCases,
-  type LoadCaseSlice,
-} from "./loadCaseSlice";
+import { createBoundarySlice, type BoundarySlice } from "./boundarySlice";
+import { rebuildConstraints, rebuildShownLoads } from "./boundaryRebuild";
+import { createLoadCaseSlice, type LoadCaseSlice } from "./loadCaseSlice";
+import { resetLoadCases } from "../lib/loadCases";
 import { createTieSlice, type TieSlice } from "./tieSlice";
 import { createContactSlice, type ContactSlice } from "./contactSlice";
 import { createCouplingSlice, type CouplingSlice } from "./couplingSlice";

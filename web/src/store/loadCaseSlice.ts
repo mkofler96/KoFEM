@@ -7,16 +7,13 @@
 
 import { namesMessages } from "../i18n/messages/names";
 import { tr } from "../i18n/useLocale";
-import { casesOfLoad, type LoadCase } from "../lib/loadCases";
+import { casesOfLoad, requireCase, type LoadCase } from "../lib/loadCases";
 import { validGroupName } from "./boundaryGroups";
-import { rebuildShownLoads } from "./boundarySlice";
-import {
-  invalidateDesign,
-  invalidateResults,
-  invalidateStaticResult,
-} from "./invalidateResults";
+import { rebuildShownLoads } from "./boundaryRebuild";
+import { invalidateDesign, invalidateResults } from "./invalidateResults";
 import type { ModelState, SliceCreator } from "./modelStore";
 import { applyTreeSelection, itemSelection } from "./viewSlice";
+import { showLoadCase } from "./showLoadCase";
 import { showStaticResult, type SolverResult } from "./resultsSlice";
 
 export interface LoadCaseResult {
@@ -48,37 +45,6 @@ export interface LoadCaseSlice {
   setLoadInCase(loadGroupId: number, id: number, acts: boolean): void;
   // Throws unless there is one result for every case.
   setLoadCaseResults(results: LoadCaseResult[]): void;
-}
-
-function requireCase(s: Pick<ModelState, "loadCases">, id: number): LoadCase {
-  const found = s.loadCases.find((c) => c.id === id);
-  if (!found) throw new Error(`the model has no load case ${id}`);
-  return found;
-}
-
-/** Back to the one case of a new model. */
-export function resetLoadCases(
-  s: Pick<
-    ModelState,
-    "loadCases" | "activeLoadCaseId" | "nextLoadCaseId" | "loadCaseResults"
-  >,
-): void {
-  s.loadCases = [];
-  s.activeLoadCaseId = null;
-  s.nextLoadCaseId = 1;
-  s.loadCaseResults = [];
-}
-
-/** Show case `id`: its loads, and its result if the model is solved. */
-export function showLoadCase(s: ModelState, id: number): void {
-  requireCase(s, id);
-  if (s.activeLoadCaseId === id) return;
-  // A refinement level on show is the solve of one case, on its own mesh.
-  if (s.refinementLevelShown !== null) invalidateStaticResult(s);
-  s.activeLoadCaseId = id;
-  rebuildShownLoads(s);
-  const solved = s.loadCaseResults.find((r) => r.loadCaseId === id);
-  s.result = solved === undefined ? null : solved.result;
 }
 
 function newCase(s: ModelState): LoadCase {

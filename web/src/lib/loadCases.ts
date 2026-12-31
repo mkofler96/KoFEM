@@ -10,7 +10,6 @@
 
 import type { ModelState } from "../store/modelStore";
 import type { NamedLoadGroup } from "../store/boundaryGroups";
-import { rebuildLoads, rebuildSurfaceLoads } from "../store/boundaryRebuild";
 
 export interface LoadCase {
   id: number;
@@ -46,42 +45,25 @@ export function loadCaseDependents(
     .map((group) => group.name);
 }
 
-export type CaseSource = Pick<
-  ModelState,
-  | "loadCases"
-  | "activeLoadCaseId"
-  | "loadGroups"
-  | "loads"
-  | "surfaceLoads"
-  | "elements"
-  | "couplingGroups"
-  | "midSurfaceLinks"
->;
+/** Back to the one case of a new model. */
+export function resetLoadCases(
+  s: Pick<
+    ModelState,
+    "loadCases" | "activeLoadCaseId" | "nextLoadCaseId" | "loadCaseResults"
+  >,
+): void {
+  s.loadCases = [];
+  s.activeLoadCaseId = null;
+  s.nextLoadCaseId = 1;
+  s.loadCaseResults = [];
+}
 
-/** The model under each load case, in order: what each case's solve reads.
- *  A model with one case is itself. */
-export function loadCaseModels<M extends CaseSource>(
-  model: M,
-): { loadCase: LoadCase | null; model: M }[] {
-  if (model.loadCases.length === 0) return [{ loadCase: null, model }];
-  return model.loadCases.map((loadCase) => {
-    const loadGroups = loadsInCase(model.loadGroups, loadCase.id);
-    // The store holds the shown case's arrays already.
-    if (loadCase.id === model.activeLoadCaseId)
-      return { loadCase, model: { ...model, loadGroups } };
-    return {
-      loadCase,
-      model: {
-        ...model,
-        loadGroups,
-        loads: rebuildLoads(loadGroups, model.couplingGroups),
-        surfaceLoads: rebuildSurfaceLoads(
-          loadGroups,
-          model.elements,
-          model.couplingGroups,
-          model.midSurfaceLinks,
-        ),
-      },
-    };
-  });
+/** The load case `id`, which must exist. */
+export function requireCase(
+  s: Pick<ModelState, "loadCases">,
+  id: number,
+): LoadCase {
+  const found = s.loadCases.find((c) => c.id === id);
+  if (!found) throw new Error(`the model has no load case ${id}`);
+  return found;
 }

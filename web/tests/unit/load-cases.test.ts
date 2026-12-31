@@ -9,7 +9,8 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
-const { loadCaseModels, loadCaseDependents, loadsInCase } =
+const { loadCaseModels } = await import("../../src/lib/loadCaseModels");
+const { loadCaseDependents, loadsInCase } =
   await import("../../src/lib/loadCases");
 
 const model = () => useModelStore.getState();

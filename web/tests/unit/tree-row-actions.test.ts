@@ -24,6 +24,7 @@ describe("ROW_ACTIONS", () => {
     faceRefinement: { eye: false, cross: true },
     bodyRefinement: { eye: false, cross: true },
     bc: { eye: true, cross: true },
+    loadCase: { eye: false, cross: true },
     load: { eye: true, cross: true },
     tie: { eye: true, cross: true },
     contact: { eye: true, cross: true },
