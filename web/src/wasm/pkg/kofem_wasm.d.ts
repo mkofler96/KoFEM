@@ -19,8 +19,8 @@ export interface StepTessellation {
   bodyCount: number
   /** The faces that bound no solid, null when there are none
    *  (engine/cpp/open_surface.h): line segments (xyz of both ends) along their
-   *  open edges and the widest distance between them in mm, 0 when no edge is
-   *  open, null when an edge has no other to meet. `leftOut` is their display
+   *  open edges and how far apart the faces are there in mm, 0 when no edge is
+   *  open, null when a face is missing. `leftOut` is their display
    *  triangles (xyz of three corners each) when the file also holds solids:
    *  `triangles` then has only those. Empty when `bodyCount` is 0. */
   openSurface: {

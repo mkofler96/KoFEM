@@ -52,6 +52,25 @@ test("closing a gap can be undone", async ({ page }) => {
   await expect(generate(page)).toBeDisabled();
 });
 
+test("a failed repair says why and can be dismissed by name", async ({
+  page,
+}) => {
+  await importIges(page, fixturePath("plate_surfaces_gap.igs"));
+  await expect(page.getByTestId("close-gaps")).toBeVisible();
+  await page.evaluate(() =>
+    (
+      window as unknown as {
+        __kofemStore: { setState(state: { stepBytes: null }): void };
+      }
+    ).__kofemStore.setState({ stepBytes: null }),
+  );
+  await page.getByTestId("close-gaps").click();
+  const error = page.getByTestId("open-surface-error");
+  await expect(error).toBeVisible();
+  await error.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(error).toHaveCount(0);
+});
+
 test("a gap wider than the smallest element is not offered for closing", async ({
   page,
 }) => {
@@ -69,8 +88,12 @@ test("a missing face is marked and sent back to CAD", async ({ page }) => {
   await expect(page.getByTestId("open-surface-warning")).toContainText(
     "Close it in CAD",
   );
-  await expect(page.getByTestId("close-gaps")).toHaveCount(0);
   await expect.poll(() => openEdges(page)).toBeGreaterThan(0);
+  // Nor with elements larger than the hole.
+  await page.getByTestId("max-element-size").fill("60");
+  await page.getByTestId("min-element-size").fill("50");
+  await expect(page.getByTestId("min-element-size")).toHaveValue("50");
+  await expect(page.getByTestId("close-gaps")).toHaveCount(0);
   await expect(generate(page)).toBeDisabled();
 });
 

@@ -15,7 +15,7 @@ export function hasClosedBody(
 
 /** The gap (mm) that may be closed: one narrower than the minimum element size
  *  (mm, as field text), detail the mesh would not resolve anyway. Null for a
- *  wider one, where a face is missing or closing would change the part. */
+ *  wider one, and where a face is missing. */
 export function closableGap(
   { gap }: OpenSurface,
   minElementSize: string,

@@ -155,8 +155,8 @@ describe("a missing face", () => {
     );
   });
 
-  test("the gap is the distance across the hole", () => {
-    expect(opened.openSurface.gap).toBeGreaterThan(5);
+  test("it is no gap", () => {
+    expect(opened.openSurface.gap).toBeNull();
   });
 
   test("meshing says there is no closed solid, not that the mesh overlaps", () => {
@@ -226,6 +226,10 @@ describe.each([
     mesh = engine.generate_fem_mesh(OPTIONS);
   });
 
+  test("the missing face is no gap", () => {
+    expect(opened.openSurface.gap).toBeNull();
+  });
+
   test("only the closed ones are bodies", () => {
     expect(opened.bodyCount).toBe(bodies);
     expect(new Set(opened.triangleFaceIds).size).toBe(faces);
@@ -280,4 +284,26 @@ test("a geometry edit keeps the open body in the file", async () => {
     OPEN_BOX_AREA,
     1,
   );
+});
+
+// Every edge of a missing face is near the next one, which must not make the
+// hole a gap: closing it would pull the faces around it together (KOF-669).
+test.each([
+  ["a round hole of 1 mm edges", "open_round_hole.igs"],
+  ["a strip 0.3 mm wide", "open_narrow_strip.igs"],
+])("%s is no gap and stays open", async (_, name) => {
+  const engine = await loadEngine();
+  expect(load(engine, fixture(name), "iges").openSurface.gap).toBeNull();
+  expect(
+    errorOf(engine, () => engine.close_gaps(JSON.stringify({ maxGap: 100 }))),
+  ).toContain("couldn't be closed");
+});
+
+// The two faces meet at both ends of the seam and are 0.3 mm apart between.
+test("a slit in one seam is a gap and closes", async () => {
+  const engine = await loadEngine();
+  const opened = load(engine, fixture("open_slit.igs"), "iges");
+  expect(opened.openSurface.gap).toBeCloseTo(0.3, 3);
+  const { bytes } = engine.close_gaps(JSON.stringify({ maxGap: 0.4 }));
+  expect(load(engine, bytes, "step").bodyCount).toBe(1);
 });

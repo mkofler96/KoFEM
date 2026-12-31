@@ -365,9 +365,8 @@ export type GeometryFormat = "step" | "iges";
 export interface OpenSurface {
   // The open edges as line segments: xyz of both ends, in mm.
   edges: number[];
-  // The widest distance from an open edge to the nearest other one, in mm:
-  // across a missing face, the width of the hole. 0 when no edge is open, null
-  // when an edge has no other to meet.
+  // How far apart the faces are where they do not meet, in mm. 0 when no edge
+  // is open, null when the opening is a missing face.
   gap: number | null;
   // The faces' display triangles (xyz of three corners each) when the file
   // also holds closed bodies: the tessellation and the mesh are then of those

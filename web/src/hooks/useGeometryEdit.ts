@@ -26,9 +26,18 @@ type EditReply = Required<StepTessellation> & {
   cadFaces: CadFaceProperties[];
 };
 
+// The worker requests that edit the geometry.
+type GeometryEdit =
+  | "split_geometry"
+  | "boolean_geometry"
+  | "repair_hinges"
+  | "split_cone_tips"
+  | "repair_faces"
+  | "close_gaps";
+
 // The edits that repair a defect which kept the part from meshing. The one
 // close_gaps repairs depends on the part (openDefect).
-const REPAIRED_DEFECT: Partial<Record<string, DefectKind>> = {
+const REPAIRED_DEFECT: Partial<Record<GeometryEdit, DefectKind>> = {
   repair_hinges: "hinge",
   split_cone_tips: "cone",
   repair_faces: "unmeshed_face",
@@ -206,13 +215,7 @@ export function useGeometryEdit() {
   // edit knows it (a Boolean, a hinge repair), so their settings survive the
   // renumbering.
   async function run<Reply extends EditReply = EditReply>(
-    type:
-      | "split_geometry"
-      | "boolean_geometry"
-      | "repair_hinges"
-      | "split_cone_tips"
-      | "repair_faces"
-      | "close_gaps",
+    type: GeometryEdit,
     edit: Record<string, unknown>,
     bodySources?: (reply: Reply) => number[],
     piecesAs?: "regions" | "bodies",
