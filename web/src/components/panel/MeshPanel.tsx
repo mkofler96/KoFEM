@@ -25,6 +25,8 @@ import { solidName } from "../../lib/regions";
 import { ADD_REFINEMENT, itemSelection } from "../../store/viewSlice";
 import { ProgressCard } from "./ProgressCard";
 import { MeshOverlapCard } from "./MeshOverlapCard";
+import { OpenSurfaceCard } from "./OpenSurfaceCard";
+import { hasClosedBody } from "../../lib/openSurface";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import { useShownText } from "../../hooks/useShownText";
@@ -66,6 +68,7 @@ export function MeshPanel() {
   const setRemeshNotice = useModelStore((s) => s.setRemeshNotice);
   const { stepSurface, isMeshing, meshError, setMeshError, logs, ...mesh } =
     useMesh();
+  const openSurface = stepSurface?.openSurface;
   const statistics = useMeshStatistics();
   const text = useT(meshMessages);
 
@@ -85,10 +88,22 @@ export function MeshPanel() {
         />
       )}
 
+      {openSurface && (
+        <OpenSurfaceCard
+          openSurface={openSurface}
+          minElementSize={mesh.minElementSize}
+        />
+      )}
+
       {hasMesh && <MeshCounts />}
 
       {stepSurface ? (
-        <MeshSettings hasMesh={hasMesh} isMeshing={isMeshing} mesh={mesh} />
+        <MeshSettings
+          hasMesh={hasMesh}
+          isMeshing={isMeshing}
+          isClosed={hasClosedBody(openSurface)}
+          mesh={mesh}
+        />
       ) : hasMesh ? (
         // A mesh with no geometry behind it (no example ships one; a model
         // opened from elsewhere can) cannot be re-meshed. Say so instead of
@@ -180,10 +195,13 @@ type MeshControls = Omit<
 function MeshSettings({
   hasMesh,
   isMeshing,
+  isClosed,
   mesh,
 }: {
   hasMesh: boolean;
   isMeshing: boolean;
+  // A part that is no closed solid cannot be meshed; OpenSurfaceCard says why.
+  isClosed: boolean;
   mesh: MeshControls;
 }) {
   const meshSizes = useModelStore((s) => s.meshSizes);
@@ -301,7 +319,7 @@ function MeshSettings({
       <button
         className={styles.solveBtn}
         data-testid="mesh-generate"
-        disabled={gate.blocked}
+        disabled={gate.blocked || !isClosed}
         title={gate.reason}
         onClick={meshVolume}
       >

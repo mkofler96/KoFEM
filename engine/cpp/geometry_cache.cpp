@@ -17,6 +17,7 @@
 namespace {
 struct ShapeCache {
     TopoDS_Shape shape;
+    TopoDS_Shape left_out;
     std::vector<int32_t> face_entities;
     bool valid = false;
 };
@@ -37,8 +38,16 @@ const TopoDS_Shape& cached_shape() {
     return shape_cache().shape;
 }
 
-void set_cached_shape(const TopoDS_Shape& shape, std::vector<int32_t> face_entities) {
+const TopoDS_Shape& cached_left_out() {
+    if (!shape_cache().valid)
+        throw std::runtime_error("no CAD shape cached — call tessellate_step first");
+    return shape_cache().left_out;
+}
+
+void set_cached_shape(const TopoDS_Shape& shape, const TopoDS_Shape& left_out,
+                      std::vector<int32_t> face_entities) {
     shape_cache().shape = shape;
+    shape_cache().left_out = left_out;
     shape_cache().face_entities = std::move(face_entities);
     shape_cache().valid = true;
 }
@@ -53,6 +62,7 @@ void free_geometry_cache() {
     log_mem("free_geometry_cache: before");
     BRepTools::Clean(shape_cache().shape);  // detach BRepMesh triangulations from faces
     shape_cache().shape = TopoDS_Shape();
+    shape_cache().left_out = TopoDS_Shape();
     shape_cache().face_entities.clear();
     shape_cache().valid = false;
     printf("[kofem] geometry cache freed\n");

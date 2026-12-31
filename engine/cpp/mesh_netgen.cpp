@@ -7,6 +7,7 @@
 
 #include "mesh_netgen.h"
 
+#include "cad_io.h"
 #include "geometry_cache.h"
 #include "json_util.h"
 #include "mesh_overlap.h"
@@ -375,6 +376,14 @@ val mesh_solids(const TopoDS_Shape& shape, const TopoDS_Shape& part, const MeshO
     TopExp::MapShapes(shape, TopAbs_FACE, shape_faces);
     TopExp::MapShapes(shape, TopAbs_SOLID, shape_solids);
 
+    // Without a closed solid there is no volume to fill at any element size
+    // (surface-only IGES — issue #276). Netgen would mesh each loose face on its
+    // own and take the two sides of every unjoined edge for an overlap.
+    if (count_solids(part) == 0)
+        throw std::runtime_error(
+            "The geometry has surfaces but no closed solid to fill, so it can't be "
+            "meshed. Close it in CAD, export it as a solid and import it again.");
+
     // With region sizes, every solid gets one and the global maxh becomes the
     // largest of them. Without any size, every size is reset to Netgen's
     // default, so the mesh is the one the global settings alone make. Either
@@ -497,16 +506,10 @@ val mesh_solids(const TopoDS_Shape& shape, const TopoDS_Shape& part, const MeshO
         }
     }
 
-    // A surface mesh with no tetrahedra means the geometry enclosed no volume:
-    // the boundary surfaces did not sew into a watertight solid (typical of
-    // surface-only IGES — issue #276). Fail loudly rather than handing a
-    // tetrahedron-free mesh to the solver, which can't analyse it.
     if (ne == 0)
         throw std::runtime_error(
-            "Volume meshing produced 0 tetrahedra: the geometry has surfaces but "
-            "no closed solid to fill. This usually means the CAD file (often IGES) "
-            "stores only free surfaces that do not sew into a watertight body. "
-            "Export the model as a solid (closed shell) and reload.");
+            "Volume meshing produced 0 tetrahedra, although the part is a closed solid "
+            "and its surface mesh does not overlap itself.");
 
     const std::vector<double> out_verts = mesh_points(mesh.get());
 

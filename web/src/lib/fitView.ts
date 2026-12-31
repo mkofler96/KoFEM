@@ -38,7 +38,10 @@ export function fitViewOrientation(
 
 export interface FitViewInput {
   nodes: readonly { x: number; y: number; z: number }[];
-  stepSurface: { points: readonly Vec3[] } | null;
+  stepSurface: {
+    points: readonly Vec3[];
+    openSurface?: { leftOut: readonly number[] } | null;
+  } | null;
   // The shown result: null without one, or when the viewport does not draw it.
   deformed: {
     // Three components per node, in the order of `nodes`.

@@ -17,11 +17,13 @@
 #include <ShapeFix_Shape.hxx>
 #include <ShapeFix_Solid.hxx>
 #include <STEPControl_Reader.hxx>
+#include <STEPControl_Writer.hxx>
 #include <StepData_StepModel.hxx>
 #include <StepShape_Face.hxx>
 #include <StepVisual_TessellatedItem.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
+#include <TopTools_ListOfShape.hxx>
 #include <Transfer_TransientProcess.hxx>
 #include <TransferBRep.hxx>
 #include <XSControl_TransferReader.hxx>
@@ -39,6 +41,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <unistd.h>
 
@@ -59,20 +63,96 @@ static int count_subshapes(const TopoDS_Shape& shape, TopAbs_ShapeEnum type) {
     return n;
 }
 
-// A shell bounds a volume only if it is watertight: every non-degenerate edge
-// must be shared by at least two faces (no free boundary). Netgen fills the
-// region enclosed by such a shell; an open shell leaves the volume undefined.
+bool is_open_edge(const TopoDS_Shape& edge, const TopTools_ListOfShape& faces) {
+    return faces.Extent() < 2 && !BRep_Tool::Degenerated(TopoDS::Edge(edge));
+}
+
 static bool shell_is_closed(const TopoDS_Shell& shell) {
     TopTools_IndexedDataMapOfShapeListOfShape edge_faces;
     TopExp::MapShapesAndAncestors(shell, TopAbs_EDGE, TopAbs_FACE, edge_faces);
-    for (int i = 1; i <= edge_faces.Extent(); ++i) {
-        const TopoDS_Edge& edge = TopoDS::Edge(edge_faces.FindKey(i));
-        if (BRep_Tool::Degenerated(edge))
-            continue;
-        if (edge_faces.FindFromIndex(i).Extent() < 2)
-            return false;  // free edge → open shell
-    }
+    for (int i = 1; i <= edge_faces.Extent(); ++i)
+        if (is_open_edge(edge_faces.FindKey(i), edge_faces.FindFromIndex(i)))
+            return false;
     return true;
+}
+
+// Scales with model size: IGES surface patches typically have sub-millimetre
+// gaps at trim boundaries that a fixed absolute tolerance would either miss (too
+// tight) or over-merge (too loose).
+double import_sewing_tolerance(const TopoDS_Shape& shape) {
+    const double diag = shape_bbox_diagonal(shape);
+    return (diag > 0.0) ? diag * 1e-4 : 1e-3;
+}
+
+SewnFaces sew_faces(const TopoDS_Shape& shape, double tolerance) {
+    BRepBuilderAPI_Sewing sewing(tolerance);
+    for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next())
+        sewing.Add(e.Current());
+    sewing.Perform();
+    return SewnFaces{sewing.SewedShape(), sewing.NbDeletedFaces()};
+}
+
+namespace {
+// Collects faces that bound no body into one compound, null when there are none.
+class LeftOutFaces {
+public:
+    void add_faces_of(const TopoDS_Shape& shape, TopAbs_ShapeEnum avoid = TopAbs_SHAPE) {
+        for (TopExp_Explorer e(shape, TopAbs_FACE, avoid); e.More(); e.Next())
+            faces_.push_back(e.Current());
+    }
+    TopoDS_Shape shape() const { return faces_.empty() ? TopoDS_Shape() : compound_of(faces_); }
+
+private:
+    std::vector<TopoDS_Shape> faces_;
+};
+
+std::vector<TopoDS_Shape> solids_in(const TopoDS_Shape& shape) {
+    std::vector<TopoDS_Shape> solids;
+    for (TopExp_Explorer e(shape, TopAbs_SOLID); e.More(); e.Next())
+        solids.push_back(e.Current());
+    return solids;
+}
+}  // namespace
+
+TopoDS_Shape compound_of(const std::vector<TopoDS_Shape>& shapes) {
+    BRep_Builder builder;
+    TopoDS_Compound compound;
+    builder.MakeCompound(compound);
+    for (const TopoDS_Shape& shape : shapes)
+        if (!shape.IsNull())
+            builder.Add(compound, shape);
+    return compound;
+}
+
+ClosedBodies solids_of_closed_shells(const TopoDS_Shape& sewn) {
+    std::vector<TopoDS_Shell> shells;
+    for (TopExp_Explorer e(sewn, TopAbs_SHELL); e.More(); e.Next())
+        shells.push_back(TopoDS::Shell(e.Current()));
+    // Sewing leaves a face with no neighbour bare. It can still be closed by
+    // itself, as a sphere or a torus is.
+    for (TopExp_Explorer e(sewn, TopAbs_FACE, TopAbs_SHELL); e.More(); e.Next()) {
+        const BRep_Builder builder;
+        TopoDS_Shell shell;
+        builder.MakeShell(shell);
+        builder.Add(shell, e.Current());
+        shells.push_back(shell);
+    }
+
+    std::vector<TopoDS_Shape> solids;
+    LeftOutFaces left_out;
+    for (const TopoDS_Shell& shell : shells) {
+        // SolidFromShell orients the shell so the solid has positive volume,
+        // which Netgen needs to tell inside from outside.
+        const TopoDS_Solid solid =
+            shell_is_closed(shell) ? ShapeFix_Solid().SolidFromShell(shell) : TopoDS_Solid();
+        if (solid.IsNull())
+            left_out.add_faces_of(shell);
+        else
+            solids.push_back(solid);
+    }
+    if (solids.empty())
+        return {{}, left_out.shape()};
+    return {solids.size() == 1 ? solids.front() : compound_of(solids), left_out.shape()};
 }
 
 // IGES (and occasionally STEP) files frequently store only free trimmed
@@ -81,65 +161,46 @@ static bool shell_is_closed(const TopoDS_Shell& shell) {
 // (issue #276). Sew the loose faces into shells and promote every watertight
 // shell to a solid so the volume mesher has a region to fill.
 //
-// The original shape is returned unchanged when it already contains a solid (the
-// normal STEP case — this is then a no-op) or when no closed shell can be formed
-// (the geometry is genuinely not watertight, and the caller surfaces that).
-TopoDS_Shape sew_faces_into_solid(const TopoDS_Shape& shape) {
-    if (count_subshapes(shape, TopAbs_SOLID) > 0)
-        return shape;  // already a solid — nothing to do
+// A shape that already holds solids (the normal STEP case) is not sewn: a
+// surface beside them can be a construction aid as well as a body that failed to
+// close, so the user is told of it (describe_open_surface) and decides.
+ClosedBodies sew_faces_into_solid(const TopoDS_Shape& shape) {
+    if (count_subshapes(shape, TopAbs_SOLID) > 0) {
+        LeftOutFaces loose;
+        loose.add_faces_of(shape, TopAbs_SOLID);
+        const TopoDS_Shape left_out = loose.shape();
+        if (left_out.IsNull())
+            return {shape, {}};
+        return {compound_of(solids_in(shape)), left_out};
+    }
 
     const int nfaces = count_subshapes(shape, TopAbs_FACE);
     if (nfaces == 0)
-        return shape;  // no surfaces to sew
+        return {shape, {}};  // no surfaces to sew
 
-    // Sewing tolerance scales with model size: IGES surface patches typically
-    // have sub-millimetre gaps at trim boundaries that a fixed absolute
-    // tolerance would either miss (too tight) or over-merge (too loose).
-    const double diag = shape_bbox_diagonal(shape);
-    const double tol  = (diag > 0.0) ? diag * 1e-4 : 1e-3;
+    const double tol = import_sewing_tolerance(shape);
+    const SewnFaces sewn = sew_faces(shape, tol);
+    if (sewn.shape.IsNull())
+        return {shape, {}};
 
-    BRepBuilderAPI_Sewing sewing(tol);
-    for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next())
-        sewing.Add(e.Current());
-    sewing.Perform();
-    TopoDS_Shape sewn = sewing.SewedShape();
-    if (sewn.IsNull())
-        return shape;
-
-    BRep_Builder builder;
-    TopoDS_Compound solids;
-    builder.MakeCompound(solids);
-    int nsolids = 0;
-    for (TopExp_Explorer e(sewn, TopAbs_SHELL); e.More(); e.Next()) {
-        const TopoDS_Shell& shell = TopoDS::Shell(e.Current());
-        if (!shell_is_closed(shell))
-            continue;
-        // SolidFromShell orients the shell so the solid has positive volume,
-        // which Netgen needs to tell inside from outside.
-        TopoDS_Solid solid = ShapeFix_Solid().SolidFromShell(shell);
-        if (solid.IsNull())
-            continue;
-        builder.Add(solids, solid);
-        ++nsolids;
-    }
-
-    if (nsolids == 0) {
+    ClosedBodies closed = solids_of_closed_shells(sewn.shape);
+    if (closed.bodies.IsNull()) {
         // Diagnostic output: the printf/fflush return values are intentionally
         // discarded (void cast) — a failed log write must not abort meshing.
         (void)printf("[occt] sew_faces_into_solid: sewed %d surface faces but found no "
                      "watertight shell — geometry is surface-only and not closed; "
                      "volume meshing cannot fill it (tol=%.4g mm)\n", nfaces, tol);
         (void)fflush(stdout);
-        return shape;
+        return {shape, {}};
     }
 
-    (void)printf("[occt] sew_faces_into_solid: built %d solid(s) from %d surface faces "
-                 "(sew tol=%.4g mm)\n", nsolids, nfaces, tol);
+    (void)printf("[occt] sew_faces_into_solid: built %d solid(s) from %d surface faces, "
+                 "%d face(s) left out (sew tol=%.4g mm)\n",
+                 count_subshapes(closed.bodies, TopAbs_SOLID), nfaces,
+                 closed.left_out.IsNull() ? 0 : count_subshapes(closed.left_out, TopAbs_FACE),
+                 tol);
     (void)fflush(stdout);
-
-    if (nsolids == 1)
-        return TopoDS::Solid(TopExp_Explorer(solids, TopAbs_SOLID).Current());
-    return solids;
+    return closed;
 }
 
 // Diagnose and repair the imported shape (see cad_io.h). CAD exports routinely
@@ -363,4 +424,31 @@ CadRead read_cad_shape(const std::vector<uint8_t>& bytes,
     if (reader.TransferRoots() == 0 || reader.NbShapes() == 0)
         throw std::runtime_error("STEP file contains no transferable shapes");
     return CadRead{reader.OneShape(), read_face_entities(reader)};
+}
+
+// STEP AP214 text of `shape`, through Emscripten's in-memory /tmp — the writer,
+// like the reader, only speaks file paths.
+std::vector<uint8_t> step_bytes(const TopoDS_Shape& shape) {
+    STEPControl_Writer writer;
+    if (writer.Transfer(shape, STEPControl_AsIs) != IFSelect_RetDone)
+        throw std::runtime_error("geometry edit: STEPControl_Writer could not transfer the edited shape");
+
+    std::array<char, 32> path{};
+    std::strcpy(path.data(), "/tmp/kofem_XXXXXX.stp");
+    const int fd = mkstemps(path.data(), 4);
+    if (fd < 0)
+        throw std::runtime_error("geometry edit: failed to create a /tmp STEP file");
+    close(fd);
+    const IFSelect_ReturnStatus status = writer.Write(path.data());
+    if (status != IFSelect_RetDone) {
+        unlink(path.data());
+        throw std::runtime_error("geometry edit: STEPControl_Writer::Write failed");
+    }
+    std::ifstream file(path.data(), std::ios::binary);
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),
+                               std::istreambuf_iterator<char>());
+    unlink(path.data());
+    if (bytes.empty())
+        throw std::runtime_error("geometry edit: the written STEP file is empty");
+    return bytes;
 }

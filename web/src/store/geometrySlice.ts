@@ -358,6 +358,20 @@ export interface Element {
 // each mesh), so the reader needs to know which format the retained bytes are.
 export type GeometryFormat = "step" | "iges";
 
+// The faces of a file that bound no closed solid, and where they do not meet
+// (KOF-669).
+export interface OpenSurface {
+  // The open edges as line segments: xyz of both ends, in mm.
+  edges: number[];
+  // How far apart the faces are where they do not meet, in mm. 0 when no edge
+  // is open, null when the opening is a missing face.
+  gap: number | null;
+  // The faces' display triangles (xyz of three corners each) when the file
+  // also holds closed bodies: the tessellation and the mesh are then of those
+  // alone. Empty when the whole part is open; its faces are the tessellation.
+  leftOut: number[];
+}
+
 export interface StepTessellation {
   points: [number, number, number][];
   triangles: [number, number, number][];
@@ -371,6 +385,9 @@ export interface StepTessellation {
   // mesh's surfaceFaceIds. Absent on analyses saved before the split tool: such
   // a tessellation draws fine but its faces cannot be picked for a split.
   faceIds?: number[];
+  // Set when some faces bound no closed solid, null when all do. Absent on
+  // analyses saved before KOF-669; the engine then refuses the mesh.
+  openSurface?: OpenSurface | null;
 }
 
 // The 1-based body of triangle `t` of the tessellation: one accessor for the
@@ -1111,7 +1128,12 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           throw new Error(
             `Geometry edit: ${bodySources.length} body sources for ${bodyCount} bodies`,
           );
-        s.properties = propertiesAfterEdit(cadBodies, bodySources, piecesAs);
+        s.properties = propertiesAfterEdit(
+          cadBodies,
+          bodySources,
+          piecesAs,
+          freshBodies(s, bodyCount),
+        );
       } else
         s.properties =
           cadBodies.length === Math.max(1, bodyCount)

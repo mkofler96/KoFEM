@@ -14,7 +14,7 @@ import { useModelStore } from "../../store/modelStore";
 import { soupOutline } from "../../lib/meshOverlaps";
 import { FaceOverlay } from "./FaceOverlay";
 
-const OVERLAP_COLOR = "#dc2626";
+export const OVERLAP_COLOR = "#dc2626";
 
 export function MeshOverlapLayer() {
   const overlaps = useModelStore((s) => s.meshOverlaps);

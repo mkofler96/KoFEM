@@ -9,6 +9,7 @@
 #include "cad_io.h"
 #include "geometry_cache.h"
 #include "json_util.h"
+#include "open_surface.h"
 #include "wasm_util.h"
 
 #include <BRep_Tool.hxx>
@@ -34,6 +35,33 @@
 
 using emscripten::val;
 
+namespace {
+
+// The display triangles of a shape's faces: xyz of three corners each.
+std::vector<float> display_triangles(const TopoDS_Shape& shape, double linear_defl,
+                                     double angular_defl) {
+    const BRepMesh_IncrementalMesh mesher(shape, linear_defl, /*isRelative=*/false, angular_defl);
+    if (!mesher.IsDone())
+        throw std::runtime_error("BRepMesh_IncrementalMesh failed on the faces left out");
+    std::vector<float> corners;
+    for (TopExp_Explorer exp(shape, TopAbs_FACE); exp.More(); exp.Next()) {
+        TopLoc_Location loc;
+        const Handle(Poly_Triangulation) tri =
+            BRep_Tool::Triangulation(TopoDS::Face(exp.Current()), loc);
+        if (tri.IsNull())
+            continue;
+        for (int i = 1; i <= tri->NbTriangles(); ++i)
+            for (int k = 1; k <= 3; ++k) {
+                const gp_Pnt p = tri->Node(tri->Triangle(i).Value(k)).Transformed(loc);
+                corners.insert(corners.end(), {static_cast<float>(p.X()), static_cast<float>(p.Y()),
+                                               static_cast<float>(p.Z())});
+            }
+    }
+    return corners;
+}
+
+}  // namespace
+
 val tessellate_step(val bytes_val, const std::string& opts_json) {
     val opts = parse_json(opts_json);
     // The display chord tolerance must scale with model size: a fixed absolute
@@ -58,9 +86,9 @@ val tessellate_step(val bytes_val, const std::string& opts_json) {
     // their touching faces imprinted into shared faces (issue #353), so the
     // mesher produces conforming — bonded — meshes across body interfaces.
     const CadRead read = read_cad_shape(bytes, format);
-    TopoDS_Shape shape = imprint_touching_solids(
-        heal_shape(sew_faces_into_solid(read.shape)));
-    set_cached_shape(shape, step_entities_of_faces(shape, read));
+    const ClosedBodies closed = sew_faces_into_solid(read.shape);
+    TopoDS_Shape shape = imprint_touching_solids(heal_shape(closed.bodies));
+    set_cached_shape(shape, closed.left_out, step_entities_of_faces(shape, read));
     const int n_bodies = count_solids(shape);
 
     // An empty or zero-extent bounding box means the file holds no tessellable
@@ -152,12 +180,22 @@ val tessellate_step(val bytes_val, const std::string& opts_json) {
     // geometry view. triangleFaceIds lets it pick whole CAD faces before any
     // mesh exists (the split tool) and draw the face boundaries. 0 bodyCount
     // means the file held no closed solid (surface-only geometry that failed
-    // sewing).
+    // sewing). openSurface describes the faces that bound no solid, these or
+    // the ones left out beside closed bodies, and is null when there are none.
     val result = val::object();
     result.set("vertices",        float32_array(verts));
     result.set("triangles",       uint32_array(tris));
     result.set("triangleBodyIds", uint32_array(tri_bodies));
     result.set("triangleFaceIds", uint32_array(tri_faces));
     result.set("bodyCount",       n_bodies);
+    val open = val::null();
+    if (n_bodies == 0) {
+        open = describe_open_surface(shape);
+        open.set("leftOut", float32_array({}));
+    } else if (!closed.left_out.IsNull()) {
+        open = describe_open_surface(closed.left_out);
+        open.set("leftOut", float32_array(display_triangles(closed.left_out, linear_defl, angular_defl)));
+    }
+    result.set("openSurface", open);
     return result;
 }

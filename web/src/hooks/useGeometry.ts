@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useModelStore } from "../store/modelStore";
 import { modelNameFromFile } from "../lib/downloadName";
 import { openCadGeometry } from "../lib/openCadGeometry";
+import { openDefect } from "../lib/geometryDefect";
+import { closableGap } from "../lib/openSurface";
 import {
   cadFormatFromName,
   importFailureMessage,
@@ -13,6 +15,7 @@ import {
 import {
   categorizeError,
   setWorkflow,
+  type AnalyticsEvents,
   type ErrorCategory,
   startTimer,
   track,
@@ -20,6 +23,21 @@ import {
 import { runningText } from "./useRunGate";
 import { tr } from "../i18n/useLocale";
 import { geometryMessages } from "../i18n/messages/geometry";
+
+// Whether all of the part just opened is closed solids, for analytics.
+function importedDefect(): Pick<
+  AnalyticsEvents["geometry_import_success"],
+  "defect" | "repair_offered"
+> {
+  const { stepSurface, minElementSize } = useModelStore.getState();
+  const openSurface = stepSurface?.openSurface;
+  if (!openSurface) return { defect: "none", repair_offered: "no" };
+  return {
+    defect: openDefect(openSurface),
+    repair_offered:
+      closableGap(openSurface, minElementSize) === null ? "no" : "yes",
+  };
+}
 
 // CAD import: tessellates a STEP/IGES file in the worker and stores the
 // resulting surface in the model store. Owns the import-in-flight flag and
@@ -99,6 +117,7 @@ export function useGeometry() {
           workflow: "cad_import",
           format,
           duration_bucket: elapsed(),
+          ...importedDefect(),
         });
       }
       return true;

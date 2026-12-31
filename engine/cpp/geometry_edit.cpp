@@ -51,8 +51,6 @@
 #include <Bnd_Box.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_Surface.hxx>
-#include <IFSelect_ReturnStatus.hxx>
-#include <STEPControl_Writer.hxx>
 #include <ShapeBuild_ReShape.hxx>
 #include <ShapeFix_Edge.hxx>
 #include <ShapeFix_FixSmallFace.hxx>
@@ -78,15 +76,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <fstream>
-#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
 #include <sstream>
 #include <stdexcept>
-#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -375,33 +369,6 @@ SplitShape split_bodies(const TopoDS_Shape& shape, const std::vector<int>& body_
     if (n_split == 0)
         throw std::runtime_error(not_crossed(body_ids, plane));
     return split_result(shape, splitter);
-}
-
-// STEP AP214 text of `shape`, through Emscripten's in-memory /tmp — the writer,
-// like the reader, only speaks file paths.
-std::vector<uint8_t> step_bytes(const TopoDS_Shape& shape) {
-    STEPControl_Writer writer;
-    if (writer.Transfer(shape, STEPControl_AsIs) != IFSelect_RetDone)
-        throw std::runtime_error("geometry edit: STEPControl_Writer could not transfer the edited shape");
-
-    std::array<char, 32> path{};
-    std::strcpy(path.data(), "/tmp/kofem_XXXXXX.stp");
-    const int fd = mkstemps(path.data(), 4);
-    if (fd < 0)
-        throw std::runtime_error("geometry edit: failed to create a /tmp STEP file");
-    close(fd);
-    const IFSelect_ReturnStatus status = writer.Write(path.data());
-    if (status != IFSelect_RetDone) {
-        unlink(path.data());
-        throw std::runtime_error("geometry edit: STEPControl_Writer::Write failed");
-    }
-    std::ifstream file(path.data(), std::ios::binary);
-    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),
-                               std::istreambuf_iterator<char>());
-    unlink(path.data());
-    if (bytes.empty())
-        throw std::runtime_error("geometry edit: the written STEP file is empty");
-    return bytes;
 }
 
 SplitShape split_by_mode(const std::string& mode, const TopoDS_Shape& shape,
@@ -889,6 +856,13 @@ TopoDS_Shape remove_from(const TopoDS_Shape& shape, const NumberedFaces& faces) 
     return edited;
 }
 
+// The file of an edited shape. The faces the import left out of the bodies go
+// back into it, or the edit would drop them for good.
+std::vector<uint8_t> edited_bytes(const TopoDS_Shape& edited) {
+    const TopoDS_Shape& left_out = cached_left_out();
+    return step_bytes(left_out.IsNull() ? edited : compound_of({edited, left_out}));
+}
+
 }  // namespace
 
 val split_cone_tips(const std::string& opts_json) {
@@ -928,7 +902,7 @@ val split_cone_tips(const std::string& opts_json) {
     (void)printf("[occt] split %d cone tip(s)\n", n_cones);
     (void)fflush(stdout);
 
-    const std::vector<uint8_t> bytes = step_bytes(edited);
+    const std::vector<uint8_t> bytes = edited_bytes(edited);
     // As for a split: the edit lives in the returned file from here on.
     free_geometry_cache();
 
@@ -1003,7 +977,7 @@ val repair_faces(const std::string& opts_json) {
                  (int)strips.size(), (int)others.size());
     (void)fflush(stdout);
 
-    const std::vector<uint8_t> bytes = step_bytes(repaired);
+    const std::vector<uint8_t> bytes = edited_bytes(repaired);
     // As for a split: the edit lives in the returned file from here on.
     free_geometry_cache();
 
@@ -1027,7 +1001,7 @@ val repair_hinges(const std::string& opts_json) {
     const std::vector<HingeLine> hinges = hinge_lines(opts);
     const RepairedShape edited = repair_hinge_lines(cached_shape(), op, width, hinges);
 
-    const std::vector<uint8_t> bytes = step_bytes(edited.shape);
+    const std::vector<uint8_t> bytes = edited_bytes(edited.shape);
     // As for a split: the edit lives in the returned file from here on.
     free_geometry_cache();
 
@@ -1046,7 +1020,7 @@ val boolean_geometry(const std::string& opts_json) {
     const TopoDS_Shape& shape = cached_shape();
     const TopoDS_Shape edited = combine_bodies(shape, op, target, tools, keep_tools);
 
-    const std::vector<uint8_t> bytes = step_bytes(edited);
+    const std::vector<uint8_t> bytes = edited_bytes(edited);
     // As for a split: the edit lives in the returned file from here on.
     free_geometry_cache();
 
@@ -1064,7 +1038,7 @@ val split_geometry(const std::string& opts_json) {
     const TopoDS_Shape& shape = cached_shape();
     const SplitShape edited = split_by_mode(mode, shape, opts, plane);
 
-    const std::vector<uint8_t> bytes = step_bytes(edited.shape);
+    const std::vector<uint8_t> bytes = edited_bytes(edited.shape);
     // The edit lives in the returned file from here on. Drop the pre-edit shape
     // so a caller that forgets to load the bytes fails loudly at the next mesh
     // instead of meshing the geometry the user just changed.

@@ -827,6 +827,14 @@ export const geometryMessages = defineMessages({
     es: "No se pueden reparar las caras: el archivo de geometría no está disponible (un análisis guardado no lo incluye). Vuelve a importar el archivo STEP para editar su geometría.",
     pt: "Não é possível reparar as faces: o arquivo de geometria não está disponível (uma análise salva não contém nenhum). Importe o arquivo STEP novamente para editar a geometria.",
   },
+  noFileToCloseGaps: {
+    en: "Cannot close the gaps: the geometry file is not available (a saved analysis carries none). Re-import the CAD file to edit its geometry.",
+    de: "Die Spalte können nicht geschlossen werden: Die Geometriedatei ist nicht verfügbar (eine gespeicherte Analyse enthält keine). Importieren Sie die CAD-Datei erneut, um ihre Geometrie zu bearbeiten.",
+    fr: "Impossible de fermer les jeux : le fichier de géométrie n'est pas disponible (une analyse enregistrée n'en contient pas). Réimportez le fichier CAO pour modifier sa géométrie.",
+    it: "Impossibile chiudere le fessure: il file di geometria non è disponibile (un'analisi salvata non lo contiene). Importa di nuovo il file CAD per modificarne la geometria.",
+    es: "No se pueden cerrar los huecos: el archivo de geometría no está disponible (un análisis guardado no lo incluye). Vuelve a importar el archivo CAD para editar su geometría.",
+    pt: "Não é possível fechar as folgas: o arquivo de geometria não está disponível (uma análise salva não contém nenhum). Importe o arquivo CAD novamente para editar a geometria.",
+  },
   sharedFaces: {
     en: "Shared faces",
     de: "Gemeinsame Flächen",

@@ -17,6 +17,8 @@
 //   geometry_cache.cpp— cross-call cache of the loaded CAD shape
 //   geometry_edit.cpp — split faces / bodies with a plane, Boolean-combine
 //                       bodies (both return STEP bytes)
+//   open_surface.cpp  — where faces that make no closed solid are open, and
+//                       closing the gaps between them (returns STEP bytes)
 //   mesh_netgen.cpp   — Netgen OCC surface + tetrahedral volume meshing
 //   mesh_sizes.cpp    — element sizes per solid, face and edge
 //   mid_surface.cpp   — CAD mid-surfaces of Shell bodies (face pairing)
@@ -39,6 +41,7 @@
 #include "geometry_edit.h"
 #include "mesh_netgen.h"
 #include "mid_surface.h"
+#include "open_surface.h"
 #include "plane_basis.h"
 #include "tessellate.h"
 
@@ -55,6 +58,7 @@ EMSCRIPTEN_BINDINGS(kofem) {
     emscripten::function("repair_hinges",          &repair_hinges);
     emscripten::function("split_cone_tips",        &split_cone_tips);
     emscripten::function("repair_faces",           &repair_faces);
+    emscripten::function("close_gaps",             &close_gaps);
     emscripten::function("cad_face_properties",    &cad_face_properties);
     emscripten::function("plane_basis",            &plane_basis);
     emscripten::function("beam_region",            &beam_region);

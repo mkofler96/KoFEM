@@ -17,6 +17,17 @@ export interface StepTessellation {
   triangleBodyIds: Uint32Array
   triangleFaceIds: Uint32Array
   bodyCount: number
+  /** The faces that bound no solid, null when there are none
+   *  (engine/cpp/open_surface.h): line segments (xyz of both ends) along their
+   *  open edges and how far apart the faces are there in mm, 0 when no edge is
+   *  open, null when a face is missing. `leftOut` is their display
+   *  triangles (xyz of three corners each) when the file also holds solids:
+   *  `triangles` then has only those. Empty when `bodyCount` is 0. */
+  openSurface: {
+    edges: Float64Array
+    gap: number | null
+    leftOut: Float32Array
+  } | null
 }
 
 /** Plane cut requested of {@link KofemModule.split_geometry}, JSON-stringified.
@@ -300,6 +311,12 @@ export interface KofemModule {
     healed: number[]
     removed: number[]
   }
+  /** Close the gaps between the faces of a surface-only shape so they enclose a
+   *  solid, and return it as STEP AP214 bytes. Throws when the shape is a solid
+   *  already, a gap is wider than `maxGap` or the faces still don't close.
+   *  Releases the cached shape, like split_geometry.
+   *  @param opts_json JSON-stringified `{ maxGap: number }` (mm). */
+  close_gaps(opts_json: string): { bytes: Uint8Array; bodySources: number[] }
   /** The 2D domain of one or more bodies in one plane and its triangle mesh
    *  (engine/cpp/plane_basis.h). */
   plane_basis(opts_json: string): PlaneBasisArrays

@@ -88,6 +88,17 @@ type PlainCategory = Exclude<ErrorCategory, "numerical_failure">;
 export type DurationBucket =
   "lt_1s" | "1_5s" | "5_15s" | "15_60s" | "1_5min" | "gt_5min";
 export type ModelType = "solid" | "shell" | "mixed" | "plane" | "beam";
+// What is wrong with geometry that cannot be meshed (KOF-669). "none" where
+// the engine names no defect, so GA4's "(not set)" means an older build.
+export type DefectKind =
+  | "open_surface"
+  | "open_body"
+  | "hinge"
+  | "cone"
+  | "unmeshed_face"
+  | "surface_overlap"
+  | "mixed";
+export type YesNo = "yes" | "no";
 export type AnalysisType = "static" | "topology";
 // "other": a file refused for not being STEP or IGES.
 type ImportFormat = CadFormat | "other";
@@ -109,6 +120,9 @@ export interface AnalyticsEvents {
     workflow: "cad_import";
     format: CadFormat;
     duration_bucket: DurationBucket;
+    // The file opened, but its faces do not close into a solid (KOF-669).
+    defect: "none" | "open_surface" | "open_body";
+    repair_offered: YesNo;
   };
   geometry_import_failed: {
     workflow: "cad_import";
@@ -126,7 +140,12 @@ export interface AnalyticsEvents {
     model_type: ModelType;
     duration_bucket: DurationBucket;
     error_category: ErrorCategory;
+    defect: DefectKind | "none";
+    repair_offered: YesNo;
   };
+  // A repair KoFEM offered for `defect` (KOF-669).
+  geometry_repair_completed: WorkflowParams & { defect: DefectKind };
+  geometry_repair_failed: WorkflowParams & { defect: DefectKind };
   solve_started: WorkflowParams & { analysis_type: AnalysisType };
   solve_completed: WorkflowParams & {
     analysis_type: AnalysisType;

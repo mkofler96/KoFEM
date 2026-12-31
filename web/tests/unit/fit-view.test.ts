@@ -29,6 +29,16 @@ const stepSurface = {
   ] as [number, number, number][],
 };
 
+test("the faces left out of the bodies are framed too", () => {
+  const openSurface = { leftOut: [0, 0, 0, 90, 0, 0, 0, 0, 0] };
+  const box = fitViewBox({
+    nodes: [],
+    stepSurface: { ...stepSurface, openSurface },
+    deformed: null,
+  });
+  expect(box?.max[0]).toBe(90);
+});
+
 test("without a result, Fit view frames the nodes and the CAD tessellation", () => {
   expect(fitViewBox({ nodes, stepSurface, deformed: null })).toEqual({
     min: [0, 0, 0],

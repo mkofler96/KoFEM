@@ -28,10 +28,12 @@ import {
   startTimer,
   track,
   workflowParams,
+  type AnalyticsEvents,
   type DurationBucket,
   type ErrorCategory,
   type ModelType,
 } from "../lib/analytics";
+import { meshDefect, repairOffered } from "../lib/geometryDefect";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
 
@@ -45,6 +47,8 @@ export type MeshEstimate =
 // How long typing must pause before the estimate is asked for: it can take a
 // second on a detailed part, and the sizes typed on the way are not meant.
 const ESTIMATE_PAUSE_MS = 250;
+
+const NO_DEFECT = { defect: "none", repair_offered: "no" } as const;
 
 export function useMesh() {
   const stepSurface = useModelStore((s) => s.stepSurface);
@@ -136,17 +140,19 @@ export function useMesh() {
 
   function rejectInput(message: string) {
     setMeshError(message);
-    trackMeshFailed("invalid_input", "lt_1s");
+    trackMeshFailed("invalid_input", "lt_1s", NO_DEFECT);
   }
   function trackMeshFailed(
     error_category: ErrorCategory,
     duration_bucket: DurationBucket,
+    found: Pick<AnalyticsEvents["mesh_failed"], "defect" | "repair_offered">,
   ) {
     track("mesh_failed", {
       ...workflowParams(),
       model_type: requestedModelType,
       duration_bucket,
       error_category,
+      ...found,
     });
   }
 
@@ -252,7 +258,10 @@ export function useMesh() {
       if (reply.kind === "overlaps") {
         failRun();
         setMeshOverlaps(reply.overlaps);
-        trackMeshFailed("geometry_defect", elapsed());
+        trackMeshFailed("geometry_defect", elapsed(), {
+          defect: meshDefect(reply.overlaps),
+          repair_offered: repairOffered(reply.overlaps, minElementSize),
+        });
         return;
       }
       setMeshOverlaps([]);
@@ -266,7 +275,7 @@ export function useMesh() {
       });
     } catch (err) {
       if (!runIsActive(run)) {
-        trackMeshFailed("cancelled", elapsed());
+        trackMeshFailed("cancelled", elapsed(), NO_DEFECT);
         return;
       }
       console.error("[meshing] volume mesh failed:", err);
@@ -274,7 +283,7 @@ export function useMesh() {
       setMeshOverlaps([]);
       const detail = err instanceof Error ? err.message : String(err);
       setMeshError(tr(meshMessages).volumeMeshFailed(detail));
-      trackMeshFailed(categorizeError(err), elapsed());
+      trackMeshFailed(categorizeError(err), elapsed(), NO_DEFECT);
     } finally {
       endRun(run);
     }

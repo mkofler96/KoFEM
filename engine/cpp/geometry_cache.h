@@ -29,9 +29,16 @@ bool has_cached_shape();
 // The cached shape. Const because consumers must not rebind it.
 const TopoDS_Shape& cached_shape();
 
-// Replace the cached shape (tessellate_step only), with the STEP face entity
-// of each of its faces (step_entities_of_faces in cad_io.h).
-void set_cached_shape(const TopoDS_Shape& shape, std::vector<int32_t> face_entities);
+// The faces of the file that bound none of the cached shape's solids (KOF-669),
+// or a null shape. Kept apart from it, so nothing meshes, picks or edits them;
+// a geometry edit writes them back beside its result.
+const TopoDS_Shape& cached_left_out();
+
+// Replace the cached shape (tessellate_step only), with the faces left out of
+// it and the STEP face entity of each of its faces (step_entities_of_faces in
+// cad_io.h).
+void set_cached_shape(const TopoDS_Shape& shape, const TopoDS_Shape& left_out,
+                      std::vector<int32_t> face_entities);
 
 // Embind export: the STEP face entity of every face of the cached shape, in
 // TopExp::MapShapes order, as an Int32Array; 0 where there is none.

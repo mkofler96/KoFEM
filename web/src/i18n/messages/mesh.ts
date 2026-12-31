@@ -414,6 +414,52 @@ export const meshMessages = defineMessages({
     es: "Cambia la forma aproximadamente en el ancho de la cara, lo que puede afectar a los resultados justo al lado. Si ese detalle importa, corrígelo en el CAD.",
     pt: "Muda a forma em cerca da largura da face, o que pode afetar os resultados logo ao lado. Se esse detalhe importa, corrija no CAD.",
   },
+  openSurface: {
+    en: "This part is open along the highlighted edges, so it can't be meshed. Close it in CAD, export it as a solid and import it again.",
+    de: "Dieses Teil ist an den hervorgehobenen Kanten offen und kann deshalb nicht vernetzt werden. Schließen Sie es im CAD, exportieren Sie es als Volumenkörper und importieren Sie es erneut.",
+    fr: "Cette pièce est ouverte le long des arêtes mises en évidence et ne peut donc pas être maillée. Fermez-la dans la CAO, exportez-la comme solide et réimportez-la.",
+    it: "Questo pezzo è aperto lungo gli spigoli evidenziati, quindi non può essere discretizzato. Chiudilo nel CAD, esportalo come solido e importalo di nuovo.",
+    es: "Esta pieza está abierta a lo largo de las aristas resaltadas, así que no se puede mallar. Ciérrala en el CAD, expórtala como sólido y vuelve a importarla.",
+    pt: "Esta peça está aberta ao longo das arestas destacadas, por isso não é possível gerar a malha. Feche-a no CAD, exporte-a como sólido e importe-a novamente.",
+  },
+  openSurfaceGap: {
+    en: (gap: string) =>
+      `The faces of this part are up to ${gap} mm apart along the highlighted edges, so it can't be meshed.`,
+    de: (gap: string) =>
+      `Die Flächen dieses Teils liegen an den hervorgehobenen Kanten bis zu ${gap} mm auseinander, deshalb kann es nicht vernetzt werden.`,
+    fr: (gap: string) =>
+      `Les faces de cette pièce sont écartées de ${gap} mm au plus le long des arêtes mises en évidence, elle ne peut donc pas être maillée.`,
+    it: (gap: string) =>
+      `Le facce di questo pezzo distano fino a ${gap} mm lungo gli spigoli evidenziati, quindi non può essere discretizzato.`,
+    es: (gap: string) =>
+      `Las caras de esta pieza están separadas hasta ${gap} mm a lo largo de las aristas resaltadas, así que no se puede mallar.`,
+    pt: (gap: string) =>
+      `As faces desta peça estão afastadas em até ${gap} mm ao longo das arestas destacadas, por isso não é possível gerar a malha.`,
+  },
+  leftOut: {
+    en: "The highlighted faces enclose no solid, so they are left out of the mesh.",
+    de: "Die hervorgehobenen Flächen umschließen keinen Volumenkörper und werden deshalb nicht vernetzt.",
+    fr: "Les faces mises en évidence n'enferment aucun solide et sont donc exclues du maillage.",
+    it: "Le facce evidenziate non racchiudono alcun solido, quindi sono escluse dalla mesh.",
+    es: "Las caras resaltadas no encierran ningún sólido, así que quedan fuera de la malla.",
+    pt: "As faces destacadas não encerram nenhum sólido, por isso ficam fora da malha.",
+  },
+  closeGaps: {
+    en: "Close gaps",
+    de: "Spalte schließen",
+    fr: "Fermer les jeux",
+    it: "Chiudi le fessure",
+    es: "Cerrar los huecos",
+    pt: "Fechar as folgas",
+  },
+  closeGapsTip: {
+    en: "Joins the faces across the gap. It is narrower than the minimum element size, so the mesh would not resolve it.",
+    de: "Verbindet die Flächen über den Spalt hinweg. Er ist schmaler als die minimale Elementgröße, das Netz würde ihn also nicht auflösen.",
+    fr: "Relie les faces par-dessus le jeu. Il est plus étroit que la taille minimale d'élément, le maillage ne le représenterait donc pas.",
+    it: "Unisce le facce attraverso la fessura. È più stretta della dimensione minima degli elementi, quindi la mesh non la rappresenterebbe.",
+    es: "Une las caras a través del hueco. Es más estrecho que el tamaño mínimo de elemento, así que la malla no lo representaría.",
+    pt: "Une as faces através da folga. Ela é mais estreita que o tamanho mínimo do elemento, então a malha não a representaria.",
+  },
   surfaceOverlap: {
     en: (places: number) =>
       `The surface mesh overlaps itself in ${places} ${places === 1 ? "place" : "places"}, highlighted in the view. Simplify the geometry there in CAD and re-import.`,
