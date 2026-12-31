@@ -10,7 +10,9 @@ part and store the analysis. KoFEM itself keeps no file.
 <iframe src="/app/?embed&lang=de" title="KoFEM"></iframe>
 ```
 
-`lang` opens it in the page's language. The frame has no bar of its own: Save
+`lang` opens it in the page's language. `up=z` shows the parts of a page that builds
+them with z up standing upright; without it, y is up. Coordinates stay as they are
+in the STEP file. The frame has no bar of its own: Save
 and everything around it is on the page.
 
 ## The conversation

@@ -7,6 +7,7 @@
 // scale 0, it is the undeformed mesh and the CAD tessellation.
 
 import type { PlaneFrame } from "./planeBasis";
+import { WORLD_UP } from "./upAxis";
 import { forEachDrawnPoint } from "./viewFit";
 
 type Vec3 = [number, number, number];
@@ -27,7 +28,11 @@ const ISO = 1 / Math.sqrt(3);
 export function fitViewOrientation(
   plane: PlaneFrame | null,
 ): FitViewOrientation {
-  if (plane === null) return { direction: [ISO, ISO, ISO], up: [0, 1, 0] };
+  if (plane === null)
+    return {
+      direction: [ISO, ISO, ISO],
+      up: WORLD_UP.toArray(),
+    };
   return { direction: [...plane.normal], up: [...plane.v] };
 }
 

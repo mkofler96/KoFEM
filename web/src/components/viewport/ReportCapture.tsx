@@ -14,7 +14,7 @@ import {
   registerFigureCapture,
   type FigureImage,
 } from "../../lib/report/figures";
-import { WORLD_UP } from "../../lib/orbitPivot";
+import { WORLD_UP } from "../../lib/upAxis";
 import {
   fitDistance,
   placeCamera,

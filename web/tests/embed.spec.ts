@@ -7,6 +7,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import type {
+  ViewCamera,
+  ViewportHooks,
+} from "../src/components/viewport/ViewportTestHooks";
+import { expectNear } from "./fixtures/viewport";
 
 const TUBE = readFileSync(
   fileURLToPath(new URL("./fixtures/tube.stp", import.meta.url)),
@@ -29,11 +34,16 @@ const HOST = `<!doctype html><title>host</title>
     document.querySelector("iframe").contentWindow.postMessage(message, location.origin);
 </script>`;
 
-async function openHost(page: Page, language = "en", width = 1200) {
+async function openHost(
+  page: Page,
+  language = "en",
+  width = 1200,
+  options = "",
+) {
   await page.route("**/embed-host", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: HOST.replace("?embed", `?embed&lang=${language}`).replace(
+      body: HOST.replace("?embed", `?embed&lang=${language}${options}`).replace(
         "width:1200px",
         `width:${width}px`,
       ),
@@ -298,6 +308,59 @@ test("KoFEM speaks the host's language", async ({ page }) => {
     "Geometrie wird geladen…",
   );
 });
+
+// The camera of the view in the host's frame, once it has settled.
+const frameCamera = (page: Page): Promise<ViewCamera> =>
+  page
+    .frameLocator("iframe")
+    .locator("body")
+    .evaluate(async () => {
+      const { __kofemViewport: view } = window as unknown as {
+        __kofemViewport: ViewportHooks;
+      };
+      await view.settled();
+      return view.camera();
+    });
+
+const S3 = 1 / Math.sqrt(3);
+const S6 = 1 / Math.sqrt(6);
+
+for (const [options, up] of [
+  ["", [-S6, 2 * S6, -S6]],
+  ["&up=z", [-S6, -S6, 2 * S6]],
+] as const)
+  test(`the part stands on the axis the host names${options && `: ${options}`} @pipeline`, async ({
+    page,
+  }) => {
+    const app = await openHost(page, "en", 1200, options);
+    await tell(page, { kofem: "open", name: "Finger", step: TUBE });
+    await expect.poll(() => lastUnsaved(page)).toBe(false);
+    const upright = async () => {
+      const camera = await frameCamera(page);
+      expectNear(camera.direction, [-S3, -S3, -S3], 1e-6);
+      expectNear(camera.up, [...up], 1e-6);
+    };
+    await upright();
+
+    // A drag to the side turns the part about that axis: it stays upright.
+    const canvas = await app.locator("canvas").first().boundingBox();
+    if (!canvas) throw new Error("no view");
+    const [x, y] = [canvas.x + canvas.width / 2, canvas.y + canvas.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 150, y, { steps: 5 });
+    await page.mouse.up();
+    const turned = await frameCamera(page);
+    const axis = options ? 2 : 1;
+    expect(turned.direction[axis]).toBeCloseTo(-S3, 6);
+    expect(turned.up[axis]).toBeCloseTo(2 * S6, 6);
+    // Along the old direction still, their product would be 1.
+    const [dx, dy, dz] = turned.direction;
+    expect(-S3 * (dx + dy + dz)).toBeLessThan(0.99);
+
+    await app.getByRole("button", { name: "Fit View" }).click();
+    await upright();
+  });
 
 test("a bolt the host left out holds its holes as a rigid coupling @pipeline", async ({
   page,
