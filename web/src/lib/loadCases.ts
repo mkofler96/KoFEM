@@ -35,6 +35,22 @@ export function loadsInCase<G extends NamedLoadGroup>(
     : groups.filter((group) => casesOfLoad(group).includes(id));
 }
 
+/** The loads the view draws: all of the model's, and the shown case's only
+ *  while a load case is open or Results shows what it did. */
+export function drawnLoads({
+  loadGroups,
+  activeLoadCaseId,
+  treeSelection: { group, target },
+}: Pick<
+  ModelState,
+  "loadGroups" | "activeLoadCaseId" | "treeSelection"
+>): NamedLoadGroup[] {
+  const oneCase =
+    group === "results" ||
+    (target.type === "item" && target.kind === "loadCase");
+  return oneCase ? loadsInCase(loadGroups, activeLoadCaseId) : loadGroups;
+}
+
 /** The names of the loads that act in case `id` only, and go with it. */
 export function loadCaseDependents(
   groups: readonly NamedLoadGroup[],

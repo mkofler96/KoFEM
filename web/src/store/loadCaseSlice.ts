@@ -70,7 +70,7 @@ export const createLoadCaseSlice: SliceCreator<LoadCaseSlice> = (set) => ({
       s.activeLoadCaseId = added.id;
       rebuildShownLoads(s);
       invalidateResults(s);
-      applyTreeSelection(s, itemSelection("boundary", "loadCase", added.id));
+      applyTreeSelection(s, itemSelection("studies", "loadCase", added.id));
     }),
 
   selectLoadCase: (id) => set((s) => showLoadCase(s, id)),

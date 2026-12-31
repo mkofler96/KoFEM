@@ -153,7 +153,7 @@ function selectionMode(
   if (group === "boundary") return "constraints";
   if (group === "results") return "results";
   if (group === "studies") {
-    if (target.type !== "item") return "solve";
+    if (target.type !== "item" || target.kind !== "study") return "solve";
     const study = studies.find((st) => st.id === target.id);
     return study?.kind === "topopt" ? "optimize" : "solve";
   }

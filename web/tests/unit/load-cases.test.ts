@@ -10,7 +10,7 @@ import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
 const { loadCaseModels } = await import("../../src/lib/loadCaseModels");
-const { loadCaseDependents, loadsInCase } =
+const { drawnLoads, loadCaseDependents, loadsInCase } =
   await import("../../src/lib/loadCases");
 
 const model = () => useModelStore.getState();
@@ -198,4 +198,47 @@ test("a new model has one case again", () => {
   expect(model().loadCases).toEqual([]);
   expect(model().activeLoadCaseId).toBeNull();
   expect(model().loadCaseResults).toEqual([]);
+});
+
+describe("the loads the view draws", () => {
+  const drawn = () => drawnLoads(model()).map((g) => g.id);
+  const open = (group: "boundary" | "studies", kind: "load" | "loadCase") =>
+    model().selectTreeNode({ group, target: { type: "item", kind, id: 1 } });
+
+  test("are all of them, and an open load case's only", () => {
+    push(1, [0, 0, -10]);
+    model().addLoadCase();
+    push(2, [5, 0, 0]);
+    const [first, second] = model().loadGroups.map((g) => g.id);
+    expect(drawn()).toEqual([second]);
+    open("boundary", "load");
+    expect(drawn()).toEqual([first, second]);
+    open("studies", "loadCase");
+    expect(drawn()).toEqual([first]);
+  });
+
+  test("are the shown case's in Results", () => {
+    push(1, [0, 0, -10]);
+    model().addLoadCase();
+    push(2, [5, 0, 0]);
+    model().selectTreeNode({
+      group: "results",
+      target: { type: "add", kind: null },
+    });
+    expect(drawn()).toEqual([model().loadGroups[1].id]);
+  });
+});
+
+describe("a load case and a study of the same number", () => {
+  test("are told apart: the case does not open the optimization's view", () => {
+    model().addStudy("static");
+    model().addStudy("topopt", 1);
+    model().addLoadCase();
+    expect(model().studies[1]).toMatchObject({ id: 2, kind: "topopt" });
+    model().selectTreeNode({
+      group: "studies",
+      target: { type: "item", kind: "loadCase", id: 2 },
+    });
+    expect(model().mode).toBe("solve");
+  });
 });

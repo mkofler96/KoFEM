@@ -288,6 +288,13 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
             inactive: !active,
           };
         }),
+      ],
+      studies: [
+        ...studies.map((st) => ({
+          kind: "study" as const,
+          id: st.id,
+          label: studyName(studyText, st),
+        })),
         // None in a model with one (KOF-685).
         ...loadCases.map(({ id, name }) => ({
           kind: "loadCase" as const,
@@ -295,11 +302,6 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
           label: name,
         })),
       ],
-      studies: studies.map((st) => ({
-        kind: "study" as const,
-        id: st.id,
-        label: studyName(studyText, st),
-      })),
       // A plot's section cut follows it, indented (a result output of it).
       // The reactions output follows the plots.
       results: [

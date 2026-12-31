@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useMemo } from "react";
-import { loadsInCase } from "../lib/loadCases";
+import { drawnLoads, loadsInCase } from "../lib/loadCases";
 import { useModelStore, type ModelState } from "../store/modelStore";
 
 /** The loads of the load case on show (KOF-685): what the result on show was
@@ -16,15 +16,13 @@ export function useShownLoads(): ModelState["loadGroups"] {
   );
 }
 
-/** The loads the view draws: all of the model's, and only the shown case's
- *  while a load case is open or Results shows what it did. */
+/** The loads the view draws (drawnLoads). */
 export function useDrawnLoads(): ModelState["loadGroups"] {
   const loadGroups = useModelStore((s) => s.loadGroups);
-  const ofCase = useShownLoads();
-  const oneCase = useModelStore(
-    ({ treeSelection: { group, target } }) =>
-      group === "results" ||
-      (target.type === "item" && target.kind === "loadCase"),
+  const activeLoadCaseId = useModelStore((s) => s.activeLoadCaseId);
+  const treeSelection = useModelStore((s) => s.treeSelection);
+  return useMemo(
+    () => drawnLoads({ loadGroups, activeLoadCaseId, treeSelection }),
+    [loadGroups, activeLoadCaseId, treeSelection],
   );
-  return oneCase ? ofCase : loadGroups;
 }

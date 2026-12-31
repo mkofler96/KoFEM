@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Load cases (KOF-685): added from Boundary conditions, each with its own
+// Load cases (KOF-685): added from Studies, each with its own
 // loads on the same supports, solved in one run and picked in Results, and
 // weighted in an optimization. A model with one case names none.
 
@@ -49,8 +49,8 @@ const casePicker = (page: Page) =>
 /** The bar pulled along x in case 1, and across it in case 2. */
 async function openTwoCases(page: Page) {
   await gotoExample(page, "axial-bar");
-  await page.getByTestId("tree-add-boundary").click();
-  await page.getByTestId("add-boundary-loadCase").click();
+  await page.getByTestId("tree-add-studies").click();
+  await page.getByTestId("add-loadCase").click();
   await expect(page.getByTestId("panel-title")).toHaveText("Load case 2");
   await page.evaluate(() => {
     const store = (window as unknown as { __kofemStore: Store }).__kofemStore;
@@ -83,15 +83,18 @@ test("a model with one case names none", async ({ page }) => {
   await expect(solveButton(page)).toBeEnabled();
 });
 
-test("the tree lists every load as before, and the cases after them", async ({
+test("the tree lists every load as before, and the cases under Studies", async ({
   page,
 }) => {
   await openTwoCases(page);
   const [pull, side] = await loadIds(page);
   for (const id of [pull, side])
     await expect(page.getByTestId(`tree-load-${id}`)).toBeVisible();
+  // Collapsing Studies hides the cases, and not the loads.
   await expect(caseRow(page, 1)).toBeVisible();
-  await expect(caseRow(page, 2)).toBeVisible();
+  await page.getByRole("button", { name: "Studies" }).click();
+  for (const id of [1, 2]) await expect(caseRow(page, id)).toHaveCount(0);
+  await expect(page.getByTestId(`tree-load-${pull}`)).toBeVisible();
 });
 
 test("a load's form has a checkbox for each case it can apply in", async ({
@@ -111,24 +114,27 @@ test("a load's form has a checkbox for each case it can apply in", async ({
   await expect(box("Load case 2")).toBeDisabled();
 });
 
-test("only an opened case narrows the loads shown to its own", async ({
+test("a case's form has a checkbox for each load", async ({ page }) => {
+  await openTwoCases(page);
+  const [pull, side] = await loadIds(page);
+  await caseRow(page, 2).click();
+  const inCase = (id: number) => page.getByTestId(`load-in-case-${id}`);
+  await expect(inCase(side)).toBeChecked();
+  await expect(inCase(side)).toBeDisabled();
+  await inCase(pull).check();
+  await expect(inCase(pull)).toBeChecked();
+});
+
+// Study 2 and load case 2 are different rows.
+test("a case opens its own form beside a study of the same number", async ({
   page,
 }) => {
   await openTwoCases(page);
-  const [pull, side] = await loadIds(page);
-  const shown = page.getByTestId("status-bar");
-  await page.getByTestId(`tree-load-${pull}`).click();
-  await expect(shown).toContainText("2 face loads");
+  await openTree(page, "topopt");
+  await expect(page.getByTestId("optimize-panel")).toBeVisible();
   await caseRow(page, 2).click();
-  await expect(shown).toContainText("1 face load");
-
-  // The case's own form has the same checkboxes, one per load.
-  const inCase = (id: number) => page.getByTestId(`load-in-case-${id}`);
-  await expect(inCase(side)).toBeDisabled();
-  await inCase(pull).check();
-  await expect(shown).toContainText("2 face loads");
-  await page.getByTestId(`tree-load-${side}`).click();
-  await expect(shown).toContainText("2 face loads");
+  await expect(page.getByTestId("optimize-panel")).toHaveCount(0);
+  await expect(page.getByTestId("group-name")).toHaveValue("Load case 2");
 });
 
 test("a case is renamed and deleted, with the load that acts in it only", async ({
@@ -155,8 +161,8 @@ test("a case is renamed and deleted, with the load that acts in it only", async 
 
 test("a case without a load stops the solve and is named", async ({ page }) => {
   await gotoExample(page, "axial-bar");
-  await page.getByTestId("tree-add-boundary").click();
-  await page.getByTestId("add-boundary-loadCase").click();
+  await page.getByTestId("tree-add-studies").click();
+  await page.getByTestId("add-loadCase").click();
   await openTree(page, "static");
   await expect(solveButton(page)).toBeDisabled();
   await expect(
