@@ -4,7 +4,7 @@
 import { useMeshNodeCount } from "../../hooks/useMeshStatistics";
 import { Fragment } from "react";
 import { useModelStore, loadKind } from "../../store/modelStore";
-import { useShownLoads } from "../../hooks/useShownLoads";
+import { useDrawnLoads } from "../../hooks/useShownLoads";
 import { APP_VERSION } from "../../lib/version";
 import { consentBanner } from "../../lib/analytics";
 import { showStartScreen, type ViewRepr } from "../../store/viewSlice";
@@ -204,7 +204,7 @@ export function StatusBar() {
   const setShowUndeformedOverlay = useModelStore(
     (s) => s.setShowUndeformedOverlay,
   );
-  const loadGroups = useShownLoads();
+  const loadGroups = useDrawnLoads();
   const loadDisplay = useModelStore((s) => s.loadDisplay);
   const setLoadDisplay = useModelStore((s) => s.setLoadDisplay);
   const stepSurface = useModelStore((s) => s.stepSurface);

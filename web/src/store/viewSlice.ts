@@ -61,8 +61,7 @@ export type TreeItemKind =
   | "faceRefinement"
   | "bodyRefinement"
   | "bc"
-  // A model with several load cases (KOF-685) lists them, with the loads of
-  // the shown one under it.
+  // A model with several load cases (KOF-685) lists them.
   | "loadCase"
   | "load"
   | "tie"

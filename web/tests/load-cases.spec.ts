@@ -22,6 +22,12 @@ type Store = {
   getState(): {
     loadGroups: Load[];
     result: { displacements: Float64Array } | null;
+    nodes: object[];
+    elements: object[];
+    setResult(result: {
+      displacements: Float64Array;
+      vonMises: Float64Array;
+    }): void;
     createLoadGroup(
       faces: object[],
       dof: number,
@@ -53,6 +59,13 @@ async function openTwoCases(page: Page) {
   });
 }
 
+const loadIds = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __kofemStore: Store }).__kofemStore
+      .getState()
+      .loadGroups.map(({ id }) => id),
+  );
+
 const largest = (page: Page) =>
   page.evaluate(() => {
     const { result } = (
@@ -70,42 +83,74 @@ test("a model with one case names none", async ({ page }) => {
   await expect(solveButton(page)).toBeEnabled();
 });
 
-test("the tree lists the cases, with the loads of the shown one", async ({
+test("the tree lists every load as before, and the cases after them", async ({
   page,
 }) => {
   await openTwoCases(page);
-  const [pull, side] = await page.evaluate(() =>
-    (window as unknown as { __kofemStore: Store }).__kofemStore
-      .getState()
-      .loadGroups.map(({ id }) => id),
-  );
-  await expect(page.getByTestId(`tree-load-${side}`)).toBeVisible();
-  await expect(page.getByTestId(`tree-load-${pull}`)).toHaveCount(0);
+  const [pull, side] = await loadIds(page);
+  for (const id of [pull, side])
+    await expect(page.getByTestId(`tree-load-${id}`)).toBeVisible();
+  await expect(caseRow(page, 1)).toBeVisible();
+  await expect(caseRow(page, 2)).toBeVisible();
+});
 
-  await caseRow(page, 1).click();
-  await expect(page.getByTestId(`tree-load-${pull}`)).toBeVisible();
-  await expect(page.getByTestId(`tree-load-${side}`)).toHaveCount(0);
+test("a load's form has a checkbox for each case it can apply in", async ({
+  page,
+}) => {
+  await openTwoCases(page);
+  const [pull] = await loadIds(page);
+  await page.getByTestId(`tree-load-${pull}`).click();
+  const box = (name: string) => page.getByRole("checkbox", { name });
+  await expect(box("Load case 1")).toBeChecked();
+  // A load acts in at least one case.
+  await expect(box("Load case 1")).toBeDisabled();
+  await expect(box("Load case 2")).not.toBeChecked();
+  await box("Load case 2").check();
+  await box("Load case 1").uncheck();
+  await expect(box("Load case 2")).toBeChecked();
+  await expect(box("Load case 2")).toBeDisabled();
+});
 
-  // The first load also acts in case 2; "Side" acts there only.
+test("only an opened case narrows the loads shown to its own", async ({
+  page,
+}) => {
+  await openTwoCases(page);
+  const [pull, side] = await loadIds(page);
+  const shown = page.getByTestId("status-bar");
+  await page.getByTestId(`tree-load-${pull}`).click();
+  await expect(shown).toContainText("2 face loads");
   await caseRow(page, 2).click();
+  await expect(shown).toContainText("1 face load");
+
+  // The case's own form has the same checkboxes, one per load.
   const inCase = (id: number) => page.getByTestId(`load-in-case-${id}`);
-  await expect(inCase(side)).toBeChecked();
   await expect(inCase(side)).toBeDisabled();
   await inCase(pull).check();
-  await expect(page.getByTestId(`tree-load-${pull}`)).toBeVisible();
+  await expect(shown).toContainText("2 face loads");
+  await page.getByTestId(`tree-load-${side}`).click();
+  await expect(shown).toContainText("2 face loads");
+});
 
+test("a case is renamed and deleted, with the load that acts in it only", async ({
+  page,
+}) => {
+  await openTwoCases(page);
+  const [pull, side] = await loadIds(page);
+  await caseRow(page, 2).click();
   await page.getByTestId("group-name").fill("Braking");
   await expect(caseRow(page, 2)).toHaveText("Braking");
 
-  // Its own load goes with it, and the model has one case again.
   await caseRow(page, 2).hover();
   await page.getByTestId("tree-delete-loadCase-2").click();
   const dialog = page.getByRole("dialog", { name: /^Delete / });
   await expect(dialog).toContainText("Side");
   await dialog.getByRole("button", { name: "Delete" }).click();
+  // The model has one case again, and names none.
   await expect(page.locator('[data-testid^="tree-loadCase-"]')).toHaveCount(0);
   await expect(page.getByTestId(`tree-load-${pull}`)).toBeVisible();
   await expect(page.getByTestId(`tree-load-${side}`)).toHaveCount(0);
+  await page.getByTestId(`tree-load-${pull}`).click();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
 });
 
 test("a case without a load stops the solve and is named", async ({ page }) => {
@@ -121,6 +166,7 @@ test("a case without a load stops the solve and is named", async ({ page }) => {
 
 test("one solve gives every case's result, and the file keeps them @pipeline", async ({
   page,
+  browser,
 }) => {
   await openTwoCases(page);
   await openTree(page, "static");
@@ -133,7 +179,7 @@ test("one solve gives every case's result, and the file keeps them @pipeline", a
   expect(side).not.toBeCloseTo(pull, 6);
 
   // The report is about the shown case, and sets both beside each other.
-  const report = await saveReport(page);
+  const { report } = await saveReport(page, browser);
   await expect(report.getByTestId("report-load-case-shown")).toHaveText(
     "Load case 1",
   );
@@ -157,6 +203,26 @@ test("one solve gives every case's result, and the file keeps them @pipeline", a
   expect(await largest(page)).toBeCloseTo(pull, 12);
   await casePicker(page).selectOption("2");
   expect(await largest(page)).toBeCloseTo(side, 12);
+});
+
+// A refinement study solves the shown case only.
+test("a case without a result cannot be picked in Results", async ({
+  page,
+}) => {
+  await openTwoCases(page);
+  await page.evaluate(() => {
+    const store = (window as unknown as { __kofemStore: Store }).__kofemStore;
+    const { nodes, elements, setResult } = store.getState();
+    setResult({
+      displacements: new Float64Array(3 * nodes.length).fill(0.1),
+      vonMises: new Float64Array(elements.length).fill(1),
+    });
+  });
+  await page.locator('[data-testid^="tree-plot-"]').click();
+  await expect(casePicker(page)).toHaveValue("2");
+  await expect(
+    casePicker(page).getByRole("option", { name: "Load case 1" }),
+  ).toBeDisabled();
 });
 
 test("an optimization weighs the cases and refuses a wrong weight", async ({

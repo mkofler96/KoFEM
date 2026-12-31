@@ -36,7 +36,6 @@ import {
 } from "../../store/viewSlice";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
-import { useShownLoads } from "../../hooks/useShownLoads";
 import { useJoinedBodies } from "../../hooks/useJoinedBodies";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 
@@ -56,7 +55,7 @@ export interface TreeItem {
   // Bodies and regions: the CAD solids the entry stands for — what hovering
   // highlights, the eye hides and suppression takes out.
   solidIds?: number[];
-  // A region under its body, a load under its load case: drawn indented.
+  // A region under its body: drawn indented.
   nested?: boolean;
 }
 
@@ -70,9 +69,8 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   const interfaces = useModelStore((s) => s.interfaces);
   const materials = useModelStore((s) => s.materials);
   const bcGroups = useModelStore((s) => s.bcGroups);
-  const shownLoads = useShownLoads();
+  const loadGroups = useModelStore((s) => s.loadGroups);
   const loadCases = useModelStore((s) => s.loadCases);
-  const activeLoadCaseId = useModelStore((s) => s.activeLoadCaseId);
   const waitingGroups = useModelStore((s) => s.waitingGroups);
   const tieGroups = useModelStore((s) => s.tieGroups);
   const joined = useJoinedBodies();
@@ -116,20 +114,6 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
       group.faces.length === 0 && ids.has(group.id) && meshType !== null
         ? { detail: text.suppressed, inactive: true }
         : {};
-    const loadItems = (nested: boolean) =>
-      shownLoads.map((g): TreeItem => ({
-        kind: "load",
-        id: g.id,
-        label: g.name,
-        symbol: loadKind(g),
-        nested,
-        ...waitingItem(g, waiting.load),
-      }));
-    // The loads of the shown case follow it (KOF-685).
-    const caseItems = loadCases.flatMap(({ id, name }): TreeItem[] => [
-      { kind: "loadCase", id, label: name },
-      ...(id === activeLoadCaseId ? loadItems(true) : []),
-    ]);
     return {
       // The store always carries a default body; it is only a body of the
       // model once there is geometry.
@@ -229,7 +213,13 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
           symbol: "support" as const,
           ...waitingItem(g, waiting.bc),
         })),
-        ...(loadCases.length === 0 ? loadItems(false) : caseItems),
+        ...loadGroups.map((g) => ({
+          kind: "load" as const,
+          id: g.id,
+          label: g.name,
+          symbol: loadKind(g),
+          ...waitingItem(g, waiting.load),
+        })),
         ...tieGroups.map((g) => ({
           kind: "tie" as const,
           id: g.id,
@@ -298,6 +288,12 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
             inactive: !active,
           };
         }),
+        // None in a model with one (KOF-685).
+        ...loadCases.map(({ id, name }) => ({
+          kind: "loadCase" as const,
+          id,
+          label: name,
+        })),
       ],
       studies: studies.map((st) => ({
         kind: "study" as const,
@@ -338,9 +334,8 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     joined,
     materials,
     bcGroups,
-    shownLoads,
+    loadGroups,
     loadCases,
-    activeLoadCaseId,
     waitingGroups,
     tieGroups,
     contactGroups,

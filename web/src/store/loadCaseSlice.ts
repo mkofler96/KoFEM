@@ -31,8 +31,8 @@ export interface LoadCaseSlice {
   // the model has one case or is not solved.
   loadCaseResults: LoadCaseResult[];
 
-  // Adds a case without loads, shows it and opens its form. The first call names the case
-  // the model has had too, with its loads in it.
+  // Adds a case without loads, shows it and opens its form. The first call
+  // also names the case the model has had, with its loads in it.
   addLoadCase(): void;
   selectLoadCase(id: number): void;
   // Throws on a blank name (validGroupName).

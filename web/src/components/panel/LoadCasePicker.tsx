@@ -11,6 +11,7 @@ import styles from "./Panel.module.css";
 export function LoadCasePicker() {
   const loadCases = useModelStore((s) => s.loadCases);
   const activeLoadCaseId = useModelStore((s) => s.activeLoadCaseId);
+  const results = useModelStore((s) => s.loadCaseResults);
   const selectLoadCase = useModelStore((s) => s.selectLoadCase);
   const text = useT(loadCaseMessages);
   const id = useId();
@@ -28,7 +29,15 @@ export function LoadCasePicker() {
         onChange={(e) => selectLoadCase(Number(e.target.value))}
       >
         {loadCases.map((loadCase) => (
-          <option key={loadCase.id} value={loadCase.id}>
+          <option
+            key={loadCase.id}
+            value={loadCase.id}
+            // A refinement study solves the shown case only.
+            disabled={
+              results.length > 0 &&
+              !results.some((r) => r.loadCaseId === loadCase.id)
+            }
+          >
             {loadCase.name}
           </option>
         ))}

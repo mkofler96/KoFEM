@@ -38,13 +38,13 @@ export const loadCaseMessages = defineMessages({
     es: "Cargas de este caso",
     pt: "Cargas neste caso",
   },
-  onlyHere: {
-    en: "It acts in no other load case: delete the load instead",
-    de: "Sie wirkt in keinem anderen Lastfall: stattdessen die Last löschen",
-    fr: "Elle n'agit dans aucun autre cas de charge : supprimez plutôt la charge",
-    it: "Non agisce in altri casi di carico: eliminare invece il carico",
-    es: "No actúa en ningún otro caso de carga: elimine la carga en su lugar",
-    pt: "Não atua em outro caso de carga: exclua a carga",
+  atLeastOne: {
+    en: "A load applies in at least one load case",
+    de: "Eine Last wirkt in mindestens einem Lastfall",
+    fr: "Une charge agit dans au moins un cas de charge",
+    it: "Un carico agisce in almeno un caso di carico",
+    es: "Una carga actúa en al menos un caso de carga",
+    pt: "Uma carga atua em pelo menos um caso de carga",
   },
   deleteCase: {
     en: "Delete load case",

@@ -3,7 +3,7 @@
 
 import { useMemo } from "react";
 import { useModelStore, type ModelState } from "../store/modelStore";
-import { useShownLoads } from "./useShownLoads";
+import { useDrawnLoads } from "./useShownLoads";
 import type { DrawnBoundaryKind } from "../store/viewSlice";
 import { nodeBodies, shownPart } from "../lib/hiddenBodyBoundary";
 
@@ -48,13 +48,13 @@ function useHiddenBodies(): {
 }
 
 // The groups of `kind` the viewport draws: every one whose eye in the model
-// tree is not off (KOF-539), of the loads those of the shown load case
+// tree is not off (KOF-539), of the loads only an open load case's
 // (KOF-685), without what lies on hidden bodies only (KOF-628).
 export function useShownGroups<K extends DrawnBoundaryKind>(
   kind: K,
 ): readonly GroupOf<K>[] {
   const all = useModelStore((s) => s[GROUPS_OF[kind]]);
-  const loads = useShownLoads();
+  const loads = useDrawnLoads();
   const groups: readonly GroupOf<K>[] = kind === "load" ? loads : all;
   const hiddenIds = useModelStore((s) => s.hiddenBoundary[kind]);
   const hiddenBodies = useHiddenBodies();
