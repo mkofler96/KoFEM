@@ -199,6 +199,19 @@ impl PlaneModel {
         Ok(self.closed.clone())
     }
 
+    /// The load case a static solve is of: that of a model that closed none.
+    /// Closing a case takes its loads, so a solve after it would see the
+    /// supports only and return a part at rest.
+    fn static_case(&self) -> Result<&PlaneLoadCase, JsError> {
+        match self.closed.len() {
+            0 => Ok(&self.case),
+            count => Err(invalid(format!(
+                "a static solve takes one load case, but the model has {count} closed load \
+                 case(s)"
+            ))),
+        }
+    }
+
     /// Close the current load case: the loads added since the last call,
     /// with `weight` (> 0) in the mean compliance an optimization minimizes.
     /// The loads added next start another case on the same supports. A solve
@@ -302,10 +315,11 @@ impl PlaneModel {
     /// the solve would make, as an error.
     ///
     /// # Errors
-    /// Any refusal of the load case (see `kofem_fem::plane::PlaneLoadCase`).
+    /// Any refusal of the load case (see `kofem_fem::plane::PlaneLoadCase`),
+    /// or closed load cases.
     #[wasm_bindgen(js_name = checkLoadCase)]
     pub fn check_load_case(&self) -> Result<(), JsError> {
-        self.case
+        self.static_case()?
             .apply(&self.mesh)
             .map(|_| ())
             .map_err(|error| to_js(&error))
@@ -315,10 +329,14 @@ impl PlaneModel {
     /// steps, stopping on ‖f − K·u‖/‖f‖ ≤ `relative_tolerance`.
     ///
     /// # Errors
-    /// No assembly, a refused load case, or an invalid tolerance.
+    /// No assembly, a refused load case, closed load cases, or an invalid
+    /// tolerance.
     #[wasm_bindgen(js_name = startSolve)]
     pub fn start_solve(&self, relative_tolerance: f64) -> Result<SolveRun, JsError> {
-        let applied = self.case.apply(&self.mesh).map_err(|error| to_js(&error))?;
+        let applied = self
+            .static_case()?
+            .apply(&self.mesh)
+            .map_err(|error| to_js(&error))?;
         let matrix = self.stiffness.lend("startSolve")?;
         let ic = prepare_ic_static(
             matrix,
@@ -387,11 +405,13 @@ impl PlaneModel {
     /// support, in the load case's order.
     ///
     /// # Errors
-    /// No assembly, a refused load case, or a solution that does not fit.
+    /// No assembly, a refused load case, closed load cases, or a solution
+    /// that does not fit.
     #[wasm_bindgen(js_name = supportReactions)]
     pub fn support_reactions(&self, solution: &ElasticSolution) -> Result<Vec<f64>, JsError> {
+        let case = self.static_case()?;
         let summary = self.stiffness.with("supportReactions", |stiffness| {
-            plane_reactions(&self.mesh, stiffness, &self.case, &solution.full_dofs)
+            plane_reactions(&self.mesh, stiffness, case, &solution.full_dofs)
                 .map_err(|error| to_js(&error))
         })?;
         Ok(flatten_reactions(&summary))

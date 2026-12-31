@@ -339,7 +339,6 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   return "solid";
 }
 
-// The plane solve's input a 2D model's optimization request carries.
 // SIMP optimizes a 2D model on the plane solve's input, which applies the
 // plane's supports and loads and nothing else: what the 2D solve refuses is
 // refused here in its words, and so are the solid-only level-set method and

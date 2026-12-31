@@ -20,6 +20,7 @@ import {
   shellTopologyInputs,
 } from "../../src/lib/solve/topOptCases.ts";
 import { keepSolidNodeIds } from "../../src/lib/solve/keepSolid.ts";
+import { createPlaneModel } from "../../src/lib/solve/planeRust.ts";
 import { routeTopOpt } from "../../src/lib/solve/route.ts";
 import { loadFem } from "../support/wasm.mjs";
 
@@ -343,4 +344,25 @@ describe("an optimization under two load cases", () => {
       }),
     ).toThrow();
   });
+});
+
+// Its loads moved into the closed cases: a static solve would have the
+// supports only, and answer with a part at rest.
+test("a 2D model with closed load cases refuses a static solve", () => {
+  const model = createPlaneModel(fem, plate(4, [2500, 0]));
+  try {
+    model.assemble();
+    const run = model.startSolve(1e-10);
+    while (!run.advance(100));
+    const solution = run.finish();
+    expect(model.supportReactions(solution).length).toBeGreaterThan(0);
+    model.closeLoadCase(1);
+    const refusal = "1 closed load case";
+    expect(() => model.checkLoadCase()).toThrow(refusal);
+    expect(() => model.startSolve(1e-10)).toThrow(refusal);
+    expect(() => model.supportReactions(solution)).toThrow(refusal);
+    solution.free();
+  } finally {
+    model.free();
+  }
 });

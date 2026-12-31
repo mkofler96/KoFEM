@@ -17,6 +17,7 @@ import type {
   BodyAcceleration,
   Element,
   Property,
+  ModelLoads,
   VolumeModelData,
   SurfaceLoad,
 } from "../../workers/solverTypes.js";
@@ -260,10 +261,22 @@ export interface CoupledEngineInputs {
 // an RBE2/RBE3 constraint only exists in this assembler, and it is happy with
 // zero shell triangles. Nothing else about the path changes — the shell arrays
 // are simply empty.
-export function buildCoupledEngineInputs(
+export const buildCoupledEngineInputs = (
   payload: VolumeModelData,
   log: SolveLog,
-): CoupledEngineInputs {
+): CoupledEngineInputs => buildCoupledEngineModel(payload, log).inputs;
+
+// The inputs, and the boundary conditions of the same model under other loads
+// (a load case, KOF-685).
+export interface CoupledEngineModel {
+  inputs: CoupledEngineInputs;
+  bcsUnder: (loads: ModelLoads) => EngineCoupledBcs;
+}
+
+export function buildCoupledEngineModel(
+  payload: VolumeModelData,
+  log: SolveLog,
+): CoupledEngineModel {
   const {
     nodes,
     elements,
@@ -389,16 +402,21 @@ export function buildCoupledEngineInputs(
     beamJointCouplings(payload.beamJoints ?? [], beamEnds, couplingPoolOf),
   );
   const beamEndOf = (nodeId: number) => beamEnds.get(nodeId);
-  const nodalLoads = coupledLoads(
-    loads,
-    solidFacesOutward(surfaceLoads, elements, nodes, vid),
-    poolOf,
-    hasRotations,
-    nodes,
-    vid,
-    shellElements.map((element) => element.nodeIds),
-    beamEndOf,
-  );
+  const facets = shellElements.map((element) => element.nodeIds);
+  const bcsUnder = (applied: ModelLoads) =>
+    engineCoupledBcs(
+      dirichlet,
+      coupledLoads(
+        applied.loads,
+        solidFacesOutward(applied.surfaceLoads, elements, nodes, vid),
+        poolOf,
+        hasRotations,
+        nodes,
+        vid,
+        facets,
+        beamEndOf,
+      ),
+    );
   const elementOrder = tetOrder(elementOrderOf(payload));
   const { onBeamEnds, onSolidFaces } = splitBeamEndLoads(
     surfaceLoads,
@@ -431,7 +449,7 @@ export function buildCoupledEngineInputs(
     solidElements,
   );
 
-  return {
+  const inputs = {
     mesh: {
       vertices: Float64Array.from(model.pool),
       tets: Int32Array.from(model.tets),
@@ -446,7 +464,7 @@ export function buildCoupledEngineInputs(
         : {}),
     },
     coupling: engineCoupling(coupling),
-    bcs: engineCoupledBcs(dirichlet, nodalLoads),
+    bcs: bcsUnder(payload),
     elementOrder,
     pointLoads: {
       load_dofs: Int32Array.from(pointLoads.load_dofs),
@@ -470,6 +488,7 @@ export function buildCoupledEngineInputs(
     couplingCount: coupling.ref.length,
     declaredCouplings: couplings.length,
   };
+  return { inputs, bcsUnder };
 }
 
 // The order of a model's tetrahedra, as the coupled solve takes it.

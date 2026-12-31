@@ -248,6 +248,9 @@ interface ModelBase {
   properties: Property[];
 }
 
+// The loads of a model, or of one of its load cases.
+export type ModelLoads = Pick<VolumeModelData, "loads" | "surfaceLoads">;
+
 // A 3D model's volume (or shell) mesh, supports and loads (KOF-533),
 // without its kind: the optimizer's payload shares the input builders.
 export interface VolumeModelData extends ModelBase {

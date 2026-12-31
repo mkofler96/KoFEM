@@ -142,7 +142,6 @@ export function OptimizePanel({
     caseChecks,
     ownChecks,
   );
-  // The weight fields are shown for minimum compliance only.
   const intl = useIntlTag();
   const loadCases = useModelStore((s) => s.loadCases);
   const [weightDrafts, setWeightDrafts] = useState<WeightDrafts>({});

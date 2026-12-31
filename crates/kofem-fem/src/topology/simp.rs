@@ -324,13 +324,18 @@ impl SimpModel {
         penalty: f64,
         emin_rel: f64,
     ) -> Result<(Vec<f64>, usize), FemError> {
+        self.prepare_design(rho, penalty, emin_rel)?;
+        solve_prepared(
+            self.system.as_mut(),
+            &self.constrained,
+            self.solver.relative_tolerance,
+            rhs,
+        )
+    }
+
+    /// Make the system K(ρ), unless it is the one already there.
+    fn prepare_design(&mut self, rho: &[f64], penalty: f64, emin_rel: f64) -> Result<(), FemError> {
         self.check_density(rho)?;
-        if rhs.len() != self.constrained.len() {
-            return Err(FemError::ForceLength {
-                len: rhs.len(),
-                count: self.constrained.len(),
-            });
-        }
         let scale: Vec<f64> = rho
             .iter()
             .map(|&density| simp_scale(density, penalty, emin_rel))
@@ -338,23 +343,7 @@ impl SimpModel {
         if self.system.is_none() || scale != self.scale {
             self.prepare(&scale)?;
         }
-        let mut load = rhs.to_vec();
-        for (value, &held) in load.iter_mut().zip(&self.constrained) {
-            if held {
-                *value = 0.0;
-            }
-        }
-        let settings = CgSettings {
-            relative_tolerance: self.solver.relative_tolerance,
-            max_iterations: CG_BUDGET,
-            stopping: StoppingRule::ResidualNorm,
-        };
-        let system = self
-            .system
-            .as_mut()
-            .ok_or_else(|| topology_error("the SIMP system was not assembled"))?;
-        let (solution, outcome) = solve_pcg_with(system.preconditioner(), &load, settings)?;
-        Ok((solution, outcome.iterations))
+        Ok(())
     }
 
     /// Assemble K for the element scales `scale` and set up its preconditioner.
@@ -441,13 +430,27 @@ impl SimpModel {
         penalty: f64,
         emin_rel: f64,
     ) -> Result<Vec<ComplianceEvaluation>, FemError> {
-        (0..self.load_cases.forces().len())
-            .map(|case| {
-                let forces = self.load_cases.forces()[case].clone();
-                let (displacements, cg_iterations) = self.solve(&forces, rho, penalty, emin_rel)?;
-                Ok(self.evaluation(rho, penalty, emin_rel, displacements, cg_iterations))
+        self.prepare_design(rho, penalty, emin_rel)?;
+        let mut system = self.system.as_mut();
+        let solutions = self
+            .load_cases
+            .forces()
+            .iter()
+            .map(|forces| {
+                solve_prepared(
+                    system.as_deref_mut(),
+                    &self.constrained,
+                    self.solver.relative_tolerance,
+                    forces,
+                )
             })
-            .collect()
+            .collect::<Result<Vec<_>, FemError>>()?;
+        Ok(solutions
+            .into_iter()
+            .map(|(displacements, cg_iterations)| {
+                self.evaluation(rho, penalty, emin_rel, displacements, cg_iterations)
+            })
+            .collect())
     }
 
     /// [`SimpModel::evaluate_load_cases`] of a model with one load case.
@@ -490,6 +493,36 @@ impl SimpModel {
             cg_iterations,
         }
     }
+}
+
+/// Solve `system`·x = `rhs` with x = 0 on the `constrained` DOFs, where `rhs`
+/// is ignored. Returns x and the CG iterations.
+fn solve_prepared(
+    system: Option<&mut System>,
+    constrained: &[bool],
+    relative_tolerance: f64,
+    rhs: &[f64],
+) -> Result<(Vec<f64>, usize), FemError> {
+    if rhs.len() != constrained.len() {
+        return Err(FemError::ForceLength {
+            len: rhs.len(),
+            count: constrained.len(),
+        });
+    }
+    let mut load = rhs.to_vec();
+    for (value, &held) in load.iter_mut().zip(constrained) {
+        if held {
+            *value = 0.0;
+        }
+    }
+    let settings = CgSettings {
+        relative_tolerance,
+        max_iterations: CG_BUDGET,
+        stopping: StoppingRule::ResidualNorm,
+    };
+    let system = system.ok_or_else(|| topology_error("the SIMP system was not assembled"))?;
+    let (solution, outcome) = solve_pcg_with(system.preconditioner(), &load, settings)?;
+    Ok((solution, outcome.iterations))
 }
 
 /// The per-element quantities a [`SimpModel`] builds once.

@@ -12,13 +12,13 @@ import type {
   TopOptPayload,
 } from "../../workers/solverTypes.js";
 import {
-  buildCoupledEngineInputs,
+  buildCoupledEngineModel,
   type CoupledEngineInputs,
   type EngineCoupledBcs,
 } from "./coupled.js";
 import type { ShellMesh } from "./contracts.js";
 import type { PlaneSolveInput } from "./planeRust.js";
-import { buildShellEngineInputs } from "./shell.js";
+import { buildShellEngineModel } from "./shell.js";
 
 // The cases, at least one.
 export function topOptLoadCases(
@@ -59,18 +59,16 @@ export interface ShellTopologyInputs {
 export function shellTopologyInputs(
   payload: TopOptPayload,
 ): ShellTopologyInputs {
-  const [first, ...rest] = topOptLoadCases(payload);
-  const inputs = buildShellEngineInputs(underCase(payload, first));
-  const bcsOf = (loadCase: TopOptLoadCase) => ({
-    weight: loadCase.weight,
-    bcsJson: buildShellEngineInputs(underCase(payload, loadCase)).bcsJson,
-  });
+  const cases = topOptLoadCases(payload);
+  const { inputs, bcsUnder } = buildShellEngineModel(
+    underCase(payload, cases[0]),
+  );
   return {
     ...inputs,
-    loadCases: [
-      { weight: first.weight, bcsJson: inputs.bcsJson },
-      ...rest.map(bcsOf),
-    ],
+    loadCases: cases.map((loadCase) => ({
+      weight: loadCase.weight,
+      bcsJson: bcsUnder(loadCase),
+    })),
   };
 }
 
@@ -83,16 +81,17 @@ export function coupledTopologyInputs(
   payload: TopOptPayload,
   log: (line: string) => void,
 ): CoupledEngineInputs & CoupledLoadCases {
-  const [first, ...rest] = topOptLoadCases(payload);
-  const inputs = buildCoupledEngineInputs(underCase(payload, first), log);
-  const bcsOf = (loadCase: TopOptLoadCase) => ({
-    weight: loadCase.weight,
-    // The same model again: its log lines would only repeat the first's.
-    bcs: buildCoupledEngineInputs(underCase(payload, loadCase), () => {}).bcs,
-  });
+  const cases = topOptLoadCases(payload);
+  const { inputs, bcsUnder } = buildCoupledEngineModel(
+    underCase(payload, cases[0]),
+    log,
+  );
   return {
     ...inputs,
-    loadCases: [{ weight: first.weight, bcs: inputs.bcs }, ...rest.map(bcsOf)],
+    loadCases: cases.map((loadCase) => ({
+      weight: loadCase.weight,
+      bcs: bcsUnder(loadCase),
+    })),
   };
 }
 
