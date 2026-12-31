@@ -73,8 +73,19 @@ fn mapped_mesh(
             }
         }
     }
-    // Each boundary triangle wound outward, away from its tet's fourth corner,
-    // as Netgen winds a surface mesh.
+    labelled_mesh(&vertices, &tets, |tri| {
+        label(tri.map(|vertex| indices[vertex]))
+    })
+}
+
+/// The mesh of `tets` as body 1, each boundary triangle wound outward, away
+/// from its tet's fourth corner, as Netgen winds a surface mesh. `label` names
+/// a triangle's CAD face.
+fn labelled_mesh(
+    vertices: &[f64],
+    tets: &[[usize; 4]],
+    label: impl Fn([usize; 3]) -> i32,
+) -> ShellizeMesh {
     let point_of = |vertex: usize| -> Vec3 {
         [
             vertices[3 * vertex],
@@ -83,14 +94,14 @@ fn mapped_mesh(
         ]
     };
     let mut fourth: HashMap<[usize; 3], usize> = HashMap::new();
-    for tet in &tets {
+    for tet in tets {
         for skip in 0..4 {
             let mut key: Vec<usize> = (0..4).filter(|&k| k != skip).map(|k| tet[k]).collect();
             key.sort_unstable();
             fourth.insert([key[0], key[1], key[2]], tet[skip]);
         }
     }
-    let surface: Vec<[usize; 3]> = tet_mesh_boundary(&tets)
+    let surface: Vec<[usize; 3]> = tet_mesh_boundary(tets)
         .into_iter()
         .map(|tri| {
             let mut key = tri;
@@ -105,14 +116,11 @@ fn mapped_mesh(
             }
         })
         .collect();
-    let faces: Vec<i32> = surface
-        .iter()
-        .map(|tri| label(tri.map(|vertex| indices[vertex])))
-        .collect();
+    let faces: Vec<i32> = surface.iter().map(|&tri| label(tri)).collect();
     let flat = |groups: Vec<u32>| groups;
     let to_u32 = |vertex: usize| u32::try_from(vertex).expect("small mesh");
     ShellizeMesh::new(
-        &vertices,
+        vertices,
         &flat(tets.iter().flatten().copied().map(to_u32).collect()),
         &vec![1; tets.len()],
         &flat(surface.iter().flatten().copied().map(to_u32).collect()),
@@ -525,14 +533,20 @@ const SHEET: f64 = 2.0;
 /// 3 leg-2 outer, 4 leg-1 inner, 5 bend inner, 6 leg-2 inner, 7 y = 0,
 /// 8 y = 40, 9 leg-1 end, 10 leg-2 end.
 fn bend(slant: f64) -> ShellizeMesh {
-    let (leg, arc) = (5, 6);
+    bend_of(BEND_INNER, SHEET, slant, 6)
+}
+
+/// The bracket of `sheet` thick material bent about an `inner` radius, with
+/// `arc` cells around the bend.
+fn bend_of(inner: f64, sheet: f64, slant: f64, arc: usize) -> ShellizeMesh {
+    let leg = 5;
     let cells = [1, 4, 2 * leg + arc];
     let flat = 30.0;
     mapped_mesh(
         cells,
         |_| true,
         |[layer, around, along]| {
-            let rho = BEND_INNER + SHEET * layer as f64;
+            let rho = inner + sheet * layer as f64;
             let width = 10.0 * around as f64;
             let reach = flat + slant * (1 - layer) as f64;
             if along <= leg {
@@ -575,7 +589,11 @@ fn bend(slant: f64) -> ShellizeMesh {
 /// Each shell node of the bracket on the mid surface: x = 21 on leg 1,
 /// z = 21 on leg 2, ρ = 21 in the bend.
 fn assert_on_bracket_mid_surface(shells: &ShellExtraction) {
-    let mid = BEND_INNER + SHEET / 2.0;
+    assert_on_mid_surface_of(shells, BEND_INNER, SHEET);
+}
+
+fn assert_on_mid_surface_of(shells: &ShellExtraction, inner: f64, sheet: f64) {
+    let mid = inner + sheet / 2.0;
     for vertex in &shells.vertices {
         let along = if vertex[2] < -1e-9 {
             vertex[0]
@@ -585,7 +603,7 @@ fn assert_on_bracket_mid_surface(shells: &ShellExtraction) {
             vertex[0].hypot(vertex[2])
         };
         let off = (along - mid).abs();
-        assert!(off < 0.01 * SHEET, "{vertex:?} is {off} mm off");
+        assert!(off < 0.01 * sheet, "{vertex:?} is {off} mm off");
     }
 }
 
@@ -628,6 +646,120 @@ fn bend_keeps_the_side_its_flat_legs_keep() {
     );
     assert_eq!(shells.vertices.len(), side.len());
     assert_on_bracket_mid_surface(&shells);
+}
+
+/// The corner of a square steel tube: its inner radius is no larger than its
+/// wall, so the bend's inner face has half the area of its outer one, or less.
+/// The two are still one wall's offset faces, and the bend collapses, also
+/// where a coarse mesh gives it three cells.
+#[test]
+fn tight_bend_welds_to_its_flat_legs() {
+    for (inner, arc) in [(3.0, 6), (1.5, 6), (1.0, 3)] {
+        let sheet = 3.0;
+        let mesh = bend_of(inner, sheet, 0.0, arc);
+        let shells = extract(&mesh).expect("extraction");
+        assert_eq!(shells.walls.len(), 3, "r = {inner}: {:?}", shells.walls);
+        assert_on_mid_surface_of(&shells, inner, sheet);
+        let tets = shell_body_tets(&mesh, &shells).expect("fully covered");
+        assert_eq!(tets.len(), mesh.tets().len());
+    }
+}
+
+// ── A square tube ─────────────────────────────────────────────────────────────
+
+const TUBE_WALL: f64 = 3.0;
+const TUBE_INNER: f64 = 3.0;
+/// Half the flat length of each side.
+const TUBE_FLAT: f64 = 20.0;
+
+/// A square tube about y, 40 mm long: four flat sides and four bends of inner
+/// radius = wall = 3 mm, closed on itself. Sides 0 and 2 are chamfered at the
+/// tube's end so that their inner faces are the larger ones, and sides 1 and 3
+/// the other way round. Faces: 1…8 outer and 11…18 inner, side and bend in
+/// turn, 9 and 19 the ends.
+fn square_tube() -> ShellizeMesh {
+    let (flat, arc, along) = (4, 6, 4);
+    let around = 4 * (flat + arc);
+    let mut points: Vec<f64> = Vec::new();
+    let node =
+        |layer: usize, turn: usize, step: usize| 2 * ((turn % around) + around * step) + layer;
+    for step in 0..=along {
+        for turn in 0..around {
+            for layer in 0..2 {
+                let rho = TUBE_INNER + TUBE_WALL * layer as f64;
+                let (side, at) = (turn / (flat + arc), turn % (flat + arc));
+                // Side 0 climbs along x = TUBE_FLAT + ρ; the bend follows it.
+                let [across, height] = if at <= flat {
+                    [
+                        TUBE_FLAT + rho,
+                        TUBE_FLAT * (2.0 * at as f64 / flat as f64 - 1.0),
+                    ]
+                } else {
+                    let angle = PI / 2.0 * (at - flat) as f64 / arc as f64;
+                    [TUBE_FLAT + rho * angle.cos(), TUBE_FLAT + rho * angle.sin()]
+                };
+                let [across, height] =
+                    (0..side).fold([across, height], |[across, height], _| [-height, across]);
+                let longer = usize::from(side % 2 == 1);
+                let middle = at > 0 && at < flat;
+                let slant = if step == along && middle && layer == longer {
+                    2.0
+                } else {
+                    0.0
+                };
+                points.extend([across, 10.0 * step as f64 + slant, height]);
+            }
+        }
+    }
+    let mut tets: Vec<[usize; 4]> = Vec::new();
+    for step in 0..along {
+        for turn in 0..around {
+            let corner = |bits: usize| node(bits % 2, turn + bits / 4, step + (bits / 2) % 2);
+            tets.extend(KUHN.map(|tet| tet.map(corner)));
+        }
+    }
+    labelled_mesh(&points, &tets, |tri| {
+        if tri.iter().any(|vertex| vertex % 2 != tri[0] % 2) {
+            let start = tri.iter().all(|&vertex| vertex / 2 < around);
+            return if start { 9 } else { 19 };
+        }
+        // The cell a triangle lies in starts at its lowest turn, unless the
+        // cell closes the ring.
+        let mut turns = tri.map(|vertex| vertex / 2 % around);
+        turns.sort_unstable();
+        let [low, _, high] = turns;
+        let cell = if high - low > 1 { high } else { low };
+        let region = 2 * (cell / (flat + arc)) + usize::from(cell % (flat + arc) >= flat);
+        let inner = if tri[0] % 2 == 0 { 11 } else { 1 };
+        inner + i32::try_from(region).expect("eight regions")
+    })
+}
+
+/// The sides of a tube have faces of one size, so each may be kept on the
+/// inside or the outside. The bends join them all, so all are kept on one side
+/// and the tube collapses to one closed sheet.
+#[test]
+fn square_tube_is_kept_on_one_side() {
+    let mesh = square_tube();
+    let shells = extract(&mesh).expect("extraction");
+    let kept: BTreeSet<i32> = shells.walls.iter().map(|wall| wall.keep).collect();
+    assert!(
+        kept == (1..=8).collect() || kept == (11..=18).collect(),
+        "{kept:?}"
+    );
+    let side: BTreeSet<usize> = kept
+        .iter()
+        .flat_map(|&face| nodes_of_face(&mesh, face))
+        .collect();
+    assert_eq!(shells.vertices.len(), side.len());
+    let mid = TUBE_INNER + TUBE_WALL / 2.0;
+    for vertex in &shells.vertices {
+        let out = [vertex[0], vertex[2]].map(|value| (value.abs() - TUBE_FLAT).max(0.0));
+        let off = (out[0].hypot(out[1]) - mid).abs();
+        assert!(off < 0.01 * TUBE_WALL, "{vertex:?} is {off} mm off");
+    }
+    let tets = shell_body_tets(&mesh, &shells).expect("fully covered");
+    assert_eq!(tets.len(), mesh.tets().len());
 }
 
 // ── An S-bend: two curved walls of opposite curvature ─────────────────────────

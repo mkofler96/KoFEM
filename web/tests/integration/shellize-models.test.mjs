@@ -102,6 +102,22 @@ const CASES = [
     couplings: "0/0/0/0",
     surfaceTriangles: 3286,
   },
+  // A 40 × 40 × 3 mm square tube bent about an inner radius of one wall: four
+  // sides whose two faces are equally large, joined by four corners whose
+  // outer face has twice the area of the inner one. The mid-surface is a closed
+  // ring only if every corner counts as a wall and all eight walls keep the same
+  // side.
+  {
+    step: "square_tube_rounded.step",
+    size: 6,
+    shellBody: 1,
+    walls: 8,
+    shellNodes: 1639,
+    facets: 3190,
+    solidTets: 0,
+    couplings: "0/0/0/0",
+    surfaceTriangles: 5670,
+  },
 ];
 
 let Module = null;
