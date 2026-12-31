@@ -10,6 +10,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { editMeta } from "../support/analysis-meta.mjs";
 import { buildHeadless, runHeadless } from "../support/headless.mjs";
 
 const STEP = fileURLToPath(
@@ -154,6 +155,20 @@ test("every load case is solved, kept and read back", async () => {
   expect(
     saved.answer.results.loadCases.map(({ movement }) => movement),
   ).toEqual([pull.movement, push.movement]);
+
+  // A mesh refinement study leaves a result for the shown case only.
+  const partly = join(dir, "partly.vtu");
+  await Bun.write(
+    partly,
+    editMeta(await Bun.file(out).text(), ({ loadCases }) => {
+      expect(loadCases.otherResults).toHaveLength(1);
+      loadCases.otherResults = [];
+    }),
+  );
+  const part = await run({ do: "check", analysis: partly });
+  const [shown, unsolved] = part.answer.results.loadCases;
+  expect(shown).toMatchObject({ loadCase: "Pull", movement: pull.movement });
+  expect(unsolved).toEqual({ loadCase: "Push", solved: false });
 });
 
 test("a setup whose loads and cases do not fit is refused", async () => {

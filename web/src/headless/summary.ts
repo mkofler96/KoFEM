@@ -91,17 +91,21 @@ function mostlyBelow(values: number[]): number {
 
 type Summary = ReturnType<typeof summarize>;
 
+type CaseSummary = { loadCase: string } & (Summary | { solved: false });
+
 /** The answers of the solve; of each load case by its name where the model
- *  has several (KOF-685). Null for an unsolved model. */
+ *  has several (KOF-685), of which a mesh refinement study solves the shown
+ *  one only. Null for an unsolved model. */
 export function summarizeCases(
   model: ModelState,
-): Summary | { loadCases: ({ loadCase: string } & Summary)[] } | null {
-  if (model.result === null) return null;
-  if (model.loadCases.length === 0) return summarize(model, model.result);
+): Summary | { loadCases: CaseSummary[] } | null {
+  if (model.loadCases.length === 0)
+    return model.result === null ? null : summarize(model, model.result);
+  if (model.loadCaseResults.length === 0) return null;
   return {
     loadCases: model.loadCases.map(({ id, name }) => {
       const solved = model.loadCaseResults.find((r) => r.loadCaseId === id);
-      if (!solved) throw new Error(`the load case ${name} has no result`);
+      if (!solved) return { loadCase: name, solved: false };
       const loadGroups = loadsInCase(model.loadGroups, id);
       return {
         loadCase: name,

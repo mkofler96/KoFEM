@@ -17,10 +17,11 @@ export function summaryFile(
 ) {
   if (!("loadCases" in results)) return answers(results, bodies);
   return {
-    loadCases: results.loadCases.map(({ loadCase, ...summary }) => ({
-      loadCase,
-      ...answers(summary, bodies),
-    })),
+    loadCases: results.loadCases.map((summary) =>
+      "solved" in summary
+        ? summary
+        : { loadCase: summary.loadCase, ...answers(summary, bodies) },
+    ),
   };
 }
 
