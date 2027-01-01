@@ -30,16 +30,33 @@
 //!
 //! A may be singular to working precision along such a motion, so the step
 //! is not taken from solves with A but with B = A + σ·L·R·Rᵀ, A with a
-//! spring σ on the rigid motions alone, a term of low rank. With
-//! P = B⁻¹·L·R (one solve a motion, [`RigidResponse`]), C = Rᵀ·P,
-//! δ₀ = B⁻¹·Φ, c₀ = Rᵀ·δ₀ and ν = μ − σ·c,
+//! spring σ on the rigid motions alone, a term of low rank. With W
+//! orthonormal wrenches, P = B⁻¹·L·R·W (one solve a wrench,
+//! [`RigidResponse`]), C = Rᵀ·P, δ₀ = B⁻¹·Φ, c₀ = Rᵀ·δ₀,
 //!
 //! ```text
-//! δ = δ₀ − P·ν ,   c = c₀ − C·ν ,   μ = (I − σ·C)·ν + σ·c₀ ,
+//! δ = δ₀ − P·y ,   c = c₀ − C·y ,   μ = W·y + σ·c ,
 //! ```
 //!
-//! whatever σ is: it conditions the solves and drops out of the step. What
-//! is left is a dense problem in ν, six unknowns a body ([`limited`]).
+//! which leaves a dense problem in y ([`limited`]). σ is to condition the
+//! solves: with a wrench along every motion it drops out of the step.
+//!
+//! Every wrench costs a solve as long as Newton's, so W holds no more than
+//! the radius needs. The first is along the rigid motion that the step is
+//! to be held back in, which is most of what a soft motion answers with.
+//! Newton's step δ, known by then, gives δ₀ = δ − σ·P·Wᵀ·Rᵀ·δ without a
+//! solve. Where no y brings the step within Δ, the next wrench is along
+//! what is left of c. With all six a body, |μ| is the least there is. With
+//! fewer it is the least among the steps they span, close to it where σ is
+//! soft against the motions the contact holds: B then answers a wrench with
+//! the soft motion, and next to nothing is left out along the held ones.
+//!
+//! A correction solves again each time a node meets the other surface, for
+//! a system that differs in those nodes alone. Where the last such solve
+//! was bounded, the next takes σ = |μ|/|c| of that step
+//! ([`LimitedStep::spring`]) and δ₀, which leaves μ = σ·c₀, as the step: the
+//! Levenberg–Marquardt step with λ carried over. It is one solve, and taken
+//! where c₀ meets Δ as closely as a bounded step has to.
 
 use super::{contact_error, inner, small_inverse, FrozenContact};
 use crate::constraints::Dirichlet;
@@ -95,7 +112,7 @@ impl RigidMotions {
     }
 
     /// Rᵀ·x.
-    fn part_of(&self, values: &[f64]) -> Vec<f64> {
+    pub(super) fn part_of(&self, values: &[f64]) -> Vec<f64> {
         self.fields
             .iter()
             .map(|field| inner(field, values))
@@ -138,21 +155,36 @@ impl RigidMotions {
         self.reach_of(&self.part_of(values))
     }
 
+    /// Whether the step `values` goes as far as `radius` lets it, short of
+    /// it by no more than a bounded step may stop.
+    pub(super) fn fills(&self, values: &[f64], radius: f64) -> bool {
+        self.reach(values) >= (1.0 - TRUST_SLACK) * radius
+    }
+
     /// Whether the step `values` stays within `radius`.
     pub(super) fn within(&self, values: &[f64], radius: f64) -> bool {
         self.reach(values) <= (1.0 + TRUST_SLACK) * radius
     }
 }
 
-/// How the system a correction is solved with answers a wrench on its loose
+/// How the system a correction is solved with answers wrenches on its loose
 /// bodies, taken with their rigid motions sprung (see the module notes).
 pub(super) struct RigidResponse {
     /// σ.
     shift: f64,
     /// L·Rⱼ.
     forces: Vec<Vec<f64>>,
-    /// P, one B⁻¹·L·Rⱼ for each solve done.
+    /// The wrenches solved for, W: orthonormal combinations of the motions.
+    wrenches: Vec<Vec<f64>>,
+    /// P, one B⁻¹·L·R·wⱼ for each of them.
     moved: Vec<Vec<f64>>,
+}
+
+/// What a step is bounded with.
+pub(super) enum Bound {
+    Step(LimitedStep),
+    /// The wrenches so far do not bound it: the next to solve for.
+    Wrench(Vec<f64>),
 }
 
 /// A step within its radius.
@@ -161,6 +193,18 @@ pub(super) struct LimitedStep {
     pub(super) reach: f64,
     /// What it leaves out of balance; `None` for Newton's step.
     pub(super) left: Option<LeftForce>,
+}
+
+impl LimitedStep {
+    /// The spring on the rigid motions that would leave as much force out
+    /// of balance over the same rigid step, |R·μ|/|c|; `None` for Newton's
+    /// step.
+    pub(super) fn spring(&self, motions: &RigidMotions) -> Option<f64> {
+        let left = &self.left.as_ref()?.force;
+        let part = motions.part_of(&self.step);
+        let spring = (inner(left, left) / inner(&part, &part)).sqrt();
+        (spring.is_finite() && spring > 0.0).then_some(spring)
+    }
 }
 
 /// The force a limited step leaves out of balance on the loose bodies.
@@ -176,18 +220,32 @@ impl RigidResponse {
         Self {
             shift,
             forces,
+            wrenches: Vec::new(),
             moved: Vec::new(),
         }
     }
 
-    /// The right-hand side of the next solve with B, `None` once every
-    /// motion's response is known.
-    pub(super) fn next_force(&self) -> Option<&[f64]> {
-        self.forces.get(self.moved.len()).map(Vec::as_slice)
+    /// L·R·w, the right-hand side of the solve for the wrench w.
+    pub(super) fn force_of(&self, wrench: &[f64]) -> Vec<f64> {
+        combination(&self.forces, wrench)
     }
 
-    pub(super) fn record(&mut self, moved: Vec<f64>) {
+    pub(super) fn record(&mut self, wrench: Vec<f64>, moved: Vec<f64>) {
+        self.wrenches.push(wrench);
         self.moved.push(moved);
+    }
+
+    /// δ₀ = B⁻¹·Φ from Newton's step δ = A⁻¹·Φ: δ − σ·P·Wᵀ·c, exact
+    /// where c = Rᵀ·δ lies in the span of W.
+    pub(super) fn sprung_from(&self, motions: &RigidMotions, mut newton: Vec<f64>) -> Vec<f64> {
+        let part = motions.part_of(&newton);
+        for (wrench, moved) in self.wrenches.iter().zip(&self.moved) {
+            let spring = self.shift * inner(wrench, &part);
+            for (value, along) in newton.iter_mut().zip(moved) {
+                *value -= spring * along;
+            }
+        }
+        newton
     }
 
     /// B on `matrix` = A and the `motions` R.
@@ -202,8 +260,31 @@ impl RigidResponse {
         }
     }
 
+    /// δ₀ = B⁻¹·Φ (`sprung`) as the step: it leaves μ = σ·c₀.
+    pub(super) fn sprung_step(&self, motions: &RigidMotions, sprung: Vec<f64>) -> LimitedStep {
+        let wrench: Vec<f64> = motions
+            .part_of(&sprung)
+            .iter()
+            .map(|part| self.shift * part)
+            .collect();
+        LimitedStep {
+            reach: motions.reach(&sprung),
+            step: sprung,
+            left: Some(self.left(motions, &wrench)),
+        }
+    }
+
+    fn left(&self, motions: &RigidMotions, wrench: &[f64]) -> LeftForce {
+        LeftForce {
+            force: motions.combined(wrench),
+            condensed: combination(&self.forces, wrench),
+        }
+    }
+
     /// The step from δ₀ = B⁻¹·Φ (`sprung`) that moves the bodies rigidly by
-    /// no more than `radius`.
+    /// no more than `radius`, or the next wrench that needs solving for.
+    /// With no wrench known, δ₀ itself is the step where it stays within
+    /// the radius.
     ///
     /// # Errors
     /// [`FemError::Contact`] where no wrench bounds the step: the motions'
@@ -211,75 +292,126 @@ impl RigidResponse {
     pub(super) fn limit(
         &self,
         motions: &RigidMotions,
-        mut sprung: Vec<f64>,
+        sprung: &[f64],
         radius: f64,
-    ) -> Result<LimitedStep, FemError> {
+    ) -> Result<Bound, FemError> {
         let compliance: Vec<Vec<f64>> = motions
             .fields
             .iter()
             .map(|field| self.moved.iter().map(|moved| inner(field, moved)).collect())
             .collect();
-        let start = motions.part_of(&sprung);
-        let metric = motions.metric();
-        let Limited { multiplier, wrench } =
-            limited((&compliance, self.shift), &metric, &start, radius).ok_or_else(|| {
-                contact_error(String::from(
-                    "a correction could not be kept within reach of the contact faces: no \
-                         force on the bodies that only contact holds bounds how far it moves \
-                         them rigidly",
-                ))
-            })?;
-        for (value, change) in sprung.iter_mut().zip(combination(&self.moved, &multiplier)) {
+        let start = motions.part_of(sprung);
+        if self.wrenches.is_empty() {
+            if motions.within(sprung, radius) {
+                return Ok(Bound::Step(self.sprung_step(motions, sprung.to_vec())));
+            }
+            if let Some(wrench) = next_wrench(&[], &start) {
+                return Ok(Bound::Wrench(wrench));
+            }
+        }
+        let limited = limited(
+            (&self.wrenches, &compliance, self.shift),
+            &motions.metric(),
+            &start,
+            radius,
+        );
+        let Limited { multiplier, wrench } = match limited {
+            Ok(limited) => limited,
+            Err(left) => {
+                return next_wrench(&self.wrenches, &left)
+                    .map(Bound::Wrench)
+                    .ok_or_else(|| {
+                        contact_error(String::from(
+                            "a correction could not be kept within reach of the contact faces: \
+                             no force on the bodies that only contact holds bounds how far it \
+                             moves them rigidly",
+                        ))
+                    });
+            }
+        };
+        let mut step = sprung.to_vec();
+        for (value, change) in step.iter_mut().zip(combination(&self.moved, &multiplier)) {
             *value -= change;
         }
-        Ok(LimitedStep {
-            reach: motions.reach(&sprung),
-            step: sprung,
-            left: wrench.map(|wrench| LeftForce {
-                force: motions.combined(&wrench),
-                condensed: combination(&self.forces, &wrench),
-            }),
-        })
+        Ok(Bound::Step(LimitedStep {
+            reach: motions.reach(&step),
+            step,
+            left: wrench.map(|wrench| self.left(motions, &wrench)),
+        }))
     }
 }
 
-/// ν, and μ where it is not zero (see the module notes).
+/// The unit wrench along `part` less its parts along `wrenches`, which are
+/// orthonormal, or where that leaves nothing, along the motion they cover
+/// least; `None` once they span every motion.
+pub(super) fn next_wrench(wrenches: &[Vec<f64>], part: &[f64]) -> Option<Vec<f64>> {
+    let size = part.len();
+    if wrenches.len() == size {
+        return None;
+    }
+    let outside = |vector: &[f64]| -> (Vec<f64>, f64) {
+        let mut rest = vector.to_vec();
+        // Twice, as one pass leaves the rounding of what it takes out.
+        for _ in 0..2 {
+            for wrench in wrenches {
+                let along = inner(wrench, &rest);
+                for (value, entry) in rest.iter_mut().zip(wrench) {
+                    *value -= along * entry;
+                }
+            }
+        }
+        let length = inner(&rest, &rest).sqrt();
+        (rest, length)
+    };
+    let (rest, length) = outside(part);
+    let (rest, length) = if length > f64::EPSILON.sqrt() * inner(part, part).sqrt() {
+        (rest, length)
+    } else {
+        (0..size)
+            .map(|axis| {
+                let unit: Vec<f64> = (0..size)
+                    .map(|entry| f64::from(u8::from(entry == axis)))
+                    .collect();
+                outside(&unit)
+            })
+            .max_by(|(_, lhs), (_, rhs)| lhs.total_cmp(rhs))?
+    };
+    Some(rest.iter().map(|value| value / length).collect())
+}
+
+/// y of ν = W·y, and μ where it is not zero (see the module notes).
+#[derive(Debug)]
 struct Limited {
     multiplier: Vec<f64>,
     wrench: Option<Vec<f64>>,
 }
 
-/// The ν of the module notes for C and σ (`compliance`, `shift`), c₀
-/// (`start`) and Δ (`radius`), lengths measured by `metric`.
+/// The y of the module notes for W, C and σ (`wrenches`, `compliance`,
+/// `shift`), c₀ (`start`) and Δ (`radius`), lengths measured by `metric`.
 ///
-/// Newton's step is ν with μ = 0, (I − σ·C)·ν = −σ·c₀, taken where it
-/// stays within the radius. Otherwise ν minimises |μ|² + λ·|c|²,
+/// Newton's step is y with μ = 0, known once W spans every motion,
+/// (W − σ·C)·y = −σ·c₀, and taken where it stays within the radius.
+/// Otherwise y minimises |μ|² + λ·|c|²,
 ///
 /// ```text
-/// (MᵀM + λ·CᵀGC)·ν = λ·CᵀG·c₀ − σ·Mᵀ·c₀ ,   M = I − σ·C ,
+/// (MᵀM + λ·CᵀGC)·y = λ·CᵀG·c₀ − σ·Mᵀ·c₀ ,   M = W − σ·C ,
 /// ```
 ///
 /// in which |c| falls as λ rises: λ is bracketed by powers of
 /// [`MULTIPLIER_STEP`] and bisected, on its logarithm, until |c| lies
-/// within [`TRUST_SLACK`] below the radius. `None` where no λ bounds |c|.
+/// within [`TRUST_SLACK`] below the radius, or, where |c| is within the
+/// radius whatever λ is, taken as it vanishes.
+///
+/// # Errors
+/// The least c found where no λ bounds it.
 fn limited(
-    (compliance, shift): (&[Vec<f64>], f64),
+    (wrenches, compliance, shift): (&[Vec<f64>], &[Vec<f64>], f64),
     metric: &[Vec<f64>],
     start: &[f64],
     radius: f64,
-) -> Option<Limited> {
-    let size = start.len();
-    let unsprung: Vec<Vec<f64>> = compliance
-        .iter()
-        .enumerate()
-        .map(|(row, values)| {
-            values
-                .iter()
-                .enumerate()
-                .map(|(col, value)| f64::from(u8::from(row == col)) - shift * value)
-                .collect()
-        })
-        .collect();
+) -> Result<Limited, Vec<f64>> {
+    let size = wrenches.len();
+    let unsprung = unsprung(wrenches, compliance, shift);
     let part = |multiplier: &[f64]| -> Vec<f64> {
         start
             .iter()
@@ -288,13 +420,14 @@ fn limited(
             .collect()
     };
     let sprung_force: Vec<f64> = start.iter().map(|value| shift * value).collect();
-    if let Some(inverse) = small_inverse(&unsprung) {
+    let spanned = size == start.len();
+    if let Some(inverse) = spanned.then(|| small_inverse(&unsprung)).flatten() {
         let multiplier: Vec<f64> = product(&inverse, &sprung_force)
             .iter()
             .map(|value| -value)
             .collect();
         if length(metric, &part(&multiplier)) <= (1.0 + TRUST_SLACK) * radius {
-            return Some(Limited {
+            return Ok(Limited {
                 multiplier,
                 wrench: None,
             });
@@ -328,9 +461,11 @@ fn limited(
     // λ weighs a length² against a force²; σ² is the latter per the former.
     let mut lambda = shift * shift;
     let (mut low, mut high) = (0.0, f64::INFINITY);
+    let mut within = None;
+    let mut nearest: (Vec<f64>, f64) = (start.to_vec(), f64::INFINITY);
     let multiplier = loop {
         if !(lambda > 0.0 && lambda.is_finite()) {
-            return None;
+            break within.ok_or(nearest.0)?;
         }
         match at(lambda) {
             Some((multiplier, reach)) if reach <= radius => {
@@ -339,8 +474,16 @@ fn limited(
                     break multiplier;
                 }
                 high = lambda;
+                within = Some(multiplier);
             }
-            _ => low = lambda,
+            tried => {
+                if let Some((multiplier, reach)) = tried {
+                    if reach < nearest.1 {
+                        nearest = (part(&multiplier), reach);
+                    }
+                }
+                low = lambda;
+            }
         }
         lambda = if low == 0.0 {
             high / MULTIPLIER_STEP
@@ -350,15 +493,31 @@ fn limited(
             (low * high).sqrt()
         };
     };
-    let wrench = multiplier
+    let carried = product(&transposed(wrenches), &multiplier);
+    let wrench = carried
         .iter()
         .zip(part(&multiplier))
         .map(|(value, moved)| value + shift * moved)
         .collect();
-    Some(Limited {
+    Ok(Limited {
         multiplier,
         wrench: Some(wrench),
     })
+}
+
+/// M = W − σ·C, W's wrenches the entries of `wrenches`.
+fn unsprung(wrenches: &[Vec<f64>], compliance: &[Vec<f64>], shift: f64) -> Vec<Vec<f64>> {
+    compliance
+        .iter()
+        .enumerate()
+        .map(|(row, values)| {
+            values
+                .iter()
+                .zip(wrenches)
+                .map(|(value, wrench)| wrench[row] - shift * value)
+                .collect()
+        })
+        .collect()
 }
 
 /// √(vᵀ·`metric`·v).
@@ -371,7 +530,7 @@ fn product(matrix: &[Vec<f64>], values: &[f64]) -> Vec<f64> {
 }
 
 fn transposed(matrix: &[Vec<f64>]) -> Vec<Vec<f64>> {
-    (0..matrix.len())
+    (0..matrix.first().map_or(0, Vec::len))
         .map(|col| matrix.iter().map(|row| row[col]).collect())
         .collect()
 }
@@ -545,12 +704,17 @@ mod tests {
 
     const PLAIN: [[f64; 2]; 2] = [[1.0, 0.0], [0.0, 1.0]];
 
+    /// [`limited`] with a wrench along each motion.
+    fn limited_by_all(compliance: &[Vec<f64>], shift: f64, start: &[f64], radius: f64) -> Limited {
+        let plain = PLAIN.map(|row| row.to_vec());
+        limited((&plain, compliance, shift), &plain, start, radius).expect("bounded")
+    }
+
     #[test]
     fn newtons_step_is_taken_within_the_radius_whatever_the_spring() {
-        let metric = PLAIN.map(|row| row.to_vec());
         for shift in [1e-6, 1e-2, 10.0] {
             let (compliance, start) = response(shift);
-            let step = limited((&compliance, shift), &metric, &start, 1e6).expect("bounded");
+            let step = limited_by_all(&compliance, shift, &start, 1e6);
             assert!(step.wrench.is_none());
             let part = moved(&compliance, &start, &step);
             assert!((part[1] - 2.0).abs() < 1e-6, "{part:?}");
@@ -560,10 +724,9 @@ mod tests {
 
     #[test]
     fn a_step_past_the_radius_stops_at_it_and_leaves_what_it_does_not_carry() {
-        let metric = PLAIN.map(|row| row.to_vec());
         for shift in [1e-6, 1e-2, 10.0] {
             let (compliance, start) = response(shift);
-            let step = limited((&compliance, shift), &metric, &start, 5.0).expect("bounded");
+            let step = limited_by_all(&compliance, shift, &start, 5.0);
             let part = moved(&compliance, &start, &step);
             let reach = norm(&part);
             assert!((4.5..=5.0).contains(&reach), "shift {shift}: {reach}");
@@ -585,8 +748,8 @@ mod tests {
             twists: vec![(0, [1.0, 0.0, 0.0, 0.0, 0.0, 0.0])],
         };
         let mut response = RigidResponse::new(0.5, vec![vec![1.0, 0.0]]);
-        response.record(vec![0.0, 0.0]);
-        let refused = response.limit(&motions, vec![5.0, 0.0], 1.0).err();
+        response.record(vec![1.0], vec![0.0, 0.0]);
+        let refused = response.limit(&motions, &[5.0, 0.0], 1.0).err();
         assert!(
             matches!(&refused, Some(FemError::Contact { reason }) if reason.contains("rigid")),
             "{refused:?}"
@@ -595,14 +758,76 @@ mod tests {
 
     #[test]
     fn a_motion_without_stiffness_is_bounded() {
-        let metric = PLAIN.map(|row| row.to_vec());
         let shift = 0.5;
         // A = diag(0, 1).
         let compliance = vec![vec![1.0 / shift, 0.0], vec![0.0, 1.0 / (1.0 + shift)]];
         let start = product(&compliance, &[1.0, 1.0]);
-        let step = limited((&compliance, shift), &metric, &start, 2.0).expect("bounded");
+        let step = limited_by_all(&compliance, shift, &start, 2.0);
         let part = moved(&compliance, &start, &step);
         assert!(norm(&part) <= 2.0);
         assert!((step.wrench.expect("limited")[0] - 1.0).abs() < 1e-9);
+    }
+
+    /// One wrench, along the rigid part of Newton's step, bounds a step that
+    /// is long along the soft motion, and leaves little more out of balance
+    /// than it has to, the spring soft against the stiff motion.
+    #[test]
+    fn one_wrench_bounds_a_step_along_the_soft_motion() {
+        let metric = PLAIN.map(|row| row.to_vec());
+        for shift in [1e-4, 1e-2] {
+            let (inverse, start) = response(shift);
+            let all = limited_by_all(&inverse, shift, &start, 5.0);
+            let wrench = next_wrench(&[], &[0.4e6, 2.0]).expect("the first");
+            let moved_by: Vec<Vec<f64>> = product(&inverse, &wrench)
+                .iter()
+                .map(|value| vec![*value])
+                .collect();
+            let one = limited((&[wrench], &moved_by, shift), &metric, &start, 5.0)
+                .expect("bounded by one wrench");
+            assert!(norm(&moved(&moved_by, &start, &one)) <= 5.0);
+            let [least, left] = [all, one].map(|step| norm(&step.wrench.expect("limited")));
+            assert!(left <= 1.5 * least, "shift {shift}: {left} against {least}");
+        }
+    }
+
+    /// A wrench the step does not answer to leaves it unbounded; the next
+    /// is along what is left, orthogonal to it.
+    #[test]
+    fn the_next_wrench_is_along_what_the_last_could_not_hold_back() {
+        let left = limited(
+            (&[vec![0.0, 1.0]], &[vec![0.0], vec![1.0]], 0.5),
+            &PLAIN.map(|row| row.to_vec()),
+            &[5.0, 1.0],
+            1.0,
+        )
+        .expect_err("not bounded along x");
+        assert!((left[0] - 5.0).abs() < 1e-12, "{left:?}");
+        let next = next_wrench(&[vec![0.0, 1.0]], &left).expect("one is left");
+        assert!((next[0].abs() - 1.0).abs() < 1e-12 && next[1].abs() < 1e-12);
+        assert!(next_wrench(&PLAIN.map(|row| row.to_vec()), &left).is_none());
+    }
+
+    /// δ₀ = B⁻¹·Φ follows from Newton's step and the one response along it.
+    #[test]
+    fn newtons_step_gives_the_sprung_one() {
+        let shift = 0.5;
+        let motions = RigidMotions {
+            fields: PLAIN.map(|row| row.to_vec()).to_vec(),
+            twists: vec![
+                (0, [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+                (0, [0.0, 1.0, 0.0, 0.0, 0.0, 0.0]),
+            ],
+        };
+        let (inverse, sprung) = response(shift);
+        let (plain, newton) = response(0.0);
+        assert_eq!(plain.len(), 2);
+        let wrench = next_wrench(&[], &newton).expect("the first");
+        let mut known = RigidResponse::new(shift, PLAIN.map(|row| row.to_vec()).to_vec());
+        let moved = product(&inverse, &wrench);
+        known.record(wrench, moved);
+        let found = known.sprung_from(&motions, newton);
+        for (found, expected) in found.iter().zip(&sprung) {
+            assert!((found - expected).abs() < 1e-8, "{found} for {expected}");
+        }
     }
 }

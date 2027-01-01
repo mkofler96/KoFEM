@@ -1357,6 +1357,7 @@ fn a_block_a_groove_holds_is_carried_at_the_pushes_it_holds() {
         (2e-2, 0.15),
         (2e-2, 0.25),
         (2e-2, 0.5),
+        (3e-2, 0.15),
     ] {
         let case = format!("slope {slope}, F = {ratio} · s · W");
         let (forces, outcome) = grooved(slope, ratio);
@@ -1372,6 +1373,26 @@ fn a_block_a_groove_holds_is_carried_at_the_pushes_it_holds() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Holding the block within reach of the groove costs about one more linear
+/// solve a correction, not one for each of its rigid motions: a correction
+/// that closes nodes one after the other solves again for each, and a part
+/// that hangs in a slot closes a dozen (the hook interlock example).
+#[test]
+fn bounding_a_rigid_motion_costs_few_linear_solves() {
+    for (slope, ratio) in [(1e-3, 0.5), (1e-2, 0.5), (2e-2, 0.5)] {
+        let outcome = grooved(slope, ratio).1.expect("held by the groove");
+        let spent: usize = outcome.gmres_iterations.iter().sum();
+        // A solve that nothing bounds, near the converged state.
+        let newton = *outcome.gmres_iterations.last().expect("an iteration");
+        let solves = spent / (newton * outcome.gmres_iterations.len());
+        assert!(
+            solves <= 4,
+            "slope {slope}, F = {ratio} · s · W: {:?}",
+            outcome.gmres_iterations
+        );
+    }
 }
 
 /// A column 8 tall on a 1 × 1 base, standing on the lower block with no

@@ -450,6 +450,32 @@ fn deflated_restarting_in_small_budgets_gives_the_same_iterate() {
     assert_eq!(whole, stepped);
 }
 
+/// A solve from an iterate that already meets the tolerance, measured
+/// against the load, takes no iteration; one from a nearer iterate takes
+/// fewer than from zero, and one from a worse iterate starts from zero.
+#[test]
+fn a_solve_continues_from_the_iterate_it_is_given() {
+    let mut matrix = convection_diffusion(12, 40.0);
+    let rhs = load(matrix.rows());
+    let settings = settings(30);
+    let mut solve = |guess: Vec<f64>| {
+        let mut run = GmresRun::start_from(&mut matrix, &rhs, guess, settings).expect("valid");
+        let status = run
+            .advance(&mut matrix, &mut Identity, &rhs, 10_000)
+            .expect("regular");
+        assert_eq!(status, GmresStatus::Converged);
+        let (solution, outcome) = run.into_solution().expect("converged");
+        assert!(residual_norm(&matrix, &solution, &rhs) <= 1.01 * settings.relative_tolerance);
+        (solution, outcome.iterations)
+    };
+    let (solution, from_zero) = solve(vec![0.0; rhs.len()]);
+    assert_eq!(solve(solution.clone()).1, 0);
+    let near: Vec<f64> = solution.iter().map(|value| 1.0001 * value).collect();
+    assert!(solve(near).1 < from_zero);
+    let far: Vec<f64> = solution.iter().map(|value| -3.0 * value).collect();
+    assert_eq!(solve(far).1, from_zero);
+}
+
 #[test]
 fn no_load_is_solved_by_zero_at_once() {
     let matrix = convection_diffusion(5, 1.0);

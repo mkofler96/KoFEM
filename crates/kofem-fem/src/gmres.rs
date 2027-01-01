@@ -295,6 +295,52 @@ impl GmresRun {
         Ok(run)
     }
 
+    /// Start solving `operator`·x = `rhs` from the iterate `guess`, or from
+    /// zero where that leaves the smaller residual. The residual is still
+    /// measured against `rhs`, so the tolerance means what it does in
+    /// [`GmresRun::start`].
+    ///
+    /// # Errors
+    /// As [`GmresRun::start`], and [`FemError::ForceLength`] when `guess`
+    /// does not match the operator.
+    pub fn start_from(
+        operator: &mut dyn LinearOperator,
+        rhs: &[f64],
+        guess: Vec<f64>,
+        settings: GmresSettings,
+    ) -> Result<Self, FemError> {
+        let mut run = Self::start(operator, rhs, settings)?;
+        if guess.len() != rhs.len() {
+            return Err(FemError::ForceLength {
+                len: guess.len(),
+                count: rhs.len(),
+            });
+        }
+        if run.finished.is_some() {
+            return Ok(run);
+        }
+        let mut product = vec![0.0; rhs.len()];
+        operator.apply(&guess, &mut product);
+        let residual: Vec<f64> = rhs
+            .iter()
+            .zip(&product)
+            .map(|(load, value)| load - value)
+            .collect();
+        let residual_norm = norm(&residual);
+        let relative = residual_norm / run.rhs_norm;
+        // NaN, from a guess that overflows, is no smaller either.
+        if relative < 1.0 {
+            run.solution = guess;
+            run.relative_residual = relative;
+            if relative <= settings.relative_tolerance {
+                run.finished = Some(GmresStatus::Converged);
+            } else {
+                run.cycle = Cycle::from_residual(residual, residual_norm, settings.restart);
+            }
+        }
+        Ok(run)
+    }
+
     /// Iterate until converged or `until` iterations have run in total, with
     /// right preconditioner M⁻¹ = `preconditioner`. `rhs` is the right-hand
     /// side the run started with.

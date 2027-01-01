@@ -929,14 +929,21 @@
       equations. Where Newton's step stays within the radius, the wrench is
       zero and the step is Newton's, so the convergence near the solution
       stays quadratic. Elsewhere this is the Levenberg–Marquardt step [1] of
-      the six equations a body, solved with at most six more linear solves a
-      body.</p>
+      the six equations a body. It needs the response to one wrench, along the
+      rigid part of Newton's step, and so one more linear solve; where that
+      wrench cannot hold the bodies within the radius, others are added, at
+      most six a body. A correction that closes several nodes one after the
+      other solves again at each. It carries the ratio of <math><mi mathvariant="bold" class="math-bold">μ</mi></math>
+      to <math><mi mathvariant="bold" class="math-bold">c</mi></math> over as a spring, and then mostly needs a single
+      solve.</p>
     <p>The Newton driver's line search cuts back a correction along which the
       force out of balance does not fall. How much of a correction it takes
       sets the next radius: a fraction <math><mi>α</mi></math> taken puts the radius at
       <math><msqrt><mrow><mi>α</mi></mrow></msqrt></math> times the correction's rigid part, since the error of
       the linearisation grows with the square of the motion, and a bounded
-      correction taken in full doubles it [6].</p>
+      correction taken in full doubles it [6]. Where the line search cuts that
+      shorter correction as well, the rigid motion was not what it stopped at,
+      and the radius is a contact edge again.</p>
     <p>Before the line search cuts a correction, the solve tries to close the
       gaps that its rigid turn opened, with second-order corrections from the
       same matrix. That matrix lacks how the contact normals turned, so each

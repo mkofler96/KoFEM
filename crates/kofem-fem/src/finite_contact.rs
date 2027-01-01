@@ -162,7 +162,8 @@ use crate::tie::{translations, TieReport};
 mod rigid_trust;
 
 use rigid_trust::{
-    LeftForce, LimitedStep, RigidCoarse, RigidMotions, RigidResponse, ShiftedOperator, TwoLevel,
+    next_wrench, Bound, LeftForce, LimitedStep, RigidCoarse, RigidMotions, RigidResponse,
+    ShiftedOperator, TwoLevel,
 };
 
 fn contact_error(reason: String) -> FemError {
@@ -449,6 +450,21 @@ struct StabilityCheck {
     tangent: CsrMatrix,
 }
 
+/// The most a correction moves the loose bodies rigidly.
+#[derive(Debug, Clone, Copy)]
+struct TrustRadius {
+    length: f64,
+    /// Whether it is what the line search's cut of the last correction
+    /// left ([`TangentSolver::accepted`]).
+    cut: bool,
+}
+
+impl TrustRadius {
+    fn of(length: f64) -> Self {
+        Self { length, cut: false }
+    }
+}
+
 /// How the last correction moved the loose bodies rigidly.
 #[derive(Debug, Clone, Copy, Default)]
 struct RigidStep {
@@ -476,7 +492,9 @@ struct Correction {
 
 /// The solve of a correction's system for a step that moves the loose
 /// bodies rigidly by no more than `radius` ([`rigid_trust`]): one GMRES
-/// solve where Newton's step stays within it.
+/// solve where Newton's step stays within it, or where the correction's
+/// solve before this one was bounded and its spring does for this one as
+/// well.
 struct SystemSolve {
     system: CorrectionSystem,
     radius: f64,
@@ -502,10 +520,26 @@ struct SecondOrderSolve {
 enum SolvePhase {
     /// A·δ = Φ, Newton's step.
     Newton,
-    /// B·P = L·R, one motion after the other.
-    Response(Sprung),
-    /// B·δ₀ = Φ, the system's [`CorrectionSystem::response`] known.
-    Limited,
+    /// B·δ₀ = Φ for δ₀ as the step, B with the spring that bounded the
+    /// correction's solve before this one ([`LimitedStep::spring`]).
+    Damped,
+    /// B·δ₀ = Φ, from here on with the system's
+    /// [`CorrectionSystem::response`].
+    Sprung,
+    /// B·p = L·R·w for the wrench w.
+    Response {
+        wrench: Vec<f64>,
+        force: Vec<f64>,
+        from: KnownStep,
+    },
+}
+
+/// The step known while a wrench is solved for.
+enum KnownStep {
+    /// Newton's, to bound with the wrench along its rigid motion.
+    Newton(Vec<f64>),
+    /// δ₀.
+    Sprung(Vec<f64>),
 }
 
 /// A correction solved, no node in its way.
@@ -656,7 +690,7 @@ pub struct FiniteContact {
     shortest_edge: f64,
     /// The most the next correction moves the loose bodies rigidly
     /// ([`TangentSolver::accepted`]).
-    radius: f64,
+    radius: TrustRadius,
     last_step: RigidStep,
     /// The largest out-of-balance resultant on a loose body at the last
     /// settle, per node of the body.
@@ -765,7 +799,7 @@ impl FiniteContact {
             stabilisation_share,
             held: BTreeSet::new(),
             shortest_edge,
-            radius: shortest_edge,
+            radius: TrustRadius::of(shortest_edge),
             last_step: RigidStep::default(),
             resultant_per_node: 0.0,
         })
@@ -1316,6 +1350,7 @@ impl FiniteContact {
         balance: Vec<f64>,
         motion: Dirichlet,
         (taken, iterations): (Vec<f64>, usize),
+        damped: Option<(f64, Vec<f64>)>,
     ) -> Result<Correction, FemError> {
         loop {
             match self.correction_system(tangent.clone(), &balance, &motion) {
@@ -1325,7 +1360,21 @@ impl FiniteContact {
                     }
                 }
                 Err(error) => return Err(error),
-                Ok(solve) => {
+                Ok(mut solve) => {
+                    if let Some((spring, step)) = damped {
+                        self.spring_rigid_motions(&mut solve, &motion, spring)?;
+                        let CorrectionSystem {
+                            matrix, motions, ..
+                        } = &solve.system;
+                        let response = &solve.system.sprung()?.response;
+                        solve.run = Some(GmresRun::start_from(
+                            &mut response.operator(matrix, motions),
+                            &solve.rhs,
+                            step,
+                            self.gmres,
+                        )?);
+                        solve.phase = SolvePhase::Damped;
+                    }
                     return Ok(Correction {
                         solve,
                         balance,
@@ -1429,7 +1478,7 @@ impl FiniteContact {
                 coarse,
                 response: None,
             },
-            radius: self.radius,
+            radius: self.radius.length,
             phase: SolvePhase::Newton,
             run: Some(run),
             step: None,
@@ -1611,14 +1660,20 @@ impl FiniteContact {
                     if matches!(solve.phase, SolvePhase::Newton) && !self.loose.is_empty() =>
                 {
                     solve.iterations += run.iterations();
-                    self.spring_rigid_motions(solve, motion)?;
+                    self.spring_rigid_motions(solve, motion, self.conditioning_spring(solve))?;
+                    solve.run = Some(GmresRun::start(
+                        &solve.system.matrix,
+                        &solve.rhs,
+                        self.gmres,
+                    )?);
+                    solve.phase = SolvePhase::Sprung;
                     continue;
                 }
                 Err(error) => return Err(error),
             }
             let (solution, spent) = self.accept(run)?;
             solve.iterations += spent;
-            match std::mem::replace(&mut solve.phase, SolvePhase::Limited) {
+            match std::mem::replace(&mut solve.phase, SolvePhase::Newton) {
                 SolvePhase::Newton => {
                     if solve.system.motions.within(&solution, solve.radius) {
                         solve.step = Some(LimitedStep {
@@ -1627,22 +1682,56 @@ impl FiniteContact {
                             left: None,
                         });
                     } else {
-                        self.spring_rigid_motions(solve, motion)?;
+                        self.spring_rigid_motions(solve, motion, self.conditioning_spring(solve))?;
+                        let wrench = next_wrench(&[], &solve.system.motions.part_of(&solution))
+                            .ok_or_else(no_response)?;
+                        self.solve_wrench(solve, KnownStep::Newton(solution), wrench)?;
                     }
                 }
-                SolvePhase::Response(mut sprung) => {
-                    sprung.response.record(solution);
-                    self.solve_response(solve, sprung)?;
+                SolvePhase::Damped => {
+                    let motions = &solve.system.motions;
+                    if !motions.within(&solution, solve.radius) {
+                        self.bound(solve, solution)?;
+                    } else if motions.fills(&solution, solve.radius) {
+                        let response = &solve.system.sprung()?.response;
+                        solve.step = Some(response.sprung_step(motions, solution));
+                    } else {
+                        // The spring is stiffer than it need be: Newton's
+                        // step may stay within the radius.
+                        solve.system.response = None;
+                        solve.run = Some(GmresRun::start(
+                            &solve.system.matrix,
+                            &solve.rhs,
+                            self.gmres,
+                        )?);
+                    }
                 }
-                SolvePhase::Limited => {
-                    let sprung = solve.system.response.as_ref().ok_or_else(|| {
-                        contact_error("a bounded step without its response (internal error)".into())
-                    })?;
-                    solve.step = Some(sprung.response.limit(
-                        &solve.system.motions,
-                        solution,
-                        solve.radius,
-                    )?);
+                SolvePhase::Sprung => self.bound(solve, solution)?,
+                SolvePhase::Response { wrench, from, .. } => {
+                    let CorrectionSystem {
+                        matrix,
+                        motions,
+                        response,
+                        ..
+                    } = &mut solve.system;
+                    let response = &mut response.as_mut().ok_or_else(no_response)?.response;
+                    response.record(wrench, solution);
+                    match from {
+                        // Newton's step may have stopped at the rounding
+                        // floor of a near singular A, far above that of B.
+                        KnownStep::Newton(step) => {
+                            let guess = response.sprung_from(motions, step);
+                            let mut operator = response.operator(matrix, motions);
+                            solve.run = Some(GmresRun::start_from(
+                                &mut operator,
+                                &solve.rhs,
+                                guess,
+                                self.gmres,
+                            )?);
+                            solve.phase = SolvePhase::Sprung;
+                        }
+                        KnownStep::Sprung(step) => self.bound(solve, step)?,
+                    }
                 }
             }
         }
@@ -1652,17 +1741,13 @@ impl FiniteContact {
         })
     }
 
-    /// Start `solve` on the sprung system's answers ([`RigidResponse`]).
-    ///
-    /// The spring σ on the rigid motions drops out of the step; it is to
-    /// condition the solves. It is the stiffness at which the force out of
-    /// balance on a body moves it by the radius, above which a motion's own
-    /// stiffness needs no spring and below which the radius bounds the
-    /// motion, and never less than the bodies' own springs.
+    /// Put the spring σ = `spring` on the rigid motions of `solve`'s system
+    /// ([`RigidResponse`]).
     fn spring_rigid_motions(
         &self,
         solve: &mut SystemSolve,
         motion: &Dirichlet,
+        spring: f64,
     ) -> Result<(), FemError> {
         let system = &solve.system;
         let evaluated = self.evaluated()?;
@@ -1694,11 +1779,6 @@ impl FiniteContact {
                     .collect())
             })
             .collect::<Result<Vec<Vec<f64>>, FemError>>()?;
-        let spring = self
-            .loose
-            .iter()
-            .map(|body| body.spring(&system.tangent))
-            .fold(self.resultant_per_node / solve.radius, f64::max);
         let response = RigidResponse::new(spring, forces);
         let coarse = RigidCoarse::new(
             &system.motions,
@@ -1710,20 +1790,49 @@ impl FiniteContact {
                  (internal error)",
             ))
         })?;
-        self.solve_response(solve, Sprung { response, coarse })
+        solve.system.response = Some(Sprung { response, coarse });
+        Ok(())
     }
 
-    /// Start `solve` on the next of `sprung`'s answers, or, all known, on
-    /// the step itself.
-    fn solve_response(&self, solve: &mut SystemSolve, sprung: Sprung) -> Result<(), FemError> {
-        let rhs = sprung.response.next_force().unwrap_or(&solve.rhs);
-        solve.run = Some(GmresRun::start(&solve.system.matrix, rhs, self.gmres)?);
-        if sprung.response.next_force().is_some() {
-            solve.phase = SolvePhase::Response(sprung);
-        } else {
-            solve.system.response = Some(sprung);
-            solve.phase = SolvePhase::Limited;
+    /// The spring σ to solve for a bounded step with. It drops out of the
+    /// step; it is to condition the solves. It is the stiffness at which the
+    /// force out of balance on a body moves it by the radius, above which a
+    /// motion's own stiffness needs no spring and below which the radius
+    /// bounds the motion, and never less than the bodies' own springs.
+    fn conditioning_spring(&self, solve: &SystemSolve) -> f64 {
+        self.loose
+            .iter()
+            .map(|body| body.spring(&solve.system.tangent))
+            .fold(self.resultant_per_node / solve.radius, f64::max)
+    }
+
+    /// Bound the step from δ₀ = `start` with the wrenches solved for so
+    /// far, or start `solve` on the next.
+    fn bound(&self, solve: &mut SystemSolve, start: Vec<f64>) -> Result<(), FemError> {
+        let response = &solve.system.sprung()?.response;
+        match response.limit(&solve.system.motions, &start, solve.radius)? {
+            Bound::Step(step) => {
+                solve.step = Some(step);
+                Ok(())
+            }
+            Bound::Wrench(wrench) => self.solve_wrench(solve, KnownStep::Sprung(start), wrench),
         }
+    }
+
+    /// Start `solve` on the answer to `wrench`, the step `from` known.
+    fn solve_wrench(
+        &self,
+        solve: &mut SystemSolve,
+        from: KnownStep,
+        wrench: Vec<f64>,
+    ) -> Result<(), FemError> {
+        let force = solve.system.sprung()?.response.force_of(&wrench);
+        solve.run = Some(GmresRun::start(&solve.system.matrix, &force, self.gmres)?);
+        solve.phase = SolvePhase::Response {
+            wrench,
+            force,
+            from,
+        };
         Ok(())
     }
 
@@ -1974,12 +2083,15 @@ impl FiniteContact {
             iterations,
         } = *correction;
         let prescribed = std::mem::take(&mut solve.prescribed);
-        let (system, LimitedStep { step, reach, left }, spent) = solve.into_step()?;
+        let (system, limited, spent) = solve.into_step()?;
+        let spring = limited.spring(&system.motions);
+        let LimitedStep { step, reach, left } = limited;
         let solved: Vec<f64> = step
             .iter()
             .zip(&prescribed)
             .map(|(free, fixed)| free + fixed)
             .collect();
+        let damped = spring.map(|spring| (spring, step));
         let iterations = iterations + spent;
         let taken = if let Some((step, meeting)) = self.block(&taken, &solved)? {
             for key in meeting {
@@ -2023,7 +2135,13 @@ impl FiniteContact {
             solved
         };
         self.closed_on_way = true;
-        let next = self.correction_solve(&system.tangent, balance, motion, (taken, iterations))?;
+        let next = self.correction_solve(
+            &system.tangent,
+            balance,
+            motion,
+            (taken, iterations),
+            damped,
+        )?;
         self.active = Some(ActiveSolve::Correction(Box::new(next)));
         Ok(true)
     }
@@ -2310,7 +2428,7 @@ impl TangentSolver for FiniteContact {
         let new_load = std::mem::take(&mut self.checked);
         if new_load {
             self.released = false;
-            self.radius = self.shortest_edge;
+            self.radius = TrustRadius::of(self.shortest_edge);
         }
         self.steady = if flipped || overlap || new_load {
             0
@@ -2405,7 +2523,7 @@ impl TangentSolver for FiniteContact {
         }
         let run = GmresRun::start(&system.matrix, &rhs, self.gmres)?;
         let phase = if system.response.is_some() {
-            SolvePhase::Limited
+            SolvePhase::Sprung
         } else {
             SolvePhase::Newton
         };
@@ -2458,14 +2576,25 @@ impl TangentSolver for FiniteContact {
     /// leaves and the share α it takes out balance, so E is about 1/α of Φ,
     /// and a correction √α times as long rigidly, all else in full, leaves
     /// an error of the order of Φ. One taken in full at the radius doubles
-    /// it, up to a contact edge.
+    /// it, up to a contact edge. Where that shorter correction is cut as
+    /// well, the error was not the rigid motion's (nodes that close or open,
+    /// or meet another facet, leave one too), and holding the bodies back
+    /// only leaves more out of balance: the radius is a contact edge again.
     fn accepted(&mut self, fraction: f64) {
+        let radius = self.radius;
+        self.radius.cut = false;
         if fraction < 1.0 {
-            if self.last_step.reach > 0.0 {
-                self.radius = (fraction.sqrt() * self.last_step.reach).min(self.shortest_edge);
+            if radius.cut {
+                self.radius.length = self.shortest_edge;
+            } else if self.last_step.reach > 0.0 {
+                let length = fraction.sqrt() * self.last_step.reach;
+                self.radius = TrustRadius {
+                    length: length.min(self.shortest_edge),
+                    cut: true,
+                };
             }
         } else if self.last_step.bounded {
-            self.radius = (2.0 * self.radius).min(self.shortest_edge);
+            self.radius.length = (2.0 * radius.length).min(self.shortest_edge);
         }
     }
 
@@ -2485,7 +2614,7 @@ impl TangentSolver for FiniteContact {
         self.opened_on_way.clear();
         self.landed.clear();
         let correction =
-            self.correction_solve(&tangent, balance, prescribed.clone(), (taken, 0))?;
+            self.correction_solve(&tangent, balance, prescribed.clone(), (taken, 0), None)?;
         self.last = None;
         self.active = Some(ActiveSolve::Correction(Box::new(correction)));
         Ok(())
@@ -2699,6 +2828,16 @@ impl TangentSolver for FiniteContact {
     }
 }
 
+fn no_response() -> FemError {
+    contact_error("a bounded step without its response (internal error)".into())
+}
+
+impl CorrectionSystem {
+    fn sprung(&self) -> Result<&Sprung, FemError> {
+        self.response.as_ref().ok_or_else(no_response)
+    }
+}
+
 impl SystemSolve {
     /// Advance `run`, the GMRES solve of the phase under way, by at most
     /// `budget` iterations; whether it has finished.
@@ -2720,14 +2859,10 @@ impl SystemSolve {
             response,
             ..
         } = &mut self.system;
-        let sprung = match &self.phase {
-            SolvePhase::Newton => None,
-            SolvePhase::Response(sprung) => Some(sprung),
-            SolvePhase::Limited => response.as_ref(),
-        };
-        let rhs = match &self.phase {
-            SolvePhase::Response(sprung) => sprung.response.next_force().unwrap_or(&self.rhs),
-            SolvePhase::Newton | SolvePhase::Limited => &self.rhs,
+        let (sprung, rhs) = match &self.phase {
+            SolvePhase::Newton => (None, &self.rhs),
+            SolvePhase::Damped | SolvePhase::Sprung => (response.as_ref(), &self.rhs),
+            SolvePhase::Response { force, .. } => (response.as_ref(), force),
         };
         let (mut operator, coarse) = match sprung {
             None => (ShiftedOperator::plain(matrix), &*coarse),
