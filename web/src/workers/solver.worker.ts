@@ -85,6 +85,7 @@ import {
   rustFailureClass,
   splitLoadCase,
   splitStage,
+  wasmCrash,
   type FailureStage,
 } from "../lib/workerError.js";
 import { explainRustFailure } from "../lib/solve/rustFailure.js";
@@ -216,8 +217,8 @@ function onCgLimit(progress: CgLimitProgress): Promise<number> {
 }
 
 // True once tessellate_step has loaded the OCCT STEP shape into THIS worker's
-// WASM module. The worker is torn down after every mesh (restartWorker in
-// lib/volumeMesh) to start from a clean module after Netgen, so a re-mesh
+// WASM module. The worker is torn down after every mesh (sharedWorker's
+// needsFreshEngine) to start from a clean module after Netgen, so a re-mesh
 // starts in a fresh module where this is false and the geometry must be
 // reloaded from the original STEP bytes before meshing.
 let geometryLoaded = false;
@@ -429,8 +430,8 @@ function loadGeometryOnce(bytes: Uint8Array, format: string): void {
 
 // ── volume_mesh ───────────────────────────────────────────────────────────────
 
-// Ship this worker's Istanbul counters to the page. lib/volumeMesh calls restartWorker()
-// (terminate) as soon as the volume_mesh response resolves, so counters left in
+// Ship this worker's Istanbul counters to the page. sharedWorker replaces the
+// worker (terminate) as soon as the volume_mesh response arrives, so counters left in
 // the worker are destroyed before the coverage fixture can harvest them — the
 // entire mesh-time auto-shell idealisation reported as unexecuted. Messages are
 // delivered in post order, so calling this immediately BEFORE the task's result
@@ -1556,24 +1557,6 @@ function dispatchRequest({
   }
 }
 
-function isWasmTrap(err: unknown): boolean {
-  if (!(err instanceof Error) || err.name !== "RuntimeError") return false;
-  return [
-    "memory access out of bounds",
-    "integer overflow",
-    "integer divide by zero",
-    "unreachable",
-    "null function or function signature mismatch",
-    "table index is out of bounds",
-  ].some((message) => err.message.includes(message));
-}
-
-// A trap or an abort() leaves the module's memory as it was mid-call, so no
-// later call can be trusted: the page then replaces this worker.
-function losesModule(err: unknown): boolean {
-  return err instanceof WebAssembly.RuntimeError;
-}
-
 // The steps that call the Rust module only, never the C++ engine, so a
 // WebAssembly trap in them is the Rust module's (KOF-454).
 const RUST_STAGES: readonly FailureStage[] = ["shell_idealisation", "solving"];
@@ -1585,7 +1568,7 @@ function reportTaskError(id: number, type: string, failure: unknown): void {
     stage !== null && RUST_STAGES.includes(stage)
       ? explainRustFailure(raw, takePanicMessage)
       : raw;
-  const trap = isWasmTrap(err);
+  const crash = wasmCrash(raw);
   // An explained Rust failure is written for the user; its trap and stack go
   // to the console only.
   const explained = err !== raw && err instanceof Error;
@@ -1595,6 +1578,8 @@ function reportTaskError(id: number, type: string, failure: unknown): void {
       : explained
         ? err.message
         : errorSummary(err, exceptionDecoder());
+  // An explained failure already says what the trap meant.
+  const trap = crash === "trap" && !explained;
   const errorMessage = trap
     ? `WASM trap (code bug, not OOM): ${detail}`
     : detail;
@@ -1612,7 +1597,7 @@ function reportTaskError(id: number, type: string, failure: unknown): void {
     english: inEnglish(errorMessage),
     ...(stage === null ? {} : { stage }),
     ...(loadCase === null ? {} : { loadCase }),
-    ...(losesModule(raw) ? { moduleLost: true } : {}),
+    ...(crash === null ? {} : { moduleLost: true }),
     ...(rustClass === null
       ? {}
       : {

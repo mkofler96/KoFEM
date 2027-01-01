@@ -462,31 +462,31 @@ export const meshMessages = defineMessages({
   },
   selfIntersection: {
     en: (places: number) =>
-      `Faces of this part touch or run through each other in ${places} ${places === 1 ? "place" : "places"}, highlighted in the view. No element size can mesh that. Correct the part in CAD and import it again.`,
+      `Faces of this part touch or run through each other in ${places} ${places === 1 ? "place" : "places"}, highlighted in the view. Correct the part in CAD.`,
     de: (places: number) =>
-      `Flächen dieses Teils berühren oder durchdringen sich an ${places} ${places === 1 ? "Stelle" : "Stellen"}, in der Ansicht hervorgehoben. Das lässt sich mit keiner Elementgröße vernetzen. Korrigieren Sie das Teil im CAD und importieren Sie es erneut.`,
+      `Flächen dieses Teils berühren oder durchdringen sich an ${places} ${places === 1 ? "Stelle" : "Stellen"}, in der Ansicht hervorgehoben. Korrigieren Sie das Teil im CAD.`,
     fr: (places: number) =>
-      `Des faces de cette pièce se touchent ou se traversent à ${places} ${places === 1 ? "endroit, mis" : "endroits, mis"} en évidence dans la vue. Aucune taille d'élément ne permet de mailler cela. Corrigez la pièce dans la CAO et réimportez-la.`,
+      `Des faces de cette pièce se touchent ou se traversent à ${places} ${places === 1 ? "endroit, mis" : "endroits, mis"} en évidence dans la vue. Corrigez la pièce dans la CAO.`,
     it: (places: number) =>
-      `Alcune facce di questo pezzo si toccano o si attraversano in ${places} ${places === 1 ? "punto, evidenziato" : "punti, evidenziati"} nella vista. Nessuna dimensione degli elementi permette di generare la mesh. Correggi il pezzo nel CAD e importalo di nuovo.`,
+      `Alcune facce di questo pezzo si toccano o si attraversano in ${places} ${places === 1 ? "punto, evidenziato" : "punti, evidenziati"} nella vista. Correggi il pezzo nel CAD.`,
     es: (places: number) =>
-      `Algunas caras de esta pieza se tocan o se atraviesan en ${places} ${places === 1 ? "lugar, resaltado" : "lugares, resaltados"} en la vista. Ningún tamaño de elemento permite mallar eso. Corrige la pieza en el CAD y vuelve a importarla.`,
+      `Algunas caras de esta pieza se tocan o se atraviesan en ${places} ${places === 1 ? "lugar, resaltado" : "lugares, resaltados"} en la vista. Corrige la pieza en el CAD.`,
     pt: (places: number) =>
-      `Algumas faces desta peça se tocam ou se atravessam em ${places} ${places === 1 ? "lugar, destacado" : "lugares, destacados"} na vista. Nenhum tamanho de elemento permite gerar a malha. Corrija a peça no CAD e importe-a novamente.`,
+      `Algumas faces desta peça se tocam ou se atravessam em ${places} ${places === 1 ? "lugar, destacado" : "lugares, destacados"} na vista. Corrija a peça no CAD.`,
   },
   surfaceOverlap: {
     en: (places: number) =>
-      `The surface mesh overlaps itself in ${places} ${places === 1 ? "place" : "places"}, highlighted in the view. Use smaller elements there. If that doesn't help, simplify the part there in CAD and import it again.`,
+      `The surface mesh overlaps itself in ${places} ${places === 1 ? "place" : "places"}, highlighted in the view. Use smaller elements there, or simplify the part in CAD.`,
     de: (places: number) =>
-      `Das Oberflächennetz überlappt sich an ${places} ${places === 1 ? "Stelle" : "Stellen"}, in der Ansicht hervorgehoben. Verwenden Sie dort kleinere Elemente. Hilft das nicht, vereinfachen Sie das Teil dort im CAD und importieren Sie es erneut.`,
+      `Das Oberflächennetz überlappt sich an ${places} ${places === 1 ? "Stelle" : "Stellen"}, in der Ansicht hervorgehoben. Verwenden Sie dort kleinere Elemente oder vereinfachen Sie das Teil im CAD.`,
     fr: (places: number) =>
-      `Le maillage surfacique se chevauche à ${places} ${places === 1 ? "endroit, mis" : "endroits, mis"} en évidence dans la vue. Utilisez-y des éléments plus petits. Si cela ne suffit pas, simplifiez la pièce à cet endroit dans la CAO et réimportez-la.`,
+      `Le maillage surfacique se chevauche à ${places} ${places === 1 ? "endroit, mis" : "endroits, mis"} en évidence dans la vue. Utilisez-y des éléments plus petits ou simplifiez la pièce dans la CAO.`,
     it: (places: number) =>
-      `La mesh di superficie si sovrappone a sé stessa in ${places} ${places === 1 ? "punto, evidenziato" : "punti, evidenziati"} nella vista. Usa lì elementi più piccoli. Se non basta, semplifica lì il pezzo nel CAD e importalo di nuovo.`,
+      `La mesh di superficie si sovrappone a sé stessa in ${places} ${places === 1 ? "punto, evidenziato" : "punti, evidenziati"} nella vista. Usa lì elementi più piccoli o semplifica il pezzo nel CAD.`,
     es: (places: number) =>
-      `La malla de superficie se solapa consigo misma en ${places} ${places === 1 ? "lugar, resaltado" : "lugares, resaltados"} en la vista. Usa ahí elementos más pequeños. Si no basta, simplifica ahí la pieza en el CAD y vuelve a importarla.`,
+      `La malla de superficie se solapa consigo misma en ${places} ${places === 1 ? "lugar, resaltado" : "lugares, resaltados"} en la vista. Usa ahí elementos más pequeños o simplifica la pieza en el CAD.`,
     pt: (places: number) =>
-      `A malha de superfície se sobrepõe em ${places} ${places === 1 ? "lugar, destacado" : "lugares, destacados"} na vista. Use elementos menores ali. Se isso não resolver, simplifique a peça ali no CAD e importe-a novamente.`,
+      `A malha de superfície se sobrepõe em ${places} ${places === 1 ? "lugar, destacado" : "lugares, destacados"} na vista. Use elementos menores ali ou simplifique a peça no CAD.`,
   },
   waiting: {
     en: "Waiting…",

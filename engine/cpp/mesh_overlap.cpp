@@ -43,11 +43,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <map>
 #include <numeric>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -259,9 +259,11 @@ bool faces_intersect(const std::vector<int>& face_ids, const TopTools_IndexedMap
     checker.SetLevelOfCheck(FACE_FACE_LEVEL);
     checker.Perform();
     if (checker.HasErrors()) {
-        (void)printf("[occt] the faces of an overlap could not be checked for intersection\n");
-        (void)fflush(stdout);
-        return false;
+        std::ostringstream errors;
+        checker.DumpErrors(errors);
+        throw std::runtime_error("The surface mesh overlaps itself, and its CAD faces could not be "
+                                 "checked for running through each other: " +
+                                 errors.str());
     }
     const BOPDS_DS& found = checker.DS();
     for (BOPDS_MapIteratorOfMapOfPair it(found.Interferences()); it.More(); it.Next()) {

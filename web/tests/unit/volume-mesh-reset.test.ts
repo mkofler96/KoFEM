@@ -85,6 +85,26 @@ describe("runVolumeMesh worker lifecycle", () => {
     expect(liveWorker()).not.toBe(meshing);
   });
 
+  // The fresh engine is the only one loaded: replaced twice, each crash would
+  // load ~35 MB for nothing.
+  test.each([
+    ["fails", { ok: false, error: "std::bad_alloc", stage: "meshing" }],
+    [
+      "crashes the engine",
+      { ok: false, error: "RuntimeError: Aborted()", moduleLost: true },
+    ],
+    ["finds overlaps", { ok: true, overlaps: [] }],
+  ])("a mesh that %s starts one worker, not two", async (_, answer) => {
+    const { runVolumeMesh } = await import("../../src/lib/volumeMesh.ts");
+    const task = runVolumeMesh(input);
+    const meshing = liveWorker();
+    const before = FakeWorker.all.length;
+    meshing.reply({ id: meshRequest(meshing).id, ...answer });
+    await task.catch(() => undefined);
+    expect(meshing.terminated).toBe(true);
+    expect(FakeWorker.all.length).toBe(before + 1);
+  });
+
   test("a cancelled mesh does not reset the worker the cancel started", async () => {
     const { runVolumeMesh } = await import("../../src/lib/volumeMesh.ts");
     const { resetWorker } = await import("../../src/workers/sharedWorker.ts");

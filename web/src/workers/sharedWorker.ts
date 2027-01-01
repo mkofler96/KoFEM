@@ -203,6 +203,8 @@ function createWorker(): Worker {
       dismissCgContinuation();
       _cgTaskId = null;
     }
+    if (_worker === worker && needsFreshEngine(pending.message.type, rest))
+      restartWorker();
     if (ok) {
       pending.resolve(rest);
     } else {
@@ -211,8 +213,6 @@ function createWorker(): Worker {
       // Only a message the worker sent can be a translation.
       const english = (rest.english as string | undefined) ?? msg;
       console.error("[worker] task failed:", msg);
-      // The module this request crashed in would fail the next one too.
-      if (rest.moduleLost === true && _worker === worker) restartWorker();
       const { stage } = rest;
       const rustClass = rustFailureClass(rest);
       if (stage === undefined || isFailureStage(stage))
@@ -352,13 +352,28 @@ export function resetWorker(): void {
   replaceWorker();
 }
 
-/**
- * Continue in a clean engine module, after Netgen has run: its Ng_Init() leaves
- * global C++ state behind. Call it once the mesh request is answered. The
- * requests still waiting behind it are none of the mesh's business and move to
- * the new worker (KOF-617).
- */
-export function restartWorker(): void {
+// The requests that run Netgen. Its Ng_Init() leaves global C++ state behind,
+// and a mesh that ran out of memory leaks the Netgen mesh and OCC geometry, so
+// every retry in the same module fails, ending in Aborted() (KOF-418).
+const NETGEN_REQUESTS: ReadonlySet<string> = new Set([
+  "volume_mesh",
+  "beam_bodies",
+  "plane_basis",
+]);
+
+// Whether the module that gave this answer is used up: Netgen ran in it, or it
+// crashed, whatever it was doing (KOF-669).
+function needsFreshEngine(
+  type: string,
+  answer: Record<string, unknown>,
+): boolean {
+  return NETGEN_REQUESTS.has(type) || answer.moduleLost === true;
+}
+
+// Continue in a clean engine module, once the request that used up the last one
+// is answered. The requests still waiting behind it have nothing to do with it
+// and move to the new worker (KOF-617).
+function restartWorker(): void {
   replaceWorker();
   for (const { message } of _pending.values()) getWorker().postMessage(message);
 }

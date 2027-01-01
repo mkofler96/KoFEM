@@ -5216,12 +5216,12 @@
     "pt": "52b7ac8f0ba2"
   },
   "mesh.ts:meshMessages.selfIntersection": {
-    "en": "855a3251ffa3",
-    "de": "9d1f215e5929",
-    "fr": "5ed5c9e66cdf",
-    "it": "3524b8dc89f4",
-    "es": "b462b4e433ac",
-    "pt": "fb8f8a798fb8"
+    "en": "668cb20126ca",
+    "de": "8dacd18b5582",
+    "fr": "377d6917851a",
+    "it": "1fcc9df20c43",
+    "es": "625b966d36c6",
+    "pt": "73341d208bb0"
   },
   "mesh.ts:meshMessages.separate": {
     "en": "327123ffbed7",
@@ -5344,12 +5344,12 @@
     "pt": "4a8f508bff30"
   },
   "mesh.ts:meshMessages.surfaceOverlap": {
-    "en": "6d797cc777bb",
-    "de": "84a69a2ee258",
-    "fr": "12a1aabd734b",
-    "it": "708d7493f62a",
-    "es": "f55ff89e1ce3",
-    "pt": "8ce3d06d81f0"
+    "en": "86705d27af2a",
+    "de": "3b6be27c6d2e",
+    "fr": "636e38c7145c",
+    "it": "f5194cb8b11c",
+    "es": "e3a45e7f60e2",
+    "pt": "a7d83325a7e9"
   },
   "mesh.ts:meshMessages.tieSideA": {
     "en": "10a54b4d298a",

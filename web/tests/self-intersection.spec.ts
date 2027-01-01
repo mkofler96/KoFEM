@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// A part whose own faces run through each other (KOF-669): the Mesh panel says
-// that no element size helps and sends the part back to CAD. A sound part whose
-// mesh is too coarse for a thin wall is sent to a smaller element size instead.
+// A part whose own faces run through each other (KOF-669): the Mesh panel sends
+// it back to CAD. A sound part whose mesh is too coarse for a thin wall is sent
+// to a smaller element size instead.
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
@@ -26,8 +26,7 @@ test("a part that runs into itself is sent back to CAD @pipeline", async ({
   await expect(selfIntersection(page)).toContainText(
     "run through each other in 1 place",
   );
-  await expect(selfIntersection(page)).toContainText("No element size");
-  await expect(selfIntersection(page)).toContainText("in CAD");
+  await expect(selfIntersection(page)).toContainText("Correct the part in CAD");
   await expect(coarse(page)).toHaveCount(0);
 });
 

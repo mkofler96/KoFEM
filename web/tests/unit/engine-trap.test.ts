@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // After a WebAssembly trap or abort the module's memory is as it was mid-call
-// (KOF-669): whichever request hit it, the next one gets a fresh worker. A mesh
-// already did; an import or a check that trapped handed its engine on.
+// (KOF-669): whichever request hit it, the next one gets a fresh worker.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
