@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { Vector3 } from "three";
@@ -33,7 +33,10 @@ export function ProjectionSwitch() {
   const invalidate = useThree((s) => s.invalidate);
   const pendingTarget = useRef<Vector3 | null>(null);
 
-  useEffect(() => {
+  // A layout effect: React commits the render it asks for at once, with the
+  // change of projection. One asked for by a passive effect comes later, and
+  // the viewport could draw and report the old camera meanwhile (KOF-672).
+  useLayoutEffect(() => {
     if (projectionOf(camera) === projection) return;
     // Before the controls mount, the camera looks at the origin.
     const target = controls ? controls.target.clone() : new Vector3();

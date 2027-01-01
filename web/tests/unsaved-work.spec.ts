@@ -21,14 +21,24 @@ import {
 
 const EXAMPLE = "axial-bar";
 
-// The questions the page raises from here on, each answered `answer`.
-function watchDialogs(page: Page, answer: "stay" | "go"): string[] {
+// The questions the page raises from here on, each answered `answer`. Reading
+// them waits for the answers on their way: the page can load again before
+// Playwright has the browser's receipt, and a test that ended there failed on
+// it (KOF-672).
+function watchDialogs(
+  page: Page,
+  answer: "stay" | "go",
+): () => Promise<string[]> {
   const asked: string[] = [];
-  page.on("dialog", async (dialog: Dialog) => {
+  const answers: Promise<void>[] = [];
+  page.on("dialog", (dialog: Dialog) => {
     asked.push(dialog.type());
-    await (answer === "go" ? dialog.accept() : dialog.dismiss());
+    answers.push(answer === "go" ? dialog.accept() : dialog.dismiss());
   });
-  return asked;
+  return async () => {
+    await Promise.all(answers);
+    return asked;
+  };
 }
 
 // Reload from inside the page, as the browser's button would: page.reload()
@@ -52,7 +62,7 @@ test("a changed example asks before a reload, and staying keeps the change", asy
 
   const asked = watchDialogs(page, "stay");
   await reload(page);
-  await expect.poll(() => asked).toEqual(["beforeunload"]);
+  await expect.poll(asked).toEqual(["beforeunload"]);
   await expect(page.getByTestId("large-deformation")).toBeChecked();
 });
 
@@ -63,7 +73,7 @@ test("an imported CAD file asks before the tab closes @pipeline", async ({
 
   const asked = watchDialogs(page, "stay");
   await page.close({ runBeforeUnload: true });
-  await expect.poll(() => asked).toEqual(["beforeunload"]);
+  await expect.poll(asked).toEqual(["beforeunload"]);
   expect(page.isClosed()).toBe(false);
 });
 
@@ -75,7 +85,7 @@ test("the empty start screen reloads without a question", async ({ page }) => {
   const asked = watchDialogs(page, "go");
   await page.reload();
   await expect(page.getByTestId("start-screen")).toBeVisible();
-  expect(asked).toEqual([]);
+  expect(await asked()).toEqual([]);
 });
 
 test("an example looked through but not changed reloads without a question", async ({
@@ -93,7 +103,7 @@ test("an example looked through but not changed reloads without a question", asy
   const asked = watchDialogs(page, "go");
   await page.reload();
   await expect(page.getByRole("banner")).toBeVisible();
-  expect(asked).toEqual([]);
+  expect(await asked()).toEqual([]);
 });
 
 test("a saved analysis reloads without a question until it changes again", async ({
@@ -107,12 +117,12 @@ test("a saved analysis reloads without a question until it changes again", async
   await page.getByTestId("load-increments").fill("7");
   await page.getByTestId("load-increments").blur();
   await reload(page);
-  await expect.poll(() => asked).toEqual(["beforeunload"]);
+  await expect.poll(asked).toEqual(["beforeunload"]);
 
   await saveAnalysis(page);
   await page.reload();
   await expect(page.getByRole("banner")).toBeVisible();
-  expect(asked).toEqual(["beforeunload"]);
+  expect(await asked()).toEqual(["beforeunload"]);
 });
 
 test("a site link asks once about unsaved work, and not without", async ({
@@ -126,13 +136,13 @@ test("a site link asks once about unsaved work, and not without", async ({
   await gotoExample(page, EXAMPLE);
   await home.click();
   await expect(page).toHaveURL("/");
-  expect(asked).toEqual([]);
+  expect(await asked()).toEqual([]);
 
   await gotoExample(page, EXAMPLE);
   await changeExample(page);
   await home.click();
   await expect(page).toHaveURL("/");
-  expect(asked).toEqual(["confirm"]);
+  expect(await asked()).toEqual(["confirm"]);
 });
 
 test.describe("the update message's Reload", () => {
@@ -175,7 +185,7 @@ test.describe("the update message's Reload", () => {
       const reloaded = page.waitForEvent("load");
       await button.click();
       await reloaded;
-      expect(asked).toEqual([]);
+      expect(await asked()).toEqual([]);
     },
   );
 
@@ -186,6 +196,6 @@ test.describe("the update message's Reload", () => {
     const reloaded = page.waitForEvent("load");
     await button.click();
     await reloaded;
-    expect(asked).toEqual(["confirm"]);
+    expect(await asked()).toEqual(["confirm"]);
   });
 });

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useEffect } from "react";
-import { useStore, useThree } from "@react-three/fiber";
+import { useStore } from "@react-three/fiber";
 import {
   Mesh,
   MeshStandardMaterial,
@@ -69,12 +69,14 @@ export interface ViewportHooks {
 // Exposes the viewport camera to Playwright as window.__kofemViewport, beside
 // the store (__kofemStore) and the worker (__kofem) already exposed.
 export function ViewportTestHooks() {
-  const { camera, controls, gl, invalidate, scene } = useThree();
   const store = useStore();
 
   useEffect(() => {
+    // Every hook reads the canvas as it is when a test calls it: the camera
+    // and its controls are replaced when the projection changes.
     const hooks: ViewportHooks = {
       project(point) {
+        const { camera, gl } = store.getState();
         // The canvas renders on demand, so the camera matrices may not have
         // caught up with a move made since the last frame (e.g. lookFrom).
         // Project with an up-to-date copy: updating the live camera here
@@ -90,6 +92,7 @@ export function ViewportTestHooks() {
         };
       },
       lookFrom(direction) {
+        const { camera, controls, invalidate } = store.getState();
         const orbit = controls as unknown as {
           target: Vector3;
           update(): void;
@@ -104,6 +107,7 @@ export function ViewportTestHooks() {
         invalidate();
       },
       camera() {
+        const { camera, controls } = store.getState();
         const orbit = controls as unknown as { target: Vector3 } | null;
         if (!orbit)
           throw new Error("camera: the orbit controls are not mounted yet");
@@ -131,14 +135,14 @@ export function ViewportTestHooks() {
       },
       drawnObjects(name) {
         let count = 0;
-        scene.traverseVisible((object) => {
+        store.getState().scene.traverseVisible((object) => {
           if (object.name === name) count++;
         });
         return count;
       },
       drawnWireframes(name) {
         const wireframes: boolean[] = [];
-        scene.traverseVisible((object) => {
+        store.getState().scene.traverseVisible((object) => {
           if (object.name !== name || !(object instanceof Mesh)) return;
           const materials: unknown[] = Array.isArray(object.material)
             ? object.material
@@ -154,7 +158,7 @@ export function ViewportTestHooks() {
       },
       drawnSegments(name) {
         let total = 0;
-        scene.traverseVisible((object) => {
+        store.getState().scene.traverseVisible((object) => {
           if (object.name !== name) return;
           const segments: unknown = object.userData.segments;
           if (typeof segments !== "number")
@@ -164,6 +168,7 @@ export function ViewportTestHooks() {
         return total;
       },
       drawnScreenRadii(name) {
+        const { camera, gl, scene } = store.getState();
         const view = camera.clone();
         view.updateMatrixWorld();
         const right = new Vector3(1, 0, 0).applyQuaternion(view.quaternion);
@@ -196,7 +201,7 @@ export function ViewportTestHooks() {
       },
       drawnLinePoints(name) {
         const out: number[] = [];
-        scene.traverseVisible((object) => {
+        store.getState().scene.traverseVisible((object) => {
           if (object.name !== name) return;
           const points: unknown = object.userData.points;
           if (
@@ -211,7 +216,7 @@ export function ViewportTestHooks() {
       drawnPositions(name) {
         const out: number[] = [];
         let found = false;
-        scene.traverseVisible((object) => {
+        store.getState().scene.traverseVisible((object) => {
           if (object.name !== name || !(object instanceof Mesh)) return;
           found = true;
           object.updateMatrixWorld();
@@ -260,7 +265,7 @@ export function ViewportTestHooks() {
     return () => {
       if (host.__kofemViewport === hooks) delete host.__kofemViewport;
     };
-  }, [camera, controls, gl, invalidate, store, scene]);
+  }, [store]);
 
   return null;
 }

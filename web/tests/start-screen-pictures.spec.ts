@@ -92,8 +92,9 @@ test("a wider window shows more tiles and loads their pictures", async ({
   expect(requested).toHaveLength(narrow);
 
   await page.setViewportSize({ width: 1900, height: 900 });
+  // The rows take up the new width in a render after the resize.
+  await expect.poll(() => visibleTiles(page)).toBeGreaterThan(narrow);
   const wide = await visibleTiles(page);
-  expect(wide).toBeGreaterThan(narrow);
   await expect.poll(async () => (await loadedPictures(page)).length).toBe(wide);
   expect(requested).toHaveLength(wide);
 });

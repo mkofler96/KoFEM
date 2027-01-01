@@ -7,6 +7,7 @@ import {
   type PrecacheManifest,
   type WorkerRequest,
 } from "../serviceWorker/precache";
+import { requestsQuiet } from "./requestsQuiet";
 import { updateStep, type UpdateState } from "../serviceWorker/update";
 
 // Chromium's install prompt; not in the DOM typings.
@@ -59,6 +60,7 @@ async function handOver(
   waiting: ServiceWorker,
   version: string,
 ): Promise<void> {
+  await requestsQuiet();
   const activated = await ask<boolean>(waiting, { type: "activate-if-alone" });
   if (!activated)
     console.info(
@@ -114,6 +116,7 @@ export async function reloadToUpdate(): Promise<void> {
     window.location.reload();
     return;
   }
+  await requestsQuiet();
   // The page reloads once that release controls it.
   reloadRequested = true;
   const request: WorkerRequest = { type: "activate" };
