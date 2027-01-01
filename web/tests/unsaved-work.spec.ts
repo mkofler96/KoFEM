@@ -22,9 +22,8 @@ import {
 const EXAMPLE = "axial-bar";
 
 // The questions the page raises from here on, each answered `answer`. Reading
-// them waits for the answers on their way: the page can load again before
-// Playwright has the browser's receipt, and a test that ended there failed on
-// it (KOF-672).
+// them waits until the browser has acknowledged every answer: the page can
+// load again before that (KOF-672).
 function watchDialogs(
   page: Page,
   answer: "stay" | "go",

@@ -21,9 +21,9 @@ const watchPageRequests: WatchRequests = (onFinished) => {
  *
  * Chromium activates a waiting service worker when the one in control has
  * nothing left to do. A request that reaches the old worker just after the new
- * one called skipWaiting() makes Chromium drop the activation, and no later
- * event brings it back: the release then waits until the page is loaded again
- * (KOF-672, measured with and without DevTools).
+ * one called skipWaiting() makes Chromium drop the activation. Asking again
+ * does not bring it back, only the next page load does, so the page asks when
+ * no request is likely (KOF-672, measured with and without DevTools).
  */
 export function requestsQuiet(
   watch: WatchRequests = watchPageRequests,

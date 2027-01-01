@@ -331,6 +331,31 @@ release(
 );
 
 release(
+  "Reload opens the next release even when the page never hears that it took over",
+  async ({ page, server }) => {
+    // Chromium can drop the takeover (lib/requestsQuiet.ts). Here the page
+    // misses its event, which leaves it waiting in the same way.
+    await page.addInitScript(() =>
+      navigator.serviceWorker.addEventListener("controllerchange", (event) =>
+        event.stopImmediatePropagation(),
+      ),
+    );
+    await page.goto(`${server.origin}${APP_PATH}`);
+    await waitUntilOfflineReady(page);
+    server.deploy(NEXT_RELEASE);
+    await checkForUpdate(page);
+    const reloaded = page.waitForEvent("load");
+    await page
+      .getByTestId("update-prompt")
+      .getByRole("button", { name: "Reload" })
+      .click();
+    await reloaded;
+    expect(await pageRelease(page)).toBe(NEXT_RELEASE);
+    expect((await servedBuild(page)).version).toBe(NEXT_RELEASE);
+  },
+);
+
+release(
   "a reload while the next release waits keeps that release's cache",
   async ({ page, server }) => {
     await page.goto(`${server.origin}${APP_PATH}`);

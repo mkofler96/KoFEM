@@ -110,9 +110,8 @@ test("the projection button switches the camera and keeps the view @pipeline", a
   });
 });
 
-// KOF-672: settled() resolved between the switch and the hooks' next render,
-// and the test read the camera that had just been replaced. All in one task of
-// the page, so no other render comes in between.
+// Clicked and read in one evaluate, so that no later render can hide a camera
+// that settled() did not wait for (KOF-672).
 test("the settled viewport has the switched camera and its controls @pipeline", async ({
   page,
 }) => {

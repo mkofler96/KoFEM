@@ -75,10 +75,8 @@ export default defineConfig({
     // The app opens in the browser's language (KOF-468); the suite reads its
     // English text whatever the machine's language.
     locale: "en-US",
-    // Without the film strip: the progress card animates, so a long solve has
-    // thousands of frames to encode, at most of a core beside the solver
-    // (KOF-672). The actions, page snapshots and logs stay, and so does the
-    // screenshot of a failure. `--trace on` records the film strip too.
+    // No film strip: encoding the animated progress card starves a long solve
+    // (KOF-672). `--trace on` records one.
     trace: { mode: TRACE_MODE, screenshots: false },
     // Requests a service worker answers bypass page.route, which many specs
     // use to fake a failure or a host. The app's worker (KOF-395) is tested
