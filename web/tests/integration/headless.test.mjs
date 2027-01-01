@@ -523,3 +523,129 @@ test("a field that is not read is refused by its name", async () => {
   ])
     expect((await run(job)).error).toContain(name);
 });
+
+// The bars as a space to fill: the first is shaped, the second stays solid.
+const OPTIMIZED = `
+optimization:
+  objective: min-compliance
+  volumeFraction: { value: 0.8, unit: "1" }
+  maxIterations: 12
+`;
+const forShape = (text) =>
+  text
+    .replace("analysis: static", "analysis: topology-optimization")
+    .replace("order: 2", "order: 1")
+    .replace(/maxSize: .*/, "maxSize: { value: 2.5, unit: mm }")
+    .replace("    name: Body 2\n", "    name: Body 2\n    role: keep-solid\n")
+    .concat(OPTIMIZED);
+
+const optimize = (text, out, shape) =>
+  started({
+    ...{ do: "optimize", study: text, out, shape },
+    ...{ materials: undefined, bolts: undefined },
+  });
+
+/** The corners and the enclosed volume of a binary STL. */
+function shapeIn(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const corners = [];
+  for (let at = 84; at < bytes.length; at += 50)
+    for (let k = 0; k < 3; k++)
+      corners.push(
+        [0, 4, 8].map((i) => view.getFloat32(at + 12 + 12 * k + i, true)),
+      );
+  let volume = 0;
+  for (let i = 0; i < corners.length; i += 3) {
+    const [a, b, c] = corners.slice(i, i + 3);
+    volume +=
+      (a[0] * (b[1] * c[2] - b[2] * c[1]) +
+        a[1] * (b[2] * c[0] - b[0] * c[2]) +
+        a[2] * (b[0] * c[1] - b[1] * c[0])) /
+      6;
+  }
+  return { corners, volume };
+}
+
+test("a study's topology optimization leaves a lighter shape, which is read back", async () => {
+  const [out, shape, again] = ["design.vtu", "design.stl", "again.stl"].map(
+    (name) => join(dir, name),
+  );
+  const whole = PULL.replace(/splits:[\s\S]*?regions:/, "regions:");
+  const { lines } = await optimize(await study(whole, forShape), out, shape);
+  const { answer, error } = lines.at(-1);
+  expect(error).toBeUndefined();
+  expect(answer).toMatchObject({ ready: true, solved: true });
+  const { optimization } = answer;
+  expect(optimization).toMatchObject({
+    settings: {
+      objective: "min-compliance",
+      volumeFraction: 0.8,
+      maxIterations: 12,
+      keepLoadsAndSupportsSolid: true,
+    },
+    outcome: "limit",
+    iterations: 12,
+    loadPathBroken: false,
+    pieces: 1,
+  });
+  expect(answer.notes[0]).toContain("Not converged");
+  expect(optimization.volumeFraction).toBeCloseTo(0.8, 2);
+  // 4000 mm³ of 7e-9 t/mm³.
+  expect(optimization.mass.full).toBeCloseTo(28, 3);
+  expect(optimization.mass.kept / 28).toBeCloseTo(0.8, 2);
+  expect(optimization.compliance).toBeGreaterThan(optimization.fullCompliance);
+  const stages = lines.flatMap(({ stage }) => stage ?? []);
+  expect(stages.filter((each) => each.startsWith("Optimizing:"))).toHaveLength(
+    12,
+  );
+
+  const found = shapeIn(await Bun.file(shape).bytes());
+  expect(found.volume).toBeGreaterThan(0.6 * 4000);
+  expect(found.volume).toBeLessThan(0.95 * 4000);
+  // The body kept solid has its far corners.
+  for (const y of [0, 10])
+    for (const z of [0, 10])
+      expect(
+        found.corners.some(
+          (at) => Math.hypot(at[0] - 40, at[1] - y, at[2] - z) < 1e-3,
+        ),
+      ).toBe(true);
+
+  const saved = parseAnalysisFile(await Bun.file(out).text());
+  expect(saved.topOpt).toMatchObject({
+    volumeFraction: "0.8",
+    maxIterations: "12",
+  });
+  expect(saved.properties[1].optimizationRole).toBe("solid");
+  const checked = await run({ do: "check", analysis: out, shape: again });
+  expect(checked.answer.results).toBeNull();
+  expect(checked.answer.optimization).toEqual(optimization);
+  expect(await Bun.file(again).bytes()).toEqual(await Bun.file(shape).bytes());
+});
+
+test("each job refuses the other's study, and says which it is", async () => {
+  const shaped = await study(PULL, forShape);
+  const solved = await solveStudy(shaped, "no.vtu");
+  expect(solved.error).toBe(
+    "the study's solver.analysis is topology-optimization, and this job does static only",
+  );
+  const out = join(dir, "no.vtu");
+  const { lines } = await optimize(await study(PULL), out, join(dir, "no.stl"));
+  expect(lines.at(-1).error).toBe(
+    "the study's solver.analysis is static, and this job does topology-optimization only",
+  );
+  expect(await Bun.file(out).exists()).toBe(false);
+});
+
+test("what the Optimize panel refuses is not optimized", async () => {
+  const pushed = PULL.replace(`x: ${zero}`, "x: { value: 0.1, unit: mm }");
+  const out = join(dir, "pushed.vtu");
+  const text = await study(pushed, forShape);
+  const { lines } = await optimize(text, out, join(dir, "pushed.stl"));
+  const { answer } = lines.at(-1);
+  expect(answer).toMatchObject({ ready: false, solved: false });
+  expect(answer.checks.filter(({ ok }) => !ok)).toEqual([
+    { ok: false, says: expect.stringContaining("prescribed") },
+  ]);
+  expect(await Bun.file(out).exists()).toBe(false);
+});

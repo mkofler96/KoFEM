@@ -21,6 +21,14 @@ const rest = () => `
 #   apart: [[Body 1, Body 2]]   touch without being joined
 #   loadCases: [{ id, name }, …]   two or more, solved one at a time; every load
 #                         then has its own, as loadCases: [name, …]
+# A topology optimization looks for the best shape inside the bodies. For one, set
+# analysis: topology-optimization and order: 1 above, and add
+#   optimization: { objective: min-compliance, volumeFraction: { value: 0.3, unit: "1" } }
+#                         the stiffest shape of 30 % of the volume; or min-volume,
+#                         with complianceLimit { unit: N*mm }, stressLimit { unit: MPa }
+#                         or both. Also filterRadius { unit: mm }, maxIterations and
+#                         keepLoadsAndSupportsSolid (true, if it is left out)
+#   role: keep-solid      in a body, or keep-empty: it is not shaped
 #
 # splits:                 # optional: cuts faces, before the regions are found
 #   - id: ${id()}

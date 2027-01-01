@@ -38,6 +38,8 @@ export const UNITS = {
   density: { "t/mm^3": times(1), "g/cm^3": per(1e9), "kg/m^3": per(1e12) },
   expansion: { "1/K": times(1) },
   ratio: { "1": times(1) },
+  fraction: { "1": times(1) },
+  energy: { "N*mm": times(1), "N*m": times(1e3) },
   force: {
     N: times(1),
     kN: times(1e3),

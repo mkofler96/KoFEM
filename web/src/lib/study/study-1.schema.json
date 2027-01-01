@@ -107,6 +107,10 @@
           "suppressed": {
             "const": true,
             "description": "Leaves the body out of the analysis."
+          },
+          "role": {
+            "enum": ["keep-solid", "keep-empty"],
+            "description": "In a topology optimization: keeps the body solid, or empty. A body without one is shaped."
           }
         },
         "anyOf": [
@@ -327,12 +331,48 @@
           "const": "kofem"
         },
         "analysis": {
-          "const": "static"
+          "enum": ["static", "topology-optimization"]
         },
         "method": {
           "enum": ["auto", "amg", "gauss-seidel", "incomplete-cholesky"]
         }
       }
+    },
+    "optimization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["objective"],
+      "properties": {
+        "objective": {
+          "enum": ["min-compliance", "min-volume"],
+          "description": "The stiffest part of a given volume, or the lightest one within the limits."
+        },
+        "volumeFraction": {
+          "$ref": "#/$defs/fraction",
+          "description": "How much of the whole volume may be kept, bodies kept solid or empty counted in. For min-compliance."
+        },
+        "complianceLimit": {
+          "$ref": "#/$defs/energy",
+          "description": "The largest force times displacement at the loads, the mean of all load cases. For min-volume."
+        },
+        "stressLimit": {
+          "$ref": "#/$defs/stress",
+          "description": "The largest von Mises stress. For either objective."
+        },
+        "filterRadius": {
+          "$ref": "#/$defs/size",
+          "description": "Sets how thin a member can be. Left out, it follows the element size."
+        },
+        "maxIterations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "keepLoadsAndSupportsSolid": {
+          "type": "boolean",
+          "description": "Keeps the elements at the loads and supports solid."
+        }
+      },
+      "description": "What to look for in a topology optimization, and only there."
     },
     "apart": {
       "type": "array",
@@ -555,6 +595,35 @@
         },
         "unit": {
           "enum": ["N*mm", "N*m", "kN*m"]
+        }
+      }
+    },
+    "fraction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "unit"],
+      "properties": {
+        "value": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "unit": {
+          "enum": ["1"]
+        }
+      }
+    },
+    "energy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "unit"],
+      "properties": {
+        "value": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unit": {
+          "enum": ["N*mm", "N*m"]
         }
       }
     }

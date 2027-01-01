@@ -38,11 +38,32 @@ export type StudySplit = Named & {
   plane: { origin: Vec3; normal: Vec3 };
 };
 
+/** What a topology optimization does with a body it may not shape. */
+export type StudyRole = "keep-solid" | "keep-empty";
+
+interface OptimizationOf<Value> {
+  objective: "min-compliance" | "min-volume";
+  volumeFraction?: Value;
+  complianceLimit?: Value;
+  stressLimit?: Value;
+  filterRadius?: Value;
+  maxIterations?: number;
+  keepLoadsAndSupportsSolid?: boolean;
+}
+
+/** As the file gives it: what it leaves out is for the optimizer's defaults. */
+export type StudyOptimization = OptimizationOf<number>;
+
 /** A study in KoFEM's units: N, mm, MPa and t. */
 export interface Study extends Named {
   geometry: { path: string; sha256: string; source?: string };
   materials: (Named & HostMaterial)[];
-  bodies: (Named & { at: Vec3; material?: string; suppressed?: true })[];
+  bodies: (Named & {
+    at: Vec3;
+    material?: string;
+    suppressed?: true;
+    role?: StudyRole;
+  })[];
   apart: [string, string][];
   bolts: (Named & HostBolt)[];
   /** Made in this order, before the regions' points are looked up. */
@@ -55,9 +76,11 @@ export interface Study extends Named {
   mesh: { maxSize: number; minSize: number; order: 1 | 2 };
   solver: {
     name: "kofem";
-    analysis: "static";
+    analysis: "static" | "topology-optimization";
     method: "auto" | "amg" | "gauss-seidel" | "incomplete-cholesky";
   };
+  /** Null in a static study. */
+  optimization: StudyOptimization | null;
   /** Of other programs; it changes nothing here. */
   extensions: Record<string, unknown>;
 }
@@ -75,7 +98,12 @@ interface StudyFile extends Named {
     expansion?: Quantity;
     yieldStrength?: Quantity;
   })[];
-  bodies: (Named & { at: Vector; material?: string; suppressed?: true })[];
+  bodies: (Named & {
+    at: Vector;
+    material?: string;
+    suppressed?: true;
+    role?: StudyRole;
+  })[];
   apart?: [string, string][];
   bolts?: (Named & { from: Vector; to: Vector; radius: Quantity })[];
   splits?: (Named & {
@@ -97,6 +125,7 @@ interface StudyFile extends Named {
   })[];
   mesh: { maxSize: Quantity; minSize: Quantity; order: 1 | 2 };
   solver: Study["solver"];
+  optimization?: OptimizationOf<Quantity>;
   extensions?: Record<string, unknown>;
 }
 
@@ -186,6 +215,8 @@ const KINDS: Record<string, string> = {
   string: "text",
   array: "a list",
   object: "a group of fields",
+  integer: "a whole number",
+  boolean: "true or false",
 };
 
 // What a pattern of the schema asks for, by the field it is on.
@@ -317,6 +348,54 @@ function checkLoadCases(
     if (!loaded.has(name)) reasons.push(`the load case "${name}" has no load`);
 }
 
+/** A topology optimization has its settings, and a static study none. */
+function checkOptimization(
+  { bodies, mesh, solver, optimization }: StudyFile,
+  reasons: string[],
+): void {
+  if (solver.analysis === "static") {
+    if (optimization !== undefined)
+      reasons.push(
+        'optimization: solver.analysis is "static", which takes none',
+      );
+    bodies.forEach(({ role }, i) => {
+      if (role !== undefined)
+        reasons.push(`bodies[${i}].role is for a topology optimization only`);
+    });
+    return;
+  }
+  bodies.forEach(({ role, suppressed }, i) => {
+    if (role !== undefined && suppressed)
+      reasons.push(`bodies[${i}] is suppressed, so it has no role`);
+  });
+  // The optimizer has one solver of its own, on linear elements.
+  if (mesh.order !== 1)
+    reasons.push("mesh.order must be 1 for a topology optimization");
+  if (solver.method !== "auto")
+    reasons.push("solver.method must be auto for a topology optimization");
+  if (optimization === undefined) {
+    reasons.push('the study has no "optimization", which its analysis needs');
+    return;
+  }
+  const { objective, volumeFraction, complianceLimit, stressLimit } =
+    optimization;
+  if (objective === "min-compliance") {
+    if (volumeFraction === undefined)
+      reasons.push(
+        'optimization has no "volumeFraction", which min-compliance needs',
+      );
+    if (complianceLimit !== undefined)
+      reasons.push("optimization.complianceLimit is for min-volume only");
+  } else {
+    if (volumeFraction !== undefined)
+      reasons.push("optimization.volumeFraction is for min-compliance only");
+    if (complianceLimit === undefined && stressLimit === undefined)
+      reasons.push(
+        "optimization needs complianceLimit or stressLimit, or both, for min-volume",
+      );
+  }
+}
+
 /** What the schema cannot say: names, ids, references and sizes. */
 function checkReferences(file: StudyFile): void {
   const reasons: string[] = [];
@@ -346,6 +425,7 @@ function checkReferences(file: StudyFile): void {
       refer(`${key}[${i}].region`, region, file.regions),
     );
   checkLoadCases(file, refer, reasons);
+  checkOptimization(file, reasons);
   file.splits?.forEach(({ plane }, i) => {
     if (plane.normal.every((value) => value === 0))
       reasons.push(`splits[${i}].plane.normal has no direction`);
@@ -376,6 +456,26 @@ function loadOf(load: StudyFile["loads"][number]): StudyLoad {
   if (pressure)
     return { ...base, pressure: inKofemUnits("pressure", pressure) };
   throw new Error(`the load ${name} has no force, moment or pressure`);
+}
+
+function optimizationOf({
+  volumeFraction,
+  complianceLimit,
+  stressLimit,
+  filterRadius,
+  ...settings
+}: NonNullable<StudyFile["optimization"]>): StudyOptimization {
+  return {
+    ...settings,
+    ...(volumeFraction && {
+      volumeFraction: inKofemUnits("fraction", volumeFraction),
+    }),
+    ...(complianceLimit && {
+      complianceLimit: inKofemUnits("energy", complianceLimit),
+    }),
+    ...(stressLimit && { stressLimit: inKofemUnits("stress", stressLimit) }),
+    ...(filterRadius && { filterRadius: inKofemUnits("size", filterRadius) }),
+  };
 }
 
 /**
@@ -447,6 +547,7 @@ export function readStudy(bytes: Uint8Array): Study {
       order: file.mesh.order,
     },
     solver: file.solver,
+    optimization: file.optimization ? optimizationOf(file.optimization) : null,
     extensions,
   };
 }

@@ -200,6 +200,135 @@ describe("a study's load cases", () => {
   });
 });
 
+// The beam as the space a lighter one is looked for in.
+const optimized = (
+  settings: string,
+  { order = 1, method = "auto", role = "" } = {},
+) =>
+  changed("analysis: static", "analysis: topology-optimization")
+    .replace("method: amg", `method: ${method}`)
+    .replace("order: 2", `order: ${order}`)
+    .replace("    material: Steel\n", `    material: Steel\n${role}`)
+    .concat(settings);
+const STIFFEST = `
+optimization:
+  objective: min-compliance
+  volumeFraction: { value: 0.3, unit: "1" }
+`;
+
+describe("a study's topology optimization", () => {
+  test("is none in a static study", () => {
+    expect(read(BEAM).optimization).toBeNull();
+  });
+
+  test("is read as it is given, and nothing is filled in", () => {
+    const { solver, optimization } = read(optimized(STIFFEST));
+    expect(solver.analysis).toBe("topology-optimization");
+    expect(optimization).toEqual({
+      objective: "min-compliance",
+      volumeFraction: 0.3,
+    });
+  });
+
+  test("is read in N, mm and MPa", () => {
+    const settings = `
+optimization:
+  objective: min-volume
+  complianceLimit: { value: 2, unit: N*m }
+  stressLimit: { value: 0.1, unit: GPa }
+  filterRadius: { value: 4, unit: cm }
+  maxIterations: 60
+  keepLoadsAndSupportsSolid: false
+`;
+    expect(read(optimized(settings)).optimization).toEqual({
+      objective: "min-volume",
+      complianceLimit: 2000,
+      stressLimit: 100,
+      filterRadius: 40,
+      maxIterations: 60,
+      keepLoadsAndSupportsSolid: false,
+    });
+  });
+
+  test("can keep a body solid or empty", () => {
+    const text = optimized(STIFFEST, { role: "    role: keep-solid\n" });
+    expect(read(text).bodies[0].role).toBe("keep-solid");
+  });
+
+  const minVolume = "\noptimization:\n  objective: min-volume\n";
+  test.each([
+    [
+      "without its settings",
+      optimized(""),
+      'the study has no "optimization", which its analysis needs',
+    ],
+    [
+      "in a static study",
+      BEAM + STIFFEST,
+      'optimization: solver.analysis is "static", which takes none',
+    ],
+    [
+      "without the material to keep",
+      optimized("\noptimization:\n  objective: min-compliance\n"),
+      'optimization has no "volumeFraction", which min-compliance needs',
+    ],
+    [
+      "with a limit its objective does not take",
+      optimized(`${STIFFEST}  complianceLimit: { value: 2, unit: N*mm }\n`),
+      "optimization.complianceLimit is for min-volume only",
+    ],
+    [
+      "without a limit to make it lighter to",
+      optimized(minVolume),
+      "optimization needs complianceLimit or stressLimit, or both, for min-volume",
+    ],
+    [
+      "with a fraction its objective does not take",
+      optimized(
+        `${minVolume}  stressLimit: { value: 9, unit: MPa }\n  volumeFraction: { value: 0.3, unit: "1" }\n`,
+      ),
+      "optimization.volumeFraction is for min-compliance only",
+    ],
+    [
+      "that keeps all of it",
+      optimized(STIFFEST.replace("0.3", "1")),
+      "optimization.volumeFraction.value",
+    ],
+    [
+      "with half an iteration",
+      optimized(`${STIFFEST}  maxIterations: 2.5\n`),
+      "optimization.maxIterations must be a whole number, is 2.5",
+    ],
+    [
+      "on quadratic elements",
+      optimized(STIFFEST, { order: 2 }),
+      "mesh.order must be 1 for a topology optimization",
+    ],
+    [
+      "with a method of the static solve",
+      optimized(STIFFEST, { method: "amg" }),
+      "solver.method must be auto for a topology optimization",
+    ],
+    [
+      "without which a body has no role",
+      changed(
+        "    material: Steel\n",
+        "    material: Steel\n    role: keep-solid\n",
+      ),
+      "bodies[0].role is for a topology optimization only",
+    ],
+    [
+      "with a role for a body that is left out",
+      optimized(STIFFEST, {
+        role: "    suppressed: true\n    role: keep-empty\n",
+      }),
+      "bodies[0] is suppressed, so it has no role",
+    ],
+  ])("is refused %s", (_, text, reason) => {
+    expect(() => read(text)).toThrow(reason);
+  });
+});
+
 describe("a study is refused", () => {
   const refused: [string, string, RegExp][] = [
     [

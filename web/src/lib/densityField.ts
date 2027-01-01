@@ -390,6 +390,21 @@ function triArea(a: P3, b: P3, c: P3): number {
   return 0.5 * Math.sqrt(cx * cx + cy * cy + cz * cz);
 }
 
+/** The measure of each element: a tet's or hex's volume, a facet's area. */
+export function elementMeasures(nodes: Node[], elements: Element[]): number[] {
+  const nodeMap = new Map<number, Node>(nodes.map((n) => [n.id, n]));
+  return elements.map((el) => {
+    const pts = elementPoints(el, nodeMap);
+    if (el.type === "CTETRA") return tetVolume(pts[0], pts[1], pts[2], pts[3]);
+    if (el.type === "CHEXA")
+      return HEX_KUHN_TETS.reduce(
+        (acc, [a, b, c, d]) => acc + tetVolume(pts[a], pts[b], pts[c], pts[d]),
+        0,
+      );
+    return triArea(pts[0], pts[1], pts[2]);
+  });
+}
+
 // Per-node average of the element densities, weighted by element measure
 // (tet/hex volume, shell facet area), aligned with `nodes`. Returns null when
 // the density is stale (length no longer matches the design elements).
@@ -400,26 +415,16 @@ export function nodalDensity(
 ): Float64Array | null {
   const ordered = orderedDesignElements(elements);
   if (density.length !== ordered.length) return null;
-  const nodeMap = new Map<number, Node>(nodes.map((n) => [n.id, n]));
+  const measures = elementMeasures(nodes, ordered);
   const nodeIndex = new Map<number, number>(nodes.map((n, i) => [n.id, i]));
   const sum = new Float64Array(nodes.length);
   const weight = new Float64Array(nodes.length);
   for (let i = 0; i < ordered.length; i++) {
     const el = ordered[i];
-    const pts = elementPoints(el, nodeMap);
-    let measure: number;
-    if (el.type === "CTETRA")
-      measure = tetVolume(pts[0], pts[1], pts[2], pts[3]);
-    else if (el.type === "CHEXA")
-      measure = HEX_KUHN_TETS.reduce(
-        (acc, [a, b, c, d]) => acc + tetVolume(pts[a], pts[b], pts[c], pts[d]),
-        0,
-      );
-    else measure = triArea(pts[0], pts[1], pts[2]);
     for (const id of el.nodeIds) {
-      const slot = nodeIndex.get(id) as number; // resolved by elementPoints
-      sum[slot] += measure * density[i];
-      weight[slot] += measure;
+      const slot = nodeIndex.get(id) as number; // resolved by elementMeasures
+      sum[slot] += measures[i] * density[i];
+      weight[slot] += measures[i];
     }
   }
   // A node no design element touches (e.g. a reference point) carries no

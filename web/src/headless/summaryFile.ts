@@ -4,6 +4,7 @@
 // The answers of summary.ts as summary.yaml has them: each with its unit, and
 // the bodies by the study's names.
 
+import type { summarizeDesign } from "./design";
 import type { summarize, summarizeCases } from "./summary";
 import { quantity } from "./yamlText";
 
@@ -60,5 +61,39 @@ function answers(
         vonMises: stresses(stress.vonMises),
       },
     }),
+  };
+}
+
+/** What a topology optimization comes to. */
+export function designFile({
+  outcome,
+  iterations,
+  volumeFraction,
+  mass,
+  compliance,
+  fullCompliance,
+  stress,
+  loadPathBroken,
+  pieces,
+}: ReturnType<typeof summarizeDesign>) {
+  return {
+    optimization: {
+      outcome,
+      iterations,
+      volumeFraction: quantity(volumeFraction, "1"),
+      ...(mass && {
+        mass: {
+          kept: quantity(mass.kept, "g"),
+          full: quantity(mass.full, "g"),
+        },
+      }),
+      compliance: quantity(compliance, "N*mm"),
+      ...(fullCompliance !== undefined && {
+        fullCompliance: quantity(fullCompliance, "N*mm"),
+      }),
+      ...(stress !== undefined && { stress: quantity(stress, "MPa") }),
+      ...(loadPathBroken !== undefined && { loadPathBroken }),
+      ...(pieces !== undefined && { pieces }),
+    },
   };
 }
