@@ -14,7 +14,7 @@ import { mapSurfaces, type ElementStress } from "../stressFields.js";
 export interface SolvedModel {
   vertices: ArrayLike<number>; // x, y, z per node
   // Solid vertex → solved node, for the vertices solved as themselves (the
-  // solid bodies' and the reference points). A later entry wins.
+  // solid bodies' and the reference points). One entry per vertex.
   kept: [number, number][];
   shellNodes: ArrayLike<number>; // solved node per mid-surface node
 }
@@ -33,8 +33,7 @@ export function shellResultMap(
     Uint32Array.from(mesh.tet),
     Uint32Array.from(wallTets),
     Float64Array.from(solved.vertices),
-    Uint32Array.from(solved.kept, ([vertex]) => vertex),
-    Uint32Array.from(solved.kept, ([, node]) => node),
+    Uint32Array.from(solved.kept.flat()),
     Uint32Array.from(solved.shellNodes),
     Uint32Array.from(shells.shellTris),
   );

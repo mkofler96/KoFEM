@@ -65,8 +65,7 @@ fn pure_map(mesh: &ShellizeMesh, shells: &ShellExtraction) -> ShellResultMap {
         tets: &narrow(mesh.tets()),
         wall_tets: &every_tet,
         solved_vertices: &flat(&shells.vertices),
-        kept_nodes: &[],
-        kept_solved: &[],
+        kept: &[],
         shell_nodes: &every_node,
         facets: &narrow(&shells.triangles),
     })
@@ -161,8 +160,7 @@ fn a_rigid_motion_shows_as_itself() {
         tets: &[0, 1, 2, 3],
         wall_tets: &[0],
         solved_vertices: &flat(&mid),
-        kept_nodes: &[],
-        kept_solved: &[],
+        kept: &[],
         shell_nodes: &[0, 1, 2],
         facets: &[0, 1, 2],
     })
@@ -198,24 +196,25 @@ const SOLVED: [Vec3; 9] = [
     [0.0, 0.0, 50.0],
 ];
 
-fn mixed_map(facets: &[u32]) -> Result<ShellResultMap, ShellizeError> {
+fn mixed_map(facets: &[u32], kept: &[u32]) -> Result<ShellResultMap, ShellizeError> {
     ShellResultMap::new(&ResultMapInput {
         vertices: &flat(&VERTICES),
         tets: &[0, 1, 2, 3, 0, 1, 2, 4],
         wall_tets: &[1],
         solved_vertices: &flat(&SOLVED),
-        kept_nodes: &[0, 1, 2, 3],
-        kept_solved: &[0, 1, 2, 3],
+        kept,
         shell_nodes: &[4, 5, 6, 7, 8],
         facets,
     })
 }
 
+/// The corners of the solid tet, each solved as itself.
+const KEPT: [u32; 8] = [0, 0, 1, 1, 2, 2, 3, 3];
 const FACETS: [u32; 6] = [0, 1, 2, 1, 3, 2];
 
 #[test]
 fn nodes_the_solve_kept_keep_their_own_displacement() {
-    let map = mixed_map(&FACETS).expect("a map");
+    let map = mixed_map(&FACETS, &KEPT).expect("a map");
     assert_eq!(map.solved_nodes().collect::<Vec<_>>(), [0, 1, 2, 3, 4]);
     let translations: Vec<f64> = (0..27).map(f64::from).collect();
     // A rotation at a kept node turns nothing: the node is at its own place.
@@ -226,13 +225,25 @@ fn nodes_the_solve_kept_keep_their_own_displacement() {
 }
 
 #[test]
+fn a_node_kept_as_two_solved_nodes_is_refused() {
+    let conflicting = [KEPT.as_slice(), &[3, 8]].concat();
+    assert_eq!(
+        mixed_map(&FACETS, &conflicting).err(),
+        Some(ShellizeError::NodeKeptTwice {
+            node: 3,
+            solved: [3, 8],
+        })
+    );
+}
+
+#[test]
 fn a_shelled_element_shows_the_worst_facet_around_its_nearest_node() {
-    let map = mixed_map(&FACETS).expect("a map");
+    let map = mixed_map(&FACETS, &KEPT).expect("a map");
     // The centroid (2.5, 2.5, 1.5) lies nearest mid-surface node 0, which
     // only the first facet uses.
     assert_eq!(map.von_mises(&[7.0], &[42.0, 99.0]), Ok(vec![7.0, 42.0]));
     // Around one that both use, the worse counts, and a NaN is kept.
-    let both = mixed_map(&[1, 0, 2, 0, 3, 2]).expect("a map");
+    let both = mixed_map(&[1, 0, 2, 0, 3, 2], &KEPT).expect("a map");
     assert_eq!(both.von_mises(&[7.0], &[42.0, 99.0]), Ok(vec![7.0, 99.0]));
     let broken = both.von_mises(&[7.0], &[f64::NAN, 99.0]).expect("stresses");
     assert!(broken[1].is_nan());
@@ -240,7 +251,7 @@ fn a_shelled_element_shows_the_worst_facet_around_its_nearest_node() {
 
 #[test]
 fn a_shelled_element_shows_the_mean_tensor_at_each_corner() {
-    let map = mixed_map(&FACETS).expect("a map");
+    let map = mixed_map(&FACETS, &KEPT).expect("a map");
     let solid: Vec<f64> = (0..24).map(f64::from).collect();
     // Facet corners in order: nodes 0, 1, 2 and 1, 3, 2, each a constant.
     let corner_values = [1.0, 2.0, 3.0, 4.0, 5.0, 7.0];
@@ -256,7 +267,7 @@ fn a_shelled_element_shows_the_mean_tensor_at_each_corner() {
 #[test]
 fn a_nearest_node_without_a_facet_is_refused() {
     assert_eq!(
-        mixed_map(&[1, 3, 2]).expect_err("node 0 has no facet"),
+        mixed_map(&[1, 3, 2], &KEPT).expect_err("node 0 has no facet"),
         ShellizeError::NodeWithoutFacet {
             what: "node",
             index: 4,
@@ -267,7 +278,7 @@ fn a_nearest_node_without_a_facet_is_refused() {
 
 #[test]
 fn results_of_another_model_are_refused() {
-    let map = mixed_map(&FACETS).expect("a map");
+    let map = mixed_map(&FACETS, &KEPT).expect("a map");
     for refused in [
         map.displacements(&[0.0; 24], &[0.0; 27]),
         map.displacements(&[0.0; 27], &[0.0; 24]),

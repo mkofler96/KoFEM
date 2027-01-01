@@ -43,10 +43,9 @@ pub struct ResultMapInput<'a> {
     pub wall_tets: &'a [u32],
     /// x, y, z per node of the solved model.
     pub solved_vertices: &'a [f64],
-    /// Solid nodes that were solved as themselves, and for each its node in
-    /// the solved model; of two entries for one node the later holds.
-    pub kept_nodes: &'a [u32],
-    pub kept_solved: &'a [u32],
+    /// Two values per solid node that was solved as itself: the node, and its
+    /// node in the solved model.
+    pub kept: &'a [u32],
     /// The solved node of each mid-surface node.
     pub shell_nodes: &'a [u32],
     /// Three mid-surface nodes per facet.
@@ -106,12 +105,41 @@ fn check_count(what: &'static str, len: usize, expected: usize) -> Result<(), Sh
     })
 }
 
+/// The solved node of every solid node solved as itself.
+fn kept_nodes(
+    pairs: &[u32],
+    node_count: usize,
+    solved_count: usize,
+) -> Result<HashMap<usize, usize>, ShellizeError> {
+    const WHAT: &str = "kept node array";
+    let mut kept = HashMap::new();
+    for [node, solved] in checked_groups::<2>(pairs, usize::MAX, WHAT)? {
+        for (vertex, count) in [(node, node_count), (solved, solved_count)] {
+            if vertex >= count {
+                return Err(ShellizeError::VertexOutOfRange {
+                    what: WHAT,
+                    vertex,
+                    count,
+                });
+            }
+        }
+        if let Some(first) = kept.insert(node, solved).filter(|&first| first != solved) {
+            return Err(ShellizeError::NodeKeptTwice {
+                node,
+                solved: [first, solved],
+            });
+        }
+    }
+    Ok(kept)
+}
+
 impl ShellResultMap {
     /// Find, for every node and element of the solid model, where its result
     /// comes from.
     ///
     /// # Errors
-    /// A malformed or non-finite array, an index out of range, a mid-surface
+    /// A malformed or non-finite array, an index out of range, a solid node
+    /// kept as two different solved nodes, a mid-surface
     /// without nodes or facets, or a solid node or element whose nearest
     /// mid-surface node no facet uses: it has no result to give, and a zero
     /// would read as a real one (KOF-463).
@@ -125,10 +153,7 @@ impl ShellResultMap {
                 .collect();
         let shell_nodes = checked_indices(input.shell_nodes, solved.len(), "shell node array")?;
         let facets = checked_groups::<3>(input.facets, shell_nodes.len(), "shell triangle array")?;
-        let kept_nodes = checked_indices(input.kept_nodes, vertices.len(), "kept node array")?;
-        let kept_solved = checked_indices(input.kept_solved, solved.len(), "kept node array")?;
-        check_count("kept node array", kept_solved.len(), kept_nodes.len())?;
-        let kept: HashMap<usize, usize> = kept_nodes.into_iter().zip(kept_solved).collect();
+        let kept = kept_nodes(input.kept, vertices.len(), solved.len())?;
 
         let locator = ShellNodeLocator::new(
             shell_nodes.iter().map(|&node| solved[node]).collect(),

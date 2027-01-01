@@ -961,25 +961,22 @@ pub struct ResultMap {
 impl ResultMap {
     /// `vertices` and `tets` are the solid model's, `wall_tets` its tets the
     /// shells replaced, `solved_vertices` the nodes of the solved model.
-    /// `kept_nodes[k]` was solved as itself, at node `kept_solved[k]`.
+    /// `kept` holds two values per node solved as itself: the node and its
+    /// node in the solved model.
     /// `shell_nodes` holds the solved node of each mid-surface node and
     /// `facets` three mid-surface nodes per facet.
     ///
     /// # Errors
-    /// The first malformed array or out-of-range index, or a mid-surface node
+    /// The first malformed array or out-of-range index, a node kept as two
+    /// solved nodes, or a mid-surface node
     /// without a facet where a result is needed.
     #[wasm_bindgen(constructor)]
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "a wasm-bindgen constructor takes flat typed arrays, one per field"
-    )]
     pub fn new(
         vertices: &[f64],
         tets: &[u32],
         wall_tets: &[u32],
         solved_vertices: &[f64],
-        kept_nodes: &[u32],
-        kept_solved: &[u32],
+        kept: &[u32],
         shell_nodes: &[u32],
         facets: &[u32],
     ) -> Result<ResultMap, JsError> {
@@ -988,8 +985,7 @@ impl ResultMap {
             tets,
             wall_tets,
             solved_vertices,
-            kept_nodes,
-            kept_solved,
+            kept,
             shell_nodes,
             facets,
         })

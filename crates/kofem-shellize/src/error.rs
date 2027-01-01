@@ -79,6 +79,8 @@ pub enum ShellizeError {
          onto"
     )]
     EmptyMidSurface { what: &'static str },
+    #[error("node {node} is kept as two solved nodes, {} and {}", solved[0], solved[1])]
+    NodeKeptTwice { node: usize, solved: [usize; 2] },
     #[error("{what} {index} lies nearest mid-surface node {node}, which no shell facet uses")]
     NodeWithoutFacet {
         what: &'static str,

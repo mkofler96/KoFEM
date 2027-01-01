@@ -8,7 +8,7 @@
 // apart by θ·t. Both solve-time paths share it: the pure shell and the shell
 // coupled to solids.
 
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { prepareAutoShellSolve } from "../../src/lib/solve/autoShell.ts";
 import { solveCoupledInRust } from "../../src/lib/solve/coupledRust.ts";
 import { solveShellInRust } from "../../src/lib/solve/shellRust.ts";
@@ -18,6 +18,7 @@ import {
   TIP_DEFLECTION,
   TIP_SLOPE,
 } from "../support/cantilever-plate.mjs";
+import { ShellResultMap } from "../../src/wasm/fem/kofem_wasm.js";
 import { plateOnBlocks } from "../support/plate-on-blocks.mjs";
 import { loadFem } from "../support/wasm.mjs";
 
@@ -157,4 +158,74 @@ describe("a plate coupled to solid blocks", () => {
         result.displacements.subarray(3 * p, 3 * p + 3),
       );
   });
+
+  test("a reference point that is a node of the solid moves as the point", () => {
+    const base = model.nodes.filter((node) => node.z === -16);
+    const [point, ...held] = base.map((node) => node.id);
+    const auto = prepareAutoShellSolve(
+      {
+        ...model,
+        couplings: [
+          {
+            name: "Base",
+            kind: "kinematic",
+            dofs: [0, 1, 2, 3, 4, 5],
+            refNodeId: point,
+            faces: [{ nodeIds: held }],
+          },
+        ],
+      },
+      new Set([1]),
+      silent,
+    );
+    const { vertices, tets, triangles } = auto.solve.mesh;
+    const shown = auto.solve.mapResult({
+      displacements: Float64Array.from(vertices, (_, dof) => dof),
+      rotations: new Float64Array(vertices.length),
+      von_mises_tets: new Float64Array(tets.length / 4),
+      von_mises_tris: new Float64Array(triangles.length / 3),
+    }).displacements;
+    auto.solve.release();
+    // The reference points are the last nodes of the solved model.
+    const i = model.nodes.findIndex((node) => node.id === point);
+    expect(shown[3 * i]).toBe(vertices.length - 3);
+  });
+});
+
+describe("a model refused after its result map is built", () => {
+  const edgeLoad = (from, to) => ({
+    surfaceLoads: [
+      { name: "Edge", type: "force", faces: [[from, to]], force: [0, 0, -1] },
+    ],
+  });
+  const plate = cantileverPlate();
+  const blocks = plateOnBlocks();
+  const [from, to] = plate.loads.map((load) => load.nodeId);
+  for (const [path, model] of [
+    ["pure shell", { ...plate, ...edgeLoad(from, to) }],
+    [
+      "coupled",
+      {
+        ...blocks,
+        materials: plate.materials,
+        properties: [1, 2, 3].map((id) => ({
+          id,
+          materialId: 1,
+          discretization: id === 1 ? "shell" : "solid",
+        })),
+        ...edgeLoad(blocks.tip[0], blocks.tip[1]),
+      },
+    ],
+  ])
+    test(`frees the map, ${path}`, () => {
+      const free = spyOn(ShellResultMap.prototype, "free");
+      try {
+        expect(() =>
+          prepareAutoShellSolve(model, new Set([1]), silent),
+        ).toThrow(/Edge/);
+        expect(free).toHaveBeenCalledTimes(1);
+      } finally {
+        free.mockRestore();
+      }
+    });
 });

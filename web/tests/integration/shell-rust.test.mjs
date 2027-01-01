@@ -439,13 +439,11 @@ describe("single fin (auto-shell)", () => {
   agreementTests(() => result);
 
   test("fields mapped back onto the tets agree", () => {
-    // The stored C++ result holds translations only, so the Rust rotations
-    // turn the faces in both.
-    const cppFields = pure.mapResult({
-      ...result.cpp,
-      rotations: result.rust.rotations,
-    });
-    const rustFields = pure.mapResult(result.rust);
+    // The stored C++ result holds translations only, so both are mapped
+    // without rotations; shell-result-map.test.mjs checks those.
+    const rotations = new Float64Array(result.rust.rotations.length);
+    const cppFields = pure.mapResult({ ...result.cpp, rotations });
+    const rustFields = pure.mapResult({ ...result.rust, rotations });
     const displacements = relativeDifference(
       cppFields.displacements,
       rustFields.displacements,
