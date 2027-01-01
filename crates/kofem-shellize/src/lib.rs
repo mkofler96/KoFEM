@@ -20,6 +20,7 @@
 //!   [`seam`], [`footprint`], [`ties`], [`partners`]  how couplings are found
 //!   [`coupling_set`]   the CSR coupling set
 //!   [`locator`]        the mid-surface node a Shell body's BCs and results map to
+//!   [`result_map`]     the results carried back to the solid's nodes and elements
 //!   [`geometry`], [`grid`]  shared primitives
 //!
 //! Pure Rust with no I/O, so it runs natively under `cargo test` and in the
@@ -43,6 +44,7 @@ mod junction;
 pub mod locator;
 pub mod mid_surface;
 pub mod partners;
+pub mod result_map;
 pub mod seam;
 pub mod ties;
 pub mod transition;
@@ -59,6 +61,7 @@ pub use error::ShellizeError;
 pub use geometry::ShellizeMesh;
 pub use locator::ShellNodeLocator;
 pub use mid_surface::{extract_thin_wall_shells, ExtractOptions, ShellExtraction};
+pub use result_map::{ResultMapInput, ShellResultMap};
 pub use ties::{TieCouplingDrop, TieCouplingReport, TieSide, TieSurfaces};
 pub use transition::{build_shell_transition_model, ShellTransitionModel};
 pub use wall_tets::{shell_body_tets, shell_wall_tets};

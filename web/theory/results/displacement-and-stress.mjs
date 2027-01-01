@@ -216,7 +216,7 @@ export default {
       <li>Shells use membrane-plus-bending stress at the worse of their two
         surfaces: ${sourceLink("crates/kofem-fem/src/shell/stress.rs", "pub fn shell_von_mises(mesh:", "shell result")}
         and ${sourceLink("crates/kofem-wasm/src/mixed.rs", "#[wasm_bindgen(js_name = vonMisesTets)]", "coupled result")}. Auto-shell
-        additionally ${sourceLink("web/src/lib/solve/autoShell.ts", "// Von Mises per ORIGINAL", "maps shell stresses onto original elements")}.
+        additionally ${sourceLink("crates/kofem-shellize/src/result_map.rs", "pub fn von_mises(", "maps shell stresses onto original elements")}.
         These are different measures from solid centre samples; see the
         <a href="/theory/shells/formulation/">shell chapter</a>.</li>
       <li>Malvern, <cite>Introduction to the Mechanics of a Continuous Medium</cite>

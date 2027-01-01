@@ -7,7 +7,7 @@
 //! search.
 
 use crate::error::ShellizeError;
-use crate::geometry::{checked_groups, checked_vertices, dist2, Vec3};
+use crate::geometry::{dist2, Vec3};
 use crate::grid::SpatialGrid;
 
 /// Nearest-node search over a shell's mid-surface nodes.
@@ -55,17 +55,6 @@ impl ShellNodeLocator {
             });
         }
         Self::with_cell_size(points, mean_edge)
-    }
-
-    /// Over a mid-surface given flat: `vertices` holds x, y, z per node and
-    /// `triangles` three node indices per facet.
-    ///
-    /// # Errors
-    /// As [`Self::new`], and a malformed or non-finite array.
-    pub fn from_flat(vertices: &[f64], triangles: &[u32]) -> Result<Self, ShellizeError> {
-        let points = checked_vertices(vertices)?;
-        let triangles = checked_groups::<3>(triangles, points.len(), "shell triangle array")?;
-        Self::new(points, &triangles)
     }
 
     /// Over the mid-surface `points`, with a grid cell `cell_size` long.
@@ -120,16 +109,5 @@ impl ShellNodeLocator {
             }
         }
         Ok(best.0)
-    }
-
-    /// The nearest node to each point of `points`, x, y, z per point.
-    ///
-    /// # Errors
-    /// A malformed or non-finite array.
-    pub fn nearest_to_each(&self, points: &[f64]) -> Result<Vec<usize>, ShellizeError> {
-        checked_vertices(points)?
-            .into_iter()
-            .map(|point| self.nearest(point))
-            .collect()
     }
 }

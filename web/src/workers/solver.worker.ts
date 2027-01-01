@@ -973,22 +973,26 @@ async function handleAutoShellSolve(
   // The auto-shell progress lines have always gone to the shared log (id 0).
   const log = logTo(0);
   const prepared = prepareAutoShellSolve(payload, shellBodyIds, log);
-  refuseUnheldBodies(
-    prepared.kind === "coupled"
-      ? autoCoupledRigidBodyInput(prepared.solve)
-      : pureShellRigidBodyInput(prepared.solve),
-    payload,
-  );
-  const cases = solveCasesOf(id, payload);
-  const answers =
-    prepared.kind === "coupled"
-      ? await solveAutoCoupled(prepared.solve, cases, payload, log)
-      : await solvePureShell(prepared.solve, cases, payload, log);
-  self.postMessage({
-    id,
-    log: `Shell solve complete: ${answers[0].displacements.length / 3} vertex displacements`,
-  });
-  postSolveResult(id, payload, answers);
+  try {
+    refuseUnheldBodies(
+      prepared.kind === "coupled"
+        ? autoCoupledRigidBodyInput(prepared.solve)
+        : pureShellRigidBodyInput(prepared.solve),
+      payload,
+    );
+    const cases = solveCasesOf(id, payload);
+    const answers =
+      prepared.kind === "coupled"
+        ? await solveAutoCoupled(prepared.solve, cases, payload, log)
+        : await solvePureShell(prepared.solve, cases, payload, log);
+    self.postMessage({
+      id,
+      log: `Shell solve complete: ${answers[0].displacements.length / 3} vertex displacements`,
+    });
+    postSolveResult(id, payload, answers);
+  } finally {
+    prepared.solve.release();
+  }
 }
 
 async function solveAutoCoupled(

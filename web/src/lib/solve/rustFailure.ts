@@ -38,6 +38,19 @@ export function release(owned: Freeable): void {
   }
 }
 
+/**
+ * What `use` returns, which from then on owns `owned`; if it throws instead,
+ * `owned` is freed.
+ */
+export function releaseOnError<T>(owned: Freeable, use: () => T): T {
+  try {
+    return use();
+  } catch (err) {
+    release(owned);
+    throw err;
+  }
+}
+
 // The `unreachable` trap as Chrome, Firefox and Safari word it.
 const UNREACHABLE = /unreachable/i;
 // The browser refusing memory on the JavaScript side, e.g. for a result array

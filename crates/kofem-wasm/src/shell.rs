@@ -6,8 +6,8 @@
 use kofem_fem::shell::SHELL_NODE_DOFS;
 use kofem_fem::{
     assemble_shell_stiffness, nodal_residual, prepare_ic_static, shell_constraints,
-    shell_corner_stress_tensors, shell_edge_drilling_moments, shell_translations, shell_von_mises,
-    summarize_reactions, ShellMesh,
+    shell_corner_stress_tensors, shell_edge_drilling_moments, shell_rotations, shell_translations,
+    shell_von_mises, summarize_reactions, ShellMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -150,6 +150,14 @@ impl ShellModel {
     /// A solution array that does not fit the mesh.
     pub fn translations(&self, dofs: &[f64]) -> Result<Vec<f64>, JsError> {
         shell_translations(&self.mesh, dofs).map_err(|error| to_js(&error))
+    }
+
+    /// The three rotations per vertex of a solution (6 DOFs per vertex).
+    ///
+    /// # Errors
+    /// A solution array that does not fit the mesh.
+    pub fn rotations(&self, dofs: &[f64]) -> Result<Vec<f64>, JsError> {
+        shell_rotations(&self.mesh, dofs).map_err(|error| to_js(&error))
     }
 }
 

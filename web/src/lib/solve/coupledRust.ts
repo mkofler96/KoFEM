@@ -99,6 +99,8 @@ export type CoupledEngineArgs = MixedLoads & {
 export interface CoupledSolveResult {
   // Three translations per pool node.
   displacements: Float64Array;
+  // Three rotations per pool node, zero at a node of the solid alone.
+  rotations: Float64Array;
   // One von Mises stress per tet, then one surface stress per shell facet.
   von_mises_tets: Float64Array;
   von_mises_tris: Float64Array;

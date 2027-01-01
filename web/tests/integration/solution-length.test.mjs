@@ -86,7 +86,7 @@ describe("MixedModel refuses a solution that does not fit the model", () => {
 const displacementMessage = (count) => (length) =>
   `displacement vector has ${length} entries, but the model has ${count} degrees of freedom`;
 
-test("ShellModel.translations refuses a solution that does not fit the mesh", () => {
+test("ShellModel refuses a solution that does not fit the mesh", () => {
   const model = new fem.ShellModel(
     Float64Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]),
     Uint32Array.from([0, 1, 2]),
@@ -97,11 +97,11 @@ test("ShellModel.translations refuses a solution that does not fit the mesh", ()
   try {
     const count = model.dofCount;
     expect(count).toBe(18);
-    expectEveryLengthRefused(
-      count,
+    for (const read of [
       (dofs) => model.translations(dofs),
-      displacementMessage(count),
-    );
+      (dofs) => model.rotations(dofs),
+    ])
+      expectEveryLengthRefused(count, read, displacementMessage(count));
   } finally {
     model.free();
   }

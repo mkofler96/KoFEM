@@ -106,3 +106,24 @@ pub fn shell_constraints(
 pub fn shell_translations(mesh: &ShellMesh, dofs: &[f64]) -> Result<Vec<f64>, FemError> {
     narrow_to_translations(mesh.vertex_count(), dofs)
 }
+
+/// The three rotations (θx, θy, θz) of every vertex from a shell solution
+/// (six DOFs per vertex).
+///
+/// # Errors
+/// [`FemError::DisplacementLength`] when `dofs` is not 6 per vertex.
+pub fn shell_rotations(mesh: &ShellMesh, dofs: &[f64]) -> Result<Vec<f64>, FemError> {
+    let count = SHELL_NODE_DOFS * mesh.vertex_count();
+    if dofs.len() != count {
+        return Err(FemError::DisplacementLength {
+            len: dofs.len(),
+            count,
+        });
+    }
+    Ok(dofs
+        .as_chunks::<SHELL_NODE_DOFS>()
+        .0
+        .iter()
+        .flat_map(|node| [node[3], node[4], node[5]])
+        .collect())
+}
