@@ -110,6 +110,27 @@ export function markSaved(state: AnalysisState): void {
   saved.setState({ work: rememberWork(state) });
 }
 
+/**
+ * Count `completed` as saved where `current` is: the app works out the rest
+ * from the file itself, so nothing is lost with it. Call this before the store
+ * takes `completed`, so the analysis never reads as changed in between.
+ */
+export function alsoSaved<Part extends keyof AnalysisState>(
+  part: Part,
+  current: AnalysisState[Part],
+  completed: AnalysisState[Part],
+): void {
+  const { work } = saved.getState();
+  const before = work.get(part);
+  if (!before?.is(current)) return;
+  const after = remember(completed);
+  saved.setState({
+    work: new Map(work).set(part, {
+      is: (value) => before.is(value) || after.is(value),
+    }),
+  });
+}
+
 export function hasUnsavedWork(): boolean {
   const state: AnalysisState = useModelStore.getState();
   for (const [part, value] of saved.getState().work)

@@ -843,10 +843,29 @@ impl<M: DesignModel> SimpOptimizer<M> {
     /// crisp.
     fn check_load_path(&mut self) {
         if self.converged && self.settings.projection.is_some() {
-            let topology = self.model.topology();
-            self.load_path_broken =
-                Some(!load_path_joined(&topology, &self.rho, LOAD_PATH_DENSITY));
+            self.load_path_broken = Some(self.leaves_load_unjoined(&self.rho));
         }
+    }
+
+    fn leaves_load_unjoined(&self, density: &[f64]) -> bool {
+        !load_path_joined(&self.model.topology(), density, LOAD_PATH_DENSITY)
+    }
+
+    /// [`SimpOptimizer::load_path_broken`] for a crisp design of this model
+    /// that an earlier run returned, one density per element (KOF-671). It
+    /// takes no solve.
+    ///
+    /// # Errors
+    /// A density field that does not fit the model.
+    pub fn breaks_load_path(&self, density: &[f64]) -> Result<bool, FemError> {
+        let count = self.model.element_count();
+        if density.len() != count {
+            return Err(topology_error(format!(
+                "the density field has {} entries, but the design domain has {count} elements",
+                density.len()
+            )));
+        }
+        Ok(self.leaves_load_unjoined(density))
     }
 
     #[must_use]

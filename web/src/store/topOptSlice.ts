@@ -89,7 +89,7 @@ export interface DensityResult extends TopOptConvergence {
   // the panel's fields can change after the run.
   run?: TopOptSettings;
   // As TopOptRunResult (lib/solve/topOptRust.ts) returns them; optional, as
-  // a design made before KOF-629 has none.
+  // a design made before KOF-629, or saved before KOF-671, has none.
   lengthScale?: number;
   fullCompliance?: number;
   loadPathBroken?: boolean;
@@ -258,6 +258,7 @@ export interface TopOptSlice {
   fullPartWanted: boolean;
   // Tells a limit the app filled (KOF-629) from one the user typed.
   filledComplianceLimit: string | null;
+  loadPathCheckWanted: boolean;
 
   setTopOptMethod(method: TopOptMethod): void;
   setTopOptObjective(objective: TopOptObjective): void;
@@ -282,6 +283,11 @@ export interface TopOptSlice {
   setTopOptError(error: FailureNotice | null): void;
   setFullPartCompliance(compliance: number): void;
   abandonFullPart(): void;
+  // The check is started; one that fails or is cancelled does not start
+  // again by itself.
+  takeLoadPathCheck(): void;
+  // Put the completed design where the one it completes is.
+  completeDesign(completed: DensityResult): void;
   // Open Results → Density, adding its plot when there is none yet: where a
   // run goes as it starts.
   showTopOptResult(): void;
@@ -313,6 +319,7 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   fullPartCompliance: null,
   fullPartWanted: false,
   filledComplianceLimit: null,
+  loadPathCheckWanted: false,
 
   // Changing any setting makes an existing density stale — it was computed with
   // the previous setup. Set it aside so the Optimize/Results nav steps no
@@ -451,6 +458,15 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   abandonFullPart: () =>
     set((s) => {
       s.fullPartWanted = false;
+    }),
+  takeLoadPathCheck: () =>
+    set((s) => {
+      s.loadPathCheckWanted = false;
+    }),
+  completeDesign: (completed) =>
+    set((s) => {
+      if (s.densityResult !== null) s.densityResult = completed;
+      else s.parkedDesign = completed;
     }),
   setTopOptView: (view) =>
     set((s) => {

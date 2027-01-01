@@ -36,18 +36,22 @@ interface RequireTermsOptions {
   storage?: TermsStorage;
 }
 
+/** Whether a run starts without asking. */
+export function termsAgreed(storage: TermsStorage = browserStorage): boolean {
+  return useTermsGate.getState().acceptedThisPage || termsAccepted(storage);
+}
+
 // Start `run` now if the Terms are accepted, else ask. A run asked for while
 // the question is open is not started: the click that asked is still waiting.
 export function requireTerms(
   run: () => void,
   { declined = () => {}, storage = browserStorage }: RequireTermsOptions = {},
 ): void {
-  const { pending, acceptedThisPage } = useTermsGate.getState();
-  if (acceptedThisPage || termsAccepted(storage)) {
+  if (termsAgreed(storage)) {
     run();
     return;
   }
-  if (pending) return;
+  if (useTermsGate.getState().pending) return;
   useTermsGate.setState({ pending: { run, declined } });
 }
 

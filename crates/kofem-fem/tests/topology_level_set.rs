@@ -551,6 +551,21 @@ fn a_length_scale_of_half_the_section_cuts_the_cantilever_and_says_so() {
         result.void_work_share
     );
     assert!(result.void_work_share > 0.5);
+    // KOF-671: the same design read back from a file, on a run of its own.
+    let mut fresh = LevelSetOptimizer::new(problem.model(SimpSolver::default()), &settings)
+        .expect("a valid run");
+    assert!(fresh.breaks_load_path(&result.density).expect("a check"));
+}
+
+#[test]
+fn a_connected_design_checked_again_still_carries_its_load() {
+    let mut fresh =
+        LevelSetOptimizer::new(problem().model(SimpSolver::default()), &base_settings())
+            .expect("a valid run");
+    assert!(!fresh
+        .breaks_load_path(&base_run().density)
+        .expect("a check"));
+    assert!(fresh.breaks_load_path(&[1.0]).is_err());
 }
 
 #[test]

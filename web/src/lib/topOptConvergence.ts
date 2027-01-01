@@ -6,6 +6,7 @@
 // design that is not a finished one: Results and the Optimize panel say so,
 // and offer to run again.
 
+import type { TopOptSettings } from "./solve/contracts.js";
 import { tr } from "../i18n/useLocale";
 import { formatSignificant } from "../i18n/numbers";
 import { optimizeMessages } from "../i18n/messages/optimize";
@@ -59,6 +60,36 @@ export function rerunIterationLimit(
     case "cancelled":
       return maxIterations;
   }
+}
+
+// Whether a run with this design checks that it still joins its loads to its
+// supports: a level set at every step (KOF-629), SIMP once a projected run
+// has converged to a crisp design (KOF-249).
+export function checksLoadPath(run: {
+  levelSet: boolean;
+  projection: boolean;
+  converged: boolean;
+}): boolean {
+  return run.levelSet || (run.projection && run.converged);
+}
+
+// A design whose run made the check, read from a file that does not say how
+// it came out: one saved before KOF-671. SIMP settings that are not recorded
+// are older than the projection.
+export function lacksLoadPathCheck(design: {
+  outcome: TopologyOutcome;
+  levelSet?: Float64Array;
+  run?: TopOptSettings;
+  loadPathBroken?: boolean;
+}): boolean {
+  return (
+    design.loadPathBroken === undefined &&
+    checksLoadPath({
+      levelSet: design.levelSet !== undefined,
+      projection: design.run?.projection === true,
+      converged: design.outcome === "converged",
+    })
+  );
 }
 
 // The notice for a design that no longer carries its load to the supports,

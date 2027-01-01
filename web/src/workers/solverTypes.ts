@@ -362,6 +362,11 @@ export interface TopOptLoadCase extends CaseLoads {
   surfaceLoads: SurfaceLoad[];
 }
 
+export interface LoadPathCheckPayload extends TopOptPayload {
+  // One per design element.
+  density: Float64Array;
+}
+
 export interface TopOptPayload {
   nodes: Node[];
   elements: Element[];

@@ -50,6 +50,7 @@ import {
   type PlaneFemModule,
 } from "./planeRust.js";
 import { release } from "./rustFailure.js";
+import { checksLoadPath } from "../topOptConvergence.js";
 import {
   topOptLoadCases,
   type CoupledLoadCases,
@@ -429,6 +430,18 @@ export function finishOptimization(
   onDensity: OnDensity,
 ): FinishRun<TopOptRunResult> {
   return (run) => runToCompletion(run, settings, log, onDensity);
+}
+
+export interface LoadPathCheck {
+  loadPathBroken: boolean;
+  lengthScale: number;
+}
+
+export function checkLoadPath(density: Float64Array): FinishRun<LoadPathCheck> {
+  return (run) => ({
+    loadPathBroken: run.breaksLoadPath(density),
+    lengthScale: run.filterRadius,
+  });
 }
 
 // Optimize an all-solid model of linear tetrahedra and hexahedra (one design
@@ -883,7 +896,11 @@ function runToCompletion(
   // the full part.
   const fullCompliance = run.fullCompliance();
   const loadPathBroken = run.loadPathBroken;
-  const checked = levelSet !== undefined || (settings.projection && converged);
+  const checked = checksLoadPath({
+    levelSet: levelSet !== undefined,
+    projection: settings.projection,
+    converged,
+  });
   if (checked && loadPathBroken === undefined)
     throw new Error("The run did not say whether its design carries the load.");
   if (loadPathBroken === true)

@@ -31,6 +31,8 @@ import {
 } from "../../i18n/numbers";
 import { COMPLIANCE_UNIT } from "../../lib/topOptSettings";
 import { optimizeMessages } from "../../i18n/messages/optimize";
+import { runMessages } from "../../i18n/messages/run";
+import { useRunGate } from "../../hooks/useRunGate";
 import { FailureBanner } from "./FailureBanner";
 import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
@@ -44,7 +46,15 @@ import own from "./RefinementStudy.module.css";
 export function TopOptResult({ footer }: { footer: ReactNode }) {
   // Holds the optimizer's log stream while the run goes, and starts a "Run
   // again" request.
-  const { cancel, error, setError } = useTopOpt();
+  const {
+    cancel,
+    error,
+    setError,
+    loadPathUnchecked,
+    checkingLoadPath,
+    checkLoadPath,
+    cancelLoadPathCheck,
+  } = useTopOpt();
   const densityResult = useModelStore((s) => s.densityResult);
   const isOptimizing = useModelStore(selectRunning("optimize"));
   const liveDensity = useModelStore((s) => s.liveDensity);
@@ -94,6 +104,7 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
                 : text.iterationOf(live.it, maxIterations)}
             </div>
           ) : densityResult?.outcome === "converged" &&
+            !loadPathUnchecked &&
             !densityResult.loadPathBroken ? (
             <div className={own.converged} data-testid="topopt-converged">
               {text.convergedAfter(densityResult.iterations)}
@@ -102,6 +113,12 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
             densityResult && (
               <NotConvergedNotice run={densityResult} onRerun={rerun} />
             )
+          )}
+          {loadPathUnchecked && !isOptimizing && (
+            <UncheckedDesign
+              checking={checkingLoadPath}
+              onCheck={checkLoadPath}
+            />
           )}
 
           {(densityResult !== null || isOptimizing) && (
@@ -115,11 +132,11 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
             </div>
           )}
 
-          {isOptimizing && (
+          {(isOptimizing || checkingLoadPath) && (
             <button
               className={styles.cancelBtn}
               style={{ width: "100%" }}
-              onClick={cancel}
+              onClick={isOptimizing ? cancel : cancelLoadPathCheck}
             >
               {text.cancel}
             </button>
@@ -134,6 +151,49 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
         {densityResult && <TopOptSummary {...densityResult} />}
         {footer}
       </div>
+    </div>
+  );
+}
+
+// `onCheck` is null when the file lacks what the check needs.
+function UncheckedDesign({
+  checking,
+  onCheck,
+}: {
+  checking: boolean;
+  onCheck: (() => void) | null;
+}) {
+  const text = useT(optimizeMessages);
+  const running = useT(runMessages);
+  const gate = useRunGate("loadPathCheck");
+  if (checking)
+    return (
+      <div
+        className={own.hint}
+        role="status"
+        aria-label={running.loadPathCheckRunning}
+        title={running.loadPathCheckRunning}
+      >
+        …
+      </div>
+    );
+  return (
+    <div
+      className={styles.warnNotice}
+      role="status"
+      data-testid="topopt-load-path-unchecked"
+    >
+      <span>{text.loadPathUnchecked}</span>
+      {onCheck !== null && (
+        <button
+          className={styles.outlineBtn}
+          disabled={gate.blocked}
+          title={gate.reason}
+          onClick={onCheck}
+        >
+          {text.checkLoadPath}
+        </button>
+      )}
     </div>
   );
 }

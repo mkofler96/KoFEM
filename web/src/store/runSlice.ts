@@ -12,7 +12,13 @@ import type { SliceCreator } from "./modelStore";
 // "study" is the mesh refinement study with the meshes and solves of its levels.
 // "fullPart" solves the full part for a minimum-volume limit (KOF-629).
 export type RunKind =
-  "geometry" | "mesh" | "solve" | "study" | "optimize" | "fullPart";
+  | "geometry"
+  | "mesh"
+  | "solve"
+  | "study"
+  | "optimize"
+  | "fullPart"
+  | "loadPathCheck";
 
 export interface RunSlice {
   // `outdated`: the model it works on has changed, so what it computes is no

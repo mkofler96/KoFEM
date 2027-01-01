@@ -4,7 +4,7 @@
 import { useMeshNodeCount } from "./useMeshStatistics";
 import { useEffect } from "react";
 import type { Check } from "../lib/preflight";
-import { requireTerms } from "../store/termsGate";
+import { requireTerms, termsAgreed } from "../store/termsGate";
 import { useModelStore } from "../store/modelStore";
 import { selectRunning } from "../store/runSlice";
 import type {
@@ -56,9 +56,15 @@ import {
 import type { PlaneReading } from "../lib/solve/planePayload";
 import { useCaseModels } from "./useCaseModels";
 import { fullPartSettings, parseTopOptSettings } from "../lib/topOptSettings";
-import type { TopOptLoadCase, TopOptPayload } from "../workers/solverTypes";
+import type {
+  LoadPathCheckPayload,
+  TopOptLoadCase,
+  TopOptPayload,
+} from "../workers/solverTypes";
 import { solveMessages } from "../i18n/messages/solve";
-import { finishedOutcome } from "../lib/topOptConvergence";
+import { finishedOutcome, lacksLoadPathCheck } from "../lib/topOptConvergence";
+import { recordLoadPathCheck } from "../lib/loadPathCheck";
+import type { LoadPathCheck } from "../lib/solve/topOptRust.js";
 
 export type { FieldErrors } from "../lib/topOptSettings";
 
@@ -404,6 +410,59 @@ export function useTopOpt() {
   }
   const measuringFullPart = useModelStore(selectRunning("fullPart"));
 
+  // A design from a file that does not record the load-path check (KOF-671):
+  // make it while the worker is free, on the run its settings describe.
+  // Opening a file never asks for the Terms, so until they are agreed to the
+  // check waits for the user to start it.
+  const checkWanted = useModelStore((s) => s.loadPathCheckWanted);
+  const uncheckedDesign = useModelStore((s) =>
+    s.densityResult !== null && lacksLoadPathCheck(s.densityResult)
+      ? s.densityResult
+      : null,
+  );
+  const checkable = uncheckedDesign?.run !== undefined && modelOk;
+  useEffect(() => {
+    if (checkWanted && workerFree && checkable && termsAgreed()) startCheck();
+  });
+  function startCheck() {
+    const designRun = uncheckedDesign?.run;
+    if (!uncheckedDesign || designRun === undefined)
+      throw new Error("there is no unchecked design with its settings");
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const run = beginRun("loadPathCheck");
+    if (run === null) return;
+    useModelStore.getState().takeLoadPathCheck();
+    setError(null);
+    sendToWorker<LoadPathCheck>(
+      "check_load_path",
+      {
+        ...payload({
+          ...designRun,
+          passive: passiveElements(elements, properties),
+        }),
+        density: uncheckedDesign.density,
+      } satisfies LoadPathCheckPayload,
+      null,
+    )
+      .then(({ loadPathBroken, lengthScale }) => {
+        if (runIsActive(run))
+          recordLoadPathCheck({ loadPathBroken, lengthScale });
+      })
+      .catch((err: Error) => {
+        // Cancelled, or the model was replaced.
+        if (!runIsActive(run)) return;
+        console.error("[topopt] the load-path check failed:", err.message);
+        setError(
+          failureNotice(
+            classifyFailure(err),
+            tr(optimizeMessages).loadPathCheckError(err.message),
+          ),
+        );
+      })
+      .finally(() => endRun(run));
+  }
+  const checkingLoadPath = useModelStore(selectRunning("loadPathCheck"));
+
   // What the static case checks: the Optimize panel folds it into the static
   // case's row while it passes (lib/preflight).
   const caseChecks: Check[] = [
@@ -476,6 +535,10 @@ export function useTopOpt() {
       useModelStore.getState().abandonFullPart();
       cancelRun("fullPart");
     },
+    loadPathUnchecked: uncheckedDesign !== null,
+    checkingLoadPath,
+    checkLoadPath: checkable ? () => requireTerms(startCheck) : null,
+    cancelLoadPathCheck: () => cancelRun("loadPathCheck"),
     error,
     setError,
     isOptimizing,

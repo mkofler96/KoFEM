@@ -51,6 +51,7 @@ import {
   type SolveModel,
   type SolvePayload,
   type StageProgress,
+  type LoadPathCheckPayload,
   type TopOptPayload,
   type VolumeSolveModel,
   type VolumeSolvePayload,
@@ -159,6 +160,7 @@ import {
 } from "../lib/solve/reactions.js";
 import {
   coupledTopologyRun,
+  checkLoadPath,
   finishOptimization,
   planeTopologyRun,
   shellTopologyRun,
@@ -1335,6 +1337,11 @@ function handleFullPartCompliance(id: number, payload: TopOptPayload) {
   self.postMessage({ id, ok: true, compliance });
 }
 
+function handleLoadPathCheck(id: number, payload: LoadPathCheckPayload) {
+  const check = onTopologyRun(id, payload, checkLoadPath(payload.density));
+  self.postMessage({ id, ok: true, ...check });
+}
+
 // Build the topology run of the payload's design domain (routeTopOpt), tell
 // `announce` its domain and element count, and `finish` it.
 function onTopologyRun<R>(
@@ -1551,6 +1558,11 @@ function dispatchRequest({
     case "full_part_compliance":
       inStage("solving", () =>
         handleFullPartCompliance(id, payload as TopOptPayload),
+      );
+      return null;
+    case "check_load_path":
+      inStage("solving", () =>
+        handleLoadPathCheck(id, payload as LoadPathCheckPayload),
       );
       return null;
     case "test_generate_fem_mesh":
