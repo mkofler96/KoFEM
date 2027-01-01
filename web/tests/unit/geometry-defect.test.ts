@@ -26,6 +26,7 @@ const overlap = (
 });
 const cone = overlap("cone");
 const surface = overlap("surface");
+const selfIntersection = overlap("self-intersection");
 const narrow = overlap("unmeshed", { width: 0.01 });
 const wide = overlap("unmeshed", { width: 3 });
 
@@ -35,6 +36,7 @@ describe("the defect of a failed mesh", () => {
     ["cone", cone],
     ["unmeshed_face", narrow],
     ["surface_overlap", surface],
+    ["self_intersection", selfIntersection],
   ] as const)("%s", (defect, found) => {
     expect(meshDefect([found, found])).toBe(defect);
   });
@@ -52,6 +54,7 @@ describe("whether a repair was offered", () => {
   test("for a cone tip, not for a plain overlap", () => {
     expect(repairOffered([cone], "0.5")).toBe("yes");
     expect(repairOffered([surface], "0.5")).toBe("no");
+    expect(repairOffered([selfIntersection], "0.5")).toBe("no");
     expect(repairOffered([surface, cone], "0.5")).toBe("yes");
   });
 

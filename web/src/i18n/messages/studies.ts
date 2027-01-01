@@ -617,17 +617,17 @@ export const studiesMessages = defineMessages({
   },
   overlaps: {
     en: (size: string) =>
-      `The mesh at ${size} mm found overlapping bodies — see the Mesh step.`,
+      `The part can't be meshed at ${size} mm — see the Mesh step.`,
     de: (size: string) =>
-      `Das Netz bei ${size} mm enthält sich überlappende Körper – siehe Schritt Netz.`,
+      `Das Teil kann bei ${size} mm nicht vernetzt werden – siehe Schritt Netz.`,
     fr: (size: string) =>
-      `Le maillage à ${size} mm a trouvé des corps qui se chevauchent — voir l'étape Maillage.`,
+      `La pièce ne peut pas être maillée à ${size} mm — voir l'étape Maillage.`,
     it: (size: string) =>
-      `La mesh a ${size} mm ha trovato corpi sovrapposti — vedi il passo Mesh.`,
+      `Il pezzo non può essere discretizzato a ${size} mm — vedi il passo Mesh.`,
     es: (size: string) =>
-      `La malla a ${size} mm encontró cuerpos superpuestos: consulta el paso Malla.`,
+      `La pieza no se puede mallar a ${size} mm: consulta el paso Malla.`,
     pt: (size: string) =>
-      `A malha em ${size} mm encontrou corpos sobrepostos — veja a etapa Malha.`,
+      `Não é possível gerar a malha da peça a ${size} mm — veja a etapa Malha.`,
   },
   groupsLost: {
     en: (size: string) =>

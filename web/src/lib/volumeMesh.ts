@@ -19,9 +19,8 @@ import {
   type Node,
   type Property,
 } from "../store/geometrySlice";
-import { restartWorker, sendToWorker } from "../workers/sharedWorker";
+import { sendToWorker } from "../workers/sharedWorker";
 import type { LogChannel } from "../hooks/useWorkerLogs";
-import { WorkerResetError } from "./workerError";
 import {
   parseElementSize,
   regionMaxSizes,
@@ -119,13 +118,8 @@ export type VolumeMeshReply =
 const isBeamBody = (p: Property): boolean =>
   isCadBody(p) && p.discretization === "beam" && !p.suppressed;
 
-// Mesh the geometry at `sizes`. Restarts the worker after Netgen ran, on a mesh,
-// an overlap refusal or a failure: Netgen's Ng_Init() installs global C++
-// state in the engine module, and later engine calls get a clean instance. A
-// failed mesh must not be retried in the same module either: one that ran out
-// of memory leaks the Netgen mesh and OCC geometry, and every retry there
-// fails, ending in Aborted() (KOF-418). A mesh ended by resetWorker() itself
-// (Cancel, New analysis) already has a fresh worker, which must survive.
+// Mesh the geometry at `sizes`. The engine it ran in is replaced when it answers
+// (sharedWorker's needsFreshEngine).
 export async function runVolumeMesh(
   input: VolumeMeshInput,
 ): Promise<VolumeMeshReply> {
@@ -188,11 +182,7 @@ export async function runVolumeMesh(
     },
     input.log,
   );
-  const reply = await request.catch((err: unknown) => {
-    if (!(err instanceof WorkerResetError)) restartWorker();
-    throw err;
-  });
-  restartWorker();
+  const reply = await request;
   if ("overlaps" in reply)
     return { kind: "overlaps", overlaps: reply.overlaps };
   return {
@@ -205,8 +195,8 @@ export async function runVolumeMesh(
   };
 }
 
-// The section meshes run Netgen, so the worker is reset before the volume
-// mesh (KOF-552).
+// The section meshes run Netgen, so the volume mesh runs in a fresh engine
+// (KOF-552).
 async function meshBeamBodiesFirst(
   input: VolumeMeshInput,
   suppressed: ReadonlySet<number>,
@@ -227,11 +217,7 @@ async function meshBeamBodiesFirst(
     },
     input.log,
   );
-  const reply = await request.catch((err: unknown) => {
-    if (!(err instanceof WorkerResetError)) restartWorker();
-    throw err;
-  });
-  restartWorker();
+  const reply = await request;
   // A region without a size of its own meshes at the global size.
   return reply.beams.map(([body, beam]) => {
     const own = sizes.regions[body];
@@ -250,8 +236,7 @@ export interface PlaneMeshInput {
 }
 
 // Mesh the bodies' 2D domains at `sizes` as one domain (KOF-522) — or, for
-// one body at a coarse size, measure its section to prefill the thickness. Netgen runs, so the worker
-// is reset afterwards, as after a volume mesh (runVolumeMesh).
+// one body at a coarse size, measure its section to prefill the thickness.
 export async function runPlaneMesh(
   input: PlaneMeshInput,
 ): Promise<PlaneBasisMesh> {
@@ -276,11 +261,7 @@ export async function runPlaneMesh(
     },
     input.log,
   );
-  const reply = await request.catch((err: unknown) => {
-    if (!(err instanceof WorkerResetError)) restartWorker();
-    throw err;
-  });
-  restartWorker();
+  const reply = await request;
   return reply.mesh;
 }
 

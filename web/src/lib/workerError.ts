@@ -92,6 +92,17 @@ export async function inLoadCase<T>(
   }
 }
 
+/**
+ * How a WebAssembly module crashed in `err`, or null when it did not: a trap
+ * is a bug in the compiled code, an abort() the module giving up, as Emscripten
+ * words it. Either leaves the module's memory as it was mid-call, so no later
+ * call into it can be trusted (KOF-669).
+ */
+export function wasmCrash(err: unknown): "trap" | "abort" | null {
+  if (!(err instanceof WebAssembly.RuntimeError)) return null;
+  return err.message.startsWith("Aborted(") ? "abort" : "trap";
+}
+
 /** The load case an error is of (null for the model's own), and the error. */
 export function splitLoadCase(err: unknown): {
   loadCase: number | null;

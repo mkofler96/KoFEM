@@ -17,6 +17,7 @@ const DEFECT_OF_OVERLAP = {
   cone: "cone",
   unmeshed: "unmeshed_face",
   surface: "surface_overlap",
+  "self-intersection": "self_intersection",
 } as const satisfies Record<MeshOverlap["kind"], DefectKind>;
 
 /** Whether the whole part is open or only a body beside closed ones. */

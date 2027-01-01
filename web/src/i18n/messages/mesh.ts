@@ -460,29 +460,33 @@ export const meshMessages = defineMessages({
     es: "Une las caras a través del hueco. Es más estrecho que el tamaño mínimo de elemento, así que la malla no lo representaría.",
     pt: "Une as faces através da folga. Ela é mais estreita que o tamanho mínimo do elemento, então a malha não a representaria.",
   },
+  selfIntersection: {
+    en: (places: number) =>
+      `Faces of this part touch or run through each other in ${places} ${places === 1 ? "place" : "places"}, highlighted in the view. Correct the part in CAD.`,
+    de: (places: number) =>
+      `Flächen dieses Teils berühren oder durchdringen sich an ${places} ${places === 1 ? "Stelle" : "Stellen"}, in der Ansicht hervorgehoben. Korrigieren Sie das Teil im CAD.`,
+    fr: (places: number) =>
+      `Des faces de cette pièce se touchent ou se traversent à ${places} ${places === 1 ? "endroit, mis" : "endroits, mis"} en évidence dans la vue. Corrigez la pièce dans la CAO.`,
+    it: (places: number) =>
+      `Alcune facce di questo pezzo si toccano o si attraversano in ${places} ${places === 1 ? "punto, evidenziato" : "punti, evidenziati"} nella vista. Correggi il pezzo nel CAD.`,
+    es: (places: number) =>
+      `Algunas caras de esta pieza se tocan o se atraviesan en ${places} ${places === 1 ? "lugar, resaltado" : "lugares, resaltados"} en la vista. Corrige la pieza en el CAD.`,
+    pt: (places: number) =>
+      `Algumas faces desta peça se tocam ou se atravessam em ${places} ${places === 1 ? "lugar, destacado" : "lugares, destacados"} na vista. Corrija a peça no CAD.`,
+  },
   surfaceOverlap: {
     en: (places: number) =>
-      `The surface mesh overlaps itself in ${places} ${places === 1 ? "place" : "places"}, highlighted in the view. Simplify the geometry there in CAD and re-import.`,
+      `The surface mesh overlaps itself in ${places} ${places === 1 ? "place" : "places"}, highlighted in the view. Use smaller elements there, or simplify the part in CAD.`,
     de: (places: number) =>
-      places === 1
-        ? "Das Oberflächennetz überlappt sich an 1 Stelle, in der Ansicht hervorgehoben. Vereinfachen Sie die Geometrie dort im CAD und importieren Sie sie erneut."
-        : `Das Oberflächennetz überlappt sich an ${places} Stellen, in der Ansicht hervorgehoben. Vereinfachen Sie die Geometrie dort im CAD und importieren Sie sie erneut.`,
+      `Das Oberflächennetz überlappt sich an ${places} ${places === 1 ? "Stelle" : "Stellen"}, in der Ansicht hervorgehoben. Verwenden Sie dort kleinere Elemente oder vereinfachen Sie das Teil im CAD.`,
     fr: (places: number) =>
-      places === 1
-        ? "Le maillage surfacique se chevauche à 1 endroit, mis en évidence dans la vue. Simplifiez la géométrie à cet endroit dans la CAO et réimportez."
-        : `Le maillage surfacique se chevauche à ${places} endroits, mis en évidence dans la vue. Simplifiez la géométrie à ces endroits dans la CAO et réimportez.`,
+      `Le maillage surfacique se chevauche à ${places} ${places === 1 ? "endroit, mis" : "endroits, mis"} en évidence dans la vue. Utilisez-y des éléments plus petits ou simplifiez la pièce dans la CAO.`,
     it: (places: number) =>
-      places === 1
-        ? "La mesh di superficie si sovrappone a sé stessa in 1 punto, evidenziato nella vista. Semplifica lì la geometria nel CAD e reimporta."
-        : `La mesh di superficie si sovrappone a sé stessa in ${places} punti, evidenziati nella vista. Semplifica lì la geometria nel CAD e reimporta.`,
+      `La mesh di superficie si sovrappone a sé stessa in ${places} ${places === 1 ? "punto, evidenziato" : "punti, evidenziati"} nella vista. Usa lì elementi più piccoli o semplifica il pezzo nel CAD.`,
     es: (places: number) =>
-      places === 1
-        ? "La malla de superficie se solapa consigo misma en 1 lugar, resaltado en la vista. Simplifica ahí la geometría en el CAD y vuelve a importarla."
-        : `La malla de superficie se solapa consigo misma en ${places} lugares, resaltados en la vista. Simplifica ahí la geometría en el CAD y vuelve a importarla.`,
+      `La malla de superficie se solapa consigo misma en ${places} ${places === 1 ? "lugar, resaltado" : "lugares, resaltados"} en la vista. Usa ahí elementos más pequeños o simplifica la pieza en el CAD.`,
     pt: (places: number) =>
-      places === 1
-        ? "A malha de superfície se sobrepõe em 1 lugar, destacado na vista. Simplifique a geometria ali no CAD e importe de novo."
-        : `A malha de superfície se sobrepõe em ${places} lugares, destacados na vista. Simplifique a geometria ali no CAD e importe de novo.`,
+      `A malha de superfície se sobrepõe em ${places} ${places === 1 ? "lugar, destacado" : "lugares, destacados"} na vista. Use elementos menores ali ou simplifique a peça no CAD.`,
   },
   waiting: {
     en: "Waiting…",
