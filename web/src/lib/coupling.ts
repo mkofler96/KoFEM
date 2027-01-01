@@ -71,8 +71,8 @@ export const ALL_DOFS = [0, 1, 2, 3, 4, 5];
 // 4 distributing RBE3 over a surface, whose nodes the solve weights by their
 // share of the surface's area (the nodal shares of a uniform pressure). 0 is
 // the plain distributing coupling with equal weights, 1 the shell-to-solid
-// relaxed MPC and 3 the shell footprint; the solve's own connections use
-// those.
+// relaxed MPC, 3 the shell footprint and 5 a beam's end on a solid; the
+// solve's own connections use those.
 export function couplingMpcCode(kind: CouplingKind): number {
   return kind === "kinematic" ? 2 : 4;
 }

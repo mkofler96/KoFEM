@@ -19,6 +19,8 @@
 //! element, [`SectionStress`] the stress at a point of the section, and
 //! [`BeamRegion`] the stress at each vertex of the region's display
 //! tessellation, so a beam is drawn as its own shape.
+//!
+//! `section_joint` joins a beam's end to the solid face it is cut from.
 
 pub mod axis_node;
 pub mod cross_section;
@@ -26,6 +28,7 @@ pub mod element;
 pub mod face_section;
 pub mod mesh;
 pub mod section_forces;
+pub(crate) mod section_joint;
 pub mod section_mesh;
 pub mod section_stress;
 pub mod solve;

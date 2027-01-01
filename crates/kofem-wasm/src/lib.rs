@@ -862,7 +862,8 @@ impl Couplings {
     /// `kinds[k]`: the coupling kind codes — 0 distributing (RBE3), 1 relaxed
     /// shell-to-solid MPC with rotation transfer `relaxation`, 2 kinematic
     /// (RBE2), 3 shell footprint, 4 distributing over a surface (RBE3 whose
-    /// nodes the solve weights by their share of the picked faces' area); 1 and
+    /// nodes the solve weights by their share of the picked faces' area), 5
+    /// beam section (a beam's end joined to the face it is cut from); 1 and
     /// 3 tie shells to solids and need shell elements. `dof_masks[k]`: the DOFs
     /// (bits 0..5) a kinematic coupling ties. `weights`: one per coupled node,
     /// or empty for equal weights.
@@ -917,10 +918,12 @@ impl Couplings {
                 },
                 3 => CouplingKind::ShellFootprint,
                 4 => CouplingKind::DistributingSurface,
+                5 => CouplingKind::BeamSection,
                 code => {
                     return Err(JsError::new(&format!(
                         "coupling {index}: unknown kind {code} (0 distributing, 1 relaxed MPC, \
-                         2 kinematic, 3 shell footprint, 4 distributing over a surface)"
+                         2 kinematic, 3 shell footprint, 4 distributing over a surface, \
+                         5 beam section)"
                     )))
                 }
             };

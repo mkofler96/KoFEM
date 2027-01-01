@@ -35,6 +35,9 @@
 //!   quadratic face those sit on the edge nodes, so the coupling grips them
 //!   and not the corners. A centred force is then exactly a uniform traction
 //!   on the surface, on linear and quadratic faces alike;
+//! * the joint of a beam to the face it is cut from
+//!   ([`CouplingKind::BeamSection`]) loads corners and edge nodes with the
+//!   stresses inside a beam, by the shape functions of the face;
 //! * any other distributing coupling (a tie's node-to-patch coupling) keeps
 //!   the nodes and weights it names;
 //! * an edge node whose two ends follow couplings in a translation, and that
@@ -50,15 +53,16 @@
 //! no facet or beam uses an edge node. A shell joins a solid through the
 //! relaxed MPC or the shell footprint, whose solid nodes are vertices, so an
 //! edge node of the solid follows them as above. A beam end joins a solid
-//! face, or a shell's facets, through a distributing coupling whose reference
-//! node is the end node (see [`prepare_mixed_static`]); a model may have
+//! face, or a shell's facets, through a beam section joint or a distributing
+//! coupling whose reference node is the end node (see [`prepare_mixed_static`]); a model may have
 //! shells and beams together ([`MixedParts`]), as a screw joins a sheet to a
 //! solid part.
 
 use std::collections::BTreeMap;
 
 use crate::amg::{NodeBlock, Preconditioner, SmoothedAggregation, SymmetricGaussSeidel};
-use crate::beam::BeamMesh;
+use crate::beam::section_joint::{section_joint, JointTriangle};
+use crate::beam::{BeamEnd, BeamMesh};
 use crate::cg::{solve_pcg_with, CgSettings};
 use crate::constraints::{eliminate_dirichlet, Dirichlet, EliminatedEntries};
 use crate::count::index_as_u32;
@@ -693,12 +697,12 @@ pub fn solve_mixed_static(
 /// points of every coupling but a shell footprint (whose reference is a
 /// solid node).
 ///
-/// A beam joins a solid where a distributing coupling (RBE3, usually
-/// [`CouplingKind::DistributingSurface`] over the solid's face) has a beam
-/// end node as its reference node: the end node's six DOFs follow the
-/// weighted least-squares rigid motion of the face, so the face stays
-/// flexible and takes all six section forces, and the beam's stiffness at
-/// that node is carried by the face's nodes. The end node must sit at the
+/// A beam joins the solid face it is cut from through
+/// [`CouplingKind::BeamSection`] with its end node as the reference node: the
+/// face takes all six section forces as the stresses inside a beam and stays
+/// flexible, and the beam's stiffness at that node is carried by the face's
+/// nodes. A distributing coupling (RBE3) at a beam end spreads them evenly
+/// instead. The end node must sit at the
 /// centroid of the face (see [`JOINT_TOLERANCE`]), else the joint would bridge
 /// a gap or an eccentricity no model states. A beam end joins shell facets
 /// the same way, the weights on shell nodes their shares of the facets'
@@ -855,7 +859,6 @@ fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemE
                 coupling.nodes.len()
             ));
         }
-        let axis = end.outward;
         let equal = coupling.weights.is_empty();
         let weight = |position: usize| {
             if equal {
@@ -879,26 +882,39 @@ fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemE
                 dot(offset, offset).sqrt()
             })
             .fold(0.0, f64::max);
-        let tolerance = JOINT_TOLERANCE * size;
-        let offset = sub(centroid, points[node]);
-        let along = dot(offset, axis);
-        let across = sub(offset, axis.map(|component| along * component));
-        let across = dot(across, across).sqrt();
-        if across > tolerance {
-            return fail(format!(
-                "the centroid of the face it joins beam end node {node} to lies {across:.4} mm \
-                 off the beam axis (tolerance {tolerance:.4} mm) — a beam must end at the \
-                 centroid of the face it joins"
-            ));
-        }
-        if along.abs() > tolerance {
-            return fail(format!(
-                "beam end node {node} lies {:.4} mm from the face it joins, along the beam axis \
-                 (tolerance {tolerance:.4} mm) — a beam joins a solid on the face, not across \
-                 a gap",
-                along.abs()
-            ));
-        }
+        check_joint_place(end, points[node], centroid, size).or_else(fail)?;
+    }
+    Ok(())
+}
+
+/// Whether a beam's end at `at` lies at the `centroid` of the face it joins,
+/// `size` across, within [`JOINT_TOLERANCE`]; why not otherwise.
+fn check_joint_place(
+    end: &BeamEnd,
+    at: [f64; 3],
+    centroid: [f64; 3],
+    size: f64,
+) -> Result<(), String> {
+    let node = end.vertex;
+    let tolerance = JOINT_TOLERANCE * size;
+    let offset = sub(centroid, at);
+    let along = dot(offset, end.outward);
+    let across = sub(offset, end.outward.map(|component| along * component));
+    let across = dot(across, across).sqrt();
+    if across > tolerance {
+        return Err(format!(
+            "the centroid of the face it joins beam end node {node} to lies {across:.4} mm \
+             off the beam axis (tolerance {tolerance:.4} mm) — a beam must end at the \
+             centroid of the face it joins"
+        ));
+    }
+    if along.abs() > tolerance {
+        return Err(format!(
+            "beam end node {node} lies {:.4} mm from the face it joins, along the beam axis \
+             (tolerance {tolerance:.4} mm) — a beam joins a solid on the face, not across \
+             a gap",
+            along.abs()
+        ));
     }
     Ok(())
 }
@@ -966,7 +982,7 @@ fn prepare_reduced(
         beam: beam_used,
         any: rotating_used,
     } = rotating_nodes(mesh, rotating)?;
-    let resolved = surface_couplings(mesh, rotating.shell, couplings)?;
+    let resolved = surface_couplings(mesh, rotating, couplings)?;
     if let Some(part) = rotating.beam {
         check_beam_joints(part.mesh, &resolved)?;
     }
@@ -1187,7 +1203,7 @@ pub fn constrained_reduction(
     fixed_values: &[f64],
 ) -> Result<(CoupledReduction, Vec<bool>), FemError> {
     refuse_shell_couplings(couplings)?;
-    let couplings = &surface_couplings(mesh, None, couplings)?;
+    let couplings = &surface_couplings(mesh, MixedParts::default(), couplings)?;
     let setup = ReductionSetup::new(
         mesh,
         &[],
@@ -2010,25 +2026,29 @@ fn reduced_stiffness(
     Ok(matrix)
 }
 
-/// Each surface coupling as the distributing coupling it stands for (see
-/// [`CouplingKind::DistributingSurface`]), every other coupling unchanged.
-/// A surface coupling's weights are its nodes' shares of the area of the
-/// boundary triangles whose corners it names, and of the shell facets whose
-/// corners it names; a named node on no such face carries no area and drops
-/// out.
+/// Each surface coupling with the weights it stands for, every other coupling
+/// unchanged. A [`CouplingKind::DistributingSurface`] becomes a distributing
+/// coupling weighted by its nodes' shares of the area of the boundary
+/// triangles whose corners it names, and of the shell facets whose corners it
+/// names; a named node on no such face carries no area and drops out. A
+/// [`CouplingKind::BeamSection`] gets its factors from the same faces.
 ///
 /// # Errors
-/// [`FemError::Coupling`] for a coupled node out of range, or a surface
-/// coupling whose nodes include no whole face.
+/// [`FemError::Coupling`] for a coupled node out of range, a surface coupling
+/// whose nodes include no whole face, or a beam section joint that is not a
+/// beam's end on a flat face across it.
 fn surface_couplings(
     mesh: &TetMesh,
-    shell: Option<ShellPart<'_>>,
+    parts: MixedParts<'_>,
     couplings: &[Coupling],
 ) -> Result<Vec<Coupling>, FemError> {
-    if !couplings
-        .iter()
-        .any(|coupling| coupling.kind == CouplingKind::DistributingSurface)
-    {
+    let over_surface = |kind| {
+        matches!(
+            kind,
+            CouplingKind::DistributingSurface | CouplingKind::BeamSection
+        )
+    };
+    if !couplings.iter().any(|coupling| over_surface(coupling.kind)) {
         return Ok(couplings.to_vec());
     }
     let boundary = BoundaryFaces::new(mesh);
@@ -2037,7 +2057,7 @@ fn surface_couplings(
         .iter()
         .enumerate()
         .map(|(index, coupling)| {
-            if coupling.kind != CouplingKind::DistributingSurface {
+            if !over_surface(coupling.kind) {
                 return Ok(coupling.clone());
             }
             let fail = |reason: String| FemError::Coupling {
@@ -2053,26 +2073,13 @@ fn surface_couplings(
                 })?;
                 *flag = true;
             }
-            let grips = |vertex: u32| member[vertex as usize];
-            let mut shares: BTreeMap<usize, f64> =
-                boundary.area_shares(mesh, grips).into_iter().collect();
-            if let Some(part) = shell {
-                for (facet, corners) in part.mesh.triangles().iter().enumerate() {
-                    if !corners.iter().all(|&corner| grips(corner)) {
-                        continue;
-                    }
-                    let [first, second, third] = part.mesh.corners(facet);
-                    let doubled = cross(sub(second, first), sub(third, first));
-                    let share = dot(doubled, doubled).sqrt() / 6.0;
-                    for &corner in corners {
-                        *shares.entry(corner as usize).or_insert(0.0) += share;
-                    }
-                }
-            }
+            let triangles = gripped_triangles(mesh, &boundary, parts.shell, |vertex| {
+                member[vertex as usize]
+            });
             for &node in &coupling.nodes {
                 member[node] = false;
             }
-            if shares.is_empty() {
+            if triangles.is_empty() {
                 return Err(fail(
                     "its nodes include no whole face of the boundary, so there is no surface \
                      area to weight them by — pick the faces of a surface, or make the \
@@ -2080,7 +2087,11 @@ fn surface_couplings(
                         .into(),
                 ));
             }
-            let (nodes, weights) = shares.into_iter().unzip();
+            if coupling.kind == CouplingKind::BeamSection {
+                return beam_section_coupling(mesh, parts.beam, coupling.reference, &triangles)
+                    .map_err(fail);
+            }
+            let (nodes, weights) = area_shares(mesh.vertices(), &triangles).into_iter().unzip();
             Ok(Coupling {
                 reference: coupling.reference,
                 nodes,
@@ -2089,6 +2100,88 @@ fn surface_couplings(
             })
         })
         .collect()
+}
+
+/// The triangles of a coupled surface: the solid's boundary triangles and the
+/// shell facets whose three corners all satisfy `grips`. A shell facet has
+/// no edge nodes, also on a quadratic mesh.
+fn gripped_triangles(
+    mesh: &TetMesh,
+    boundary: &BoundaryFaces,
+    shell: Option<ShellPart<'_>>,
+    grips: impl Fn(u32) -> bool,
+) -> Vec<JointTriangle> {
+    let mut triangles = boundary.joint_triangles(mesh, &grips);
+    if let Some(part) = shell {
+        triangles.extend(
+            part.mesh
+                .triangles()
+                .iter()
+                .filter(|corners| corners.iter().all(|&corner| grips(corner)))
+                .map(|&corners| JointTriangle {
+                    corners,
+                    edge_nodes: None,
+                }),
+        );
+    }
+    triangles
+}
+
+/// Each node's share of the area of `triangles`, the nodal shares of a
+/// uniform pressure: a third on each edge node of a quadratic triangle, on
+/// each corner of any other.
+fn area_shares(points: &[[f64; 3]], triangles: &[JointTriangle]) -> BTreeMap<usize, f64> {
+    let mut shares = BTreeMap::new();
+    for triangle in triangles {
+        let [first, second, third] = triangle.corners.map(|corner| points[corner as usize]);
+        let doubled = cross(sub(second, first), sub(third, first));
+        let share = dot(doubled, doubled).sqrt() / 6.0;
+        for node in triangle.edge_nodes.unwrap_or(triangle.corners) {
+            *shares.entry(node as usize).or_insert(0.0) += share;
+        }
+    }
+    shares
+}
+
+/// The joint of the beam that ends at node `reference` to the face made of
+/// `triangles` (see [`section_joint`]); why there is none otherwise.
+fn beam_section_coupling(
+    mesh: &TetMesh,
+    beam: Option<BeamPart<'_>>,
+    reference: usize,
+    triangles: &[JointTriangle],
+) -> Result<Coupling, String> {
+    let ending = beam.and_then(|part| {
+        let mut ends = part.mesh.beam_ends().iter();
+        let end = ends.find(|end| end.vertex == reference)?;
+        Some((part.mesh, end))
+    });
+    let Some((beam, end)) = ending else {
+        return Err(format!(
+            "no beam ends at its reference node {reference}: a beam section joint joins a \
+             beam's end to the face the beam is cut from"
+        ));
+    };
+    let points = mesh.node_coordinates();
+    let at = points[reference];
+    let poisson = beam.material(end.element).poisson();
+    let joint = section_joint(points, triangles, end.outward, at, poisson)
+        .map_err(|error| format!("beam end node {reference}: {error}"))?;
+    let size = joint
+        .nodes
+        .iter()
+        .map(|&node| {
+            let offset = sub(points[node], joint.centroid);
+            dot(offset, offset).sqrt()
+        })
+        .fold(0.0, f64::max);
+    check_joint_place(end, at, joint.centroid, size)?;
+    Ok(Coupling {
+        reference,
+        nodes: joint.nodes,
+        weights: joint.forces.into_flattened().into_flattened(),
+        kind: CouplingKind::BeamSection,
+    })
 }
 
 /// On a quadratic mesh, each kinematic coupling with every edge node whose two

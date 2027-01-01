@@ -35,6 +35,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::beam::section_joint::JointTriangle;
 use crate::element::{quad_face_shape, square_rule};
 use crate::error::FemError;
 use crate::mesh::{
@@ -428,26 +429,22 @@ impl BoundaryFaces {
         doubled.map(|component| if inward { -0.5 } else { 0.5 } * component)
     }
 
-    /// Each node's share of the area of the boundary triangles whose three
-    /// corners all satisfy `grips`: A/3 per loaded node of each triangle (its
-    /// corners on a linear mesh, its edge nodes on a quadratic one — the
-    /// nodal shares of a uniform pressure, see the module notes), summed per
-    /// node and sorted by node. Quadrilaterals take no part: couplings, which
-    /// ask for these shares, grip tetrahedra only.
-    #[must_use]
-    pub fn area_shares(&self, mesh: &TetMesh, grips: impl Fn(u32) -> bool) -> Vec<(usize, f64)> {
-        let mut shares: BTreeMap<usize, f64> = BTreeMap::new();
-        for (index, face) in self.triangles.iter().enumerate() {
-            if !face.corners.iter().all(|&corner| grips(corner)) {
-                continue;
-            }
-            let vector = self.area_vector(mesh, index);
-            let third = dot(vector, vector).sqrt() / 3.0;
-            for node in face.loaded {
-                *shares.entry(node as usize).or_insert(0.0) += third;
-            }
-        }
-        shares.into_iter().collect()
+    /// The boundary triangles whose three corners all satisfy `grips`, with
+    /// their edge nodes on a quadratic mesh, as a beam's joint takes them.
+    pub(crate) fn joint_triangles(
+        &self,
+        mesh: &TetMesh,
+        grips: impl Fn(u32) -> bool,
+    ) -> Vec<JointTriangle> {
+        self.triangles
+            .iter()
+            .filter(|face| face.corners.iter().all(|&corner| grips(corner)))
+            .map(|face| JointTriangle {
+                corners: face.corners,
+                // `loaded` holds the edge nodes as (0, 1), (1, 2), (0, 2).
+                edge_nodes: (mesh.order() == ElementOrder::Quadratic).then_some(face.loaded),
+            })
+            .collect()
     }
 
     /// Area of boundary quadrilateral `index`, integrated with the 3²-point
@@ -718,8 +715,8 @@ impl QuadPatch {
 /// of its corners gets the clipped area `A_c` times its linear shape function
 /// at the clipped region's centroid c, `A_c·λᵢ(c)`: the integral of the shape
 /// function over the region, the consistent share of a uniform load, so a
-/// facet inside the slab gives A/3 to each corner, like
-/// [`BoundaryFaces::area_shares`]. The shares' total and first moment are
+/// facet inside the slab gives A/3 to each corner. The shares' total and
+/// first moment are
 /// the region's exact area and first moment, whatever the mesh's rings, so
 /// their weighted centroid is the region's. Summed per node, sorted by node,
 /// zero shares left out.
