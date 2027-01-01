@@ -32,6 +32,12 @@ export type StudyLoad = Named & {
   loadCases?: string[];
 } & ({ force: Vec3 } | { moment: Vec3 } | { pressure: number });
 
+/** Cuts the faces at these points along a plane. */
+export type StudySplit = Named & {
+  faces: Vec3[];
+  plane: { origin: Vec3; normal: Vec3 };
+};
+
 /** A study in KoFEM's units: N, mm, MPa and t. */
 export interface Study extends Named {
   geometry: { path: string; sha256: string; source?: string };
@@ -39,6 +45,8 @@ export interface Study extends Named {
   bodies: (Named & { at: Vec3; material?: string; suppressed?: true })[];
   apart: [string, string][];
   bolts: (Named & HostBolt)[];
+  /** Made in this order, before the regions' points are looked up. */
+  splits: StudySplit[];
   regions: (Named & { faces: Vec3[] })[];
   supports: (Named & { region: string; displacement: Displacement })[];
   /** Empty, or two or more (KOF-685). */
@@ -70,6 +78,10 @@ interface StudyFile extends Named {
   bodies: (Named & { at: Vector; material?: string; suppressed?: true })[];
   apart?: [string, string][];
   bolts?: (Named & { from: Vector; to: Vector; radius: Quantity })[];
+  splits?: (Named & {
+    faces: { at: Vector }[];
+    plane: { origin: Vector; normal: Vec3 };
+  })[];
   regions: (Named & { faces: { at: Vector }[] })[];
   supports: (Named & {
     region: string;
@@ -275,6 +287,7 @@ const LISTS = [
   "materials",
   "bodies",
   "bolts",
+  "splits",
   "regions",
   "supports",
   "loadCases",
@@ -333,6 +346,10 @@ function checkReferences(file: StudyFile): void {
       refer(`${key}[${i}].region`, region, file.regions),
     );
   checkLoadCases(file, refer, reasons);
+  file.splits?.forEach(({ plane }, i) => {
+    if (plane.normal.every((value) => value === 0))
+      reasons.push(`splits[${i}].plane.normal has no direction`);
+  });
   const used = new Set(
     [...file.supports, ...file.loads].map(({ region }) => region),
   );
@@ -369,7 +386,8 @@ function loadOf(load: StudyFile["loads"][number]): StudyLoad {
 export function readStudy(bytes: Uint8Array): Study {
   const file = checkSchema(parseYaml(decode(bytes)));
   checkReferences(file);
-  const { apart = [], bolts = [], loadCases = [], extensions = {} } = file;
+  const { apart = [], bolts = [], splits = [] } = file;
+  const { loadCases = [], extensions = {} } = file;
   return {
     id: file.id,
     name: file.name,
@@ -398,6 +416,12 @@ export function readStudy(bytes: Uint8Array): Study {
       from: vector("point", from),
       to: vector("point", to),
       radius: inKofemUnits("size", radius),
+    })),
+    splits: splits.map(({ id, name, faces, plane }) => ({
+      id,
+      name,
+      faces: faces.map(({ at }) => vector("point", at)),
+      plane: { origin: vector("point", plane.origin), normal: plane.normal },
     })),
     regions: file.regions.map(({ id, name, faces }) => ({
       id,

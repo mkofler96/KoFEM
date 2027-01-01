@@ -34,7 +34,8 @@ A study that cannot be solved ends with exit code 1 and the reasons, and writes
 nothing. A folder that already holds results is refused.
 
 A `describe` job (`web/src/headless/main.ts`) lists the CAD faces of a STEP file,
-each with a point that names it in a study.
+each with a point that names it in a study, and begins a study for the file. A
+`solve` job takes the text of a study.
 
 ## Rules for every file
 
@@ -45,7 +46,7 @@ each with a point that names it in a study.
 4. **`id`** is a UUID that never changes. Files refer to each other by it. Inside
    a file, the `name` refers, and is there once in its list.
 5. **Every quantity has its unit:** `{ value: 210, unit: GPa }`. A bare number is
-   only a count, such as `order`.
+   only a count, such as `order`, or a part of a direction, such as `normal`.
 6. **Paths** are relative to the project folder, written with `/`, and stay inside
    it. The project folder is the one with `kofem.yaml`; without one, it is the
    folder the file is in. A web address may say where a file came from (`source`).
@@ -81,6 +82,7 @@ A file has no field for a command or a script.
 | `bodies`    | Every body of the STEP file once. `at` is a point on a face that only this body has. `suppressed: true` leaves it out of the analysis.                                       |
 | `apart`     | Optional. Pairs of bodies that touch without being joined.                                                                                                                   |
 | `bolts`     | Optional. Bolts that are not in the STEP file: two ends and a radius. Each ties the holes it sits in.                                                                        |
+| `splits`    | Optional. Each cuts the faces at its points along a `plane`, in the order of the list.                                                                                       |
 | `regions`   | Faces under a name, each given by a point on it.                                                                                                                             |
 | `supports`  | The displacement of a region. A direction left out is free.                                                                                                                  |
 | `loadCases` | Optional. Two or more sets of loads that act one at a time, on the same supports. Each load then names its own in `loadCases`; every case is solved and summed up by itself. |
@@ -93,6 +95,35 @@ A file has no field for a command or a script.
 A face's number comes from the CAD library and can change with it. A point stays
 on its face. It has to lie on exactly one, within 0.1 % of the model's size: a
 point on an edge, or beside the part, is refused and the nearest faces are named.
+
+### A part of a face
+
+A support or a load goes on whole faces, so a part of one is split off first:
+
+```yaml
+splits:
+  - id: 5d0f2c8e-7b1a-4e36-9c54-a8e3b6d1f702
+    name: Edge of the pad
+    faces:
+      - at: { value: [50, 20, 10], unit: mm }
+    plane:
+      origin: { value: [40, 0, 0], unit: mm }
+      normal: [1, 0, 0]
+
+regions:
+  - id: c3a97e14-2f6d-4b80-8a1e-60d5f9b27c13
+    name: Pad
+    faces:
+      - at: { value: [45, 20, 10], unit: mm } # on the new piece
+```
+
+The plane has no edges: it cuts all of each named face that it crosses. A pad
+inside a face takes four splits, each on the piece that the one before it left.
+A point of a split names a face as the splits above it left them, every other
+point as the last one did. A plane that does not cut a named face is refused.
+
+A face that closes on itself, such as a whole cylinder, comes apart at its seam too,
+so one side of the plane can be two faces. A region then needs a point on each.
 
 ### Not in version 1
 

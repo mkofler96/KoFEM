@@ -6,10 +6,13 @@
 // that has the parts, such as a PDM. Built with `bun run build:headless`.
 //
 //   { "do": "describe", name, step, materials, bolts, faces: [body] }
-//       the bodies, which of them touch, and the CAD faces of those in `faces`
+//       the bodies, which of them touch, and the CAD faces of those in `faces`,
+//       and a study file begun for the part
+//   { "do": "solve", name, step, study, out }
+//       solves `study`, the text of a study file (docs/formats) for that STEP
+//       file, and writes the analysis to `out`
 //   { "do": "solve", name, step, materials, bolts, setup, out }
-//       meshes and solves `setup` (setup.ts) and writes the analysis to `out`;
-//       a face of it may be { face, from, to }: what is within that box
+//       the same for a setup on whole faces, by their numbers (setup.ts)
 //   { "do": "check", name, step, analysis }
 //       what a saved analysis holds, and whether it can be solved
 //
@@ -30,6 +33,7 @@ import { parseHostMessage } from "../lib/embedMessages";
 import { pointOnFace } from "../lib/faceAtPoint";
 import { openAnalysisText } from "../lib/loadAnalysisFile";
 import { logTo } from "../lib/log";
+import { readStudy } from "../lib/study/read";
 import { useCgContinuation } from "../workers/cgContinuation";
 import {
   check,
@@ -42,9 +46,10 @@ import {
   type Part,
 } from "./analysis";
 import { boxes, short } from "./boxes";
-import { cutFaces } from "./faceParts";
 import { runStudy } from "./runStudy";
 import { describeCase, describeMaterials, parseSetup } from "./setup";
+import { startStudy } from "./startStudy";
+import { checkGeometry, solveStudy } from "./studyCase";
 import { summarizeCases } from "./summary";
 
 const store = () => useModelStore.getState();
@@ -107,28 +112,40 @@ function describe(wanted: number[]) {
   };
 }
 
+/** A study has its own materials and bolts; a setup has those of the job. */
+async function solveAsked(job: Record<string, unknown>, part: Part) {
+  const { study: text, setup, materials, bolts } = job;
+  if (text === undefined) {
+    const asked = parseSetup(setup);
+    await openPart(part);
+    const notes = await linkBolts(part.bolts);
+    return { notes, ...(await solveCase(asked)) };
+  }
+  if (typeof text !== "string") throw new Error("the job's study is no text");
+  if ([setup, materials, bolts].some((each) => each !== undefined))
+    throw new Error("a job with a study has no setup, materials or bolts");
+  const study = readStudy(new TextEncoder().encode(text));
+  checkGeometry(study, part.step);
+  return { notes: [], ...(await solveStudy(study, part.step)) };
+}
+
 async function solve(job: Record<string, unknown>, part: Part) {
   const { out } = job;
   if (typeof out !== "string") throw new Error("the job has no out file");
-  const asked = parseSetup(job.setup);
-  await openPart(part);
-  stage("Cutting the faces");
-  const { setup, parts } = await cutFaces(asked);
-  const notes = await linkBolts(part.bolts);
-  const { answer, solved } = await solveCase(setup);
-  const about = {
-    ...(parts.length > 0 && { faceParts: parts }),
-    mesh: { elements: store().elements.length },
-  };
+  const { answer, solved, notes } = await solveAsked(job, part);
+  const about = { mesh: { elements: store().elements.length } };
   if (solved === null) return { ...answer, notes, ...about, solved: false };
   stage("Writing the results");
   await Bun.write(out, serializeAnalysis(store()));
+  const model = store();
   return {
     ...answer,
     notes: [...notes, ...solveWarnings(solved)],
     ...about,
+    setup: describeCase(model),
+    materials: describeMaterials(model),
     solved: true,
-    results: summarizeCases(store()),
+    results: summarizeCases(model),
   };
 }
 
@@ -159,7 +176,7 @@ async function runJob(file: string | undefined): Promise<object> {
   const job = (await Bun.file(file).json()) as Record<string, unknown>;
   onlyKnown(job, "the job", [
     ...["do", "name", "step", "materials", "bolts"],
-    ...["faces", "setup", "analysis", "out"],
+    ...["faces", "study", "setup", "analysis", "out"],
   ]);
   if (typeof job.step !== "string") throw new Error("the job has no STEP file");
   // Read as a host's part is.
@@ -176,7 +193,11 @@ async function runJob(file: string | undefined): Promise<object> {
       if (!Array.isArray(job.faces)) throw new Error("the job has no faces");
       await openPart(part);
       const notes = await linkBolts(part.bolts);
-      return { ...describe(job.faces as number[]), notes };
+      return {
+        ...describe(job.faces as number[]),
+        study: startStudy(part),
+        notes,
+      };
     }
     case "solve":
       return solve(job, part);

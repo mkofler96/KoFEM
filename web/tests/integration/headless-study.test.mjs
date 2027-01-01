@@ -185,6 +185,45 @@ mesh:`,
   expect(state.loadCaseResults).toHaveLength(2);
 });
 
+test("a split face is loaded on the piece the region names", async () => {
+  const beam = project("cantilever-beam", (text) =>
+    text
+      .replace("order: 2", "order: 1")
+      .replace("[1000, 50, 50]", "[1000, 20, 50]")
+      .replace(
+        "\nregions:",
+        `
+splits:
+  - id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f0a
+    name: Middle of the end
+    faces:
+      - at: { value: [1000, 20, 50], unit: mm }
+    plane:
+      origin: { value: [0, 50, 0], unit: mm }
+      normal: [0, 1, 0]
+
+regions:`,
+      ),
+  );
+  expect((await solve(beam)).error).toBeUndefined();
+  const { splits, regions } = yaml(join(beam.out, "provenance.yaml"));
+  expect(splits).toMatchObject([
+    {
+      name: "Middle of the end",
+      faces: [{ at: { value: [1000, 20, 50] }, face: expect.any(Number) }],
+    },
+  ]);
+  const state = parseAnalysisFile(
+    readFileSync(join(beam.out, "result.vtu"), "utf8"),
+  );
+  expect(state.loadGroups[0].faces.map(({ cadFaceId }) => cadFaceId)).toEqual(
+    regions[1].faces.map(({ face }) => face),
+  );
+  const loaded = new Set(state.loadGroups[0].faces[0].nodeIds);
+  const heights = state.nodes.filter(({ id }) => loaded.has(id));
+  expect(Math.max(...heights.map(({ y }) => y))).toBeCloseTo(50, 6);
+});
+
 test("the plate with a hole comes out as published", async () => {
   const plate = project("plate-with-hole");
   expect((await solve(plate)).error).toBeUndefined();

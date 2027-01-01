@@ -309,52 +309,80 @@ test("each load case has a factor of its own", async () => {
   expect(once / twice).toBeCloseTo(2, 2);
 });
 
-// The free end of the second bar: face 7, 10 × 10 mm at x = 40.
-const quarter = { face: 7, from: [40, 0, 0], to: [40, 5, 5] };
-
-test("a load on a part of a face acts there alone, and is saved so", async () => {
-  const out = join(dir, "part.vtu");
-  const { answer } = await run({
-    do: "solve",
-    materials: [IRON, IRON],
-    setup: {
-      ...setup,
-      supports: [{ ...setup.supports[0], faces: [1] }],
-      loads: [{ ...setup.loads[0], faces: [quarter] }],
-    },
-    out,
+/** The study `describe` begins for the two bars, with what its author adds. */
+async function study(added, change = (text) => text) {
+  const begun = await run({
+    ...{ do: "describe", materials: [IRON_250, IRON], faces: [] },
   });
+  return change(begun.answer.study) + added;
+}
+const uuid = () => crypto.randomUUID();
+const at = (...value) => `{ at: { value: [${value}], unit: mm } }`;
+const zero = "{ value: 0, unit: mm }";
+/** The wall at x = 0, a cut of the free end at z = 5, and a pull below it. */
+const PULL = `
+splits:
+  - id: ${uuid()}
+    name: Edge of the pad
+    faces: [${at(40, 3, 3)}]
+    plane: { origin: { value: [0, 0, 5], unit: mm }, normal: [0, 0, 2] }
+regions:
+  - { id: ${uuid()}, name: Wall, faces: [${at(0, 3, 4)}] }
+  - { id: ${uuid()}, name: Pad, faces: [${at(40, 3, 2)}] }
+supports:
+  - id: ${uuid()}
+    name: Clamp
+    region: Wall
+    displacement: { x: ${zero}, y: ${zero}, z: ${zero} }
+loads:
+  - id: ${uuid()}
+    name: Pull
+    region: Pad
+    force: { value: [1, 0, 0], unit: kN }
+`;
+/** A job with a study has its materials and bolts in there. */
+const solveStudy = (text, out) =>
+  run({
+    ...{ do: "solve", study: text, out: join(dir, out) },
+    ...{ materials: undefined, bolts: undefined },
+  });
+
+test("a study begun for the part is solved as a job, on a part of a face", async () => {
+  const { answer, error } = await solveStudy(await study(PULL), "study.vtu");
+  expect(error).toBeUndefined();
   expect(answer).toMatchObject({
     solved: true,
-    faceParts: [{ of: "Pull", ...quarter, area: 25 }],
+    setup: {
+      loads: [{ name: "Pull", faces: [{ from: [40, 0, 0], to: [40, 10, 5] }] }],
+    },
+    materials: [
+      { bodies: [1], name: "Iron 250", yieldStrength: 250 },
+      { bodies: [2], name: "Iron" },
+    ],
   });
-  const { movement, reactions } = answer.results;
+  const { movement, reactions, safety } = answer.results;
   expect(reactions[0].force[0]).toBeCloseTo(-1000, 3);
-  // Off the axis by 2.5 mm in y and z, so the bar bends away from the load.
-  expect(movement.loads[0].moved[0]).toBeGreaterThan(0.0045);
+  // Below the axis, so the bar bends up.
+  expect(movement.loads[0].moved[2]).toBeGreaterThan(0.01);
+  expect(safety.noYieldStrength).toEqual([{ bodies: [2], material: "Iron" }]);
 
+  const out = join(dir, "study.vtu");
   const saved = parseAnalysisFile(await Bun.file(out).text());
   const pull = saved.loadGroups[0].faces.flatMap(({ nodeIds }) => nodeIds);
-  const at = new Map(saved.nodes.map((node) => [node.id, node]));
+  const nodes = new Map(saved.nodes.map((node) => [node.id, node]));
   expect(pull.length).toBeGreaterThan(3);
-  for (const node of pull.map((each) => at.get(each))) {
+  for (const node of pull.map((each) => nodes.get(each))) {
     expect(node.x).toBeCloseTo(40, 6);
-    expect(Math.max(node.y, node.z)).toBeLessThan(5 + 1e-6);
+    expect(node.z).toBeLessThan(5 + 1e-6);
   }
 
-  // Opened beside the file without the cuts, it has its faces and results.
+  // Opened beside the file without the split, it has its faces and results.
   const again = await run({ do: "check", analysis: out });
-  expect(again.answer).toMatchObject({
-    ready: true,
-    setup: {
-      supports: [{ name: "Wall", faces: [{ from: [0, 0, 0] }] }],
-      loads: [{ faces: [{ from: [40, 0, 0], to: [40, 5, 5] }] }],
-    },
-  });
+  expect(again.answer).toMatchObject({ ready: true, setup: answer.setup });
   // A file is saved without its reactions.
   expect(again.answer.results).toEqual({ ...answer.results, reactions: null });
 
-  // Another file has other faces after the same cuts.
+  // Another file has other faces after the same split.
   const other = join(dir, "other.vtu");
   await Bun.write(
     other,
@@ -364,81 +392,89 @@ test("a load on a part of a face acts there alone, and is saved so", async () =>
   expect(refused.error).toContain("not the one the analysis was made with");
 });
 
-test("parts of one face carry a support and a load, and the rest stays whole", async () => {
-  const part = (from, to) => ({ face: 7, from, to });
-  const { answer } = await run({
-    do: "solve",
-    materials: [IRON, IRON],
+test("a study solves as the setup on the same whole faces", async () => {
+  const whole = PULL.replace(/splits:[\s\S]*?regions:/, "regions:");
+  const sized = (text) =>
+    text
+      .replace(/maxSize: .*/, "maxSize: { value: 6, unit: mm }")
+      .replace(/minSize: .*/, "minSize: { value: 2, unit: mm }");
+  const byStudy = await solveStudy(await study(whole, sized), "whole.vtu");
+  const bySetup = await run({
+    ...{ do: "solve", materials: [IRON_250, IRON] },
     setup: {
       ...setup,
-      supports: [
-        setup.supports[0],
-        {
-          name: "Rail",
-          faces: [part([40, 0, 0], [40, 10, 2])],
-          directions: ["z"],
-        },
-      ],
-      loads: [
-        { ...setup.loads[0], faces: [part([40, 0, 6], [40, 10, 10])] },
-        // By its number a face is all of it, cut or not.
-        { name: "All", faces: [7], force: [100, 0, 0] },
-      ],
+      ...{ maxSize: 6, minSize: 2, order: 2 },
+      supports: [{ name: "Clamp", faces: [1], directions: ["x", "y", "z"] }],
+      loads: [{ name: "Pull", faces: [7], force: [1000, 0, 0] }],
     },
-    out: join(dir, "parts.vtu"),
+    out: join(dir, "setup.vtu"),
   });
-  expect(answer.faceParts).toMatchObject([
-    { of: "Rail", area: 20 },
-    { of: "Pull", area: 40 },
-  ]);
-  const force = answer.results.reactions.reduce(
-    (sum, each) => sum + each.force[0],
-    0,
-  );
-  expect(force).toBeCloseTo(-1100, 2);
+  expect(byStudy.answer.results.loadCases).toBeUndefined();
+  expect(byStudy.answer.results).toEqual(bySetup.answer.results);
 });
 
-// Half of a tube's outside, 40 mm across and 60 mm long: the pressure on it
-// comes to that of its shadow, 1 MPa × 40 × 60 mm.
-test("a part of a curved face is the surface within the box", async () => {
-  const { answer } = await run({
-    do: "solve",
-    step: TUBE,
-    materials: [IRON],
-    setup: {
-      ...setup,
-      maxSize: 12,
-      supports: [{ ...setup.supports[0], faces: [3] }],
-      loads: [
-        {
-          name: "Wind",
-          faces: [{ face: 1, from: [-20, -20, 0], to: [0, 20, 60] }],
-          pressure: 1,
-        },
-      ],
-    },
-    out: join(dir, "tube.vtu"),
+test("a study begun for a part with a bolt ties its holes, after a split", async () => {
+  const bolt = {
+    ...{ name: "Bolt M28", from: [0, 0, -5], to: [0, 0, 65] },
+    radius: 14,
+  };
+  const begun = await run({
+    ...{ do: "describe", step: TUBE, materials: [IRON], bolts: [bolt] },
+    faces: [1],
   });
-  // Half of 2π·20·60 mm².
-  expect(answer.faceParts[0].area).toBe(Math.round(Math.PI * 20 * 60));
+  // The split parts a cylinder at its seam too, here at y = 0.
+  const [outside] = begun.answer.faces.filter(({ radius }) => radius === 20);
+  const added = `
+splits:
+  - id: ${uuid()}
+    name: Windward
+    faces: [${at(...outside.at)}]
+    plane: { origin: { value: [0, 0, 0], unit: mm }, normal: [1, 0, 0] }
+regions:
+  - { id: ${uuid()}, name: Lee, faces: [${at(12, 16, 30)}, ${at(12, -16, 30)}] }
+  - { id: ${uuid()}, name: Half, faces: [${at(-20, 0, 30)}] }
+supports:
+  - id: ${uuid()}
+    name: Clamp
+    region: Lee
+    displacement: { x: ${zero}, y: ${zero}, z: ${zero} }
+loads:
+  - { id: ${uuid()}, name: Wind, region: Half, pressure: { value: 1, unit: MPa } }
+`;
+  const sized = begun.answer.study.replace(
+    /maxSize: .*/,
+    "maxSize: { value: 12, unit: mm }",
+  );
+  const out = join(dir, "bolt.vtu");
+  const { answer, error } = await run({
+    ...{ do: "solve", step: TUBE, study: sized + added, out },
+    ...{ materials: undefined, bolts: undefined },
+  });
+  expect(error).toBeUndefined();
+  expect(answer.setup.couplings).toEqual(["Bolt M28"]);
+  // The pressure on half of its outside, 40 mm across and 60 mm long, comes
+  // to that of its shadow.
   expect(answer.results.reactions[0].force[0] / -2400).toBeWithin(0.99, 1.01);
 });
 
-test("a box that holds nothing of its face is refused", async () => {
-  const solve = (face) =>
-    run({
-      do: "solve",
-      materials: [IRON, IRON],
-      setup: { ...setup, loads: [{ ...setup.loads[0], faces: [face] }] },
-      out: join(dir, "no"),
-    });
-  for (const [face, reason] of [
-    [{ ...quarter, from: [0, 0, 0], to: [10, 5, 5] }, "nothing of CAD face 7"],
-    [{ ...quarter, from: [40, 6, 0] }, "ends before it starts"],
-    [{ ...quarter, face: 99 }, "no CAD face 99"],
-    [{ face: 7, from: [0, 0, 0] }, "three numbers"],
+test("a study that does not fit says what is wrong, and nothing is solved", async () => {
+  const text = await study(PULL);
+  for (const [wrong, reason] of [
+    [await study(""), 'no "regions"'],
+    [text.replace("[0, 0, 5]", "[0, 0, 50]"), "Edge of the pad"],
+    [text.replace("[0, 0, 2]", "[0, 0, 0]"), "normal has no direction"],
+    [text.replace("[40,3,3]", "[20,3,30]"), "Edge of the pad"],
+    // On the cut, so on both of its sides.
+    [text.replace("[40,3,2]", "[40,3,5]"), "Pad"],
+    [text.replace(/sha256: \w/, "sha256: "), "SHA-256"],
+    [text.replace("region: Pad", "region: Pad\n    at: 3"), "at"],
   ])
-    expect((await solve(face)).error).toContain(reason);
+    expect((await solveStudy(wrong, "no")).error).toContain(reason);
+  const both = await run({
+    ...{ do: "solve", study: text, setup, materials: [IRON, IRON] },
+    out: join(dir, "no"),
+  });
+  expect(both.error).toContain("no setup, materials or bolts");
 });
 
 test("a field that is not read is refused by its name", async () => {
@@ -458,16 +494,6 @@ test("a field that is not read is refused by its name", async () => {
         setup: { ...setup, supports: [{ ...support, stiffness: 1 }] },
       },
       "stiffness",
-    ],
-    [
-      {
-        ...solve,
-        setup: {
-          ...setup,
-          loads: [{ ...load, faces: [{ ...quarter, by: 1 }] }],
-        },
-      },
-      "by",
     ],
     [
       { ...solve, setup: { ...setup, loads: [{ ...load, loadCases: ["A"] }] } },

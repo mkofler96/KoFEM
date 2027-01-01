@@ -87,6 +87,44 @@ describe("a study file", () => {
   });
 });
 
+describe("a study's splits", () => {
+  const SPLITS = `splits:
+  - id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f0a
+    name: Edge of the pad
+    faces:
+      - at: { value: [5, 2, 1], unit: cm }
+    plane:
+      origin: { value: [4, 0, 0], unit: cm }
+      normal: [1, 0, 1]
+`;
+  const withSplits = (splits: string) =>
+    changed("\nregions:\n", `\n${splits}\nregions:\n`);
+
+  test("are none in a study without them", () => {
+    expect(read(BEAM).splits).toEqual([]);
+  });
+
+  test("are read in mm, with any direction", () => {
+    expect(read(withSplits(SPLITS)).splits).toEqual([
+      {
+        id: "27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f0a",
+        name: "Edge of the pad",
+        faces: [[50, 20, 10]],
+        plane: { origin: [40, 0, 0], normal: [1, 0, 1] },
+      },
+    ]);
+  });
+
+  test("need a plane with a direction", () => {
+    expect(() =>
+      read(withSplits(SPLITS.replace("[1, 0, 1]", "[0, 0, 0]"))),
+    ).toThrow("splits[0].plane.normal has no direction");
+    expect(() =>
+      read(withSplits(SPLITS.replace(/ {4}plane:[\s\S]*/, ""))),
+    ).toThrow('splits[0] has no "plane"');
+  });
+});
+
 // KOF-685: the beam's load in two cases, with a second load in one of them.
 const CASES = `loadCases:
   - id: 27f5b0a9-4c63-4d1e-8e72-5b9a1c3d7f07
