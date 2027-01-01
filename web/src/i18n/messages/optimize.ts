@@ -662,6 +662,31 @@ export const optimizeMessages = defineMessages({
     pt: (iteration: number) =>
       `Cancelado na iteração ${iteration} — não convergiu`,
   },
+  loadPathUnchecked: {
+    en: "Not checked: whether the design still joins the load to the supports.",
+    de: "Nicht geprüft: ob das Design die Last noch mit den Lagern verbindet.",
+    fr: "Non vérifié : si la forme relie encore la charge aux appuis.",
+    it: "Non verificato: se il progetto collega ancora il carico ai vincoli.",
+    es: "Sin comprobar: si el diseño aún une la carga con los apoyos.",
+    pt: "Não verificado: se o projeto ainda liga a carga aos apoios.",
+  },
+  checkLoadPath: {
+    en: "Check now",
+    de: "Jetzt prüfen",
+    fr: "Vérifier",
+    it: "Verifica ora",
+    es: "Comprobar",
+    pt: "Verificar agora",
+  },
+  loadPathCheckError: {
+    en: (reason: string) => `The design could not be checked: ${reason}`,
+    de: (reason: string) => `Das Design konnte nicht geprüft werden: ${reason}`,
+    fr: (reason: string) => `La forme n'a pas pu être vérifiée : ${reason}`,
+    it: (reason: string) =>
+      `Non è stato possibile verificare il progetto: ${reason}`,
+    es: (reason: string) => `No se pudo comprobar el diseño: ${reason}`,
+    pt: (reason: string) => `Não foi possível verificar o projeto: ${reason}`,
+  },
   runAgainSame: {
     en: "Run again",
     de: "Erneut starten",

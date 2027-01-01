@@ -16,6 +16,7 @@ const RUNNING: Record<RunKind, keyof RunText> = {
   study: "studyRunning",
   optimize: "optimizeRunning",
   fullPart: "fullPartRunning",
+  loadPathCheck: "loadPathCheckRunning",
 };
 
 /** What the worker is busy with, for code outside React; null when it is not. */

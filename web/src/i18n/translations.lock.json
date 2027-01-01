@@ -5655,6 +5655,14 @@
     "es": "1297aedae697",
     "pt": "97d70fe1d883"
   },
+  "optimize.ts:optimizeMessages.checkLoadPath": {
+    "en": "b8cf9e4a4578",
+    "de": "dc1aebce8d6e",
+    "fr": "51b3b757b91a",
+    "it": "34bf6fedd050",
+    "es": "5375a533fcdd",
+    "pt": "29e0db03ea1e"
+  },
   "optimize.ts:optimizeMessages.compliance": {
     "en": "a704fcd7f6d1",
     "de": "98f0bbe65282",
@@ -5990,6 +5998,22 @@
     "it": "6d6b812750fa",
     "es": "2af9ed48652e",
     "pt": "fecbfbd03a5f"
+  },
+  "optimize.ts:optimizeMessages.loadPathCheckError": {
+    "en": "b334821f232f",
+    "de": "a4240509f639",
+    "fr": "030629de990f",
+    "it": "34af76c8ad97",
+    "es": "4554f8a3083a",
+    "pt": "86529a36753b"
+  },
+  "optimize.ts:optimizeMessages.loadPathUnchecked": {
+    "en": "dc72b7ff4956",
+    "de": "34c8ed08dbb7",
+    "fr": "b934e5d690e7",
+    "it": "c4221a906640",
+    "es": "d58a4a6dc517",
+    "pt": "e0a090b941fb"
   },
   "optimize.ts:optimizeMessages.maxIterations": {
     "en": "5a249a5fa5cb",
@@ -10318,6 +10342,14 @@
     "it": "27b31cab9491",
     "es": "6433d632c360",
     "pt": "181e8b98c2ec"
+  },
+  "run.ts:runMessages.loadPathCheckRunning": {
+    "en": "253bc8524710",
+    "de": "4a75826b0795",
+    "fr": "6e345a42c211",
+    "it": "f353759d6cc7",
+    "es": "6b2ce623d629",
+    "pt": "a2e6279455b4"
   },
   "run.ts:runMessages.meshRunning": {
     "en": "c6fcbe9f0e15",

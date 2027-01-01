@@ -61,6 +61,7 @@ import {
   type TopOptSlice,
 } from "./topOptSlice";
 import { invalidateResults } from "./invalidateResults";
+import { lacksLoadPathCheck } from "../lib/topOptConvergence";
 import { NOTHING_WAITS } from "../lib/waitingGroups";
 import {
   createStudySlice,
@@ -267,6 +268,8 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       // eslint-disable-next-line kofem/no-silent-fallback -- topOpt is genuinely optional: pre-TO analysis files carry no settings block, and the defaults are the intended starting setup, not fabricated solver data
       s.topOpt = a.topOpt ?? { ...DEFAULT_TOPOPT_SETTINGS };
       s.densityResult = a.densityResult;
+      s.loadPathCheckWanted =
+        a.densityResult !== null && lacksLoadPathCheck(a.densityResult);
       s.parkedDesign = null;
       s.liveDensity = null;
       s.viewRepr = a.viewRepr;

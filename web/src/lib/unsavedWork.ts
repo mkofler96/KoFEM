@@ -89,11 +89,14 @@ function remember(value: unknown): Remembered {
   return { is: (current) => held.deref() === current };
 }
 // A part as it counts as work: showing another load case swaps the result and
-// changes nothing, so with several it is all of theirs.
-const workPart = (state: AnalysisState, part: keyof AnalysisState): unknown =>
-  part === "result" && state.loadCases.length > 0
-    ? state.loadCaseResults
-    : state[part];
+// changes nothing, so with several it is all of theirs. Of an optimization it
+// is the design: a check of an opened one (KOF-671) is made again on opening.
+const workPart = (state: AnalysisState, part: keyof AnalysisState): unknown => {
+  if (part === "result" && state.loadCases.length > 0)
+    return state.loadCaseResults;
+  if (part === "densityResult") return state.densityResult?.density;
+  return state[part];
+};
 const rememberWork = (state: AnalysisState) =>
   new Map(WORK.map((part) => [part, remember(workPart(state, part))]));
 

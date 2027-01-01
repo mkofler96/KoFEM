@@ -23,7 +23,10 @@ import {
 import { ensurePlot, showPlot } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
 import type { FailureNotice } from "../lib/solve/failureAdvice";
-import type { StreamedIteration } from "../lib/solve/topOptRust.js";
+import type {
+  LoadPathCheck,
+  StreamedIteration,
+} from "../lib/solve/topOptRust.js";
 
 // The two objectives the panel offers: minimize compliance under a volume
 // fraction (KOF-230) or minimize volume under a compliance limit (KOF-235).
@@ -89,7 +92,7 @@ export interface DensityResult extends TopOptConvergence {
   // the panel's fields can change after the run.
   run?: TopOptSettings;
   // As TopOptRunResult (lib/solve/topOptRust.ts) returns them; optional, as
-  // a design made before KOF-629 has none.
+  // a design made before KOF-629, or saved before KOF-671, has none.
   lengthScale?: number;
   fullCompliance?: number;
   loadPathBroken?: boolean;
@@ -258,6 +261,9 @@ export interface TopOptSlice {
   fullPartWanted: boolean;
   // Tells a limit the app filled (KOF-629) from one the user typed.
   filledComplianceLimit: string | null;
+  // The opened file's design has no recorded load-path check (KOF-671) and
+  // none was started: useTopOpt starts one.
+  loadPathCheckWanted: boolean;
 
   setTopOptMethod(method: TopOptMethod): void;
   setTopOptObjective(objective: TopOptObjective): void;
@@ -282,6 +288,10 @@ export interface TopOptSlice {
   setTopOptError(error: FailureNotice | null): void;
   setFullPartCompliance(compliance: number): void;
   abandonFullPart(): void;
+  // The check is started; one that fails or is cancelled does not start
+  // again by itself.
+  takeLoadPathCheck(): void;
+  setLoadPathCheck(check: LoadPathCheck): void;
   // Open Results → Density, adding its plot when there is none yet: where a
   // run goes as it starts.
   showTopOptResult(): void;
@@ -313,6 +323,7 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   fullPartCompliance: null,
   fullPartWanted: false,
   filledComplianceLimit: null,
+  loadPathCheckWanted: false,
 
   // Changing any setting makes an existing density stale — it was computed with
   // the previous setup. Set it aside so the Optimize/Results nav steps no
@@ -451,6 +462,19 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   abandonFullPart: () =>
     set((s) => {
       s.fullPartWanted = false;
+    }),
+  takeLoadPathCheck: () =>
+    set((s) => {
+      s.loadPathCheckWanted = false;
+    }),
+  // A look at other settings while it was checked has set the design aside.
+  setLoadPathCheck: ({ loadPathBroken, lengthScale }) =>
+    set((s) => {
+      const design = s.densityResult ?? s.parkedDesign;
+      if (design === null)
+        throw new Error("setLoadPathCheck: there is no design it was made of");
+      design.loadPathBroken = loadPathBroken;
+      design.lengthScale = lengthScale;
     }),
   setTopOptView: (view) =>
     set((s) => {

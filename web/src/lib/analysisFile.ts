@@ -428,7 +428,25 @@ interface SavedTopOptRun {
   history: DensityResult["history"];
   run?: DensityResult["run"];
   levelSet: boolean;
+  // What the run measured of its design; absent in files from before KOF-671.
+  loadPathBroken?: boolean;
+  lengthScale?: number;
+  fullCompliance?: number;
 }
+
+// The fields a finished design and the file both hold under the same name.
+const measuredOfDesign = ({
+  loadPathBroken,
+  lengthScale,
+  fullCompliance,
+}: Pick<
+  DensityResult,
+  "loadPathBroken" | "lengthScale" | "fullCompliance"
+>) => ({
+  ...(loadPathBroken === undefined ? {} : { loadPathBroken }),
+  ...(lengthScale === undefined ? {} : { lengthScale }),
+  ...(fullCompliance === undefined ? {} : { fullCompliance }),
+});
 
 function savedTopOptRun(result: DensityResult): SavedTopOptRun {
   return {
@@ -438,6 +456,7 @@ function savedTopOptRun(result: DensityResult): SavedTopOptRun {
     history: result.history,
     ...(result.run ? { run: result.run } : {}),
     levelSet: result.levelSet !== undefined,
+    ...measuredOfDesign(result),
   };
 }
 
@@ -1319,6 +1338,21 @@ function restoredPlots(
   return meta.resultPlots;
 }
 
+const isPositiveNumber = (value: unknown): boolean =>
+  typeof value === "number" && Number.isFinite(value) && value > 0;
+
+// The warning of a broken load path names the length scale to change.
+function isMeasuredDesign(run: Record<string, unknown>): boolean {
+  const { loadPathBroken, lengthScale, fullCompliance } = run;
+  return (
+    (loadPathBroken === undefined || typeof loadPathBroken === "boolean") &&
+    (lengthScale === undefined
+      ? loadPathBroken !== true
+      : isPositiveNumber(lengthScale)) &&
+    (fullCompliance === undefined || isPositiveNumber(fullCompliance))
+  );
+}
+
 function checkTopOptRun(value: unknown): void {
   const run =
     typeof value === "object" && value !== null
@@ -1335,6 +1369,7 @@ function checkTopOptRun(value: unknown): void {
     run.history.length > 0 &&
     run.history.every(isHistoryEntry) &&
     typeof run.levelSet === "boolean" &&
+    isMeasuredDesign(run) &&
     (run.run === undefined ||
       (typeof run.run === "object" && run.run !== null));
   if (!valid) throw new Error(tr(fileRefusalMessages).topOptRun);
@@ -1999,6 +2034,7 @@ function restoredTopOptRun(
       saved.cancelled === true ? "cancelled" : finishedOutcome(saved.converged),
     iterations: saved.iterations,
     ...(saved.run ? { run: legacyRunSettings(saved.run) } : {}),
+    ...measuredOfDesign(saved),
   };
 }
 

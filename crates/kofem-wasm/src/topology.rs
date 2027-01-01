@@ -525,6 +525,25 @@ impl TopologyRun {
         }
     }
 
+    /// Check a design that an earlier run of this model and these settings
+    /// returned, without a step (KOF-671): whether it does not carry its load
+    /// to the supports, as `loadPathBroken` says of this run's own. A SIMP
+    /// design must be a converged projected one: the check reads only a crisp
+    /// design.
+    ///
+    /// # Errors
+    /// A density field that does not fit the model, or a failed solve.
+    #[wasm_bindgen(js_name = breaksLoadPath)]
+    pub fn breaks_load_path(&mut self, density: &[f64]) -> Result<bool, JsError> {
+        match &mut self.optimizer {
+            Optimizer::Solid(optimizer) => optimizer.breaks_load_path(density),
+            Optimizer::Mixed(optimizer) => optimizer.breaks_load_path(density),
+            Optimizer::Plane(optimizer) => optimizer.breaks_load_path(density),
+            Optimizer::LevelSet(optimizer) => optimizer.breaks_load_path(density),
+        }
+        .map_err(|error| to_js(&error))
+    }
+
     /// The level-set update's settings the header logs: time step, volume
     /// step and `E_min/E₀`, or undefined for SIMP.
     #[wasm_bindgen(getter, js_name = levelSetUpdate)]

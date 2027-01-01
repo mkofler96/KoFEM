@@ -195,6 +195,36 @@ fn a_crisp_run_too_fine_for_its_radius_reports_the_broken_path() {
     assert_eq!(run(&problem, &settings).load_path_broken, Some(true));
 }
 
+/// KOF-671: a design read back from a file is checked again on a new run of
+/// the same model, which takes no step.
+#[test]
+fn a_finished_design_checked_again_gives_the_runs_answer() {
+    let problem = coarse_beam();
+    for filter_radius in [None, Some(1.5 * mean_size(&problem))] {
+        let settings = SimpSettings {
+            filter_radius,
+            ..app_settings(true)
+        };
+        let result = run(&problem, &settings);
+        let fresh = SimpOptimizer::new(problem.model(SimpSolver::default()), &settings)
+            .expect("a valid run");
+        assert_eq!(
+            Some(fresh.breaks_load_path(&result.density).expect("a check")),
+            result.load_path_broken
+        );
+    }
+}
+
+#[test]
+fn a_design_that_does_not_fit_the_mesh_is_not_checked() {
+    let fresh = SimpOptimizer::new(
+        coarse_beam().model(SimpSolver::default()),
+        &app_settings(true),
+    )
+    .expect("a valid run");
+    assert!(fresh.breaks_load_path(&[1.0]).is_err());
+}
+
 #[test]
 fn a_plain_run_is_not_checked() {
     let settings = SimpSettings {

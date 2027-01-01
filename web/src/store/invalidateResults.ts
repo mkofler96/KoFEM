@@ -57,6 +57,7 @@ export function invalidateDesign(s: DesignState): void {
   outdateRun(s, "optimize");
   s.fullPartCompliance = null;
   outdateRun(s, "fullPart");
+  outdateRun(s, "loadPathCheck");
   const filled = s.filledComplianceLimit;
   s.filledComplianceLimit = null;
   if (filled === null || s.topOpt.complianceLimit !== filled) return;

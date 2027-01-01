@@ -53,6 +53,14 @@ export const runMessages = defineMessages({
     es: "Se está calculando la pieza completa para un límite de flexibilidad inicial.",
     pt: "A peça cheia está sendo calculada para um limite de flexibilidade inicial.",
   },
+  loadPathCheckRunning: {
+    en: "Checking whether the design still joins the load to the supports.",
+    de: "Es wird geprüft, ob das Design die Last noch mit den Lagern verbindet.",
+    fr: "Vérification en cours : la forme relie-t-elle encore la charge aux appuis ?",
+    it: "Verifica in corso: il progetto collega ancora il carico ai vincoli?",
+    es: "Se comprueba si el diseño aún une la carga con los apoyos.",
+    pt: "Verificando se o projeto ainda liga a carga aos apoios.",
+  },
   // Why a request ended that was in the worker when the engine was restarted.
   engineRestarted: {
     en: "The engine was restarted. Please start again.",
