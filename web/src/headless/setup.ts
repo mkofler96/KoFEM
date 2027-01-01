@@ -128,8 +128,14 @@ function load(value: unknown, cases: string[]): CaseLoad {
 export function parseSetup(value: unknown): StaticSetup {
   const sent = record(value, "the setup");
   onlyKnown(sent, "the setup", [
-    ...["suppressed", "apart", "maxSize", "minSize", "order"],
-    ...["supports", "loadCases", "loads"],
+    "suppressed",
+    "apart",
+    "maxSize",
+    "minSize",
+    "order",
+    "supports",
+    "loadCases",
+    "loads",
   ]);
   const { order } = sent;
   if (order !== 1 && order !== 2) fail("the element order is 1 or 2");
@@ -275,6 +281,23 @@ function applyLoadCases(names: string[]): Map<string, number> {
   );
 }
 
+/** Where a CAD face is: a point on it, and the box around it. */
+function placeOf(stepSurface: ModelState["stepSurface"]) {
+  if (!stepSurface?.faceIds)
+    throw new Error("the edited geometry does not name its CAD faces");
+  const surface = { ...stepSurface, faceIds: stepSurface.faceIds };
+  const extents = boxes(surface, surface.faceIds);
+  return (face: number) => {
+    const extent = extents.get(face);
+    if (!extent) throw new Error(`the edited geometry has no CAD face ${face}`);
+    return {
+      at: pointOnFace(surface, face),
+      from: short(extent.from),
+      to: short(extent.to),
+    };
+  };
+}
+
 /** The supports and loads the model has, however they were made. */
 export function describeCase(
   model: Pick<
@@ -293,23 +316,11 @@ export function describeCase(
 ) {
   const cased = model.loadCases.length > 0;
   // Edits number the faces anew: a point names them, as in a study.
-  const { stepSurface } = model;
-  const edited =
-    model.geometryEdits.length > 0 && stepSurface?.faceIds
-      ? { ...stepSurface, faceIds: stepSurface.faceIds }
-      : null;
-  const extents = edited && boxes(edited, edited.faceIds);
+  const edited = model.geometryEdits.length > 0 && placeOf(model.stepSurface);
   const faces = (group: { faces: { cadFaceId?: number; label: string }[] }) =>
     group.faces.map(({ cadFaceId, label }) => {
-      const extent =
-        cadFaceId === undefined ? undefined : extents?.get(cadFaceId);
-      return edited && extent && cadFaceId !== undefined
-        ? {
-            at: pointOnFace(edited, cadFaceId),
-            from: short(extent.from),
-            to: short(extent.to),
-          }
-        : (cadFaceId ?? label);
+      if (cadFaceId === undefined) return label;
+      return edited ? edited(cadFaceId) : cadFaceId;
     });
   return {
     suppressed: model.properties

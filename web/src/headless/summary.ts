@@ -116,8 +116,12 @@ function safetyOf(model: ModelState, result: SolverResult) {
   const factor = (value: number) =>
     Number.isFinite(value) ? rounded(value) : null;
   const rows = safetyFactors(
-    ...([result, nodes, elements] as const),
-    ...([solved.properties, solved.materials, resultAveraging] as const),
+    result,
+    nodes,
+    elements,
+    solved.properties,
+    solved.materials,
+    resultAveraging,
   );
   return {
     yield: rows.map((row) => ({

@@ -20,7 +20,7 @@
 // (docs/formats) and leaves its results in the folder: runStudy.ts.
 //
 // `step`, `analysis` and `out` are files; `materials` and `bolts` are those of
-// lib/embedMessages. A field that is not read is refused. Each line of the output is JSON: { stage } while it works,
+// lib/embedMessages. Each line of the output is JSON: { stage } while it works,
 // then { answer } or, with exit code 1, { error }. A case the Solve panel would
 // not solve is not solved here either: the answer has the checks.
 
@@ -175,8 +175,16 @@ async function runJob(file: string | undefined): Promise<object> {
     );
   const job = (await Bun.file(file).json()) as Record<string, unknown>;
   onlyKnown(job, "the job", [
-    ...["do", "name", "step", "materials", "bolts"],
-    ...["faces", "study", "setup", "analysis", "out"],
+    "do",
+    "name",
+    "step",
+    "materials",
+    "bolts",
+    "faces",
+    "study",
+    "setup",
+    "analysis",
+    "out",
   ]);
   if (typeof job.step !== "string") throw new Error("the job has no STEP file");
   // Read as a host's part is.

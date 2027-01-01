@@ -70,6 +70,11 @@ export function startStudy({ name, step, bolts }: Part): string {
     }
     throw new Error(`no point names body ${body} alone`);
   };
+  const materialOf = (body: number, material: number) => {
+    const found = materials.find((each) => each.id === material);
+    if (!found) throw new Error(`body ${body} has no material ${material}`);
+    return found.name;
+  };
   const used = materials.filter((material) =>
     properties.some(
       ({ materialId, materialUnconfirmed }) =>
@@ -104,7 +109,7 @@ export function startStudy({ name, step, bolts }: Part): string {
       at: quantity(pointOnBody(body), "mm"),
       // Without one, the study is refused until its author gives it one.
       ...(!materialUnconfirmed && {
-        material: materials.find((each) => each.id === materialId)?.name,
+        material: materialOf(body, materialId),
       }),
     })),
     ...(bolts.length > 0 && {

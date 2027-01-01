@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import "../support/browser-globals.mjs";
 import { parseAnalysisFile } from "../../src/lib/analysisFile.ts";
+import { readStudy } from "../../src/lib/study/read.ts";
 import { DEFAULT_AVERAGING } from "../../src/lib/resultAveraging.ts";
 import { safetyFactors } from "../../src/lib/safetyFactor.ts";
 import { loadFem } from "../support/wasm.mjs";
@@ -398,6 +399,18 @@ test("a study begun for the part is solved as a job, on a part of a face", async
     const refused = await run({ do: "check", analysis: other });
     expect(refused.error).toContain("not the one the analysis was made with");
   }
+});
+
+test("what a begun study has as comments is a study once it is uncommented", async () => {
+  const begun = await study("");
+  const at = begun.indexOf("# splits:");
+  const whole = begun.slice(0, at) + begun.slice(at).replace(/^# ?/gm, "");
+  const { splits, regions, supports, loads } = readStudy(
+    new TextEncoder().encode(whole),
+  );
+  expect([splits, regions, supports, loads].map((each) => each.length)).toEqual(
+    [1, 2, 1, 1],
+  );
 });
 
 test("a study solves as the setup on the same whole faces", async () => {
