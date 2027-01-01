@@ -109,15 +109,23 @@ function solverOf(solved: SolvedCase[]) {
   };
 }
 
-/** How the optimization ran, with what the study left to KoFEM. */
+/** How the optimization ran, with what the study left to KoFEM, and what a study
+ *  cannot name yet: any of it can change the shape. */
 function optimizerOf({ run, lengthScale }: DensityResult) {
   if (!run || lengthScale === undefined)
     throw new Error("the optimization does not say how it ran");
   const { volumeFraction, complianceLimit, stressLimit, ...settings } =
     describeSettings(run);
+  const { method, penalty, moveLimit, tolerance, projection, stress } = run;
   return {
     optimization: {
       ...settings,
+      method,
+      ...(penalty !== undefined && { penalty }),
+      ...(moveLimit !== undefined && { moveLimit }),
+      tolerance,
+      projection,
+      ...(stress !== undefined && { stressAggregation: stress }),
       ...(volumeFraction !== undefined && {
         volumeFraction: quantity(volumeFraction, "1"),
       }),

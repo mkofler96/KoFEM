@@ -231,6 +231,12 @@ optimization:
       volumeFraction: { value: 0.5, unit: "1" },
       keepLoadsAndSupportsSolid: true,
       filterRadius: { unit: "mm" },
+      // What a study does not name, as the Optimize panel has it.
+      method: "simp",
+      penalty: 3,
+      moveLimit: 0.2,
+      tolerance: 0.01,
+      projection: true,
     },
   });
   expect(record.results).toContainEqual({

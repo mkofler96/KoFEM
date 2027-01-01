@@ -637,6 +637,14 @@ test("each job refuses the other's study, and says which it is", async () => {
   expect(await Bun.file(out).exists()).toBe(false);
 });
 
+test("an optimization does not write its shape over its analysis", async () => {
+  const same = join(dir, "same.vtu");
+  const text = await study(PULL, forShape);
+  const { lines } = await optimize(text, same, `${dir}/x/../same.vtu`);
+  expect(lines.at(-1).error).toBe("the job's out and shape are the same file");
+  expect(await Bun.file(same).exists()).toBe(false);
+});
+
 test("what the Optimize panel refuses is not optimized", async () => {
   const pushed = PULL.replace(`x: ${zero}`, "x: { value: 0.1, unit: mm }");
   const out = join(dir, "pushed.vtu");

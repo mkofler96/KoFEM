@@ -28,6 +28,7 @@
 // then { answer } or, with exit code 1, { error }. A case the Solve panel would
 // not solve is not solved here either: the answer has the checks.
 
+import { resolve } from "node:path";
 import "./globals";
 import { cadFaceBodies } from "../store/geometrySlice";
 import { useModelStore } from "../store/modelStore";
@@ -162,6 +163,8 @@ async function optimize(job: Record<string, unknown>, part: Part) {
   const { out, shape, study: text } = job;
   if (typeof out !== "string") throw new Error("the job has no out file");
   if (typeof shape !== "string") throw new Error("the job has no shape file");
+  if (resolve(out) === resolve(shape))
+    throw new Error("the job's out and shape are the same file");
   if (typeof text !== "string") throw new Error("the job has no study");
   const study = readStudyFor(text, part, job, "topology-optimization");
   const { answer, design } = await optimizeStudy(study, part.step);
