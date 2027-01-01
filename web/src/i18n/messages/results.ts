@@ -737,7 +737,7 @@ export const resultsMessages = defineMessages({
     pt: "Tensões indisponíveis — execute o solucionador novamente",
   },
   noSuchField: {
-    en: (field: string) => `This result has no ${`${field}`.toLowerCase()}.`,
+    en: (field: string) => `This result has no “${field}”.`,
     de: (field: string) => `Dieses Ergebnis enthält kein Feld „${field}“.`,
     fr: (field: string) => `Ce résultat ne contient pas le champ « ${field} ».`,
     it: (field: string) => `Questo risultato non contiene il campo «${field}».`,

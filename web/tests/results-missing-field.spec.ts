@@ -1,12 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// A plot keeps its field when the next solve no longer has it (KOF-683). For
-// a body that became 2D, or changed between plane stress and plane strain,
-// the dropdown names the plotted field, the panel says that the result lacks
-// it, and every field on offer can be picked. The results are written into
-// the store, as a solve hands them over: this is about the panel, not the
-// solver. contact-connections.spec.ts has the same for a contact.
+// The results are written into the store, as a solve hands them over: this is
+// about the panel, not the solver (KOF-683).
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
@@ -111,14 +107,14 @@ const cases = [
     field: "Out-of-plane strain εzz",
     first: (page: Page) => solve2D(page, "plane_stress"),
     second: (page: Page) => solve2D(page, "plane_strain"),
-    message: "This result has no out-of-plane strain εzz.",
+    message: "This result has no “Out-of-plane strain εzz”.",
   },
   {
     change: "from plane strain to plane stress",
     field: "Out-of-plane stress σzz",
     first: (page: Page) => solve2D(page, "plane_strain"),
     second: (page: Page) => solve2D(page, "plane_stress"),
-    message: "This result has no out-of-plane stress σzz.",
+    message: "This result has no “Out-of-plane stress σzz”.",
   },
   {
     change: "from 3D to 2D across z",
@@ -126,7 +122,7 @@ const cases = [
     // Already solved in 3D, by every case's start.
     first: async () => {},
     second: (page: Page) => solve2D(page, "plane_stress"),
-    message: "This result has no uz.",
+    message: "This result has no “uz”.",
   },
 ];
 

@@ -554,7 +554,7 @@ test("a contact pressure plot names its field after a solve without the contact"
 
   await expect(field).toHaveValue("Contact pressure");
   await expect(page.getByTestId("plot-field-missing")).toHaveText(
-    "This result has no contact pressure.",
+    "This result has no “Contact pressure”.",
   );
 
   await field.selectOption("Displacement (magnitude)");
