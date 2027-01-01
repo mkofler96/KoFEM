@@ -112,25 +112,50 @@ export default {
       mislead. Pressures on a surface that turns with the body give a rigid
       rotation a stiffness of either sign, so out of balance a free motion
       can have negative stiffness, and Newton's step would head for a
-      balance the motion falls away from. Three shifts of the matrix, none
-      of which exerts a force, keep the steps on course:</p>
+      balance the motion falls away from. Where the contact holds a motion
+      only weakly, the step along it is the force out of balance over next to
+      no stiffness, far longer than the linearisation is good for. Two
+      measures keep the steps on course, neither of which exerts a force on
+      the converged body:</p>
     <ul>
       <li><strong>The deficit.</strong> Along the rigid motions the closed
         contact leaves free, the matrix is raised until it is positive:
         Newton's method with a modified Hessian [2].</li>
-      <li><strong>The regularisation.</strong> While the rest of the model is
-        out of balance, the force along a motion nothing holds is a
-        transient. A shift in proportion to the force and moment out of
-        balance on the body keeps the weak springs from turning it into a
-        long step, and it vanishes as the iterates converge, so the
-        convergence stays quadratic [1].</li>
-      <li><strong>The trust bound.</strong> A step that would move a body
-        rigidly further than a contact edge is damped back to about that
-        length, the Levenberg–Marquardt method on the rigid motions: the
-        contact integrals follow Newton's model only that far.</li>
+      <li><strong>The trust region.</strong> A step moves the bodies rigidly
+        by no more than a radius, at most a contact edge: the contact
+        integrals follow Newton's model only that far. Only the rigid motion
+        is bounded; every other equation is solved in full, so the load still
+        comes into balance at Newton's pace.</li>
     </ul>
-    <p>Finally the Newton driver's line search cuts back a correction along
-      which the force out of balance does not fall.</p>
+    <p>With ${tex("\\mathbf{A} \\, δ = \\mathbf{Φ}")} the equations of Newton's
+      step ${tex("δ")} and ${tex("\\mathbf{R}")} the bodies' rigid motions, the
+      bounded step leaves a wrench ${tex("\\mathbf{μ}")} on the bodies out of
+      balance, the smallest that keeps its rigid part
+      ${tex("\\mathbf{c}")} within the radius ${tex("Δ")}:</p>
+    ${equation("\\mathbf{A} \\, δ = \\mathbf{Φ} − \\mathbf{L} \\mathbf{R} \\mathbf{μ} , \\quad |\\mathbf{c}| ≤ Δ , \\quad \\mathbf{c} = \\mathbf{R}^T δ ,", "The matrix A times the step equals the force out of balance less a wrench mu on the bodies' rigid motions, the smallest wrench for which the step's rigid part c stays within the radius Delta")}
+    <p>where ${tex("\\mathbf{L}")} condenses a nodal force to the contact's
+      equations. Where Newton's step stays within the radius, the wrench is
+      zero and the step is Newton's, so the convergence near the solution
+      stays quadratic. Elsewhere this is the Levenberg–Marquardt step [1] of
+      the six equations a body. It needs the response to one wrench, along the
+      rigid part of Newton's step, and so one more linear solve; where that
+      wrench cannot hold the bodies within the radius, others are added, at
+      most six a body. A correction that closes several nodes one after the
+      other solves again at each. It carries the ratio of ${tex("\\mathbf{μ}")}
+      to ${tex("\\mathbf{c}")} over as a spring, and then mostly needs a single
+      solve.</p>
+    <p>The Newton driver's line search cuts back a correction along which the
+      force out of balance does not fall. How much of a correction it takes
+      sets the next radius: a fraction ${tex("α")} taken puts the radius at
+      ${tex("\\sqrt{α}")} times the correction's rigid part, since the error of
+      the linearisation grows with the square of the motion, and a bounded
+      correction taken in full doubles it [6]. Where the line search cuts that
+      shorter correction as well, the rigid motion was not what it stopped at,
+      and the radius is a contact edge again.</p>
+    <p>Before the line search cuts a correction, the solve tries to close the
+      gaps that its rigid turn opened, with second-order corrections from the
+      same matrix. That matrix lacks how the contact normals turned, so each
+      is corrected by what the steps before it did, Broyden's method [7].</p>
 
     <h2 id="stability">Stability without the springs</h2>
     <p>A converged state can be a balance the body falls away from: a
@@ -162,13 +187,10 @@ export default {
         reach the contacts.</li>
       <li>Where a body is held along a motion only weakly, for example a block
         in a shallow groove pushed sideways, holding it can take a slide or a
-        tilt many times the elastic displacements. While the block is out of
-        balance, the matrix can fall short of positive along that motion, and
-        the regularisation, added on every degree of freedom of the body, can
-        turn a correction away from the balance. On a shallow enough groove
-        and a large enough push the increment then stops at its Newton
-        iteration limit, with an error, rather than return a wrong
-        answer.</li>
+        tilt many times the elastic displacements. Where the push nears what
+        the groove can hold and the block has far to climb, the increment can
+        still stop at its Newton iteration limit, with an error, rather than
+        return a wrong answer.</li>
     </ul>
 
     <h2 id="in-kofem">KoFEM implementation</h2>
@@ -187,12 +209,14 @@ export default {
       (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn unheld_resultant(", "unheld resultant")})
       and refuses a body whose part does not halve
       (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn check_held(", "check")}). The
-      operator's shifts are the deficit
-      (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn set_deficit(", "deficit")}), the
-      regularisation
-      (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn regularise(&mut", "regularisation")})
-      and the trust bound
-      (${sourceLink("crates/kofem-fem/src/finite_contact.rs", "fn damp_rigid_motions(", "damping")}),
+      operator's shift is the deficit
+      (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn set_deficit(", "deficit")}). The
+      trust region bounds a step
+      (${sourceLink("crates/kofem-fem/src/finite_contact/rigid_trust.rs", "fn limited(", "bounded step")}),
+      its radius follows the line search
+      (${sourceLink("crates/kofem-fem/src/finite_contact.rs", "fn accepted(", "radius")}),
+      the second-order corrections are Broyden's
+      (${sourceLink("crates/kofem-fem/src/nonlinear/newton.rs", "fn broyden_step(", "Broyden's step")}),
       and the stability check runs restricted conjugate gradients
       (${sourceLink("crates/kofem-fem/src/finite_contact.rs", "fn check_solve(", "stability check")}).
       Both contact solves, under small and large deformation, use it; contact
@@ -200,11 +224,7 @@ export default {
 
     <h2 id="references">References</h2>
     <ol class="refs">
-      <li>D.-H. Li, M. Fukushima, L. Qi and N. Yamashita, “Regularized Newton
-        methods for convex minimization problems with singular solutions”,
-        <cite>Computational Optimization and Applications</cite> 28 (2004)
-        131–147, the regularisation in proportion to the residual (publisher
-        only); the method is written out at
+      <li>The Levenberg–Marquardt step and its trust region, written out at
         <a href="https://en.wikipedia.org/wiki/Levenberg%E2%80%93Marquardt_algorithm">Levenberg–Marquardt algorithm</a>.</li>
       <li>J. Nocedal and S. J. Wright, <cite>Numerical Optimization</cite>,
         2nd ed. (2006), Algorithm 3.3, Newton's method with a modified
@@ -224,6 +244,14 @@ export default {
         hydrodynamic lubrication”, preprint (2022), §4.3.2, the contact forces
         on the deformed surfaces;
         <a href="https://arxiv.org/abs/2201.01095">arXiv:2201.01095</a>.</li>
+      <li>J. Nocedal and Y. Yuan, “Combining trust region and line search
+        techniques”, in <cite>Advances in Nonlinear Programming</cite>, Kluwer
+        (1998);
+        <a href="https://ftp.cc.ac.cn/pub/yyx/papers/p912.pdf">author's copy</a>.</li>
+      <li>P. Deuflhard, <cite>Newton Methods for Nonlinear Problems</cite>,
+        Springer (2004), §2.1.4, the recursive form of Broyden's method
+        (publisher only); the update is written out at
+        <a href="https://en.wikipedia.org/wiki/Broyden%27s_method">Broyden's method</a>.</li>
     </ol>
     <p>Related pages:
       <a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a>

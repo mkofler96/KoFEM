@@ -46,6 +46,10 @@ struct RigidFit {
     spin: [f64; 3],
 }
 
+/// A rigid motion of a body: its displacement field (3 per node of the
+/// mesh) and its twist.
+pub(crate) type RigidMotion = (Vec<f64>, [f64; 6]);
+
 /// A piece of the mesh the supports and ties leave free to move rigidly.
 pub(crate) struct LooseBody {
     /// Its nodes, sorted.
@@ -61,19 +65,10 @@ pub(crate) struct LooseBody {
     /// solved with ([`LooseBody::set_deficit`]); zero under small
     /// deformation, where the tangent is positive semi-definite.
     deficit: f64,
-    /// What [`LooseBody::damp`] added to the operator since the deficit was
-    /// last taken.
-    damped: f64,
     /// The stiffness the frozen system lacks along the body's rigid
     /// motions, which its springs add in that system alone
     /// ([`LooseBody::set_deficit`], [`LooseBody::raise`]).
     frozen_deficit: f64,
-    /// Spring raised by [`LooseBody::damp`] and not yet added to the
-    /// operator of the correction under way.
-    damping: f64,
-    /// The regularising shift of the correction under way
-    /// ([`LooseBody::regularise`]).
-    regularisation: f64,
 }
 
 impl LooseBody {
@@ -157,36 +152,7 @@ impl LooseBody {
     /// up against its load, and the pressures that held it would raise the
     /// deficit they are measured with.
     pub(crate) fn spring(&self, tangent: &CsrMatrix) -> f64 {
-        self.stabilisation(tangent) + self.deficit + self.damped + self.regularisation
-    }
-
-    /// Take as the regularising shift of the next correction, on each of
-    /// the body's DOFs, what gives its rigid motions the stiffness of its
-    /// out-of-balance resultant under `free` at `points` (force, moment /
-    /// size) over `length`: a correction moves the body along a motion
-    /// that only the springs hold by at most `length` times the share of
-    /// that resultant along it.
-    ///
-    /// That is the regularised Newton method, the operator shifted by a
-    /// multiple of the residual's norm, on the rigid motions: while the
-    /// rest of the model is out of balance, the force along a motion
-    /// nothing holds is a transient the next iterate no longer has, and the
-    /// shift keeps the weak springs from turning it into a long step;
-    /// as the iterates converge the shift goes with the residual, so the
-    /// convergence stays quadratic where the solution is not isolated, the
-    /// body free along a motion its load does not drive (D.-H. Li, M.
-    /// Fukushima, L. Qi, N. Yamashita, "Regularized Newton methods for
-    /// convex minimization problems with singular solutions", Comput.
-    /// Optim. Appl. 28 (2004) 131–147, closed; N. Yamashita, M. Fukushima,
-    /// "On the rate of convergence of the Levenberg–Marquardt method",
-    /// Computing Suppl. 15 (2001) 239–249, closed; the method written out
-    /// openly at
-    /// <https://en.wikipedia.org/wiki/Levenberg%E2%80%93Marquardt_algorithm>).
-    /// The shift is of the operator alone, as the deficit is, so it exerts
-    /// no force.
-    pub(crate) fn regularise(&mut self, free: &[f64], points: &[[f64; 3]], length: f64) {
-        let resultant = norm(&self.resultant_of(free, points));
-        self.regularisation = resultant / (length * count_as_f64(self.nodes.len()));
+        self.stabilisation(tangent) + self.deficit
     }
 
     /// Take as the deficit how far the two systems a correction rests on
@@ -281,7 +247,6 @@ impl LooseBody {
         let frozen_least =
             least_ritz_value(&frozen, &frozen_springs, &[])?.ok_or_else(no_stiffness)?;
         self.deficit = deficit(operator_least, stabilisation);
-        self.damped = 0.0;
         self.frozen_deficit = deficit(frozen_least, stabilisation);
         Ok(())
     }
@@ -326,26 +291,6 @@ impl LooseBody {
     pub(crate) fn frozen_spring(&self, tangent: &CsrMatrix) -> f64 {
         self.spring(tangent)
             .max(self.stabilisation(tangent) + self.frozen_deficit)
-    }
-
-    /// Raise the body's spring in the operator by `added`, a shift of the
-    /// operator alone as the deficit is, to be added to the operator of the
-    /// correction under way ([`LooseBody::take_damping`]); `false`, raising
-    /// nothing, once the spring would pass the body's mean diagonal, where
-    /// it is as stiff as the elements and the motion is theirs to hold.
-    pub(crate) fn damp(&mut self, tangent: &CsrMatrix, added: f64) -> bool {
-        let spring = self.spring(tangent) + added;
-        if spring * STABILISATION > self.stabilisation(tangent) {
-            return false;
-        }
-        self.damped += added;
-        self.damping += added;
-        true
-    }
-
-    /// The spring [`LooseBody::damp`] raised since it was last taken.
-    pub(crate) fn take_damping(&mut self) -> f64 {
-        std::mem::take(&mut self.damping)
     }
 
     /// Add `spring` to `matrix`'s diagonal on each of the body's DOFs.
@@ -552,6 +497,80 @@ impl LooseBody {
                     }
                 }
                 field
+            })
+            .collect())
+    }
+
+    /// The body's rigid motions at `points`, zero on the `supports`, as
+    /// orthonormal displacement fields, each with its twist: its velocity at
+    /// the nodes' centroid, and its angular velocity times the furthest
+    /// node's distance from there, so that a twist's two halves are lengths
+    /// some node moves by. Six, less those the supports leave no motion.
+    ///
+    /// # Errors
+    /// The errors of [`jacobi_eigen`].
+    pub(crate) fn orthonormal_motions(
+        &self,
+        points: &[[f64; 3]],
+        supports: &Dirichlet,
+    ) -> Result<Vec<RigidMotion>, FemError> {
+        let centroid: [f64; 3] = std::array::from_fn(|axis| {
+            self.nodes
+                .iter()
+                .map(|&node| points[node][axis])
+                .sum::<f64>()
+                / count_as_f64(self.nodes.len())
+        });
+        let arm_of = |node: usize| -> [f64; 3] {
+            std::array::from_fn(|axis| points[node][axis] - centroid[axis])
+        };
+        let furthest = self
+            .nodes
+            .iter()
+            .map(|&node| dot(arm_of(node), arm_of(node)).sqrt())
+            .fold(0.0, f64::max);
+        let fields: Vec<Vec<f64>> = (0..6)
+            .map(|index| {
+                let mut twist = [0.0; 6];
+                twist[index] = 1.0;
+                let spin = [twist[3], twist[4], twist[5]].map(|value| value / furthest);
+                let mut field = vec![0.0; 3 * points.len()];
+                for &node in &self.nodes {
+                    let turn = cross(spin, arm_of(node));
+                    for axis in 0..3 {
+                        let dof = 3 * node + axis;
+                        if supports.value(dof).is_none() {
+                            field[dof] = twist[axis] + turn[axis];
+                        }
+                    }
+                }
+                field
+            })
+            .collect();
+        let gram = fields
+            .iter()
+            .map(|lhs| {
+                fields
+                    .iter()
+                    .map(|rhs| lhs.iter().zip(rhs).map(|(left, right)| left * right).sum())
+                    .collect()
+            })
+            .collect();
+        let (values, vectors) = jacobi_eigen(gram)?;
+        let largest = values.iter().copied().fold(0.0, f64::max);
+        Ok(values
+            .iter()
+            .zip(&vectors)
+            .filter(|(&value, _)| value > FREE_TOLERANCE * largest)
+            .map(|(value, vector)| {
+                let twist: [f64; 6] = std::array::from_fn(|index| vector[index] / value.sqrt());
+                let mut field = vec![0.0; 3 * points.len()];
+                for (weight, rigid) in twist.iter().zip(&fields) {
+                    for (out, part) in field.iter_mut().zip(rigid) {
+                        *out += weight * part;
+                    }
+                }
+                (field, twist)
             })
             .collect())
     }
@@ -987,10 +1006,7 @@ pub(crate) fn loose_bodies(
                 nodes,
                 resultant: None,
                 deficit: 0.0,
-                damped: 0.0,
                 frozen_deficit: 0.0,
-                damping: 0.0,
-                regularisation: 0.0,
             }
         })
         .collect())

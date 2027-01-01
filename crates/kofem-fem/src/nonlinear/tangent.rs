@@ -120,6 +120,21 @@ pub trait TangentSolver {
         None
     }
 
+    /// Φ · (Φ − A·δ), what the correction δ [`TangentSolver::finish`]
+    /// returned leaves of the equations it was solved for, A·δ = Φ, on Φ
+    /// where it starts: |Φ|² falls along δ at the rate −2·Φ·(A·δ), which is
+    /// −2·(|Φ|² − this). Zero, the default, where the equations are solved
+    /// in full; a contact solve that bounds how far a correction moves a
+    /// body leaves some of the force on that body out of balance.
+    fn unsolved(&self) -> f64 {
+        0.0
+    }
+
+    /// The driver has applied `fraction` of the last correction, one for
+    /// all of it: what the line search found of how far the solver's linear
+    /// model holds. Called before the settle at the point it led to.
+    fn accepted(&mut self, _fraction: f64) {}
+
     /// Start the solve of a second-order correction
     /// ([`super::NewtonRun`]'s line search) at the iterate `displacements`
     /// the last correction leads to in full, with out-of-balance force
@@ -145,8 +160,7 @@ pub trait TangentSolver {
 
     /// The second-order correction the started solve found, one entry per
     /// DOF; `None` where the solver declines it as a step not worth
-    /// measuring, as a contact solve does one that would carry a loose body
-    /// further than its own size, and the line search takes over.
+    /// measuring, and the line search takes over.
     ///
     /// # Errors
     /// No second-order solve started, or the started one not yet

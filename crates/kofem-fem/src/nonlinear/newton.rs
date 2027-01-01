@@ -66,13 +66,15 @@ const SECOND_ORDER_DECREASE: f64 = 0.99;
 const NONMONOTONE_WEIGHT: f64 = 0.85;
 
 /// The merits |Φ|² a correction's steps are measured with: `start`, where
-/// it starts, which sets the slope, and `reference`, what a step must lower
+/// it starts, `descent`, what of it the correction's linear equations take
+/// out, which sets the slope, and `reference`, what a step must lower
 /// enough, the Zhang–Hager average of the merits since the increment
 /// started or the solver's set last changed, never below `start` (see
 /// [`NewtonRun::search_step`]).
 #[derive(Debug, Clone, Copy)]
 struct Merits {
     start: f64,
+    descent: f64,
     reference: f64,
 }
 
@@ -220,6 +222,8 @@ struct SecondOrder {
     /// The iterate the correction starts from.
     base: Vec<f64>,
     correction: Vec<f64>,
+    /// The second-order corrections taken so far.
+    steps: Vec<Vec<f64>>,
     /// The correction plus the second-order corrections so far.
     combined: Vec<f64>,
     /// |Φ|² at the correction's full step.
@@ -243,7 +247,49 @@ enum Trial {
 /// of, which led to |Φ|² `value`, lowered the `merits` enough (Armijo's
 /// rule against the nonmonotone reference, [`NewtonRun::search_step`]).
 fn sufficient(merits: Merits, (applied, step): (f64, f64), value: f64) -> bool {
-    value <= merits.reference - 2.0 * SUFFICIENT_DECREASE * applied * step * merits.start
+    value <= merits.reference - 2.0 * SUFFICIENT_DECREASE * applied * step * merits.descent
+}
+
+/// Broyden's step after `steps`, from `solved` = A⁻¹·Φ with the tangent A
+/// each was solved with and Φ where they lead: B⁻¹·Φ, B the tangent A
+/// corrected by each step s in turn so that it gives what Φ did along s, and
+/// changed by nothing across it ("good" Broyden updates). With the steps
+/// themselves for the updates, v = A⁻¹·Φ takes v ← v + (sᵢ·v/|sᵢ|²)·sᵢ₊₁
+/// for each pair in turn, and the step is v/(1 − α), α = s·v/|s|² on the
+/// last one: no solve beyond the one with A (the recursive form of `QNERR`,
+/// the code to P. Deuflhard, *Newton Methods for Nonlinear Problems*,
+/// Springer 2004, §2.1.4, closed; the code openly at
+/// <https://www.zib.de/codelib/NewtonLib/>; the update as written out at
+/// <https://en.wikipedia.org/wiki/Broyden%27s_method>).
+///
+/// Where α is a half or more, each step leaves at least half of what it was
+/// to take out, and dividing by 1 − α would stretch `v` to more than twice
+/// what the solve gave, on the evidence of one step; `v` is taken as it is.
+fn broyden_step(steps: &[Vec<f64>], mut solved: Vec<f64>) -> Vec<f64> {
+    let inner = |lhs: &[f64], rhs: &[f64]| -> f64 {
+        lhs.iter().zip(rhs).map(|(left, right)| left * right).sum()
+    };
+    let along = |step: &[f64], values: &[f64]| {
+        let square = inner(step, step);
+        if square == 0.0 {
+            0.0
+        } else {
+            inner(step, values) / square
+        }
+    };
+    for pair in steps.windows(2) {
+        let share = along(&pair[0], &solved);
+        for (value, next) in solved.iter_mut().zip(&pair[1]) {
+            *value += share * next;
+        }
+    }
+    let share = steps.last().map_or(0.0, |last| along(last, &solved));
+    if share < 0.5 {
+        for value in &mut solved {
+            *value /= 1.0 - share;
+        }
+    }
+    solved
 }
 
 /// A Newton solve in progress (see the module documentation).
@@ -903,6 +949,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                     combined: correction.clone(),
                     base,
                     correction,
+                    steps: Vec::new(),
                     merits,
                     full: value,
                     last: value,
@@ -941,6 +988,14 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
     /// correction the solver applied in full only: a shortened one stopped
     /// where a node met the other surface, short of what the second-order
     /// error is measured against.
+    ///
+    /// The system held as it was lacks how the constraints turned along the
+    /// correction, so a second-order correction can miss by as much as it
+    /// takes out, and the next overshoot by as much again. Each one after
+    /// the first is therefore Broyden's, which corrects that system by what
+    /// those before it showed of it ([`broyden_step`]); not by the
+    /// correction itself, whose equations a solver may have left in part
+    /// ([`TangentSolver::unsolved`]).
     fn start_second_order(&mut self) -> Result<bool, FemError> {
         let residual = self.out_of_balance();
         let tangent = self
@@ -978,9 +1033,11 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                 count: tried.combined.len(),
             });
         }
-        for (sum, value) in tried.combined.iter_mut().zip(&delta) {
+        let step = broyden_step(&tried.steps, delta);
+        for (sum, value) in tried.combined.iter_mut().zip(&step) {
             *sum += value;
         }
+        tried.steps.push(step);
         if let Trial::Measured(value) = self.trial(&tried.base, &tried.combined, (1.0, 1.0))? {
             if sufficient(tried.merits, (1.0, 1.0), value) {
                 self.finish_iteration(1.0)?;
@@ -1020,6 +1077,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             self.supports_reached = self.increment;
         }
         self.iteration += 1;
+        self.solver.accepted(fraction);
         self.settle()?;
         self.report.iterations = self.iteration;
         self.report.residuals.push(self.relative_residual);
@@ -1116,6 +1174,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         self.average = Some(average);
         Merits {
             start,
+            descent: (start - self.solver.unsolved()).max(0.0),
             reference: average.value.max(start),
         }
     }
@@ -1130,10 +1189,12 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
     /// [`TangentSolver::imbalance`], its constraints held as they were
     /// solved with, and the supports' motion still to make,
     /// [`Self::supports_imbalance`]), `start` where the correction starts,
-    /// which the correction lowers at the rate −2·`applied`·|Φ|² from there:
-    /// the tangent is −∂Φ/∂u, whether or not it is symmetric, so the
-    /// correction descends where an energy may not. A step α is accepted
-    /// once |Φ(α)|² ≤ C − 2·[`SUFFICIENT_DECREASE`]·`applied`·α·|Φ(0)|²,
+    /// which the correction lowers at the rate −2·`applied`·D from there, D
+    /// = |Φ|² less what the correction leaves of its equations
+    /// ([`TangentSolver::unsolved`]): the tangent is −∂Φ/∂u, whether or not
+    /// it is symmetric, so the correction descends where an energy may not.
+    /// A step α is accepted once
+    /// |Φ(α)|² ≤ C − 2·[`SUFFICIENT_DECREASE`]·`applied`·α·D,
     /// Armijo's rule (L. Armijo, "Minimization of functions having Lipschitz
     /// continuous first partial derivatives", Pacific J. Math. 16 (1966) 1–3,
     /// <https://msp.org/pjm/1966/16-1/p01.xhtml>; as written out at
@@ -1169,7 +1230,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         first: Trial,
     ) -> Result<f64, FemError> {
         let start = merits.start;
-        let slope = -2.0 * applied * start;
+        let slope = -2.0 * applied * merits.descent;
         let mut step = 1.0_f64;
         let mut trial = first;
         loop {
@@ -1353,4 +1414,37 @@ pub fn solve_newton<P: NonlinearProblem, S: TangentSolver>(
     )?;
     while run.advance(usize::MAX)? != NewtonStatus::Converged {}
     run.into_solution()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::broyden_step;
+
+    /// Φ(x) = b − x, each round solved with a tangent that gives back 2.1
+    /// times too much along one axis and 0.6 times along the other, as a
+    /// tangent held from before a turn does. Taken as they are, the rounds
+    /// miss by 1.1 times what they started with along the first axis and
+    /// never end; Broyden's steps end on the solution.
+    #[test]
+    fn broydens_steps_converge_where_the_held_tangent_overshoots() {
+        let (target, gain) = ([1.0, -3.0], [2.1, 0.6]);
+        let solve = |at: [f64; 2]| -> Vec<f64> {
+            (0..2)
+                .map(|axis| gain[axis] * (target[axis] - at[axis]))
+                .collect()
+        };
+        let error = |at: [f64; 2]| (at[0] - target[0]).hypot(at[1] - target[1]);
+        let mut held = [0.0; 2];
+        let mut at = [0.0; 2];
+        let mut steps: Vec<Vec<f64>> = Vec::new();
+        for _ in 0..5 {
+            let plain = solve(held);
+            held = [held[0] + plain[0], held[1] + plain[1]];
+            let step = broyden_step(&steps, solve(at));
+            at = [at[0] + step[0], at[1] + step[1]];
+            steps.push(step);
+        }
+        assert!(error(held) > 1.0, "the plain rounds end at {held:?}");
+        assert!(error(at) < 1e-9, "Broyden's end at {at:?}");
+    }
 }

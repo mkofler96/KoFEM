@@ -53,6 +53,15 @@
 //! it reached, not as convergence; whether that solution serves is the
 //! caller's decision.
 //!
+//! No cycle can end with a larger residual than it starts with, and the
+//! first starts with ‖b‖, so a true residual above ‖b‖ is rounding: the
+//! operator is so near singular that the least-squares iterate has grown
+//! until the rounding in A·x outweighs b. Each restart would amplify it
+//! again. The run ends there, the operator reported as singular
+//! ([`FemError::GmresSingular`]); K. Hayami, M. Sugihara, "GMRES on singular
+//! systems revisited", preprint (2020), <https://arxiv.org/abs/2009.00371>,
+//! treats when GMRES breaks down on a singular system.
+//!
 //! Like [`crate::PcgRun`], a [`GmresRun`] advances in steps the caller
 //! drives; the operator and preconditioner are passed to every call, so the
 //! caller owns them.
@@ -286,6 +295,52 @@ impl GmresRun {
         Ok(run)
     }
 
+    /// Start solving `operator`·x = `rhs` from the iterate `guess`, or from
+    /// zero where that leaves the smaller residual. The residual is still
+    /// measured against `rhs`, so the tolerance means what it does in
+    /// [`GmresRun::start`].
+    ///
+    /// # Errors
+    /// As [`GmresRun::start`], and [`FemError::ForceLength`] when `guess`
+    /// does not match the operator.
+    pub fn start_from(
+        operator: &mut dyn LinearOperator,
+        rhs: &[f64],
+        guess: Vec<f64>,
+        settings: GmresSettings,
+    ) -> Result<Self, FemError> {
+        let mut run = Self::start(operator, rhs, settings)?;
+        if guess.len() != rhs.len() {
+            return Err(FemError::ForceLength {
+                len: guess.len(),
+                count: rhs.len(),
+            });
+        }
+        if run.finished.is_some() {
+            return Ok(run);
+        }
+        let mut product = vec![0.0; rhs.len()];
+        operator.apply(&guess, &mut product);
+        let residual: Vec<f64> = rhs
+            .iter()
+            .zip(&product)
+            .map(|(load, value)| load - value)
+            .collect();
+        let residual_norm = norm(&residual);
+        let relative = residual_norm / run.rhs_norm;
+        // NaN, from a guess that overflows, is no smaller either.
+        if relative < 1.0 {
+            run.solution = guess;
+            run.relative_residual = relative;
+            if relative <= settings.relative_tolerance {
+                run.finished = Some(GmresStatus::Converged);
+            } else {
+                run.cycle = Cycle::from_residual(residual, residual_norm, settings.restart);
+            }
+        }
+        Ok(run)
+    }
+
     /// Iterate until converged or `until` iterations have run in total, with
     /// right preconditioner M⁻¹ = `preconditioner`. `rhs` is the right-hand
     /// side the run started with.
@@ -294,7 +349,8 @@ impl GmresRun {
     /// [`FemError::NonFinite`] when the iteration produces a non-finite
     /// value; [`FemError::ForceLength`] for vectors of the wrong length;
     /// [`FemError::GmresSingular`] for an operator singular on the Krylov
-    /// space; the preconditioner's own error.
+    /// space, exactly or to working precision (see the module notes); the
+    /// preconditioner's own error.
     pub fn advance(
         &mut self,
         operator: &mut dyn LinearOperator,
@@ -348,6 +404,13 @@ impl GmresRun {
     ) -> Result<(), FemError> {
         let size = self.solution.len();
         let correction = self.cycle.combination()?;
+        // Each Arnoldi step's residual was finite, so what the operator gave
+        // was: only a vanishing pivot makes the iterate overflow.
+        if correction.iter().any(|value| !value.is_finite()) {
+            return Err(FemError::GmresSingular {
+                iterations: self.iterations,
+            });
+        }
         for (value, delta) in self.solution.iter_mut().zip(&correction) {
             *value += delta;
         }
@@ -370,6 +433,10 @@ impl GmresRun {
         operator.rounding_bound(&self.solution, rhs, &mut bound);
         let finished = if self.relative_residual <= self.settings.relative_tolerance {
             Some(GmresStatus::Converged)
+        } else if self.relative_residual > 1.0 {
+            return Err(FemError::GmresSingular {
+                iterations: self.iterations,
+            });
         } else if residual_norm <= norm(&bound) {
             Some(GmresStatus::AtRoundingFloor)
         } else {

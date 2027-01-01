@@ -86,6 +86,10 @@
 //!   [`crate::loose_body::LooseBody::raise`]); the shift exerts no force;
 //! * the preconditioner adds a coarse level on the loose bodies' rigid
 //!   motions with the operator itself (`TwoLevel`);
+//! * a correction moves the loose bodies rigidly by no more than a trust
+//!   radius, at most a contact edge, every other equation solved in full
+//!   ([`rigid_trust`]); the radius follows what the line search takes of
+//!   the corrections ([`TangentSolver::accepted`]);
 //! * a correction that would carry a body further than its own size is
 //!   refused, a body its load drives along a motion nothing holds is
 //!   carried rigidly to what it meets first
@@ -140,7 +144,7 @@ use crate::coupled_static::{
 };
 use crate::coupling::DOFS_PER_NODE;
 use crate::error::FemError;
-use crate::gmres::{GmresRun, GmresSettings, GmresStatus, LinearOperator, Preconditioning};
+use crate::gmres::{GmresRun, GmresSettings, GmresStatus, Preconditioning};
 use crate::loose_body::{
     check_held, first_unheld, frozen_stiffness, loose_bodies, springs_at, stabilised, GapRow,
     HeldCondition, LooseBody, RESULTANT_FLOOR,
@@ -154,6 +158,13 @@ use crate::static_solve::PreconditionerChoice;
 use crate::strong_components::orthonormal_span;
 use crate::surface::BoundaryFaces;
 use crate::tie::{translations, TieReport};
+
+mod rigid_trust;
+
+use rigid_trust::{
+    next_wrench, Bound, LeftForce, LimitedStep, RigidCoarse, RigidMotions, RigidResponse,
+    ShiftedOperator, TwoLevel,
+};
 
 fn contact_error(reason: String) -> FemError {
     FemError::Contact { reason }
@@ -237,16 +248,6 @@ fn wound(faces: &[MortarFace], side: &str) -> Result<Vec<[usize; 3]>, FemError> 
         })
         .collect()
 }
-
-/// How far past its radius a damped correction's rigid reach may lie and
-/// be taken ([`FiniteContact::damp_rigid_motions`]). The radius, a contact
-/// edge, bounds how far Newton's model follows the mortar integrals; it is
-/// not a length the step must meet exactly, and the shift that damps the
-/// step only approaches it as the solves repeat. MINPACK's `lmpar` takes a
-/// Levenberg–Marquardt step whose length is within this fraction of the
-/// trust radius, |‖p‖ − Δ| ≤ 0.1 Δ (`p1`;
-/// <https://www.netlib.org/minpack/lmpar.f>).
-const TRUST_SLACK: f64 = 0.1;
 
 /// The linear solves that stopped at GMRES's rounding floor
 /// ([`crate::gmres::GmresStatus::AtRoundingFloor`]) short of its tolerance.
@@ -437,7 +438,7 @@ enum ActiveSolve {
     Solved(Box<Solved>),
     /// A second-order correction, solved with the last correction's system
     /// ([`TangentSolver::start_second_order`]).
-    SecondOrder(Box<SystemSolve>),
+    SecondOrder(Box<SecondOrderSolve>),
     Check(Box<StabilityCheck>),
 }
 
@@ -447,6 +448,32 @@ struct StabilityCheck {
     system: Box<dyn Preconditioner>,
     run: PcgRun,
     tangent: CsrMatrix,
+}
+
+/// The most a correction moves the loose bodies rigidly.
+#[derive(Debug, Clone, Copy)]
+struct TrustRadius {
+    length: f64,
+    /// Whether it is what the line search's cut of the last correction
+    /// left ([`TangentSolver::accepted`]).
+    cut: bool,
+}
+
+impl TrustRadius {
+    fn of(length: f64) -> Self {
+        Self { length, cut: false }
+    }
+}
+
+/// How the last correction moved the loose bodies rigidly.
+#[derive(Debug, Clone, Copy, Default)]
+struct RigidStep {
+    /// How far ([`RigidMotions::reach`]).
+    reach: f64,
+    /// Whether the radius bounded it.
+    bounded: bool,
+    /// [`TangentSolver::unsolved`] of the correction.
+    unsolved: f64,
 }
 
 /// A GMRES correction solve.
@@ -463,20 +490,66 @@ struct Correction {
     iterations: usize,
 }
 
-/// A GMRES solve with a correction's system.
+/// The solve of a correction's system for a step that moves the loose
+/// bodies rigidly by no more than `radius` ([`rigid_trust`]): one GMRES
+/// solve where Newton's step stays within it, or where the correction's
+/// solve before this one was bounded and its spring does for this one as
+/// well.
 struct SystemSolve {
     system: CorrectionSystem,
+    radius: f64,
+    phase: SolvePhase,
+    /// The GMRES solve of the phase, `None` once the step is found.
+    run: Option<GmresRun>,
+    step: Option<LimitedStep>,
+    /// GMRES iterations of the phases before.
+    iterations: usize,
     rhs: Vec<f64>,
     /// Δu at the supported DOFs, zero elsewhere: the solution is this plus
     /// GMRES's.
     prescribed: Vec<f64>,
-    run: GmresRun,
+}
+
+/// The solve of a second-order correction, the supports held by `motion`.
+struct SecondOrderSolve {
+    solve: SystemSolve,
+    motion: Dirichlet,
+}
+
+/// What a [`SystemSolve`] is solving.
+enum SolvePhase {
+    /// A·δ = Φ, Newton's step.
+    Newton,
+    /// B·δ₀ = Φ for δ₀ as the step, B with the spring that bounded the
+    /// correction's solve before this one ([`LimitedStep::spring`]).
+    Damped,
+    /// B·δ₀ = Φ, from here on with the system's
+    /// [`CorrectionSystem::response`].
+    Sprung,
+    /// B·p = L·R·w for the wrench w.
+    Response {
+        wrench: Vec<f64>,
+        force: Vec<f64>,
+        from: KnownStep,
+    },
+}
+
+/// The step known while a wrench is solved for.
+enum KnownStep {
+    /// Newton's, to bound with the wrench along its rigid motion.
+    Newton(Vec<f64>),
+    /// δ₀.
+    Sprung(Vec<f64>),
 }
 
 /// A correction solved, no node in its way.
 struct Solved {
     system: CorrectionSystem,
     correction: Vec<f64>,
+    /// How far it moves the loose bodies rigidly.
+    reach: f64,
+    /// What it leaves out of balance to move them no further.
+    left: Option<LeftForce>,
     /// GMRES iterations of all its solves.
     iterations: usize,
     balance: Vec<f64>,
@@ -491,7 +564,18 @@ struct CorrectionSystem {
     /// `matrix` was condensed from.
     tangent: CsrMatrix,
     frozen: FrozenContact,
-    /// The loose bodies' rigid motions with the operator on them.
+    /// The loose bodies' rigid motions and the operator on them.
+    motions: RigidMotions,
+    coarse: RigidCoarse,
+    /// The sprung system's answers, once a step had to be bounded: later
+    /// solves with this system are bounded with them.
+    response: Option<Sprung>,
+}
+
+/// The system with the loose bodies' rigid motions sprung, and its answers
+/// ([`rigid_trust`]).
+struct Sprung {
+    response: RigidResponse,
     coarse: RigidCoarse,
 }
 
@@ -601,9 +685,16 @@ pub struct FiniteContact {
     /// ([`FiniteContact::new`]).
     stabilisation_share: f64,
     /// The shortest edge of the contact faces on the undeformed mesh, the
-    /// most a correction moves a loose body rigidly
-    /// ([`FiniteContact::damp_rigid_motions`]).
+    /// most a correction moves the loose bodies rigidly: Newton's model
+    /// follows the mortar integrals only across a face.
     shortest_edge: f64,
+    /// The most the next correction moves the loose bodies rigidly
+    /// ([`TangentSolver::accepted`]).
+    radius: TrustRadius,
+    last_step: RigidStep,
+    /// The largest out-of-balance resultant on a loose body at the last
+    /// settle, per node of the body.
+    resultant_per_node: f64,
 }
 
 impl FiniteContact {
@@ -708,6 +799,9 @@ impl FiniteContact {
             stabilisation_share,
             held: BTreeSet::new(),
             shortest_edge,
+            radius: TrustRadius::of(shortest_edge),
+            last_step: RigidStep::default(),
+            resultant_per_node: 0.0,
         })
     }
 
@@ -1256,6 +1350,7 @@ impl FiniteContact {
         balance: Vec<f64>,
         motion: Dirichlet,
         (taken, iterations): (Vec<f64>, usize),
+        damped: Option<(f64, Vec<f64>)>,
     ) -> Result<Correction, FemError> {
         loop {
             match self.correction_system(tangent.clone(), &balance, &motion) {
@@ -1265,7 +1360,21 @@ impl FiniteContact {
                     }
                 }
                 Err(error) => return Err(error),
-                Ok(solve) => {
+                Ok(mut solve) => {
+                    if let Some((spring, step)) = damped {
+                        self.spring_rigid_motions(&mut solve, &motion, spring)?;
+                        let CorrectionSystem {
+                            matrix, motions, ..
+                        } = &solve.system;
+                        let response = &solve.system.sprung()?.response;
+                        solve.run = Some(GmresRun::start_from(
+                            &mut response.operator(matrix, motions),
+                            &solve.rhs,
+                            step,
+                            self.gmres,
+                        )?);
+                        solve.phase = SolvePhase::Damped;
+                    }
                     return Ok(Correction {
                         solve,
                         balance,
@@ -1352,17 +1461,30 @@ impl FiniteContact {
             self.preconditioner,
         )?;
         let run = GmresRun::start(&matrix, &rhs, self.gmres)?;
-        let coarse = RigidCoarse::new(&self.loose, &evaluated.positions, motion, &matrix)?;
+        let motions = RigidMotions::of(&self.loose, &evaluated.positions, motion)?;
+        let coarse =
+            RigidCoarse::new(&motions, ShiftedOperator::plain(&matrix)).ok_or_else(|| {
+                contact_error(String::from(
+                    "the contact operator is singular on the loose bodies' rigid motions \
+                     (internal error)",
+                ))
+            })?;
         Ok(SystemSolve {
             system: CorrectionSystem {
                 matrix,
                 tangent,
                 frozen,
+                motions,
                 coarse,
+                response: None,
             },
+            radius: self.radius.length,
+            phase: SolvePhase::Newton,
+            run: Some(run),
+            step: None,
+            iterations: 0,
             rhs,
             prescribed: base,
-            run,
         })
     }
 
@@ -1476,23 +1598,242 @@ impl FiniteContact {
     /// Run at most `budget` more iterations of the solve in progress.
     fn advance_solve(&mut self, budget: usize) -> Result<SolveProgress, FemError> {
         let limit = self.gmres.max_iterations;
-        let active = self
-            .active
-            .as_mut()
-            .ok_or_else(|| FemError::NonlinearInput {
-                reason: String::from("no tangent solve has been started"),
-            })?;
-        match active {
-            ActiveSolve::Correction(correction) => {
-                advance_system(&mut correction.solve, budget, limit)
+        let none_started = || FemError::NonlinearInput {
+            reason: String::from("no tangent solve has been started"),
+        };
+        match self.active.take().ok_or_else(none_started)? {
+            ActiveSolve::Correction(mut correction) => {
+                let motion = correction.motion.clone();
+                let progress = self.advance_system(&mut correction.solve, &motion, budget)?;
+                self.active = Some(ActiveSolve::Correction(correction));
+                Ok(progress)
             }
-            ActiveSolve::SecondOrder(solve) => advance_system(solve, budget, limit),
-            ActiveSolve::Solved(_) => Ok(SolveProgress {
-                iterations: 0,
-                ready: true,
-            }),
-            ActiveSolve::Check(_) => self.advance_check(budget, limit),
+            ActiveSolve::SecondOrder(mut second) => {
+                let progress = self.advance_system(&mut second.solve, &second.motion, budget)?;
+                self.active = Some(ActiveSolve::SecondOrder(second));
+                Ok(progress)
+            }
+            solved @ ActiveSolve::Solved(_) => {
+                self.active = Some(solved);
+                Ok(SolveProgress {
+                    iterations: 0,
+                    ready: true,
+                })
+            }
+            check @ ActiveSolve::Check(_) => {
+                self.active = Some(check);
+                self.advance_check(budget, limit)
+            }
         }
+    }
+
+    /// Runs the phases of `solve` one after the other ([`SolvePhase`]),
+    /// within one budget. Newton's step is the answer where it stays within
+    /// the radius; where it does not, or the operator is singular to
+    /// working precision along a motion the contact does not hold, the step
+    /// is found with the sprung system.
+    fn advance_system(
+        &mut self,
+        solve: &mut SystemSolve,
+        motion: &Dirichlet,
+        budget: usize,
+    ) -> Result<SolveProgress, FemError> {
+        let mut iterations = 0;
+        while let Some(mut run) = solve.run.take() {
+            if iterations >= budget {
+                solve.run = Some(run);
+                return Ok(SolveProgress {
+                    iterations,
+                    ready: false,
+                });
+            }
+            let before = run.iterations();
+            let done = solve.advance_phase(&mut run, budget - iterations, self.gmres);
+            iterations += run.iterations() - before;
+            match done {
+                Ok(false) => {
+                    solve.run = Some(run);
+                    continue;
+                }
+                Ok(true) => {}
+                Err(FemError::GmresSingular { .. })
+                    if matches!(solve.phase, SolvePhase::Newton) && !self.loose.is_empty() =>
+                {
+                    solve.iterations += run.iterations();
+                    self.spring_rigid_motions(solve, motion, self.conditioning_spring(solve))?;
+                    solve.run = Some(GmresRun::start(
+                        &solve.system.matrix,
+                        &solve.rhs,
+                        self.gmres,
+                    )?);
+                    solve.phase = SolvePhase::Sprung;
+                    continue;
+                }
+                Err(error) => return Err(error),
+            }
+            let (solution, spent) = self.accept(run)?;
+            solve.iterations += spent;
+            match std::mem::replace(&mut solve.phase, SolvePhase::Newton) {
+                SolvePhase::Newton => {
+                    if solve.system.motions.within(&solution, solve.radius) {
+                        solve.step = Some(LimitedStep {
+                            reach: solve.system.motions.reach(&solution),
+                            step: solution,
+                            left: None,
+                        });
+                    } else {
+                        self.spring_rigid_motions(solve, motion, self.conditioning_spring(solve))?;
+                        let wrench = next_wrench(&[], &solve.system.motions.part_of(&solution))
+                            .ok_or_else(no_response)?;
+                        self.solve_wrench(solve, KnownStep::Newton(solution), wrench)?;
+                    }
+                }
+                SolvePhase::Damped => {
+                    let motions = &solve.system.motions;
+                    if !motions.within(&solution, solve.radius) {
+                        self.bound(solve, solution)?;
+                    } else if motions.fills(&solution, solve.radius) {
+                        let response = &solve.system.sprung()?.response;
+                        solve.step = Some(response.sprung_step(motions, solution));
+                    } else {
+                        // The spring is stiffer than it need be: Newton's
+                        // step may stay within the radius.
+                        solve.system.response = None;
+                        solve.run = Some(GmresRun::start(
+                            &solve.system.matrix,
+                            &solve.rhs,
+                            self.gmres,
+                        )?);
+                    }
+                }
+                SolvePhase::Sprung => self.bound(solve, solution)?,
+                SolvePhase::Response { wrench, from, .. } => {
+                    let CorrectionSystem {
+                        matrix,
+                        motions,
+                        response,
+                        ..
+                    } = &mut solve.system;
+                    let response = &mut response.as_mut().ok_or_else(no_response)?.response;
+                    response.record(wrench, solution);
+                    match from {
+                        // Newton's step may have stopped at the rounding
+                        // floor of a near singular A, far above that of B.
+                        KnownStep::Newton(step) => {
+                            let guess = response.sprung_from(motions, step);
+                            let mut operator = response.operator(matrix, motions);
+                            solve.run = Some(GmresRun::start_from(
+                                &mut operator,
+                                &solve.rhs,
+                                guess,
+                                self.gmres,
+                            )?);
+                            solve.phase = SolvePhase::Sprung;
+                        }
+                        KnownStep::Sprung(step) => self.bound(solve, step)?,
+                    }
+                }
+            }
+        }
+        Ok(SolveProgress {
+            iterations,
+            ready: true,
+        })
+    }
+
+    /// Put the spring σ = `spring` on the rigid motions of `solve`'s system
+    /// ([`RigidResponse`]).
+    fn spring_rigid_motions(
+        &self,
+        solve: &mut SystemSolve,
+        motion: &Dirichlet,
+        spring: f64,
+    ) -> Result<(), FemError> {
+        let system = &solve.system;
+        let evaluated = self.evaluated()?;
+        let closed: Vec<bool> = evaluated
+            .nodes
+            .iter()
+            .map(|node| self.is_closed(node.key()))
+            .collect();
+        let condensed_from = |force: &[f64]| {
+            condensed_balance(
+                &evaluated.nodes,
+                &closed,
+                (&self.gap_stiffnesses, &self.frame_axes),
+                force,
+                motion,
+            )
+        };
+        // Φ is affine in the force: less the gaps it is L.
+        let gaps = condensed_from(&vec![0.0; solve.rhs.len()])?;
+        let forces = system
+            .motions
+            .fields()
+            .iter()
+            .map(|field| {
+                Ok(condensed_from(field)?
+                    .iter()
+                    .zip(&gaps)
+                    .map(|(value, gap)| value - gap)
+                    .collect())
+            })
+            .collect::<Result<Vec<Vec<f64>>, FemError>>()?;
+        let response = RigidResponse::new(spring, forces);
+        let coarse = RigidCoarse::new(
+            &system.motions,
+            response.operator(&system.matrix, &system.motions),
+        )
+        .ok_or_else(|| {
+            contact_error(String::from(
+                "the contact operator is singular on the loose bodies' sprung rigid motions \
+                 (internal error)",
+            ))
+        })?;
+        solve.system.response = Some(Sprung { response, coarse });
+        Ok(())
+    }
+
+    /// The spring σ to solve for a bounded step with. It drops out of the
+    /// step; it is to condition the solves. It is the stiffness at which the
+    /// force out of balance on a body moves it by the radius, above which a
+    /// motion's own stiffness needs no spring and below which the radius
+    /// bounds the motion, and never less than the bodies' own springs.
+    fn conditioning_spring(&self, solve: &SystemSolve) -> f64 {
+        self.loose
+            .iter()
+            .map(|body| body.spring(&solve.system.tangent))
+            .fold(self.resultant_per_node / solve.radius, f64::max)
+    }
+
+    /// Bound the step from δ₀ = `start` with the wrenches solved for so
+    /// far, or start `solve` on the next.
+    fn bound(&self, solve: &mut SystemSolve, start: Vec<f64>) -> Result<(), FemError> {
+        let response = &solve.system.sprung()?.response;
+        match response.limit(&solve.system.motions, &start, solve.radius)? {
+            Bound::Step(step) => {
+                solve.step = Some(step);
+                Ok(())
+            }
+            Bound::Wrench(wrench) => self.solve_wrench(solve, KnownStep::Sprung(start), wrench),
+        }
+    }
+
+    /// Start `solve` on the answer to `wrench`, the step `from` known.
+    fn solve_wrench(
+        &self,
+        solve: &mut SystemSolve,
+        from: KnownStep,
+        wrench: Vec<f64>,
+    ) -> Result<(), FemError> {
+        let force = solve.system.sprung()?.response.force_of(&wrench);
+        solve.run = Some(GmresRun::start(&solve.system.matrix, &force, self.gmres)?);
+        solve.phase = SolvePhase::Response {
+            wrench,
+            force,
+            from,
+        };
+        Ok(())
     }
 
     /// The stability check of `handed`, the tangent of the converged
@@ -1684,59 +2025,14 @@ impl FiniteContact {
         Ok(Some((step, meeting)))
     }
 
-    /// Raise the shift of each loose body whose rigid part of the solution
-    /// `solved` ([`LooseBody::rigid_reach`]) moves a node of it further than
-    /// the shortest contact edge, past [`TRUST_SLACK`], by what would shorten
-    /// that motion to the edge were the shift all that held it, as the body's damping still
-    /// to add to the operator ([`LooseBody::damp`]); returns whether any
-    /// was raised.
-    ///
-    /// Along a motion its closed nodes leave free, only the weak springs
-    /// hold a loose body in the operator, so the correction moves it by the
-    /// out-of-balance force along that motion over their stiffness: while
-    /// the rest of the model is still out of balance, by a force that the
-    /// next iterate no longer has, and far beyond the faces the contact was
-    /// paired on, whose mortar integrals Newton's model follows only across
-    /// a face; a node met beyond, uncovered at the iterate, has no condition
-    /// in it, and the step would carry the body through. The shift keeps
-    /// such a motion within one face a correction, the trust region of the
-    /// Levenberg–Marquardt method on the bodies' rigid motions: added to the
-    /// operator alone, as the deficit is ([`LooseBody::spring`]), it shapes
-    /// the step and exerts no force, so a solution is that of the model
-    /// without it, and a body a load drives on walks a face a correction to
-    /// what holds it (K. Levenberg, Quart. Appl. Math. 2 (1944) 164–168,
-    /// and D. W. Marquardt, J. SIAM 11 (1963) 431–441, both closed; written
-    /// out openly, with the trust region it bounds, at
-    /// <https://en.wikipedia.org/wiki/Levenberg%E2%80%93Marquardt_algorithm>).
-    fn damp_rigid_motions(
-        &mut self,
-        solved: &[f64],
-        tangent: &CsrMatrix,
-    ) -> Result<bool, FemError> {
-        if self.loose.is_empty() {
-            return Ok(false);
-        }
-        let positions = self.evaluated()?.positions.clone();
-        let mut raised = false;
-        for body in &mut self.loose {
-            let reach = body.rigid_reach(solved, &positions);
-            if reach <= (1.0 + TRUST_SLACK) * self.shortest_edge {
-                continue;
-            }
-            let added = body.spring(tangent) * (reach / self.shortest_edge - 1.0);
-            raised |= body.damp(tangent, added);
-        }
-        Ok(raised)
-    }
-
     /// The closed nodes the solution `solved` of the linearised problem
     /// leaves pulling, beyond the tolerance the settle opens a node at
     /// ([`FiniteContact::update_active_set`]), that no solve of this
     /// correction has opened before: their pressures recovered as the
-    /// settle recovers them, from the out-of-balance force `balance` less
-    /// what the step moves it by under `tangent`, r − K·Δu, which is their
-    /// pressure to first order where it changes sign. The supports'
-    /// `motion` holds their DOFs out of it.
+    /// settle recovers them, from `balance`, the out-of-balance force the
+    /// step is to take up, less what it moves it by under `tangent`,
+    /// r − K·Δu, which is their pressure to first order where it changes
+    /// sign. The supports' `motion` holds their DOFs out of it.
     fn pulling(
         &self,
         balance: &[f64],
@@ -1780,24 +2076,22 @@ impl FiniteContact {
             }
         };
         let Correction {
-            solve:
-                SystemSolve {
-                    system,
-                    prescribed,
-                    run,
-                    ..
-                },
+            mut solve,
             balance,
             motion,
             taken,
             iterations,
         } = *correction;
-        let (solution, spent) = self.accept(run)?;
-        let solved: Vec<f64> = solution
+        let prescribed = std::mem::take(&mut solve.prescribed);
+        let (system, limited, spent) = solve.into_step()?;
+        let spring = limited.spring(&system.motions);
+        let LimitedStep { step, reach, left } = limited;
+        let solved: Vec<f64> = step
             .iter()
             .zip(&prescribed)
             .map(|(free, fixed)| free + fixed)
             .collect();
+        let damped = spring.map(|spring| (spring, step));
         let iterations = iterations + spent;
         let taken = if let Some((step, meeting)) = self.block(&taken, &solved)? {
             for key in meeting {
@@ -1811,26 +2105,21 @@ impl FiniteContact {
                 .map(|(from, to)| from + step * (to - from))
                 .collect()
         } else {
-            let pulling = self.pulling(&balance, &system.tangent, &solved, &motion)?;
+            let carried: Vec<f64> = match &left {
+                None => balance.clone(),
+                Some(left) => balance
+                    .iter()
+                    .zip(&left.force)
+                    .map(|(force, left)| force - left)
+                    .collect(),
+            };
+            let pulling = self.pulling(&carried, &system.tangent, &solved, &motion)?;
             if pulling.is_empty() {
-                if self.damp_rigid_motions(&solved, &system.tangent)? {
-                    let mut tangent = system.tangent;
-                    for body in &mut self.loose {
-                        let damping = body.take_damping();
-                        body.add_springs(&mut tangent, damping);
-                    }
-                    let next = self.correction_solve(
-                        &tangent,
-                        balance,
-                        motion,
-                        (vec![0.0; solved.len()], iterations),
-                    )?;
-                    self.active = Some(ActiveSolve::Correction(Box::new(next)));
-                    return Ok(true);
-                }
                 self.active = Some(ActiveSolve::Solved(Box::new(Solved {
                     system,
                     correction: solved,
+                    reach,
+                    left,
                     iterations,
                     balance,
                     motion,
@@ -1846,7 +2135,13 @@ impl FiniteContact {
             solved
         };
         self.closed_on_way = true;
-        let next = self.correction_solve(&system.tangent, balance, motion, (taken, iterations))?;
+        let next = self.correction_solve(
+            &system.tangent,
+            balance,
+            motion,
+            (taken, iterations),
+            damped,
+        )?;
         self.active = Some(ActiveSolve::Correction(Box::new(next)));
         Ok(true)
     }
@@ -2113,9 +2408,13 @@ impl TangentSolver for FiniteContact {
         let (flipped, overlap) = self.update_active_set(&nodes, &pressure, displacements);
         if !self.loose.is_empty() {
             let positions = self.positions(displacements);
-            for body in &mut self.loose {
-                body.regularise(&free, &positions, self.shortest_edge);
-            }
+            self.resultant_per_node = self
+                .loose
+                .iter()
+                .map(|body| {
+                    norm(&body.resultant_of(&free, &positions)) / count_as_f64(body.nodes.len())
+                })
+                .fold(0.0, f64::max);
             // The springs cover what the operator the next correction is
             // solved with lacks along each body's rigid motions.
             self.set_deficits(&nodes, &balance, (tangent, supports), &positions)?;
@@ -2129,6 +2428,7 @@ impl TangentSolver for FiniteContact {
         let new_load = std::mem::take(&mut self.checked);
         if new_load {
             self.released = false;
+            self.radius = TrustRadius::of(self.shortest_edge);
         }
         self.steady = if flipped || overlap || new_load {
             0
@@ -2204,7 +2504,9 @@ impl TangentSolver for FiniteContact {
     /// was applied in full, for Φ as [`TangentSolver::imbalance`] measures
     /// it, under the set that correction ended with. It closes no node on
     /// the way: it moves the nodes by the second-order error of the
-    /// correction, and an overlap it leaves the next settle closes.
+    /// correction, and an overlap it leaves the next settle closes. It
+    /// takes out the second-order error of a step, so it moves the loose
+    /// bodies rigidly by no more than that step did.
     fn start_second_order(
         &mut self,
         displacements: &[f64],
@@ -2220,37 +2522,33 @@ impl TangentSolver for FiniteContact {
             rhs[dof] = 0.0;
         }
         let run = GmresRun::start(&system.matrix, &rhs, self.gmres)?;
-        self.active = Some(ActiveSolve::SecondOrder(Box::new(SystemSolve {
-            system,
-            prescribed: vec![0.0; rhs.len()],
-            rhs,
-            run,
+        let phase = if system.response.is_some() {
+            SolvePhase::Sprung
+        } else {
+            SolvePhase::Newton
+        };
+        self.active = Some(ActiveSolve::SecondOrder(Box::new(SecondOrderSolve {
+            solve: SystemSolve {
+                system,
+                radius: self.last_step.reach,
+                phase,
+                run: Some(run),
+                step: None,
+                iterations: 0,
+                prescribed: vec![0.0; rhs.len()],
+                rhs,
+            },
+            motion: supports.with_values(|_, _| 0.0),
         })));
         Ok(true)
     }
 
-    /// Declines a second-order correction that moves a loose body rigidly
-    /// further than the shortest contact edge, as far as the correction it
-    /// adds to may at most ([`FiniteContact::damp_rigid_motions`]): it is
-    /// to take out the second-order error of that step, which moves the
-    /// body by much less, so the second-order model has failed there, not
-    /// the contact.
     fn finish_second_order(&mut self) -> Result<Option<Vec<f64>>, FemError> {
         match self.active.take() {
             Some(ActiveSolve::SecondOrder(second)) => {
-                let SystemSolve { system, run, .. } = *second;
-                let (correction, _) = self.accept(run)?;
+                let (system, LimitedStep { step, .. }, _) = second.solve.into_step()?;
                 self.last = Some(system);
-                if !self.loose.is_empty() {
-                    let positions = &self.evaluated()?.positions;
-                    if self.loose.iter().any(|body| {
-                        body.rigid_reach(&correction, positions)
-                            > (1.0 + TRUST_SLACK) * self.shortest_edge
-                    }) {
-                        return Ok(None);
-                    }
-                }
-                Ok(Some(correction))
+                Ok(Some(step))
             }
             other => {
                 self.active = other;
@@ -2258,6 +2556,45 @@ impl TangentSolver for FiniteContact {
                     reason: String::from("no second-order correction has been started"),
                 })
             }
+        }
+    }
+
+    fn unsolved(&self) -> f64 {
+        self.last_step.unsolved
+    }
+
+    /// Takes the radius of the next correction from how much of this one
+    /// the line search took: a trust region whose rejected step is
+    /// backtracked along rather than solved again (J. Nocedal, Y. Yuan,
+    /// "Combining trust region and line search techniques", in *Advances in
+    /// Nonlinear Programming*, Kluwer 1998, author copy at
+    /// <https://ftp.cc.ac.cn/pub/yyx/papers/p912.pdf>).
+    ///
+    /// A correction solves its linear equations in full but for the rigid
+    /// motion, whose error grows with the square of its length. The line
+    /// search took the fraction α where the error α²·E that the correction
+    /// leaves and the share α it takes out balance, so E is about 1/α of Φ,
+    /// and a correction √α times as long rigidly, all else in full, leaves
+    /// an error of the order of Φ. One taken in full at the radius doubles
+    /// it, up to a contact edge. Where that shorter correction is cut as
+    /// well, the error was not the rigid motion's (nodes that close or open,
+    /// or meet another facet, leave one too), and holding the bodies back
+    /// only leaves more out of balance: the radius is a contact edge again.
+    fn accepted(&mut self, fraction: f64) {
+        let radius = self.radius;
+        self.radius.cut = false;
+        if fraction < 1.0 {
+            if radius.cut {
+                self.radius.length = self.shortest_edge;
+            } else if self.last_step.reach > 0.0 {
+                let length = fraction.sqrt() * self.last_step.reach;
+                self.radius = TrustRadius {
+                    length: length.min(self.shortest_edge),
+                    cut: true,
+                };
+            }
+        } else if self.last_step.bounded {
+            self.radius.length = (2.0 * radius.length).min(self.shortest_edge);
         }
     }
 
@@ -2277,7 +2614,7 @@ impl TangentSolver for FiniteContact {
         self.opened_on_way.clear();
         self.landed.clear();
         let correction =
-            self.correction_solve(&tangent, balance, prescribed.clone(), (taken, 0))?;
+            self.correction_solve(&tangent, balance, prescribed.clone(), (taken, 0), None)?;
         self.last = None;
         self.active = Some(ActiveSolve::Correction(Box::new(correction)));
         Ok(())
@@ -2402,15 +2739,22 @@ impl TangentSolver for FiniteContact {
                 let Solved {
                     system,
                     correction,
+                    reach,
+                    left,
                     iterations,
                     balance,
                     motion,
                 } = *solved;
+                self.last_step = RigidStep {
+                    reach,
+                    bounded: left.is_some(),
+                    unsolved: 0.0,
+                };
                 self.last_iterations = iterations;
                 self.corrections += 1;
                 self.check_flight(&correction)?;
                 self.solved_imbalance = None;
-                if self.closed_on_way {
+                if self.closed_on_way || left.is_some() {
                     self.held = self
                         .status
                         .iter()
@@ -2431,6 +2775,7 @@ impl TangentSolver for FiniteContact {
                         &motion,
                     )?;
                     self.solved_imbalance = Some(phi.iter().map(|value| value * value).sum());
+                    self.last_step.unsolved = left.map_or(0.0, |left| inner(&phi, &left.condensed));
                 }
                 // The preconditioner multiplies by the stiffness, so the
                 // kept system needs its own.
@@ -2483,43 +2828,76 @@ impl TangentSolver for FiniteContact {
     }
 }
 
-/// Run at most `budget` more iterations of `solve`, failing at `limit`.
-fn advance_system(
-    solve: &mut SystemSolve,
-    budget: usize,
-    limit: usize,
-) -> Result<SolveProgress, FemError> {
-    let SystemSolve {
-        system:
-            CorrectionSystem {
-                matrix,
-                frozen,
-                coarse,
-                ..
-            },
-        rhs,
-        run,
-        ..
-    } = solve;
-    let before = run.iterations();
-    let until = before.saturating_add(budget).min(limit);
-    let mut operator = SharedOperator(matrix);
-    let mut preconditioner = TwoLevel {
-        frozen,
-        coarse,
-        operator: matrix,
-    };
-    let ready =
-        run.advance(&mut operator, &mut preconditioner, rhs, until)? != GmresStatus::Running;
-    if !ready && run.iterations() >= limit {
-        return Err(FemError::GmresNotConverged {
-            iterations: run.iterations(),
-            relative_residual: run.relative_residual(),
-            target: run.tolerance(),
-        });
+fn no_response() -> FemError {
+    contact_error("a bounded step without its response (internal error)".into())
+}
+
+impl CorrectionSystem {
+    fn sprung(&self) -> Result<&Sprung, FemError> {
+        self.response.as_ref().ok_or_else(no_response)
     }
-    let iterations = run.iterations() - before;
-    Ok(SolveProgress { iterations, ready })
+}
+
+impl SystemSolve {
+    /// Advance `run`, the GMRES solve of the phase under way, by at most
+    /// `budget` iterations; whether it has finished.
+    ///
+    /// # Errors
+    /// [`FemError::GmresNotConverged`] at the solve's own limit, and GMRES's
+    /// errors.
+    fn advance_phase(
+        &mut self,
+        run: &mut GmresRun,
+        budget: usize,
+        settings: GmresSettings,
+    ) -> Result<bool, FemError> {
+        let CorrectionSystem {
+            matrix,
+            frozen,
+            motions,
+            coarse,
+            response,
+            ..
+        } = &mut self.system;
+        let (sprung, rhs) = match &self.phase {
+            SolvePhase::Newton => (None, &self.rhs),
+            SolvePhase::Damped | SolvePhase::Sprung => (response.as_ref(), &self.rhs),
+            SolvePhase::Response { force, .. } => (response.as_ref(), force),
+        };
+        let (mut operator, coarse) = match sprung {
+            None => (ShiftedOperator::plain(matrix), &*coarse),
+            Some(sprung) => (sprung.response.operator(matrix, motions), &sprung.coarse),
+        };
+        let mut preconditioner = TwoLevel {
+            frozen,
+            coarse,
+            motions,
+            operator,
+        };
+        let until = run
+            .iterations()
+            .saturating_add(budget)
+            .min(settings.max_iterations);
+        let finished =
+            run.advance(&mut operator, &mut preconditioner, rhs, until)? != GmresStatus::Running;
+        if !finished && run.iterations() >= settings.max_iterations {
+            return Err(FemError::GmresNotConverged {
+                iterations: run.iterations(),
+                relative_residual: run.relative_residual(),
+                target: run.tolerance(),
+            });
+        }
+        Ok(finished)
+    }
+
+    /// The step found, less the supports' motion, with the GMRES iterations
+    /// it took.
+    fn into_step(self) -> Result<(CorrectionSystem, LimitedStep, usize), FemError> {
+        let step = self.step.ok_or_else(|| FemError::NonlinearInput {
+            reason: String::from("the correction solve has not converged"),
+        })?;
+        Ok((self.system, step, self.iterations))
+    }
 }
 
 /// The normal `normal` without its components along the axes a support
@@ -3713,58 +4091,6 @@ fn cross(lhs: [f64; 3], rhs: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-/// The coarse level of the GMRES preconditioner: the loose bodies' rigid
-/// motions Z (six a body, at the deformed positions, zero on the supports)
-/// and the operator on them, E = Zᵀ A Z, inverted. Empty without loose
-/// bodies.
-struct RigidCoarse {
-    motions: Vec<Vec<f64>>,
-    inverse: Vec<Vec<f64>>,
-}
-
-impl RigidCoarse {
-    /// # Errors
-    /// [`FemError::Contact`] where the operator is singular on the rigid
-    /// motions (internal error: the weak springs give every one stiffness).
-    fn new(
-        bodies: &[LooseBody],
-        positions: &[[f64; 3]],
-        supports: &Dirichlet,
-        matrix: &CsrMatrix,
-    ) -> Result<Self, FemError> {
-        let count = matrix.rows();
-        let motions: Vec<Vec<f64>> = bodies
-            .iter()
-            .flat_map(|body| body.rigid_fields(positions, supports, count))
-            .collect();
-        if motions.is_empty() {
-            return Ok(Self {
-                motions,
-                inverse: Vec::new(),
-            });
-        }
-        let applied: Vec<Vec<f64>> = motions
-            .iter()
-            .map(|motion| {
-                let mut product = vec![0.0; count];
-                matrix.mul_vec(motion, &mut product);
-                product
-            })
-            .collect();
-        let coarse: Vec<Vec<f64>> = motions
-            .iter()
-            .map(|row| applied.iter().map(|col| inner(row, col)).collect())
-            .collect();
-        let inverse = small_inverse(&coarse).ok_or_else(|| {
-            contact_error(String::from(
-                "the contact operator is singular on the loose bodies' rigid motions \
-                 (internal error)",
-            ))
-        })?;
-        Ok(Self { motions, inverse })
-    }
-}
-
 /// x · y.
 fn inner(lhs: &[f64], rhs: &[f64]) -> f64 {
     lhs.iter().zip(rhs).map(|(left, right)| left * right).sum()
@@ -3782,72 +4108,4 @@ fn distance(lhs: &[f64], rhs: &[f64]) -> f64 {
         .map(|(left, right)| (left - right).powi(2))
         .sum::<f64>()
         .sqrt()
-}
-
-/// The condensed operator, shared with the preconditioner's coarse level.
-struct SharedOperator<'a>(&'a CsrMatrix);
-
-impl LinearOperator for SharedOperator<'_> {
-    fn rows(&self) -> usize {
-        self.0.rows()
-    }
-
-    fn apply(&mut self, input: &[f64], output: &mut [f64]) {
-        self.0.mul_vec(input, output);
-    }
-
-    fn rounding_bound(&self, solution: &[f64], rhs: &[f64], output: &mut [f64]) {
-        self.0.rounding_bound(solution, rhs, output);
-    }
-}
-
-/// The frozen system with a coarse correction on the loose bodies' rigid
-/// motions: z = M⁻¹v + Z E⁻¹ Zᵀ (v − A M⁻¹v), M the frozen system, A the
-/// operator — the two-level preconditioner A-DEF2 of Tang, Nabben, Vuik &
-/// Erlangga, "Comparison of two-level preconditioners derived from
-/// deflation, domain decomposition and multigrid methods", J. Sci. Comput.
-/// 39 (2009) 340–370 (author copy at
-/// <https://homepage.tudelft.nl/d2b4e/papers/Tan09NVE.pdf>), with A not
-/// symmetric and Zᵀ on both sides of E.
-///
-/// A body the contact holds along only some of its rigid motions has next
-/// to no stiffness along the others (the weak springs'), while the
-/// operator couples them to the held ones without symmetry, through the
-/// pressures and normals the frozen system leaves out. GMRES with M alone
-/// must then resolve that coupling against the weak springs, and stalls;
-/// the coarse level solves the operator on the rigid motions exactly, after
-/// which the residual GMRES sees along them is zero.
-struct TwoLevel<'a> {
-    frozen: &'a mut FrozenContact,
-    coarse: &'a RigidCoarse,
-    operator: &'a CsrMatrix,
-}
-
-impl Preconditioning for TwoLevel<'_> {
-    fn apply(&mut self, input: &[f64], output: &mut [f64]) -> Result<(), FemError> {
-        self.frozen.apply(input, output)?;
-        if self.coarse.motions.is_empty() {
-            return Ok(());
-        }
-        let mut product = vec![0.0; input.len()];
-        self.operator.mul_vec(output, &mut product);
-        let rest: Vec<f64> = input
-            .iter()
-            .zip(&product)
-            .map(|(value, applied)| value - applied)
-            .collect();
-        let projected: Vec<f64> = self
-            .coarse
-            .motions
-            .iter()
-            .map(|motion| inner(motion, &rest))
-            .collect();
-        for (row, motion) in self.coarse.inverse.iter().zip(&self.coarse.motions) {
-            let coefficient = inner(row, &projected);
-            for (value, along) in output.iter_mut().zip(motion) {
-                *value += coefficient * along;
-            }
-        }
-        Ok(())
-    }
 }

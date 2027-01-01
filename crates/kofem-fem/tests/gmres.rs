@@ -450,6 +450,32 @@ fn deflated_restarting_in_small_budgets_gives_the_same_iterate() {
     assert_eq!(whole, stepped);
 }
 
+/// A solve from an iterate that already meets the tolerance, measured
+/// against the load, takes no iteration; one from a nearer iterate takes
+/// fewer than from zero, and one from a worse iterate starts from zero.
+#[test]
+fn a_solve_continues_from_the_iterate_it_is_given() {
+    let mut matrix = convection_diffusion(12, 40.0);
+    let rhs = load(matrix.rows());
+    let settings = settings(30);
+    let mut solve = |guess: Vec<f64>| {
+        let mut run = GmresRun::start_from(&mut matrix, &rhs, guess, settings).expect("valid");
+        let status = run
+            .advance(&mut matrix, &mut Identity, &rhs, 10_000)
+            .expect("regular");
+        assert_eq!(status, GmresStatus::Converged);
+        let (solution, outcome) = run.into_solution().expect("converged");
+        assert!(residual_norm(&matrix, &solution, &rhs) <= 1.01 * settings.relative_tolerance);
+        (solution, outcome.iterations)
+    };
+    let (solution, from_zero) = solve(vec![0.0; rhs.len()]);
+    assert_eq!(solve(solution.clone()).1, 0);
+    let near: Vec<f64> = solution.iter().map(|value| 1.0001 * value).collect();
+    assert!(solve(near).1 < from_zero);
+    let far: Vec<f64> = solution.iter().map(|value| -3.0 * value).collect();
+    assert_eq!(solve(far).1, from_zero);
+}
+
 #[test]
 fn no_load_is_solved_by_zero_at_once() {
     let matrix = convection_diffusion(5, 1.0);
@@ -520,6 +546,53 @@ fn a_singular_operator_is_reported_as_singular() {
         run.advance(&mut matrix, &mut Identity, &rhs, 10),
         Err(FemError::GmresSingular { iterations: 1 })
     ));
+}
+
+/// A matrix singular to working precision, and a load it does not reach:
+/// the least-squares problem's solution is so long that the rounding in A·x
+/// outweighs b, and the next cycles only amplify it. That is a singular
+/// operator, not one that needs more iterations (KOF-604).
+#[test]
+fn an_operator_singular_to_working_precision_is_reported_as_singular() {
+    let nearly = 1.0 + f64::EPSILON;
+    let mut matrix = CsrMatrix::from_rows(&[
+        vec![(0, 1.0), (1, 3.0), (2, 1.0 / 3.0)],
+        vec![(0, nearly), (1, 3.0), (2, 1.0 / 3.0)],
+        vec![(0, 1.0), (1, 3.0), (2, nearly / 3.0)],
+    ])
+    .expect("3 × 3");
+    let rhs = vec![1.0, -2.0, 0.7];
+    let mut run = GmresRun::start(&matrix, &rhs, settings(3)).expect("valid");
+    let outcome = run.advance(&mut matrix, &mut Identity, &rhs, 5000);
+    assert!(
+        matches!(outcome, Err(FemError::GmresSingular { .. })),
+        "{outcome:?}, relative residual {}",
+        run.relative_residual()
+    );
+}
+
+/// A pivot so small that the solution overflows, in a finite operator: a
+/// singular operator, where one with a NaN in it is a defect of whatever
+/// built it and stays reported as that.
+#[test]
+fn a_solution_that_overflows_is_told_from_an_operator_that_is_not_finite() {
+    let solve = |entry: f64| {
+        let mut matrix = CsrMatrix::from_rows(&[vec![(0, 1.0)], vec![(1, entry)]]).expect("2 × 2");
+        let rhs = vec![1.0, 1.0];
+        GmresRun::start(&matrix, &rhs, settings(2))
+            .expect("valid")
+            .advance(&mut matrix, &mut Identity, &rhs, 100)
+    };
+    let overflowing = solve(1e-310);
+    assert!(
+        matches!(overflowing, Err(FemError::GmresSingular { .. })),
+        "{overflowing:?}"
+    );
+    let not_finite = solve(f64::NAN);
+    assert!(
+        matches!(not_finite, Err(FemError::NonFinite { .. })),
+        "{not_finite:?}"
+    );
 }
 
 #[test]
