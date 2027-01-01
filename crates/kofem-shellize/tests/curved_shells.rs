@@ -1178,3 +1178,78 @@ fn fold_between_curved_walls_keeps_both_mid_surfaces() {
 fn fold_between_curved_walls_with_long_cells_keeps_both_mid_surfaces() {
     assert_apex_on_both_mid_surfaces(25.0, 40.0);
 }
+
+/// A 2 mm wall about mid radius 50 mm, `height` mm tall, over the angle
+/// `sweep`. Faces: outer 1 and inner 2 (from half way round 11 and 12 when
+/// `halves`, as many STEP files split a cylinder), sides 3 and 4, ends 5 and 6.
+fn ring_sector(height: f64, sweep: f64, halves: bool) -> ShellizeMesh {
+    let cells = [2, 24, 2];
+    mapped_mesh(
+        cells,
+        |_| true,
+        |[layer, around, along]| {
+            let radius = 49.0 + layer as f64;
+            let angle = sweep * around as f64 / 24.0;
+            [
+                radius * angle.cos(),
+                radius * angle.sin(),
+                height * along as f64 / 2.0,
+            ]
+        },
+        |corners| {
+            let second = halves && corners.iter().all(|corner| corner[1] >= 12);
+            if all(corners, 2, 0) {
+                5
+            } else if all(corners, 2, cells[2]) {
+                6
+            } else if all(corners, 1, 0) {
+                SIDE_START
+            } else if all(corners, 1, cells[1]) {
+                4
+            } else {
+                let side = if all(corners, 0, cells[0]) {
+                    OUTER
+                } else {
+                    INNER
+                };
+                if second {
+                    side + 10
+                } else {
+                    side
+                }
+            }
+        },
+    )
+}
+
+/// A ring shorter than the thickest wall is a curved wall as thick as it is
+/// radially, not a flat one as thick as it is tall: its flat ends are the
+/// edges of the curved wall.
+#[test]
+fn short_ring_is_a_curved_wall() {
+    for (height, halves) in [(8.0, false), (8.0, true), (3.0, true), (30.0, false)] {
+        let mesh = ring_sector(height, PI, halves);
+        let shells = extract(&mesh).expect("extraction");
+        assert_eq!(shells.walls.len(), if halves { 2 } else { 1 });
+        for wall in &shells.walls {
+            assert!(wall.curved, "{height} mm tall: {wall:?}");
+            assert!((wall.thickness - 2.0).abs() < 1e-3, "{wall:?}");
+        }
+        for vertex in &shells.vertices {
+            assert!((radius_xy(*vertex) - 50.0).abs() < 0.02, "{vertex:?}");
+        }
+        assert_eq!(
+            shell_body_tets(&mesh, &shells).expect("covered").len(),
+            mesh.tets().len()
+        );
+    }
+}
+
+/// The same ring flatter than it is wide is a washer: one flat wall.
+#[test]
+fn ring_flatter_than_it_is_wide_is_a_flat_wall() {
+    let shells = extract(&ring_sector(1.0, PI, false)).expect("extraction");
+    assert_eq!(shells.walls.len(), 1);
+    assert!(!shells.walls[0].curved);
+    assert!((shells.walls[0].thickness - 1.0).abs() < 1e-9);
+}

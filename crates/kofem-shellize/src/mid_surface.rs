@@ -20,7 +20,8 @@ use crate::geometry::{
 };
 use crate::junction::{clearance, imprint, Imprint};
 use crate::walls::{
-    detect_walls, face_adjacency, face_props, FaceProp, PairedWall, Wall, MAX_WALL,
+    detect_walls, drop_edge_pairs, face_adjacency, face_areas, face_props, FaceProp, PairedWall,
+    Wall, WallExtent, MAX_WALL,
 };
 
 /// The shell mid-surface of one body: facets over their own local node
@@ -822,7 +823,7 @@ fn collapsible_curved_walls(
             (expected - opposite).abs() / expected.max(opposite)
         })
     };
-    let area: HashMap<i32, f64> = faces.iter().map(|face| (face.id, face.area)).collect();
+    let area = face_areas(faces);
     let mut used: HashSet<i32> = planar
         .iter()
         .flat_map(|paired| std::iter::once(paired.wall.keep).chain(paired.partners.iter().copied()))
@@ -1283,20 +1284,21 @@ pub fn extract_thin_wall_shells(
     };
     let faces = face_props(mesh);
     let max_wall = shell_max_wall(mesh, options);
-    let planar = detect_walls(mesh, &faces, max_wall);
+    let mut planar = detect_walls(mesh, &faces, max_wall);
     let adjacency = face_adjacency(mesh);
     let touches = |first: i32, second: i32| {
         adjacency
             .get(&first)
             .is_some_and(|neighbours| neighbours.contains(&second))
     };
-    let curved = collapsible_curved_walls(
-        mesh,
-        &faces,
-        &planar,
-        &curved_walls(mesh, &faces, &planar, max_wall),
-        touches,
-    )?;
+    let measured = curved_walls(mesh, &faces, &planar, max_wall);
+    let area = face_areas(&faces);
+    let extents: Vec<WallExtent> = measured
+        .iter()
+        .map(|wall| WallExtent::between(vec![wall.face], vec![wall.partner], wall.thickness, &area))
+        .collect();
+    drop_edge_pairs(&mut planar, &extents, &area, touches);
+    let curved = collapsible_curved_walls(mesh, &faces, &planar, &measured, touches)?;
     let mut walls: Vec<PairedWall> = planar
         .into_iter()
         .chain(curved)

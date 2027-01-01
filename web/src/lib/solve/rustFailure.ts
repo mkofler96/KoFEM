@@ -39,12 +39,12 @@ export function release(owned: Freeable): void {
 }
 
 /**
- * What `use` returns, which from then on owns `owned`; if it throws instead,
+ * What `build` returns, which from then on owns `owned`; if it throws instead,
  * `owned` is freed.
  */
-export function releaseOnError<T>(owned: Freeable, use: () => T): T {
+export function releaseOnError<T>(owned: Freeable, build: () => T): T {
   try {
-    return use();
+    return build();
   } catch (err) {
     release(owned);
     throw err;

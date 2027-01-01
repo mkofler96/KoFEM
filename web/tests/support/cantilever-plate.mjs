@@ -5,7 +5,7 @@
 // an all-tet model: clamped at x = 0 and pulled down at x = 200 by 100 N.
 // Its one body is marked Shell, so the whole plate is solved on its
 // mid-surface z = 0. Poisson's ratio is 0, so beam theory is its exact
-// Kirchhoff plate solution.
+// Kirchhoff plate solution. Another width deflects in inverse proportion.
 
 export const PLATE = {
   length: 200,
@@ -33,8 +33,8 @@ const KUHN = [
 ];
 const CELLS = [20, 2, 1];
 
-export function cantileverPlate() {
-  const size = [PLATE.length, PLATE.width, PLATE.thickness];
+export function cantileverPlate(width = PLATE.width) {
+  const size = [PLATE.length, width, PLATE.thickness];
   const nodes = [];
   const idOf = (i, j, k) => 1 + i + (CELLS[0] + 1) * (j + (CELLS[1] + 1) * k);
   for (let k = 0; k <= CELLS[2]; k++)
