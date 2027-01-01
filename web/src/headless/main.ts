@@ -172,13 +172,13 @@ async function optimize(job: Record<string, unknown>, part: Part) {
   const about = { mesh: { elements: model.elements.length } };
   if (design === null) return { ...answer, notes: [], ...about, solved: false };
   const found = foundShape(model, design);
-  const optimization = summarizeDesign(model, design, found);
+  const optimization = summarizeDesign(model, design);
   stage("Writing the results");
   await Bun.write(out, serializeAnalysis(model));
   await Bun.write(shape, found);
   return {
     ...answer,
-    notes: designNotes(design, optimization),
+    notes: designNotes(design),
     ...about,
     setup: describeCase(model),
     materials: describeMaterials(model),
@@ -229,7 +229,8 @@ async function checkSaved(job: Record<string, unknown>, part: Part) {
     mesh: { elements: model.elements.length },
     results: summarizeCases(model),
     ...(design !== null && {
-      optimization: summarizeDesign(model, design, shape),
+      notes: designNotes(design),
+      optimization: summarizeDesign(model, design),
     }),
   };
 }

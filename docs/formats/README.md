@@ -155,10 +155,10 @@ A body with `role: keep-solid` stays as it is, and one with `role: keep-empty` s
 empty. The bodies have to touch, as every body of a study does, to be joined.
 
 The results are those of the optimizer, and no static solve: `summary.yaml` has the mass
-that is kept and that of the full part, the compliance of both, whether whole elements
-still join the loads to the supports (`loadPathBroken`), and in how many `pieces` the
-shape is. A member about one element thick can fade away in the smooth shape and leave
-two: use smaller elements or a larger `filterRadius` then. `result.vtu` has the density of each
+that is kept and that of the full part, the compliance of both, and `loadPathBroken`: whether the loads are no longer joined to the
+supports, by whole elements or in the smooth shape, where a member about one element
+thick fades away. Use smaller elements or a larger `filterRadius` then. It is `null`
+where it could not be checked. `result.vtu` has the density of each
 element in the field array `Density`, from 0 to 1. It is a shape to design
 a part from: that part is solved by a static study of its own.
 

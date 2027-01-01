@@ -74,7 +74,6 @@ export function designFile({
   fullCompliance,
   stress,
   loadPathBroken,
-  pieces,
 }: ReturnType<typeof summarizeDesign>) {
   return {
     optimization: {
@@ -92,8 +91,7 @@ export function designFile({
         fullCompliance: quantity(fullCompliance, "N*mm"),
       }),
       ...(stress !== undefined && { stress: quantity(stress, "MPa") }),
-      ...(loadPathBroken !== undefined && { loadPathBroken }),
-      ...(pieces !== undefined && { pieces }),
+      loadPathBroken,
     },
   };
 }

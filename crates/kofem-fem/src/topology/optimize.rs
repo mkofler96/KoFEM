@@ -82,14 +82,15 @@ pub trait DesignModel {
             .map(|(&loaded, &held)| loaded || held)
             .collect()
     }
-    /// The elements' corners, the couplings, and where loads and supports
-    /// act: what [`load_path_joined`] reads.
+    /// The elements' corners and measures, the couplings, and where loads and
+    /// supports act: what [`load_path_joined`] reads.
     fn topology(&self) -> ElementTopology {
         let (loaded, held) = self.loaded_and_held_nodes();
         ElementTopology {
             corners: (0..self.element_count())
                 .map(|element| self.element_corners(element))
                 .collect(),
+            measures: self.volumes().to_vec(),
             links: self.coupled_node_groups(),
             loaded,
             held,
@@ -361,8 +362,8 @@ pub struct SimpResult {
     /// Stopped on the tolerance, not the cap.
     pub converged: bool,
     /// On a converged projected run: the returned design does not carry
-    /// every load to a support through shared faces ([`load_path_joined`] at
-    /// ρ ≥ 0.5). `None` on a run without projection, whose gray band the
+    /// every load to a support, through shared faces and in the smooth shape
+    /// ([`load_path_joined`] at ρ ≥ 0.5). `None` on a run without projection, whose gray band the
     /// check cannot read, and on a run that stopped short of convergence,
     /// still gray at a lower β.
     pub load_path_broken: Option<bool>,

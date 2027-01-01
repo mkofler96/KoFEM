@@ -586,7 +586,6 @@ test("a study's topology optimization leaves a lighter shape, which is read back
     outcome: "limit",
     iterations: 12,
     loadPathBroken: false,
-    pieces: 1,
   });
   expect(answer.notes[0]).toContain("Not converged");
   expect(optimization.volumeFraction).toBeCloseTo(0.8, 2);

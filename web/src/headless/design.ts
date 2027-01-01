@@ -4,6 +4,8 @@
 // A topology optimization without a window: a study's settings on the model,
 // its run, and what came of it, in numbers and as the shape Results shows.
 
+import { optimizeMessages } from "../i18n/messages/optimize";
+import { tr } from "../i18n/useLocale";
 import {
   buildSmoothDensityStl,
   elementMeasures,
@@ -14,7 +16,6 @@ import { orderedDesignElements } from "../lib/designElements";
 import { loadFemModule } from "../lib/femModule";
 import { meshNodeCount } from "../lib/meshStatistics";
 import { roleOf, type OptimizationRole } from "../lib/regions";
-import { piecesOf } from "../lib/shapePieces";
 import type { TopOptSettings } from "../lib/solve/contracts.js";
 import { caseModels } from "../lib/solve/staticCases";
 import {
@@ -124,28 +125,28 @@ export async function optimizeCase(setup: DesignSetup) {
   }
 }
 
-/** Facets have a thickness in place of a volume. */
-const isSolid = (elements: ModelState["elements"]): boolean =>
-  elements.every(({ type }) => type !== "CTRIA3");
-
 const rounded = (value: number) => Number(value.toPrecision(4));
 const GRAMS = 1e6;
 
-/** What the shape and the full part weigh, in g; null where a body has no
- *  density, or has a thickness in place of a volume. */
+/** What the shape and the full part weigh, in g; null where facets have a
+ *  thickness in place of a volume. */
 function masses(
   { nodes, elements, properties, materials }: ModelState,
   density: Float64Array,
 ) {
   const perVolume = new Map(
     properties.map((property) => {
+      if (roleOf(property) === "void") return [property.id, 0];
       const material = materials.find(({ id }) => id === property.materialId);
-      const empty = roleOf(property) === "void";
-      return [property.id, empty ? 0 : (material?.density ?? NaN)];
+      if (material === undefined)
+        throw new Error(
+          `body ${property.id} has no material ${property.materialId}`,
+        );
+      return [property.id, material.density];
     }),
   );
   const ordered = orderedDesignElements(elements);
-  if (!isSolid(ordered)) return null;
+  if (ordered.some(({ type }) => type === "CTRIA3")) return null;
   let kept = 0;
   let full = 0;
   elementMeasures(nodes, ordered).forEach((volume, index) => {
@@ -155,9 +156,7 @@ function masses(
     full += body * volume;
     kept += density[index] * body * volume;
   });
-  return Number.isFinite(full)
-    ? { kept: rounded(kept * GRAMS), full: rounded(full * GRAMS) }
-    : null;
+  return { kept: rounded(kept * GRAMS), full: rounded(full * GRAMS) };
 }
 
 /** The settings of a run, by the study's names. */
@@ -186,7 +185,8 @@ export async function withLoadPath(
     return design;
   await loadFemModule();
   const cases = caseModels(model);
-  // Such as a saved one, where the model is no longer one to optimize.
+  // A saved one can be of a model that is no longer one to optimize, where
+  // nothing checks it: designNotes says so.
   if (!checksOf(model, cases).modelOk) return design;
   const { loadPathBroken, lengthScale } = await checkTopOptLoadPath(
     model,
@@ -197,12 +197,9 @@ export async function withLoadPath(
   return { ...design, loadPathBroken, lengthScale };
 }
 
-/** What a design and its shape come to: g, N·mm, MPa and mm. */
-export function summarizeDesign(
-  model: ModelState,
-  design: DensityResult,
-  shape: Uint8Array<ArrayBuffer> | null,
-) {
+/** What a design comes to: g, N·mm, MPa and mm. `loadPathBroken` is null where
+ *  that could not be checked. */
+export function summarizeDesign(model: ModelState, design: DensityResult) {
   const last = design.history.at(-1);
   if (last === undefined) throw new Error("the design has no iteration");
   const { run, lengthScale, fullCompliance, loadPathBroken } = design;
@@ -218,27 +215,19 @@ export function summarizeDesign(
     }),
     ...(last.max_stress !== undefined && { stress: rounded(last.max_stress) }),
     ...(lengthScale !== undefined && { filterRadius: rounded(lengthScale) }),
-    ...(loadPathBroken !== undefined && { loadPathBroken }),
-    ...(shape && isSolid(model.elements) && { pieces: piecesOf(shape.buffer) }),
+    loadPathBroken: loadPathBroken ?? null,
   };
 }
 
-/** What a person would be told of the design in Results, and would see of its
- *  shape there. */
-export function designNotes(
-  design: DensityResult,
-  { pieces }: ReturnType<typeof summarizeDesign>,
-): string[] {
-  const apart =
-    pieces !== undefined && pieces > 1
-      ? `The shape is in ${pieces} pieces that do not touch: a member about one element thick fades away in it. Use smaller elements or a larger filterRadius, or let it keep more.`
-      : null;
-  return [
+/** What a person would be told of the design in Results. */
+export const designNotes = (design: DensityResult): string[] =>
+  [
     notConvergedNotice(design),
     loadPathBrokenNotice(design, "en"),
-    apart,
+    design.loadPathBroken === undefined
+      ? tr(optimizeMessages).loadPathUnchecked
+      : null,
   ].filter((note): note is string => note !== null);
-}
 
 /** The smooth shape that Results shows and exports, a binary STL in mm; null where
  *  nothing is dense enough to be shown. */

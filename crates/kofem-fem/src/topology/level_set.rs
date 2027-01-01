@@ -195,7 +195,7 @@ fn corner_fraction(vertex: usize, phi: [f64; 4]) -> f64 {
 
 /// Kuhn split of a hexahedron into six tets around its 0–6 diagonal, in CHEXA
 /// vertex order. Every tet has a sixth of the reference volume.
-const KUHN_TETS: [[usize; 4]; 6] = [
+pub(super) const KUHN_TETS: [[usize; 4]; 6] = [
     [0, 1, 2, 6],
     [0, 1, 5, 6],
     [0, 4, 5, 6],

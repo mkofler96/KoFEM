@@ -215,11 +215,8 @@ optimization:
     compliance: { unit: "N*mm" },
     // After three iterations the middle is still grey: nothing holds the end.
     loadPathBroken: true,
-    pieces: 2,
   });
-  expect(solved.answer.notes.join(" ")).toMatch(
-    /The design falls apart.*in 2 pieces/,
-  );
+  expect(solved.answer.notes.join(" ")).toContain("The design falls apart");
   // The full beam's end moves by F·L³/(3·E·I), 1.9 mm, under 10 kN.
   const { fullCompliance } = optimization;
   expect(fullCompliance.value).toBeGreaterThan(0.8 * 19000);

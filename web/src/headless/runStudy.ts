@@ -251,13 +251,13 @@ async function optimized(
   const { located, answer, design } = await optimizeStudy(study, step);
   if (design === null) return { located, answer, done: null };
   const shape = foundShape(store(), design);
-  const optimization = summarizeDesign(store(), design, shape);
+  const optimization = summarizeDesign(store(), design);
   return {
     located,
     answer,
     done: {
       solver: optimizerOf(design),
-      warnings: designNotes(design, optimization),
+      warnings: designNotes(design),
       results: { optimization },
       summary: designFile(optimization),
       shape,

@@ -128,8 +128,7 @@ export async function runTopOpt(
   return { ...design, outcome: finishedOutcome(converged), run: settings };
 }
 
-/** Whether a design still joins its loads to its supports through whole elements
- *  at the density it is shown at. It takes no solve. */
+/** Whether a design still joins its loads to its supports as it is shown. It takes no solve. */
 export const checkTopOptLoadPath = (
   model: TopOptSource,
   cases: CaseModel[],

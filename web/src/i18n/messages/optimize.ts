@@ -401,17 +401,17 @@ export const optimizeMessages = defineMessages({
   },
   loadPathBrokenFilter: {
     en: (radius: string) =>
-      `The design falls apart: at r_min = ${radius} the load is no longer joined to the supports through whole elements. Use a larger r_min or a finer mesh.`,
+      `The design falls apart: at r_min = ${radius} the load is no longer joined to the supports. Use a larger r_min or a finer mesh.`,
     de: (radius: string) =>
-      `Das Design zerfällt: Bei r_min = ${radius} ist die Last nicht mehr über ganze Elemente mit den Lagern verbunden. Wählen Sie ein größeres r_min oder ein feineres Netz.`,
+      `Das Design zerfällt: Bei r_min = ${radius} ist die Last nicht mehr mit den Lagern verbunden. Wählen Sie ein größeres r_min oder ein feineres Netz.`,
     fr: (radius: string) =>
-      `La forme se rompt : avec r_min = ${radius}, la charge n'est plus reliée aux appuis par des éléments entiers. Prenez un r_min plus grand ou un maillage plus fin.`,
+      `La forme se rompt : avec r_min = ${radius}, la charge n'est plus reliée aux appuis. Prenez un r_min plus grand ou un maillage plus fin.`,
     it: (radius: string) =>
-      `Il progetto si spezza: con r_min = ${radius} il carico non è più collegato ai vincoli da elementi interi. Usa un r_min più grande o una mesh più fine.`,
+      `Il progetto si spezza: con r_min = ${radius} il carico non è più collegato ai vincoli. Usa un r_min più grande o una mesh più fine.`,
     es: (radius: string) =>
-      `El diseño se rompe: con r_min = ${radius} la carga ya no está unida a los apoyos por elementos enteros. Usa un r_min mayor o una malla más fina.`,
+      `El diseño se rompe: con r_min = ${radius} la carga ya no está unida a los apoyos. Usa un r_min mayor o una malla más fina.`,
     pt: (radius: string) =>
-      `O projeto parte-se: com r_min = ${radius} a carga deixa de estar ligada aos apoios por elementos inteiros. Use um r_min maior ou uma malha mais fina.`,
+      `O projeto parte-se: com r_min = ${radius} a carga deixa de estar ligada aos apoios. Use um r_min maior ou uma malha mais fina.`,
   },
   stressAboveLimit: {
     en: (peak: string, limit: string) =>

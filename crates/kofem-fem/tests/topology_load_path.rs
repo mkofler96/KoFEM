@@ -33,6 +33,7 @@ fn topology(
         mask
     };
     ElementTopology {
+        measures: vec![1.0; corners.len()],
         corners,
         links: Vec::new(),
         loaded: mask(loaded),
@@ -113,6 +114,49 @@ fn a_coupling_carries_a_load_at_its_reference_node() {
     model.links = vec![vec![5, 1, 2, 3]];
     assert!(load_path_joined(&model, &[1.0], 0.5));
     assert!(!load_path_joined(&model, &[0.1], 0.5));
+}
+
+/// A bar of two solid tets at each end and one between them, among void tets
+/// on the middle one's nodes.
+fn member_one_element_thick(void_measure: f64) -> ElementTopology {
+    let mut corners = vec![
+        vec![0, 1, 2, 3],
+        vec![1, 2, 3, 4],
+        vec![2, 3, 4, 5],
+        vec![3, 4, 5, 6],
+        vec![4, 5, 6, 7],
+    ];
+    corners.extend([vec![2, 3, 4, 8], vec![3, 4, 5, 9], vec![2, 4, 5, 10]]);
+    let mut model = topology(corners, 11, &[0], &[7]);
+    model.measures[5..].fill(void_measure);
+    model
+}
+
+/// The smooth shape is drawn through the mean density at the nodes, where a
+/// thin member among void fades away though its elements share whole faces.
+#[test]
+fn a_member_that_fades_from_the_smooth_shape_does_not_join() {
+    let density = [1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0];
+    assert!(load_path_joined(
+        &member_one_element_thick(0.1),
+        &density,
+        0.5
+    ));
+    assert!(!load_path_joined(
+        &member_one_element_thick(10.0),
+        &density,
+        0.5
+    ));
+}
+
+/// A node at the edge of the material is below the cut, and a load there is
+/// still carried by the material it lies on.
+#[test]
+fn a_load_at_the_edge_of_the_material_is_carried() {
+    let corners = vec![vec![0, 1, 2, 3], vec![1, 2, 3, 4], vec![0, 5, 6, 7]];
+    let mut model = topology(corners, 8, &[0], &[4]);
+    model.measures[2] = 5.0;
+    assert!(load_path_joined(&model, &[1.0, 1.0, 0.0], 0.5));
 }
 
 /// A force on a held DOF goes into the support's reaction, so the design
