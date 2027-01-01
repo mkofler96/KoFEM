@@ -183,3 +183,33 @@ export function cadFaceLabel(
   else parts.push(text.faceOther, area);
   return parts.join(" · ");
 }
+
+/** Measured again on the same file, a face differs by rounding only. */
+const SAME = 1e-6;
+
+const close = (a: number, b: number) =>
+  Math.abs(a - b) <= SAME * Math.max(1, Math.abs(a), Math.abs(b));
+
+const numbers = (face: CadFaceProperties): number[] => {
+  if (face.kind === "plane") return [face.area, ...face.normal];
+  if (face.kind === "cylinder") return [face.area, face.radius];
+  return [face.area];
+};
+
+// An axis may point either way.
+const sameAxis = (a: CadFaceProperties, b: CadFaceProperties) =>
+  !("axis" in a && "axis" in b) ||
+  close(Math.abs(a.axis.reduce((sum, x, i) => sum + x * b.axis[i], 0)), 1);
+
+/** Whether two files have the same faces in the same order, by all that an
+ *  analysis file keeps of them. Where a face is, it does not keep. */
+export const sameCadFaces = (a: CadFaceProperties[], b: CadFaceProperties[]) =>
+  a.length === b.length &&
+  a.every((face, i) => {
+    const other = numbers(b[i]);
+    return (
+      face.kind === b[i].kind &&
+      numbers(face).every((value, at) => close(value, other[at])) &&
+      sameAxis(face, b[i])
+    );
+  });

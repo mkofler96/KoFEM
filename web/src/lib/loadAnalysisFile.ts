@@ -11,6 +11,7 @@ import { clearWorkerLogs } from "../hooks/useWorkerLogs";
 import { tr } from "../i18n/useLocale";
 import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
 import { repeatEdits, type CadSource } from "./geometryEditRequests";
+import { sameCadFaces } from "./cadFaceProperties";
 
 // The file inputs that open a saved analysis take these: the analysis file,
 // or a problem report holding one.
@@ -22,7 +23,10 @@ async function editedSource(
   source: CadSource,
 ) {
   const edited = await repeatEdits(source, geometryEdits);
-  if (geometryEdits.length > 0 && edited.cadFaces.length !== cadFaces?.length)
+  if (
+    geometryEdits.length > 0 &&
+    !sameCadFaces(edited.cadFaces, cadFaces ?? [])
+  )
     throw new Error(tr(fileRefusalMessages).otherCadFile);
   return edited;
 }

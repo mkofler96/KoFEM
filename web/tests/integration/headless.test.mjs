@@ -5,6 +5,7 @@
 // runs it: two bars end to end, 40 × 10 × 10 mm together, held at one end and
 // pulled at the other.
 
+import Bun from "bun";
 import { beforeAll, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -384,12 +385,19 @@ test("a study begun for the part is solved as a job, on a part of a face", async
 
   // Another file has other faces after the same split.
   const other = join(dir, "other.vtu");
-  await Bun.write(
-    other,
-    editMeta(await Bun.file(out).text(), ({ cadFaces }) => cadFaces.pop()),
-  );
-  const refused = await run({ do: "check", analysis: other });
-  expect(refused.error).toContain("not the one the analysis was made with");
+  const text = await Bun.file(out).text();
+  for (const change of [
+    (cadFaces) => cadFaces.pop(),
+    // As many, and one of them larger.
+    (cadFaces) => (cadFaces[0].area *= 1.01),
+  ]) {
+    await Bun.write(
+      other,
+      editMeta(text, ({ cadFaces }) => change(cadFaces)),
+    );
+    const refused = await run({ do: "check", analysis: other });
+    expect(refused.error).toContain("not the one the analysis was made with");
+  }
 });
 
 test("a study solves as the setup on the same whole faces", async () => {
