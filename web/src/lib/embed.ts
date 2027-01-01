@@ -85,18 +85,15 @@ async function addWhatCameWith({
   if (materials)
     await attempt(
       () => applyHostMaterials(materials),
-      (reason) => {
-        const [{ name }] = useModelStore.getState().materials;
-        return text.hostMaterialsLeftOff(name, reason);
-      },
+      text.hostMaterialsFailed,
     );
   await attempt(() => prepareHostBolts(bolts), text.hostBoltsFailed);
   const loaded =
     loads !== null &&
-    (await attempt(() => prepareHostLoads(loads), text.hostLoadsLeftOff));
+    (await attempt(() => prepareHostLoads(loads), text.hostLoadsFailed));
   // Said before the mesh, which can take minutes, and again with its failure.
   if (leftOff.length > 0) showLeftOff([...leftOff]);
-  if (loaded && !(await attempt(meshPart, text.hostPartNotMeshed)))
+  if (loaded && !(await attempt(meshPart, text.hostMeshFailed)))
     showLeftOff([...leftOff]);
 }
 

@@ -101,19 +101,13 @@ export const topbarMessages = defineMessages({
     es: "No se pudo usar todo lo que venía con la pieza",
     pt: "Nem tudo o que veio com a peça pôde ser usado",
   },
-  hostMaterialsLeftOff: {
-    en: (material: string, reason: string) =>
-      `No material was applied, so every body is ${material}: ${reason}`,
-    de: (material: string, reason: string) =>
-      `Kein Werkstoff wurde übernommen, alle Körper sind also aus ${material}: ${reason}`,
-    fr: (material: string, reason: string) =>
-      `Aucun matériau n'a été appliqué, tous les corps sont donc en ${material} : ${reason}`,
-    it: (material: string, reason: string) =>
-      `Nessun materiale è stato applicato, quindi tutti i corpi sono in ${material}: ${reason}`,
-    es: (material: string, reason: string) =>
-      `No se aplicó ningún material, así que todos los cuerpos son de ${material}: ${reason}`,
-    pt: (material: string, reason: string) =>
-      `Nenhum material foi aplicado, portanto todos os corpos são de ${material}: ${reason}`,
+  hostMaterialsFailed: {
+    en: (reason: string) => `Materials: ${reason}`,
+    de: (reason: string) => `Werkstoffe: ${reason}`,
+    fr: (reason: string) => `Matériaux : ${reason}`,
+    it: (reason: string) => `Materiali: ${reason}`,
+    es: (reason: string) => `Materiales: ${reason}`,
+    pt: (reason: string) => `Materiais: ${reason}`,
   },
   hostBoltsFailed: {
     en: (reason: string) => `Bolts: ${reason}`,
@@ -123,32 +117,21 @@ export const topbarMessages = defineMessages({
     es: (reason: string) => `Tornillos: ${reason}`,
     pt: (reason: string) => `Parafusos: ${reason}`,
   },
-  hostLoadsLeftOff: {
-    en: (reason: string) => `No support or load was put on: ${reason}`,
-    de: (reason: string) =>
-      `Keine Lagerung und keine Last wurde aufgebracht: ${reason}`,
-    fr: (reason: string) =>
-      `Aucun appui ni aucune charge n'a été appliqué : ${reason}`,
-    it: (reason: string) =>
-      `Nessun vincolo e nessun carico è stato applicato: ${reason}`,
-    es: (reason: string) =>
-      `No se aplicó ningún apoyo ni ninguna carga: ${reason}`,
-    pt: (reason: string) =>
-      `Nenhum apoio e nenhuma carga foi aplicado: ${reason}`,
+  hostLoadsFailed: {
+    en: (reason: string) => `Loads: ${reason}`,
+    de: (reason: string) => `Lasten: ${reason}`,
+    fr: (reason: string) => `Charges : ${reason}`,
+    it: (reason: string) => `Carichi: ${reason}`,
+    es: (reason: string) => `Cargas: ${reason}`,
+    pt: (reason: string) => `Cargas: ${reason}`,
   },
-  hostPartNotMeshed: {
-    en: (reason: string) =>
-      `The part was not meshed, and its supports and loads wait for a mesh: ${reason}`,
-    de: (reason: string) =>
-      `Das Teil wurde nicht vernetzt, und seine Lagerungen und Lasten warten auf ein Netz: ${reason}`,
-    fr: (reason: string) =>
-      `La pièce n'a pas été maillée, et ses appuis et charges attendent un maillage : ${reason}`,
-    it: (reason: string) =>
-      `Il pezzo non ha una mesh, e i suoi vincoli e carichi ne attendono una: ${reason}`,
-    es: (reason: string) =>
-      `La pieza no se malló, y sus apoyos y cargas esperan una malla: ${reason}`,
-    pt: (reason: string) =>
-      `A peça não tem malha, e os seus apoios e cargas esperam por uma: ${reason}`,
+  hostMeshFailed: {
+    en: (reason: string) => `Mesh: ${reason}`,
+    de: (reason: string) => `Netz: ${reason}`,
+    fr: (reason: string) => `Maillage : ${reason}`,
+    it: (reason: string) => `Mesh: ${reason}`,
+    es: (reason: string) => `Malla: ${reason}`,
+    pt: (reason: string) => `Malha: ${reason}`,
   },
   notKofemFile: {
     en: "Not a KoFEM file (.vtu or .zip)",

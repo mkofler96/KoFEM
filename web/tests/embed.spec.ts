@@ -415,7 +415,7 @@ test("a body a bolt goes through but does not hold is named @pipeline", async ({
 // KOF-692: the tube is one body, so three materials are refused.
 const TOO_MANY_MATERIALS = [ALUMINIUM, ALUMINIUM, ALUMINIUM];
 const MATERIALS_LEFT_OFF =
-  "No material was applied, so every body is Steel: the file has 1 bodies, but came with 3 materials";
+  "Materials: the file has 1 bodies, but came with 3 materials";
 
 test("refused materials are said to be left off, and a usable bolt still holds @pipeline", async ({
   page,
@@ -454,7 +454,7 @@ test("all that one open could not use is shown together @pipeline", async ({
   await expect(dialog.getByRole("listitem")).toHaveText([
     MATERIALS_LEFT_OFF,
     "Bolts: there is no hole for Bolt M8, so it holds nothing",
-    'No support or load was put on: there is no round face around "Shoulder" to put its load on',
+    'Loads: there is no round face around "Shoulder" to put its load on',
   ]);
 });
 
@@ -487,10 +487,7 @@ test("a mesh that fails is said next to what was left off before it @pipeline", 
   await expect.poll(() => lastUnsaved(page)).toBe(false);
   await expect(
     app.getByTestId("load-failed-dialog").getByRole("listitem"),
-  ).toHaveText([
-    MATERIALS_LEFT_OFF,
-    /^The part was not meshed, and its supports and loads wait for a mesh: /,
-  ]);
+  ).toHaveText([MATERIALS_LEFT_OFF, /^Mesh: /]);
 });
 
 test("a part that opens takes down why the one before it did not @pipeline", async ({

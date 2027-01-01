@@ -12559,21 +12559,29 @@
     "es": "b5d85222b295",
     "pt": "7a30e70529b4"
   },
-  "topbar.ts:topbarMessages.hostLoadsLeftOff": {
-    "en": "5fc97bc9d050",
-    "de": "5f42f2a87cd5",
-    "fr": "c5f4e3c77ee3",
-    "it": "9ebb35c9ef75",
-    "es": "0da688a23edc",
-    "pt": "f04979d1a5f5"
+  "topbar.ts:topbarMessages.hostLoadsFailed": {
+    "en": "b00f933c6181",
+    "de": "91b06c572203",
+    "fr": "9e203317522c",
+    "it": "20fbf1991967",
+    "es": "281f36dca0d4",
+    "pt": "281f36dca0d4"
   },
-  "topbar.ts:topbarMessages.hostMaterialsLeftOff": {
-    "en": "2f2297543029",
-    "de": "53d2aefbbdf9",
-    "fr": "c54ecb1f9f1e",
-    "it": "256302abe21e",
-    "es": "8ef48e31a5f9",
-    "pt": "2afc8f0df892"
+  "topbar.ts:topbarMessages.hostMaterialsFailed": {
+    "en": "d59a16da2809",
+    "de": "759201669f99",
+    "fr": "86e57c24e4dc",
+    "it": "a1e1671a41cc",
+    "es": "8815d56d3a29",
+    "pt": "5911652264b8"
+  },
+  "topbar.ts:topbarMessages.hostMeshFailed": {
+    "en": "36f414788b33",
+    "de": "9f634f714a62",
+    "fr": "5f763f728c86",
+    "it": "36f414788b33",
+    "es": "872d1fb17ff0",
+    "pt": "5485c3c7af2c"
   },
   "topbar.ts:topbarMessages.hostPartIncomplete": {
     "en": "2a4e35fa1a4b",
@@ -12582,14 +12590,6 @@
     "it": "bc7f61917e92",
     "es": "168704e96026",
     "pt": "afb05c4de109"
-  },
-  "topbar.ts:topbarMessages.hostPartNotMeshed": {
-    "en": "d4c704059b1b",
-    "de": "3b5f3c9bcf1c",
-    "fr": "c4180b574303",
-    "it": "7ff63e527b70",
-    "es": "76652a56d224",
-    "pt": "2a1ae3c43389"
   },
   "topbar.ts:topbarMessages.language": {
     "en": "776c8faeb5a4",
