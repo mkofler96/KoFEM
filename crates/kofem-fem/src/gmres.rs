@@ -358,6 +358,13 @@ impl GmresRun {
     ) -> Result<(), FemError> {
         let size = self.solution.len();
         let correction = self.cycle.combination()?;
+        // Each Arnoldi step's residual was finite, so what the operator gave
+        // was: only a vanishing pivot makes the iterate overflow.
+        if correction.iter().any(|value| !value.is_finite()) {
+            return Err(FemError::GmresSingular {
+                iterations: self.iterations,
+            });
+        }
         for (value, delta) in self.solution.iter_mut().zip(&correction) {
             *value += delta;
         }

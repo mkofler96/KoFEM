@@ -1607,7 +1607,7 @@ impl FiniteContact {
                     continue;
                 }
                 Ok(true) => {}
-                Err(FemError::GmresSingular { .. } | FemError::NonFinite { .. })
+                Err(FemError::GmresSingular { .. })
                     if matches!(solve.phase, SolvePhase::Newton) && !self.loose.is_empty() =>
                 {
                     solve.iterations += run.iterations();

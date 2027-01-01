@@ -41,7 +41,7 @@
 //! whatever σ is: it conditions the solves and drops out of the step. What
 //! is left is a dense problem in ν, six unknowns a body ([`limited`]).
 
-use super::{inner, small_inverse, FrozenContact};
+use super::{contact_error, inner, small_inverse, FrozenContact};
 use crate::constraints::Dirichlet;
 use crate::error::FemError;
 use crate::gmres::{LinearOperator, Preconditioning};
@@ -206,8 +206,8 @@ impl RigidResponse {
     /// no more than `radius`.
     ///
     /// # Errors
-    /// [`FemError::GmresSingular`] where no wrench bounds the step: the
-    /// motions' responses are dependent.
+    /// [`FemError::Contact`] where no wrench bounds the step: the motions'
+    /// responses are dependent.
     pub(super) fn limit(
         &self,
         motions: &RigidMotions,
@@ -222,8 +222,13 @@ impl RigidResponse {
         let start = motions.part_of(&sprung);
         let metric = motions.metric();
         let Limited { multiplier, wrench } =
-            limited((&compliance, self.shift), &metric, &start, radius)
-                .ok_or(FemError::GmresSingular { iterations: 0 })?;
+            limited((&compliance, self.shift), &metric, &start, radius).ok_or_else(|| {
+                contact_error(String::from(
+                    "a correction could not be kept within reach of the contact faces: no \
+                         force on the bodies that only contact holds bounds how far it moves \
+                         them rigidly",
+                ))
+            })?;
         for (value, change) in sprung.iter_mut().zip(combination(&self.moved, &multiplier)) {
             *value -= change;
         }
@@ -569,6 +574,23 @@ mod tests {
             // The stiff motion is still carried almost in full.
             assert!((part[1] - 2.0).abs() < 0.3, "shift {shift}: {part:?}");
         }
+    }
+
+    /// A motion no wrench moves (its response is zero) cannot be held back,
+    /// and the error says that, not that a linear solve failed.
+    #[test]
+    fn a_step_no_wrench_bounds_is_refused_as_that() {
+        let motions = RigidMotions {
+            fields: vec![vec![1.0, 0.0]],
+            twists: vec![(0, [1.0, 0.0, 0.0, 0.0, 0.0, 0.0])],
+        };
+        let mut response = RigidResponse::new(0.5, vec![vec![1.0, 0.0]]);
+        response.record(vec![0.0, 0.0]);
+        let refused = response.limit(&motions, vec![5.0, 0.0], 1.0).err();
+        assert!(
+            matches!(&refused, Some(FemError::Contact { reason }) if reason.contains("rigid")),
+            "{refused:?}"
+        );
     }
 
     #[test]

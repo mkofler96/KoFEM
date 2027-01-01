@@ -545,6 +545,30 @@ fn an_operator_singular_to_working_precision_is_reported_as_singular() {
     );
 }
 
+/// A pivot so small that the solution overflows, in a finite operator: a
+/// singular operator, where one with a NaN in it is a defect of whatever
+/// built it and stays reported as that.
+#[test]
+fn a_solution_that_overflows_is_told_from_an_operator_that_is_not_finite() {
+    let solve = |entry: f64| {
+        let mut matrix = CsrMatrix::from_rows(&[vec![(0, 1.0)], vec![(1, entry)]]).expect("2 × 2");
+        let rhs = vec![1.0, 1.0];
+        GmresRun::start(&matrix, &rhs, settings(2))
+            .expect("valid")
+            .advance(&mut matrix, &mut Identity, &rhs, 100)
+    };
+    let overflowing = solve(1e-310);
+    assert!(
+        matches!(overflowing, Err(FemError::GmresSingular { .. })),
+        "{overflowing:?}"
+    );
+    let not_finite = solve(f64::NAN);
+    assert!(
+        matches!(not_finite, Err(FemError::NonFinite { .. })),
+        "{not_finite:?}"
+    );
+}
+
 #[test]
 fn a_matrix_entry_outside_the_matrix_is_refused() {
     assert!(matches!(
