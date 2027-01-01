@@ -35,8 +35,11 @@ has opened a part, everything goes to that page's origin alone.
 
 `step` is the STEP file as a `Uint8Array`, and `analysis` the text saved for it
 before. The rest is what a new analysis starts with; a saved one has its own.
-KoFEM's units are mm, N, MPa and t/mm³. What it cannot use is shown to the user,
-and the part opens without it.
+KoFEM's units are mm, N, MPa and t/mm³.
+
+Materials, bolts and loads are each tried, whatever becomes of the others. The part
+opens without what KoFEM cannot use, and the user is shown all of it at once. A
+message that does not have the form below is refused whole, and no part opens.
 
 **materials**: one for each body, in the order of the bodies in the STEP file, or
 `null` where the user has to choose.

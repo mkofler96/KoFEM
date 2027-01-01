@@ -17,25 +17,37 @@ export interface LoadFailure {
   // The reader's own reason for a file that is not a KoFEM file, for a
   // problem report; null when the title already gives the reason.
   detail: string | null;
+  // What a host sent that the open part is without (lib/embed), one line each.
+  leftOff: string[];
 }
 
 export const useLoadFailure = create<{ failure: LoadFailure | null }>(() => ({
   failure: null,
 }));
 
+export const reasonOf = (err: unknown): string =>
+  err instanceof Error ? err.message : String(err);
+
 // What to tell the user about a failed load.
 export function loadFailureOf(err: unknown): LoadFailure {
   const text = tr(topbarMessages);
   if (err instanceof NotKofemFileError)
-    return { title: text.notKofemFile, detail: err.detail };
+    return { title: text.notKofemFile, detail: err.detail, leftOff: [] };
   return {
-    title: text.loadFailed(err instanceof Error ? err.message : String(err)),
+    title: text.loadFailed(reasonOf(err)),
     detail: null,
+    leftOff: [],
   };
 }
 
 export function showLoadFailure(err: unknown): void {
   useLoadFailure.setState({ failure: loadFailureOf(err) });
+}
+
+/** The part is open, but without what `leftOff` names. */
+export function showLeftOff(leftOff: string[]): void {
+  const title = tr(topbarMessages).hostPartIncomplete;
+  useLoadFailure.setState({ failure: { title, detail: null, leftOff } });
 }
 
 export function closeLoadFailure(): void {
