@@ -32,10 +32,20 @@ test("Optimize panel: the run log starts folded, stays unfolded, and scrolls onl
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText(/\[topopt\] it 1:/)).toBeVisible();
 
-  // Every scroll of a box around the log, while lines stream into it.
+  // Every scroll of a box around the log, while lines stream into it. The
+  // browser reports a scroll with its next frame, so the one that brought the
+  // toggle into view for the click above can still be on its way: it reports
+  // the position the box already has (KOF-672).
   await page.evaluate(() => {
     const recorder = window as Window & { __panelScrolls?: number[] };
     recorder.__panelScrolls = [];
+    const position = new WeakMap<Element, number>();
+    for (
+      let box = document.querySelector('[data-testid="progress-log"]');
+      box !== null;
+      box = box.parentElement
+    )
+      position.set(box, box.scrollTop);
     document.addEventListener(
       "scroll",
       (e) => {
@@ -45,9 +55,13 @@ test("Optimize panel: the run log starts folded, stays unfolded, and scrolls onl
           box instanceof Element &&
           log !== null &&
           box !== log &&
-          box.contains(log)
-        )
+          box.contains(log) &&
+          // A box mounted since starts at the top.
+          box.scrollTop !== (position.get(box) ?? 0)
+        ) {
+          position.set(box, box.scrollTop);
           recorder.__panelScrolls?.push(box.scrollTop);
+        }
       },
       true,
     );

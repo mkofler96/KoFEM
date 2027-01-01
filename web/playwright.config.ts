@@ -27,6 +27,16 @@ import { termsAcceptedState } from "./tests/support/termsAccepted";
 const CI = Boolean(process.env.CI);
 const BASE_URL = "http://localhost:4173";
 
+// Which runs keep a trace. The nightly flake hunt has no retry to record, so
+// it asks for the trace of every failure.
+const TRACE_MODES = ["on-first-retry", "retain-on-failure"] as const;
+const requestedTrace = process.env.E2E_TRACE ?? "on-first-retry";
+const TRACE_MODE = TRACE_MODES.find((mode) => mode === requestedTrace);
+if (TRACE_MODE === undefined)
+  throw new Error(
+    `E2E_TRACE must be one of ${TRACE_MODES.join(", ")}, got "${requestedTrace}"`,
+  );
+
 // The pinned headless shell where installed (CI), else the pre-installed
 // Chromium of a cloud session; see playwright-browser.ts.
 const executablePath = resolveChromiumExecutable({
@@ -65,7 +75,9 @@ export default defineConfig({
     // The app opens in the browser's language (KOF-468); the suite reads its
     // English text whatever the machine's language.
     locale: "en-US",
-    trace: "on-first-retry",
+    // No film strip: encoding the animated progress card starves a long solve
+    // (KOF-672). `--trace on` records one.
+    trace: { mode: TRACE_MODE, screenshots: false },
     // Requests a service worker answers bypass page.route, which many specs
     // use to fake a failure or a host. The app's worker (KOF-395) is tested
     // in offline.spec.ts, which allows it.

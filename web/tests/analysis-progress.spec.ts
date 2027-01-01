@@ -14,6 +14,7 @@ import { fakeImport } from "./fixtures/mesh";
 import { openTree } from "./fixtures/tree";
 import {
   holdAfter,
+  holdNow,
   installWorkerGate,
   releaseGate,
   waitUntilHeld,
@@ -83,6 +84,22 @@ function stageOrder(seen: Seen[]): string[] {
 
 const card = (page: Page) => page.getByTestId("analysis-progress");
 
+// Let the held worker go on until it names the stage `message`, and wait for
+// the card to show it. The worker can name two stages within one frame, which
+// the card then draws as the later one alone, so each is held until it has
+// been seen (KOF-672).
+async function goOnTo(
+  page: Page,
+  message: { stage: string; step?: number },
+  title: string,
+): Promise<void> {
+  await holdAfter(page, { stageProgress: message });
+  await releaseGate(page);
+  await waitUntilHeld(page);
+  await expect(card(page)).toHaveAttribute("data-stage", message.stage);
+  await expect(card(page).getByTestId("progress-title")).toHaveText(title);
+}
+
 test("the card names each stage of a mesh and a solve in order @pipeline", async ({
   page,
 }) => {
@@ -92,10 +109,18 @@ test("the card names each stage of a mesh and a solve in order @pipeline", async
   await openTree(page, "mesh");
   await expect(card(page)).toHaveCount(0);
 
+  const beforeMesh = await seenCount(page);
+  await holdNow(page);
+  await page.getByRole("button", { name: "⟳ Regenerate mesh" }).click();
+  for (const step of [1, 2, 3, 4])
+    await goOnTo(
+      page,
+      { stage: "meshing", step },
+      `Meshing · step ${step} of 4`,
+    );
   // Hold the restarted engine short of ready, so the solve meets the restart.
   await holdAfter(page, { engineStatus: {} });
-  const beforeMesh = await seenCount(page);
-  await page.getByRole("button", { name: "⟳ Regenerate mesh" }).click();
+  await releaseGate(page);
   await expect(card(page)).toHaveAttribute("data-stage", "done");
 
   const mesh = await seenSince(page, beforeMesh);
@@ -122,6 +147,12 @@ test("the card names each stage of a mesh and a solve in order @pipeline", async
   await expect(card(page)).toHaveAttribute("data-stage", "engine");
   await expect(card(page).getByTestId("progress-title")).toHaveText(
     "Restarting engine…",
+  );
+  await goOnTo(page, { stage: "assembling" }, "Solving · assembling");
+  await goOnTo(
+    page,
+    { stage: "preconditioner" },
+    "Solving · building preconditioner",
   );
   await releaseGate(page);
   // A successful solve opens the results; the solve's card says it is done.

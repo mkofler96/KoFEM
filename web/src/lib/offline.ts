@@ -7,6 +7,7 @@ import {
   type PrecacheManifest,
   type WorkerRequest,
 } from "../serviceWorker/precache";
+import { requestsQuiet } from "./requestsQuiet";
 import { updateStep, type UpdateState } from "../serviceWorker/update";
 
 // Chromium's install prompt; not in the DOM typings.
@@ -59,6 +60,7 @@ async function handOver(
   waiting: ServiceWorker,
   version: string,
 ): Promise<void> {
+  await requestsQuiet();
   const activated = await ask<boolean>(waiting, { type: "activate-if-alone" });
   if (!activated)
     console.info(
@@ -107,6 +109,9 @@ function recheckReleases(): void {
 
 let reloadRequested = false;
 
+/** How long a release may take to take over before the page reloads anyway. */
+const TAKE_OVER_MS = 3000;
+
 /** Reload into the newest stored release. */
 export async function reloadToUpdate(): Promise<void> {
   const waiting = await waitingWorker();
@@ -114,10 +119,12 @@ export async function reloadToUpdate(): Promise<void> {
     window.location.reload();
     return;
   }
-  // The page reloads once that release controls it.
+  // The page reloads once that release controls it. Chromium can drop the
+  // takeover (lib/requestsQuiet.ts), and the reload then completes it.
   reloadRequested = true;
   const request: WorkerRequest = { type: "activate" };
   waiting.postMessage(request);
+  setTimeout(() => window.location.reload(), TAKE_OVER_MS);
 }
 
 function watchInstalling(registration: ServiceWorkerRegistration): void {

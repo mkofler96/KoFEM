@@ -224,21 +224,27 @@ function waitingBuild(page: Page): Promise<string | null> {
   });
 }
 
-// Whether the release that took over controls the page, with none waiting
-// or installing. Read from the registration alone: Chromium activates a
-// waiting release only once the worker in control is idle, and a message to
-// that worker each poll would keep it busy.
-function takenOver(page: Page): Promise<boolean> {
-  return page.evaluate(async () => {
+// Whether `release` controls the page, with none waiting or installing. Read
+// from the registration and the caches alone: Chromium activates a waiting
+// release only once the worker in control is idle, and a message to that
+// worker each poll would keep it busy. Before the page has asked for the
+// release, the old worker is in control with none waiting too; the caches tell
+// the two apart, as the release stores its own and deletes the replaced one's
+// when it takes over.
+function takenOver(page: Page, release: string): Promise<boolean> {
+  return page.evaluate(async (cache) => {
     const registration = await navigator.serviceWorker.getRegistration();
+    const stored = await caches.keys();
     return (
+      stored.length === 1 &&
+      stored[0] === cache &&
       registration !== undefined &&
       registration.installing === null &&
       registration.waiting === null &&
       registration.active !== null &&
       registration.active === navigator.serviceWorker.controller
     );
-  });
+  }, `kofem-app-${release}`);
 }
 
 // Ask the waiting release to take over unless another tab runs the app, as
@@ -321,6 +327,31 @@ release(
     expect((await servedBuild(page)).caches).toEqual([
       `kofem-app-${NEXT_RELEASE}`,
     ]);
+  },
+);
+
+release(
+  "Reload opens the next release even when the page never hears that it took over",
+  async ({ page, server }) => {
+    // Chromium can drop the takeover (lib/requestsQuiet.ts). Here the page
+    // misses its event, which leaves it waiting in the same way.
+    await page.addInitScript(() =>
+      navigator.serviceWorker.addEventListener("controllerchange", (event) =>
+        event.stopImmediatePropagation(),
+      ),
+    );
+    await page.goto(`${server.origin}${APP_PATH}`);
+    await waitUntilOfflineReady(page);
+    server.deploy(NEXT_RELEASE);
+    await checkForUpdate(page);
+    const reloaded = page.waitForEvent("load");
+    await page
+      .getByTestId("update-prompt")
+      .getByRole("button", { name: "Reload" })
+      .click();
+    await reloaded;
+    expect(await pageRelease(page)).toBe(NEXT_RELEASE);
+    expect((await servedBuild(page)).version).toBe(NEXT_RELEASE);
   },
 );
 
@@ -495,7 +526,7 @@ for (const [damage, inflict, stored] of DAMAGE)
       await markPage(page);
 
       // Its own release takes over, and the replaced one's cache goes.
-      await expect.poll(() => takenOver(page)).toBe(true);
+      await expect.poll(() => takenOver(page, NEXT_RELEASE)).toBe(true);
       await expect
         .poll(() => servedBuild(page))
         .toEqual({
@@ -530,6 +561,9 @@ release(
     await DAMAGE[0][1](page);
 
     server.deploy(NEXT_RELEASE);
+    const toldToWait = page.waitForEvent("console", (message) =>
+      message.text().includes("waits to take over until no other tab"),
+    );
     await page.reload();
     await expect(page.getByRole("banner")).toBeVisible();
     expect(await pageRelease(page)).toBe(NEXT_RELEASE);
@@ -547,10 +581,13 @@ release(
     // Nor is there anything to ask of the tab that has the newest page.
     await expect(page.getByTestId("update-prompt")).toBeHidden();
 
-    // Once the other tab is gone, the next page load hands over.
+    // Once the other tab is gone, the next page load hands over. Only after
+    // this load has asked: a reload within milliseconds of the release taking
+    // over can be left without an answer by Chromium (KOF-672).
+    await toldToWait;
     await other.close();
     await page.reload();
-    await expect.poll(() => takenOver(page)).toBe(true);
+    await expect.poll(() => takenOver(page, NEXT_RELEASE)).toBe(true);
     await expect
       .poll(() => servedBuild(page))
       .toEqual({

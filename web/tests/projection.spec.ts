@@ -8,6 +8,7 @@
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
+import type { ViewportHooks } from "../src/components/viewport/ViewportTestHooks";
 import { prismStep } from "../../examples/gallery/step-prism.mjs";
 import { importStepText } from "./fixtures/split";
 import { openTree } from "./fixtures/tree";
@@ -107,6 +108,26 @@ test("the projection button switches the camera and keeps the view @pipeline", a
     expect(Math.abs(p.x - perspective[i].x)).toBeLessThan(0.5);
     expect(Math.abs(p.y - perspective[i].y)).toBeLessThan(0.5);
   });
+});
+
+// Clicked and read in one evaluate, so that no later render can hide a camera
+// that settled() did not wait for (KOF-672).
+test("the settled viewport has the switched camera and its controls @pipeline", async ({
+  page,
+}) => {
+  await importStepText(page, BLOCK);
+  const before = await viewCamera(page);
+  const button = await projectionButton(page, "Perspective").elementHandle();
+  if (!button) throw new Error("the status bar has no projection button");
+  const after = await button.evaluate(async (element) => {
+    const host = window as unknown as { __kofemViewport: ViewportHooks };
+    (element as HTMLButtonElement).click();
+    await host.__kofemViewport.settled();
+    return host.__kofemViewport.camera();
+  });
+  expect(after.type).toBe("OrthographicCamera");
+  expectNear(after.direction, before.direction, 1e-6);
+  expectNear(after.target, before.target, 1e-6);
 });
 
 test("faces are picked in orthographic projection @pipeline", async ({
