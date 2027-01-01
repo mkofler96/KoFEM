@@ -26,8 +26,9 @@ const neverAsk = () => {
   throw new Error("the CG budget ran out — no continuation in this test");
 };
 
-for (const width of [20, 12])
-  test(`a ${width} mm wide cantilever plate deflects by F·L³/(3·E·I)`, async () => {
+test.each([20, 12])(
+  "a %d mm wide cantilever plate deflects by F·L³/(3·E·I)",
+  async (width) => {
     const model = cantileverPlate(width);
     const auto = prepareAutoShellSolve(model, new Set([1]), silent);
     if (auto.kind !== "pure") throw new Error(`took the ${auto.kind} path`);
@@ -46,4 +47,5 @@ for (const width of [20, 12])
     expect(tip.length).toBe(6);
     for (const w of tip)
       expect(Math.abs(w / reference - 1)).toBeLessThan(0.005);
-  });
+  },
+);

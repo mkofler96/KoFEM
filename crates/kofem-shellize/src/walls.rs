@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::edge_pairs::without_edge_pairs;
 use crate::geometry::{
     add, cross, dot, norm, scale, sub, tet_face, triangle_key, OrderedMap, ShellizeMesh, Vec3,
     TET_FACES,
@@ -128,11 +129,6 @@ pub fn face_props(mesh: &ShellizeMesh) -> Vec<FaceProp> {
     faces
 }
 
-/// The area of each face.
-pub(crate) fn face_areas(faces: &[FaceProp]) -> HashMap<i32, f64> {
-    faces.iter().map(|face| (face.id, face.area)).collect()
-}
-
 /// CAD faces that share a surface-mesh node (a CAD edge or vertex), per face.
 pub(crate) fn face_adjacency(mesh: &ShellizeMesh) -> HashMap<i32, HashSet<i32>> {
     let mut faces_of_node: HashMap<usize, HashSet<i32>> = HashMap::new();
@@ -164,89 +160,11 @@ pub const MAX_WALL: f64 = 15.0;
 /// wall, even when its measured gap rounds a few ulps above it.
 pub const MAX_WALL_SLACK: f64 = 1e-6;
 
-/// A wall the edges of a flat pair may belong to: its two sides, the area of
-/// each, and its thickness.
-pub(crate) struct WallExtent {
-    pub sides: [Vec<i32>; 2],
-    pub area: f64,
-    pub thickness: f64,
-}
-
-impl WallExtent {
-    fn of(paired: &PairedWall, area: &HashMap<i32, f64>) -> Self {
-        Self::between(
-            vec![paired.wall.keep],
-            paired.partners.clone(),
-            paired.wall.thickness,
-            area,
-        )
-    }
-
-    /// The wall between the faces `first` and `second`, `thickness` apart.
-    pub(crate) fn between(
-        first: Vec<i32>,
-        second: Vec<i32>,
-        thickness: f64,
-        area: &HashMap<i32, f64>,
-    ) -> Self {
-        let total = |side: &[i32]| -> f64 { side.iter().filter_map(|face| area.get(face)).sum() };
-        Self {
-            area: f64::midpoint(total(&first), total(&second)),
-            sides: [first, second],
-            thickness,
-        }
-    }
-}
-
-/// Drop the planar pairs that are only the edges of thinner walls.
-///
-/// The long edge faces of a narrow plate are opposite, equal and as far apart
-/// as the plate is wide, and the flat ends of a short ring as far as it is
-/// tall: both can be closer together than the thickest wall. Such a pair is no
-/// wall. Each of its sides borders both sides of thinner walls, and those
-/// walls, planar here or `curved`, hold most of the material between it. The
-/// share matters: the two sides of a narrow tongue are also close together and
-/// border both faces of their plate, but hold little of it.
-///
-/// The engine's mid-surface mesher has the same rule on the exact geometry
-/// (`analyse_shell_body` in `engine/cpp/mid_surface.cpp`).
-pub(crate) fn drop_edge_pairs(
-    planar: &mut Vec<PairedWall>,
-    curved: &[WallExtent],
-    area: &HashMap<i32, f64>,
-    touches: impl Fn(i32, i32) -> bool,
-) {
-    let flat: Vec<WallExtent> = planar
-        .iter()
-        .map(|paired| WallExtent::of(paired, area))
-        .collect();
-    let meet = |first: &[i32], second: &[i32]| {
-        first
-            .iter()
-            .any(|&face| second.iter().any(|&other| touches(face, other)))
-    };
-    let mut kept = flat.iter().map(|pair| {
-        let filled: f64 = flat
-            .iter()
-            .chain(curved)
-            .filter(|wall| wall.thickness * (1.0 + MAX_WALL_SLACK) < pair.thickness)
-            .filter(|wall| {
-                pair.sides
-                    .iter()
-                    .all(|edge| wall.sides.iter().all(|side| meet(edge, side)))
-            })
-            .map(|wall| wall.area * wall.thickness)
-            .sum();
-        filled <= 0.5 * pair.area * pair.thickness
-    });
-    planar.retain(|_| kept.next().unwrap_or(true));
-}
-
 /// Pair up opposite planar faces of the same body into thin walls, keeping the
 /// OUTER face of each pair (its normal points away from the other face):
 /// adjacent walls' outer faces meet at convex CAD edges and share Netgen's edge
 /// nodes, which the junction weld relies on. The edges of a thinner flat wall
-/// are no pair ([`drop_edge_pairs`]).
+/// are no pair ([`crate::edge_pairs`]).
 ///
 /// A second pass pairs a face left over by the first against SEVERAL coplanar
 /// opposite faces — the inner side of a wall split by a wall standing on it
@@ -331,24 +249,20 @@ pub(crate) fn detect_walls(
             partners: vec![inner.id],
         });
     }
-    let adjacency = face_adjacency(mesh);
+    let mut adjacency: Option<HashMap<i32, HashSet<i32>>> = None;
     for first in &big {
         if used.contains(&first.id) {
             continue;
         }
-        let Some(paired) = split_wall(first, &big, &used, &walls, &adjacency, max_wall) else {
+        let adjacency = adjacency.get_or_insert_with(|| face_adjacency(mesh));
+        let Some(paired) = split_wall(first, &big, &used, &walls, adjacency, max_wall) else {
             continue;
         };
         used.insert(first.id);
         used.extend(paired.partners.iter().copied());
         walls.push(paired);
     }
-    drop_edge_pairs(&mut walls, &[], &face_areas(faces), |first, second| {
-        adjacency
-            .get(&first)
-            .is_some_and(|neighbours| neighbours.contains(&second))
-    });
-    walls
+    without_edge_pairs(walls, &[], mesh)
 }
 
 /// Pair `first` against a SET of opposite faces of its body: the inner side of
