@@ -412,6 +412,102 @@ test("a body a bolt goes through but does not hold is named @pipeline", async ({
   );
 });
 
+// KOF-692: the tube is one body, so three materials are refused.
+const TOO_MANY_MATERIALS = [ALUMINIUM, ALUMINIUM, ALUMINIUM];
+const MATERIALS_LEFT_OFF =
+  "No material was applied, so every body is Steel: the file has 1 bodies, but came with 3 materials";
+
+test("refused materials are said to be left off, and a usable bolt still holds @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    materials: TOO_MANY_MATERIALS,
+    bolts: [{ name: "Bolt M28", from: [0, 0, -5], to: [0, 0, 65], radius: 14 }],
+  });
+  const dialog = app.getByTestId("load-failed-dialog");
+  await expect(dialog).toContainText("came with 3 materials");
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await app.getByRole("button", { name: /Generate mesh/ }).click();
+  await expect(app.getByTestId("tree-coupling-1")).toContainText("Bolt M28");
+});
+
+test("all that one open could not use is shown together @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    materials: TOO_MANY_MATERIALS,
+    bolts: [{ name: "Bolt M8", from: [90, 0, -5], to: [90, 0, 65], radius: 4 }],
+    loads: { held: held(3), acting: [], acceleration: weight },
+  });
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+  const dialog = app.getByTestId("load-failed-dialog");
+  await expect(dialog).toContainText("came with 3 materials");
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    MATERIALS_LEFT_OFF,
+    "Bolts: there is no hole for Bolt M8, so it holds nothing",
+    'No support or load was put on: there is no round face around "Shoulder" to put its load on',
+  ]);
+});
+
+test("a mesh that fails is said next to what was left off before it @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  // No mesh has this size, whatever the import suggests.
+  await app.locator("body").evaluate(() => {
+    type Sizes = { maxElementSize: string };
+    const store = (
+      window as unknown as {
+        __kofemStore: {
+          setState(sizes: Sizes): void;
+          subscribe(follow: (state: Sizes) => void): void;
+        };
+      }
+    ).__kofemStore;
+    store.subscribe(({ maxElementSize }) => {
+      if (maxElementSize !== "-1") store.setState({ maxElementSize: "-1" });
+    });
+  });
+  await tell(page, {
+    kofem: "open",
+    name: "Finger",
+    step: TUBE,
+    materials: TOO_MANY_MATERIALS,
+    loads: { held: held(0), acting: [], acceleration: weight },
+  });
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+  await expect(
+    app.getByTestId("load-failed-dialog").getByRole("listitem"),
+  ).toHaveText([
+    MATERIALS_LEFT_OFF,
+    /^The part was not meshed, and its supports and loads wait for a mesh: /,
+  ]);
+});
+
+test("a part that opens takes down why the one before it did not @pipeline", async ({
+  page,
+}) => {
+  const app = await openHost(page);
+  await tell(page, { kofem: "open", name: "Finger" });
+  const dialog = app.getByTestId("load-failed-dialog");
+  await expect(dialog.getByRole("heading")).toHaveText(
+    "Could not load analysis: the part has no STEP file",
+  );
+  await expect(dialog.getByRole("listitem")).toHaveCount(0);
+  await tell(page, { kofem: "open", name: "Finger", step: TUBE });
+  await expect.poll(() => lastUnsaved(page)).toBe(false);
+  await expect(dialog).toHaveCount(0);
+});
+
 test("a part without a material stops the solve only while it is in the model @pipeline", async ({
   page,
 }) => {

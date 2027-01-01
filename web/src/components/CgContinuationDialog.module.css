@@ -25,6 +25,16 @@
   line-height: 1.5;
 }
 
+.list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .stats {
   color: #6b7280;
   font-variant-numeric: tabular-nums;

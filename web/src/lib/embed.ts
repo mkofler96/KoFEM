@@ -12,13 +12,22 @@ import { prepareHostBolts } from "./hostBolts";
 import { applyHostMaterials } from "./hostMaterials";
 import { meshOpenModel } from "./meshOpenModel";
 import { followUnsavedWork, markSaved } from "./unsavedWork";
-import { showLoadFailure } from "../store/loadFailure";
+import {
+  closeLoadFailure,
+  reasonOf,
+  showLeftOff,
+  showLoadFailure,
+} from "../store/loadFailure";
+import { tr } from "../i18n/useLocale";
+import { topbarMessages } from "../i18n/messages/topbar";
 import { useModelStore } from "../store/modelStore";
 import {
   parseHostMessage,
   type HostMessage,
   type MessageToHost,
 } from "./embedMessages";
+
+type OpenMessage = Extract<HostMessage, { kofem: "open" }>;
 
 let hostOrigin: string | null = null;
 let sent: AnalysisState | null = null;
@@ -51,6 +60,46 @@ async function meshPart(): Promise<void> {
   }
 }
 
+/** Puts the host's materials, bolts and loads on the open part. Each is tried
+ *  whatever became of the others, and all that failed is shown together. */
+async function addWhatCameWith({
+  materials,
+  bolts,
+  loads,
+}: OpenMessage): Promise<void> {
+  const text = tr(topbarMessages);
+  const leftOff: string[] = [];
+  const attempt = async (
+    step: () => void | Promise<void>,
+    say: (reason: string) => string,
+  ): Promise<boolean> => {
+    try {
+      await step();
+      return true;
+    } catch (err) {
+      leftOff.push(say(reasonOf(err)));
+      return false;
+    }
+  };
+
+  if (materials)
+    await attempt(
+      () => applyHostMaterials(materials),
+      (reason) => {
+        const [{ name }] = useModelStore.getState().materials;
+        return text.hostMaterialsLeftOff(name, reason);
+      },
+    );
+  await attempt(() => prepareHostBolts(bolts), text.hostBoltsFailed);
+  const loaded =
+    loads !== null &&
+    (await attempt(() => prepareHostLoads(loads), text.hostLoadsLeftOff));
+  // Said before the mesh, which can take minutes, and again with its failure.
+  if (leftOff.length > 0) showLeftOff([...leftOff]);
+  if (loaded && !(await attempt(meshPart, text.hostPartNotMeshed)))
+    showLeftOff([...leftOff]);
+}
+
 /** Opens what the host sends. `importCadFile` imports a STEP file. */
 export function connectHost(
   importCadFile: (file: File) => Promise<boolean>,
@@ -59,29 +108,16 @@ export function connectHost(
   let stopFollowing: (() => void) | null = null;
   let disconnected = false;
 
-  async function open(message: Extract<HostMessage, { kofem: "open" }>) {
-    const { name, step, analysis, materials, bolts, loads } = message;
+  async function open(message: OpenMessage) {
+    const { name, step, analysis } = message;
+    closeLoadFailure();
     if (analysis === null) {
       if (!(await importCadFile(new File([step], `${name}.step`)))) {
         // Its reason is in the geometry panel, which is closed on a phone.
         useModelStore.getState().setSidebarOpen(true);
         return;
       }
-      // What it cannot take is said, and the part opens without.
-      try {
-        if (materials) applyHostMaterials(materials);
-        await prepareHostBolts(bolts);
-      } catch (err) {
-        showLoadFailure(err);
-      }
-      try {
-        if (loads) {
-          await prepareHostLoads(loads);
-          await meshPart();
-        }
-      } catch (err) {
-        showLoadFailure(err);
-      }
+      await addWhatCameWith(message);
       // The host has all of this already: it is no work to lose.
       markSaved(useModelStore.getState());
     } else {

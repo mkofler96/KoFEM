@@ -22,6 +22,7 @@ function FailurePrompt({ failure }: { failure: LoadFailure }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const okRef = useRef<HTMLButtonElement>(null);
   const text = useT(topbarMessages);
+  const { leftOff } = failure;
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) throw new Error("Load failure dialog did not mount");
@@ -33,6 +34,7 @@ function FailurePrompt({ failure }: { failure: LoadFailure }) {
       ref={dialogRef}
       className={styles.dialog}
       aria-labelledby="load-failed-title"
+      aria-describedby={leftOff.length > 0 ? "load-failed-left-off" : undefined}
       data-testid="load-failed-dialog"
       onCancel={(event) => {
         event.preventDefault();
@@ -40,6 +42,13 @@ function FailurePrompt({ failure }: { failure: LoadFailure }) {
       }}
     >
       <h2 id="load-failed-title">{failure.title}</h2>
+      {leftOff.length > 0 && (
+        <ul id="load-failed-left-off" className={styles.list}>
+          {leftOff.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
       {failure.detail !== null && (
         <details>
           <summary>{text.loadFailedDetails}</summary>
