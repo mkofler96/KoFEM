@@ -1013,4 +1013,12 @@ export const fileRefusalMessages = defineMessages({
     es: (file: string) => `el archivo ${file} del informe está vacío`,
     pt: (file: string) => `o arquivo ${file} do relatório está vazio`,
   },
+  otherCadFile: {
+    en: "the CAD file is not the one the analysis was made with: after the analysis's splits and repairs it has other faces",
+    de: "die CAD-Datei ist nicht die, mit der die Analyse erstellt wurde: nach deren Teilungen und Reparaturen hat sie andere Flächen",
+    fr: "le fichier CAO n'est pas celui de l'analyse : après les divisions et réparations de celle-ci, ses faces sont différentes",
+    it: "il file CAD non è quello con cui è stata creata l'analisi: dopo le sue divisioni e riparazioni ha altre facce",
+    es: "el archivo CAD no es el que se usó para crear el análisis: tras sus divisiones y reparaciones tiene otras caras",
+    pt: "o arquivo CAD não é aquele com que a análise foi criada: após as divisões e os reparos dela, as faces são outras",
+  },
 });

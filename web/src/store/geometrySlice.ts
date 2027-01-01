@@ -54,6 +54,7 @@ import {
 import type { MeshOverlap, ShellRoute } from "../wasm/pkg/kofem_wasm";
 import { shellFaceNodes, type MidSurfaceLinks } from "../lib/cadShell";
 import type { CadFaceProperties } from "../lib/cadFaceProperties";
+import type { GeometryEdit } from "../lib/geometryEdits";
 import {
   detectInterfaces,
   INTERFACE_TYPES,
@@ -481,6 +482,10 @@ export interface GeometrySlice {
   // as it was BEFORE that edit, so undo pops one. Cleared by an import or a
   // loaded analysis, which start a new geometry history.
   geometryHistory: GeometryVersion[];
+  // What was done to the CAD file to get the geometry. An analysis is saved
+  // with them, so that it finds its faces on the file again
+  // (lib/geometryEdits).
+  geometryEdits: GeometryEdit[];
   // Split-tool face picking: while on, a click on the geometry view toggles a
   // CAD face in `splitFaceIds` (the faces the next split cuts). Transient.
   splitPicking: boolean;
@@ -594,6 +599,7 @@ export interface GeometrySlice {
   // count is unchanged (a face split); a body split renumbers the bodies and
   // rebuilds it as an import would.
   applyGeometryEdit(
+    edit: GeometryEdit,
     bytes: Uint8Array,
     cadFaces: CadFaceProperties[],
     tessellation: StepTessellation,
@@ -767,6 +773,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   stepImportError: null,
   interfaces: [],
   geometryHistory: [],
+  geometryEdits: [],
   splitPicking: false,
   splitFaceIds: [],
   splitDraft: null,
@@ -995,6 +1002,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       // not this one's to undo.
       dropAnalysis(s);
       s.geometryHistory = [];
+      s.geometryEdits = [];
       suggestSizes(s, tessellation);
       if (tessellation) {
         // A new part is a new model: an example's hand check no longer applies.
@@ -1081,6 +1089,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       s.stepImportError = msg;
     }),
   applyGeometryEdit: (
+    edit,
     bytes,
     cadFaces,
     tessellation,
@@ -1104,6 +1113,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         interfaces: s.interfaces,
         faceSizes: s.faceSizes,
       });
+      s.geometryEdits.push(edit);
       s.stepBytes = bytes;
       s.cadFaces = cadFaces;
       // The engine writes every edit as STEP, whatever the source format was.
@@ -1151,6 +1161,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       const previous = s.geometryHistory.pop();
       if (!previous)
         throw new Error("Cannot undo: there is no geometry edit to undo");
+      s.geometryEdits.pop();
       s.stepBytes = previous.stepBytes;
       s.geometryFormat = previous.geometryFormat;
       s.stepSurface = previous.stepSurface;

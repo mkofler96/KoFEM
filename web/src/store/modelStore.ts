@@ -234,6 +234,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.geometryFormat = "step";
       s.cadFaces = a.cadFaces;
       s.geometryHistory = [];
+      s.geometryEdits = a.geometryEdits;
       s.splitPicking = false;
       s.splitFaceIds = [];
       s.splitDraft = null;
@@ -382,6 +383,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.geometryFormat = "step";
       s.cadFaces = null;
       s.geometryHistory = [];
+      s.geometryEdits = [];
       s.splitPicking = false;
       s.splitFaceIds = [];
       s.splitDraft = null;

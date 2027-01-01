@@ -67,8 +67,10 @@ const IS_WORK: Record<keyof AnalysisState, boolean> = {
   nextCouplingGroupId: false,
   nextFaceEntryId: false,
   nextMatId: false,
-  // The CAD faces' measures follow the geometry imported with them.
+  // The CAD faces' measures follow the geometry imported with them, and its
+  // edits the surface each of them leaves.
   cadFaces: false,
+  geometryEdits: false,
   shownPlotId: false,
 };
 const WORK = (Object.keys(IS_WORK) as (keyof AnalysisState)[]).filter(

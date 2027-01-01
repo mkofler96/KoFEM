@@ -6,7 +6,7 @@ import { useModelStore } from "../../store/modelStore";
 import type { SplitMode } from "../../store/modelStore";
 import { useRunGate } from "../../hooks/useRunGate";
 import { useGeometryEdit } from "../../hooks/useGeometryEdit";
-import type { SplitAxis } from "../../hooks/useGeometryEdit";
+import type { SplitAxis } from "../../lib/geometryEdits";
 import { tessellationBounds } from "../../lib/cadFaces";
 import { intlTag, useT } from "../../i18n/useLocale";
 import { formatSignificant, parseDecimal } from "../../i18n/numbers";

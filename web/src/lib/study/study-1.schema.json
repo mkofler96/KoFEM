@@ -120,6 +120,51 @@
       },
       "description": "Every body of the geometry once, named by a point on a face that only this body has."
     },
+    "splits": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "faces", "plane"],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "name": {
+            "$ref": "#/$defs/name"
+          },
+          "faces": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["at"],
+              "properties": {
+                "at": {
+                  "$ref": "#/$defs/point"
+                }
+              }
+            }
+          },
+          "plane": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["origin", "normal"],
+            "properties": {
+              "origin": {
+                "$ref": "#/$defs/point"
+              },
+              "normal": {
+                "$ref": "#/$defs/direction"
+              }
+            }
+          }
+        }
+      },
+      "description": "Cuts faces along a plane, one split after the other. Every other point in the study names a face as it is after the last one."
+    },
     "regions": {
       "type": "array",
       "minItems": 1,
@@ -397,6 +442,15 @@
           "enum": ["mm", "cm", "m", "in"]
         }
       }
+    },
+    "direction": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "A direction in x, y and z, of any length but zero."
     },
     "stress": {
       "type": "object",

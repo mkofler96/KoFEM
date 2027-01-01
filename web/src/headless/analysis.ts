@@ -40,16 +40,21 @@ const always = () => true;
 export const say = (line: object) => console.log(JSON.stringify(line));
 export const stage = (name: string) => say({ stage: name });
 
-/** Opens the part as a host's page would; what it could not take is answered. */
+/** Opens the part as a host's page would, still without its bolts. */
 export async function openPart(
-  part: Pick<Part, "name" | "step" | "materials" | "bolts">,
-): Promise<string[]> {
+  part: Pick<Part, "name" | "step" | "materials">,
+): Promise<void> {
   stage("Reading the part");
   if (!(await openCadGeometry(part.step, "step", part.name, always)))
     throw new Error("the STEP file has no geometry");
   if (part.materials) applyHostMaterials(part.materials);
+}
+
+/** Links what the bolts go through, on faces that are not cut any more; what
+ *  could not be linked is answered. */
+export async function linkBolts(bolts: Part["bolts"]): Promise<string[]> {
   try {
-    await prepareHostBolts(part.bolts);
+    await prepareHostBolts(bolts);
   } catch (err) {
     if (!(err instanceof Error)) throw err;
     return [err.message];

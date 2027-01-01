@@ -5,18 +5,27 @@
 // open part: read, put on the model and, from an analysis, written back.
 
 import type { Vec3 } from "../lib/cadFaceProperties";
-import { isNumber, list, nameOf, record, vector } from "../lib/checkedValues";
+import {
+  isNumber,
+  list,
+  nameOf,
+  onlyKnown,
+  record,
+  vector,
+} from "../lib/checkedValues";
+import { pointOnFace } from "../lib/faceAtPoint";
 import { selectionName } from "../lib/facePick";
 import { casesOfLoad } from "../lib/loadCases";
 import { loadComponents, loadKind } from "../store/boundaryGroups";
 import { useModelStore, type ModelState } from "../store/modelStore";
+import { boxes, short } from "./boxes";
 
 const DIRECTIONS = ["x", "y", "z"] as const;
 type Direction = (typeof DIRECTIONS)[number];
 
 interface OnFaces {
   name: string;
-  /** CAD face numbers, as `describe` lists them. */
+  /** CAD faces, as `describe` lists them. */
   faces: number[];
 }
 
@@ -89,16 +98,19 @@ function casesOf(value: unknown, load: string, cases: string[]): string[] {
   return names.length > 0 ? names : fail(`${load} acts in no load case`);
 }
 
+const KINDS = ["force", "moment", "pressure"];
+
 function load(value: unknown, cases: string[]): CaseLoad {
   const sent = record(value, "a load");
   const on = onFaces(sent);
+  onlyKnown(sent, on.name, ["name", "faces", "loadCases", ...KINDS]);
+  if (cases.length === 0 && sent.loadCases !== undefined)
+    fail(`${on.name} names load cases, of which the setup has none`);
   const base =
     cases.length === 0
       ? on
       : { ...on, loadCases: casesOf(sent.loadCases, on.name, cases) };
-  const given = ["force", "moment", "pressure"].filter(
-    (kind) => sent[kind] !== undefined,
-  );
+  const given = KINDS.filter((kind) => sent[kind] !== undefined);
   if (given.length !== 1)
     fail(`${base.name} needs one of force, moment and pressure`);
   if (given[0] === "force")
@@ -115,6 +127,16 @@ function load(value: unknown, cases: string[]): CaseLoad {
 
 export function parseSetup(value: unknown): StaticSetup {
   const sent = record(value, "the setup");
+  onlyKnown(sent, "the setup", [
+    "suppressed",
+    "apart",
+    "maxSize",
+    "minSize",
+    "order",
+    "supports",
+    "loadCases",
+    "loads",
+  ]);
   const { order } = sent;
   if (order !== 1 && order !== 2) fail("the element order is 1 or 2");
   const cases = loadCases(sent.loadCases);
@@ -138,8 +160,10 @@ export function parseSetup(value: unknown): StaticSetup {
             ? (direction as Direction)
             : fail(`${JSON.stringify(direction)} is no direction`),
       );
+      const on = onFaces(support);
+      onlyKnown(support, on.name, ["name", "faces", "directions"]);
       return {
-        ...onFaces(support),
+        ...on,
         displacement: Object.fromEntries(directions.map((each) => [each, 0])),
       };
     }),
@@ -170,7 +194,7 @@ export function prepareMesh(setup: StaticSetup): void {
   store().setElementOrder(setup.order);
 }
 
-/** The whole CAD faces as the app picks them on the mesh. */
+/** The CAD faces as the app picks them on the mesh. */
 function picksOn({ name, faces }: OnFaces) {
   const { surfaceTriangles, surfaceFaceIds, elements } = store();
   if (!surfaceTriangles || !surfaceFaceIds)
@@ -257,6 +281,23 @@ function applyLoadCases(names: string[]): Map<string, number> {
   );
 }
 
+/** Where a CAD face is: a point on it, and the box around it. */
+function placeOf(stepSurface: ModelState["stepSurface"]) {
+  if (!stepSurface?.faceIds)
+    throw new Error("the edited geometry does not name its CAD faces");
+  const surface = { ...stepSurface, faceIds: stepSurface.faceIds };
+  const extents = boxes(surface, surface.faceIds);
+  return (face: number) => {
+    const extent = extents.get(face);
+    if (!extent) throw new Error(`the edited geometry has no CAD face ${face}`);
+    return {
+      at: pointOnFace(surface, face),
+      from: short(extent.from),
+      to: short(extent.to),
+    };
+  };
+}
+
 /** The supports and loads the model has, however they were made. */
 export function describeCase(
   model: Pick<
@@ -269,11 +310,18 @@ export function describeCase(
     | "elementOrder"
     | "maxElementSize"
     | "minElementSize"
+    | "geometryEdits"
+    | "stepSurface"
   >,
 ) {
   const cased = model.loadCases.length > 0;
+  // Edits number the faces anew: a point names them, as in a study.
+  const edited = model.geometryEdits.length > 0 && placeOf(model.stepSurface);
   const faces = (group: { faces: { cadFaceId?: number; label: string }[] }) =>
-    group.faces.map(({ cadFaceId, label }) => cadFaceId ?? label);
+    group.faces.map(({ cadFaceId, label }) => {
+      if (cadFaceId === undefined) return label;
+      return edited ? edited(cadFaceId) : cadFaceId;
+    });
   return {
     suppressed: model.properties
       .filter(({ suppressed }) => suppressed)
@@ -302,4 +350,20 @@ export function describeCase(
     }),
     couplings: model.couplingGroups.map(({ name }) => name),
   };
+}
+
+/** What the bodies of the analysis are made of. */
+export function describeMaterials({
+  materials,
+  properties,
+}: Pick<ModelState, "materials" | "properties">) {
+  return materials.flatMap(({ id: material, color: _, ...values }) => {
+    const bodies = properties
+      .filter(
+        ({ materialId, suppressed, materialUnconfirmed }) =>
+          materialId === material && !suppressed && !materialUnconfirmed,
+      )
+      .map((property) => property.id);
+    return bodies.length > 0 ? [{ bodies, ...values }] : [];
+  });
 }

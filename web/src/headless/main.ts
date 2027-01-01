@@ -6,9 +6,13 @@
 // that has the parts, such as a PDM. Built with `bun run build:headless`.
 //
 //   { "do": "describe", name, step, materials, bolts, faces: [body] }
-//       the bodies, which of them touch, and the CAD faces of those in `faces`
+//       the bodies, which of them touch, and the CAD faces of those in `faces`,
+//       and a study file begun for the part
+//   { "do": "solve", name, step, study, out }
+//       solves `study`, the text of a study file (docs/formats) for that STEP
+//       file, and writes the analysis to `out`
 //   { "do": "solve", name, step, materials, bolts, setup, out }
-//       meshes and solves `setup` (setup.ts) and writes the analysis to `out`
+//       the same for a setup on whole faces, by their numbers (setup.ts)
 //   { "do": "check", name, step, analysis }
 //       what a saved analysis holds, and whether it can be solved
 //
@@ -21,16 +25,19 @@
 // not solve is not solved here either: the answer has the checks.
 
 import "./globals";
-import { cadFaceBodies, type StepTessellation } from "../store/geometrySlice";
+import { cadFaceBodies } from "../store/geometrySlice";
 import { useModelStore } from "../store/modelStore";
 import { serializeAnalysis } from "../lib/analysisFile";
+import { onlyKnown } from "../lib/checkedValues";
 import { parseHostMessage } from "../lib/embedMessages";
 import { pointOnFace } from "../lib/faceAtPoint";
 import { openAnalysisText } from "../lib/loadAnalysisFile";
 import { logTo } from "../lib/log";
+import { readStudy } from "../lib/study/read";
 import { useCgContinuation } from "../workers/cgContinuation";
 import {
   check,
+  linkBolts,
   openPart,
   say,
   solveCase,
@@ -38,36 +45,14 @@ import {
   stage,
   type Part,
 } from "./analysis";
+import { boxes, short } from "./boxes";
 import { runStudy } from "./runStudy";
-import { describeCase, parseSetup } from "./setup";
+import { describeCase, describeMaterials, parseSetup } from "./setup";
+import { startStudy } from "./startStudy";
+import { checkGeometry, solveStudy } from "./studyCase";
 import { summarizeCases } from "./summary";
 
-type Point = [number, number, number];
-
 const store = () => useModelStore.getState();
-
-function boxes(
-  { points, triangles }: StepTessellation,
-  ids: number[],
-): Map<number, { from: Point; to: Point }> {
-  const found = new Map<number, { from: Point; to: Point }>();
-  triangles.forEach((corners, index) => {
-    const box = found.get(ids[index]) ?? {
-      from: [Infinity, Infinity, Infinity],
-      to: [-Infinity, -Infinity, -Infinity],
-    };
-    for (const corner of corners)
-      points[corner].forEach((value, i) => {
-        box.from[i] = Math.min(box.from[i], value);
-        box.to[i] = Math.max(box.to[i], value);
-      });
-    found.set(ids[index], box);
-  });
-  return found;
-}
-
-const short = (values: readonly number[]) =>
-  values.map((value) => Number(value.toFixed(2)));
 
 function describe(wanted: number[]) {
   const { stepSurface, cadFaces, properties, materials, interfaces } = store();
@@ -127,22 +112,40 @@ function describe(wanted: number[]) {
   };
 }
 
+/** A study has its own materials and bolts; a setup has those of the job. */
+async function solveAsked(job: Record<string, unknown>, part: Part) {
+  const { study: text, setup, materials, bolts } = job;
+  if (text === undefined) {
+    const asked = parseSetup(setup);
+    await openPart(part);
+    const notes = await linkBolts(part.bolts);
+    return { notes, ...(await solveCase(asked)) };
+  }
+  if (typeof text !== "string") throw new Error("the job's study is no text");
+  if ([setup, materials, bolts].some((each) => each !== undefined))
+    throw new Error("a job with a study has no setup, materials or bolts");
+  const study = readStudy(new TextEncoder().encode(text));
+  checkGeometry(study, part.step);
+  return { notes: [], ...(await solveStudy(study, part.step)) };
+}
+
 async function solve(job: Record<string, unknown>, part: Part) {
   const { out } = job;
   if (typeof out !== "string") throw new Error("the job has no out file");
-  const setup = parseSetup(job.setup);
-  const notes = await openPart(part);
-  const { answer, solved } = await solveCase(setup);
-  const mesh = { elements: store().elements.length };
-  if (solved === null) return { ...answer, notes, mesh, solved: false };
+  const { answer, solved, notes } = await solveAsked(job, part);
+  const about = { mesh: { elements: store().elements.length } };
+  if (solved === null) return { ...answer, notes, ...about, solved: false };
   stage("Writing the results");
   await Bun.write(out, serializeAnalysis(store()));
+  const model = store();
   return {
     ...answer,
     notes: [...notes, ...solveWarnings(solved)],
-    mesh,
+    ...about,
+    setup: describeCase(model),
+    materials: describeMaterials(model),
     solved: true,
-    results: summarizeCases(store()),
+    results: summarizeCases(model),
   };
 }
 
@@ -159,6 +162,7 @@ async function checkSaved(job: Record<string, unknown>, part: Part) {
   return {
     ...answer,
     setup: describeCase(model),
+    materials: describeMaterials(model),
     mesh: { elements: model.elements.length },
     results: summarizeCases(model),
   };
@@ -170,6 +174,18 @@ async function runJob(file: string | undefined): Promise<object> {
       "usage: bun kofem.js <job.json>, or bun kofem.js run <study.yaml> --out <folder>",
     );
   const job = (await Bun.file(file).json()) as Record<string, unknown>;
+  onlyKnown(job, "the job", [
+    "do",
+    "name",
+    "step",
+    "materials",
+    "bolts",
+    "faces",
+    "study",
+    "setup",
+    "analysis",
+    "out",
+  ]);
   if (typeof job.step !== "string") throw new Error("the job has no STEP file");
   // Read as a host's part is.
   const part = parseHostMessage({
@@ -183,8 +199,13 @@ async function runJob(file: string | undefined): Promise<object> {
   switch (job.do) {
     case "describe": {
       if (!Array.isArray(job.faces)) throw new Error("the job has no faces");
-      const notes = await openPart(part);
-      return { ...describe(job.faces as number[]), notes };
+      await openPart(part);
+      const notes = await linkBolts(part.bolts);
+      return {
+        ...describe(job.faces as number[]),
+        study: startStudy(part),
+        notes,
+      };
     }
     case "solve":
       return solve(job, part);
