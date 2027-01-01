@@ -10,7 +10,7 @@ declare const Bun: {
     json(): Promise<unknown>;
     bytes(): Promise<Uint8Array<ArrayBuffer>>;
   };
-  write(path: string, content: string): Promise<number>;
+  write(path: string, content: string | Uint8Array): Promise<number>;
   CryptoHasher: new (algorithm: "sha256") => {
     update(data: string | Uint8Array): { digest(encoding: "hex"): string };
   };

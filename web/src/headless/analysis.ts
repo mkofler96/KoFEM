@@ -117,9 +117,8 @@ export const solveWarnings = (solved: SolvedCase[]): string[] => [
   ...new Set(solved.flatMap(({ result }) => result.run?.warnings ?? [])),
 ];
 
-/** Meshes the open part and solves every load case on it; without results
- *  where the Solve panel would not solve it. */
-export async function solveCase(setup: StaticSetup) {
+/** Meshes the open part and puts the supports and loads on it. */
+export async function meshCase(setup: StaticSetup): Promise<void> {
   prepareMesh(setup);
   stage("Meshing");
   const overlaps = await meshOpenModel(always);
@@ -130,6 +129,12 @@ export async function solveCase(setup: StaticSetup) {
         : `the surface mesh runs into itself at ${overlaps.length} places: try smaller elements`,
     );
   applyCase(setup);
+}
+
+/** Meshes the open part and solves every load case on it; without results
+ *  where the Solve panel would not solve it. */
+export async function solveCase(setup: StaticSetup) {
+  await meshCase(setup);
   const { cases, answer } = await check();
   if (!answer.ready) return { answer, solved: null };
   stage("Solving");

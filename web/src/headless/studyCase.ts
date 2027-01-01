@@ -9,6 +9,7 @@ import { locateStudy, type Located } from "../lib/study/locate";
 import type { Study } from "../lib/study/read";
 import { useModelStore } from "../store/modelStore";
 import { linkBolts, openPart, solveCase, stage } from "./analysis";
+import { optimizeCase } from "./design";
 import type { StaticSetup } from "./setup";
 import { sha256 } from "./sha256";
 import { splitFaces } from "./splitFaces";
@@ -77,9 +78,43 @@ function setupOf(study: Study, { bodies, regions }: Located): StaticSetup {
   };
 }
 
+/** Refuses a study of the other analysis, before the part is opened. */
+export function checkAnalysis(
+  { solver }: Study,
+  analysis: Study["solver"]["analysis"],
+): void {
+  if (solver.analysis !== analysis)
+    throw new Error(
+      `the study's solver.analysis is ${solver.analysis}, and this job does ${analysis} only`,
+    );
+}
+
 export async function solveStudy(study: Study, step: Uint8Array<ArrayBuffer>) {
   const located = await openStudy(study, step);
   const { method } = study.solver;
   if (method !== "auto") store().setSolverMethod(method);
   return { located, ...(await solveCase(setupOf(study, located))) };
+}
+
+export async function optimizeStudy(
+  study: Study,
+  step: Uint8Array<ArrayBuffer>,
+) {
+  const { optimization } = study;
+  if (optimization === null)
+    throw new Error("the study has no topology optimization");
+  const located = await openStudy(study, step);
+  const roles = study.bodies.flatMap(({ name, role }) =>
+    role === undefined
+      ? []
+      : [{ body: located.bodies.get(name) as number, role }],
+  );
+  return {
+    located,
+    ...(await optimizeCase({
+      ...setupOf(study, located),
+      optimization,
+      roles,
+    })),
+  };
 }

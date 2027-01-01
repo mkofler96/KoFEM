@@ -23,6 +23,7 @@ bun web/dist/headless/kofem.js run cantilever-beam.study.yaml --out results
 
 | File              | Content                                                                                                                                                                                                                       |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shape.stl`       | Only of a topology optimization: the smooth shape Results shows, closed, in mm.                                                                                                                                               |
 | `result.vtu`      | The solved analysis. KoFEM and ParaView open it.                                                                                                                                                                              |
 | `summary.yaml`    | How far the part moves, the forces at the supports, and the highest stresses.                                                                                                                                                 |
 | `provenance.yaml` | The SHA-256 of the study, the geometry, the results and the two modules that mesh and solve; the settings and materials as solved; the CAD face each point was found on; the mesh; iterations and residual; and the warnings. |
@@ -35,7 +36,8 @@ nothing. A folder that already holds results is refused.
 
 A `describe` job (`web/src/headless/main.ts`) lists the CAD faces of a STEP file,
 each with a point that names it in a study, and begins a study for the file. A
-`solve` job takes the text of a study.
+`solve` job takes the text of a static study, an `optimize` job that of a topology
+optimization.
 
 ## Rules for every file
 
@@ -71,24 +73,26 @@ A file has no field for a command or a script.
 | Moment                           | `N*mm`, `N*m`, `kN*m`                   |
 | Density                          | `t/mm^3`, `g/cm^3`, `kg/m^3`            |
 | Thermal expansion                | `1/K`                                   |
-| Poisson's ratio                  | `"1"`, in quotes: it is text            |
+| Compliance                       | `N*mm`, `N*m`                           |
+| Poisson's ratio, a fraction      | `"1"`, in quotes: it is text            |
 
 ## A study
 
-| Field       | Meaning                                                                                                                                                                      |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `geometry`  | The STEP file and its SHA-256. Another file is refused.                                                                                                                      |
-| `materials` | `young`, `poisson` and `density`; `expansion` and `yieldStrength` may be left out.                                                                                           |
-| `bodies`    | Every body of the STEP file once. `at` is a point on a face that only this body has. `suppressed: true` leaves it out of the analysis.                                       |
-| `apart`     | Optional. Pairs of bodies that touch without being joined.                                                                                                                   |
-| `bolts`     | Optional. Bolts that are not in the STEP file: two ends and a radius. Each ties the holes it sits in.                                                                        |
-| `splits`    | Optional. Each cuts the faces at its points along a `plane`, in the order of the list.                                                                                       |
-| `regions`   | Faces under a name, each given by a point on it.                                                                                                                             |
-| `supports`  | The displacement of a region. A direction left out is free.                                                                                                                  |
-| `loadCases` | Optional. Two or more sets of loads that act one at a time, on the same supports. Each load then names its own in `loadCases`; every case is solved and summed up by itself. |
-| `loads`     | A `force`, `moment` or `pressure` on a region. A positive pressure pushes on the face.                                                                                       |
-| `mesh`      | The largest and smallest element size, and the element order, 1 or 2.                                                                                                        |
-| `solver`    | `name: kofem`, `analysis: static` and a `method`: `amg`, `gauss-seidel`, `incomplete-cholesky` or `auto`.                                                                    |
+| Field          | Meaning                                                                                                                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `geometry`     | The STEP file and its SHA-256. Another file is refused.                                                                                                                      |
+| `materials`    | `young`, `poisson` and `density`; `expansion` and `yieldStrength` may be left out.                                                                                           |
+| `bodies`       | Every body of the STEP file once. `at` is a point on a face that only this body has. `suppressed: true` leaves it out of the analysis.                                       |
+| `apart`        | Optional. Pairs of bodies that touch without being joined.                                                                                                                   |
+| `bolts`        | Optional. Bolts that are not in the STEP file: two ends and a radius. Each ties the holes it sits in.                                                                        |
+| `splits`       | Optional. Each cuts the faces at its points along a `plane`, in the order of the list.                                                                                       |
+| `regions`      | Faces under a name, each given by a point on it.                                                                                                                             |
+| `supports`     | The displacement of a region. A direction left out is free.                                                                                                                  |
+| `loadCases`    | Optional. Two or more sets of loads that act one at a time, on the same supports. Each load then names its own in `loadCases`; every case is solved and summed up by itself. |
+| `loads`        | A `force`, `moment` or `pressure` on a region. A positive pressure pushes on the face.                                                                                       |
+| `mesh`         | The largest and smallest element size, and the element order, 1 or 2.                                                                                                        |
+| `solver`       | `name: kofem`, an `analysis`, `static` or `topology-optimization`, and a `method`: `amg`, `gauss-seidel`, `incomplete-cholesky` or `auto`.                                   |
+| `optimization` | What a topology optimization looks for. See below.                                                                                                                           |
 
 ### Why a point names a face
 
@@ -125,7 +129,41 @@ point as the last one did. A plane that does not cut a named face is refused.
 A face that closes on itself, such as a whole cylinder, comes apart at its seam too,
 so one side of the plane can be two faces. A region then needs a point on each.
 
+### A topology optimization
+
+The bodies are the space the part may fill, and the optimizer takes away what
+carries the least. The study has `analysis: topology-optimization`, `method: auto`,
+elements of `order: 1`, and what to look for:
+
+```yaml
+optimization:
+  objective: min-compliance
+  volumeFraction: { value: 0.3, unit: "1" }
+```
+
+| Field                       | Meaning                                                                                                                                                          |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `objective`                 | `min-compliance`: the stiffest shape of a given volume. `min-volume`: the lightest one within the limits.                                                        |
+| `volumeFraction`            | For `min-compliance`: the share of the whole volume that may be kept, bodies kept solid or empty counted in.                                                     |
+| `complianceLimit`           | For `min-volume`: the largest force times displacement at the loads, with load cases their mean. An earlier run gives that of the full part as `fullCompliance`. |
+| `stressLimit`               | For either: the largest von Mises stress. `min-volume` needs one of the two limits.                                                                              |
+| `filterRadius`              | Optional. Sets how thin a member can be. Left out, it is 1.5 mean element sizes.                                                                                 |
+| `maxIterations`             | Optional. 100 if it is left out.                                                                                                                                 |
+| `keepLoadsAndSupportsSolid` | Optional. `true` if it is left out: the elements at the loads and supports stay solid.                                                                           |
+
+A body with `role: keep-solid` stays as it is, and one with `role: keep-empty` stays
+empty. The bodies have to touch, as every body of a study does, to be joined.
+
+The results are those of the optimizer, and no static solve: `summary.yaml` has the mass
+that is kept and that of the full part, the compliance of both, and `loadPathBroken`: whether the loads are no longer joined to the
+supports, by whole elements or in the smooth shape, where a member about one element
+thick fades away. Use smaller elements or a larger `filterRadius` then. It is `null`
+where it could not be checked. `result.vtu` has the density of each
+element in the field array `Density`, from 0 to 1. It is a shape to design
+a part from: that part is solved by a static study of its own.
+
 ### Not in version 1
 
-Shells, beams and 2D, ties, contact, temperature, acceleration, topology
-optimisation, and element sizes on single faces.
+Shells, beams and 2D, ties, contact, temperature, acceleration, element sizes on
+single faces, and of topology optimization the level-set method and the weights of
+load cases.

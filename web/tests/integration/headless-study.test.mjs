@@ -185,6 +185,64 @@ mesh:`,
   expect(state.loadCaseResults).toHaveLength(2);
 });
 
+test("a topology optimization leaves its shape beside the results", async () => {
+  const beam = project("cantilever-beam", (text) =>
+    text
+      .replace("order: 2", "order: 1")
+      .replace("analysis: static", "analysis: topology-optimization")
+      .replace("method: amg", "method: auto").concat(`
+optimization:
+  objective: min-compliance
+  volumeFraction: { value: 0.5, unit: "1" }
+  maxIterations: 3
+`),
+  );
+  const solved = await solve(beam);
+  expect(solved.error).toBeUndefined();
+  expect(solved.code).toBe(0);
+  expect(readdirSync(beam.out).sort()).toEqual([
+    "provenance.yaml",
+    "result.vtu",
+    "shape.stl",
+    "summary.yaml",
+  ]);
+  const { optimization } = yaml(join(beam.out, "summary.yaml"));
+  expect(optimization).toMatchObject({
+    outcome: "limit",
+    iterations: 3,
+    // 0.01 m³ of steel.
+    mass: { full: { value: 78500, unit: "g" } },
+    compliance: { unit: "N*mm" },
+    // After three iterations the middle is still grey: nothing holds the end.
+    loadPathBroken: true,
+  });
+  expect(solved.answer.notes.join(" ")).toContain("The design falls apart");
+  // The full beam's end moves by F·L³/(3·E·I), 1.9 mm, under 10 kN.
+  const { fullCompliance } = optimization;
+  expect(fullCompliance.value).toBeGreaterThan(0.8 * 19000);
+  expect(fullCompliance.value).toBeLessThan(1.02 * 19000);
+  const record = yaml(join(beam.out, "provenance.yaml"));
+  expect(record.solver).toMatchObject({
+    analysis: "topology-optimization",
+    optimization: {
+      volumeFraction: { value: 0.5, unit: "1" },
+      keepLoadsAndSupportsSolid: true,
+      filterRadius: { unit: "mm" },
+      // What a study does not name, as the Optimize panel has it.
+      method: "simp",
+      penalty: 3,
+      moveLimit: 0.2,
+      tolerance: 0.01,
+      projection: true,
+    },
+  });
+  expect(record.results).toContainEqual({
+    path: "shape.stl",
+    format: "stl",
+    sha256: sha256(join(beam.out, "shape.stl")),
+  });
+});
+
 test("a split face is loaded on the piece the region names", async () => {
   const beam = project("cantilever-beam", (text) =>
     text

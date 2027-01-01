@@ -13,17 +13,22 @@
 //       file, and writes the analysis to `out`
 //   { "do": "solve", name, step, materials, bolts, setup, out }
 //       the same for a setup on whole faces, by their numbers (setup.ts)
-//   { "do": "check", name, step, analysis }
-//       what a saved analysis holds, and whether it can be solved
+//   { "do": "optimize", name, step, study, out, shape }
+//       runs the topology optimization of `study`, writes the analysis with the
+//       design to `out`, and its shape, a binary STL in mm, to `shape`
+//   { "do": "check", name, step, analysis, shape? }
+//       what a saved analysis holds, and whether it can be solved; the shape of
+//       a design it has goes to `shape`
 //
 // `bun kofem.js run <study.yaml> --out <folder>` solves a study file
 // (docs/formats) and leaves its results in the folder: runStudy.ts.
 //
-// `step`, `analysis` and `out` are files; `materials` and `bolts` are those of
+// `step`, `analysis`, `out` and `shape` are files; `materials` and `bolts` are those of
 // lib/embedMessages. Each line of the output is JSON: { stage } while it works,
 // then { answer } or, with exit code 1, { error }. A case the Solve panel would
 // not solve is not solved here either: the answer has the checks.
 
+import { resolve } from "node:path";
 import "./globals";
 import { cadFaceBodies } from "../store/geometrySlice";
 import { useModelStore } from "../store/modelStore";
@@ -33,7 +38,7 @@ import { parseHostMessage } from "../lib/embedMessages";
 import { pointOnFace } from "../lib/faceAtPoint";
 import { openAnalysisText } from "../lib/loadAnalysisFile";
 import { logTo } from "../lib/log";
-import { readStudy } from "../lib/study/read";
+import { readStudy, type Study } from "../lib/study/read";
 import { useCgContinuation } from "../workers/cgContinuation";
 import {
   check,
@@ -46,10 +51,22 @@ import {
   type Part,
 } from "./analysis";
 import { boxes, short } from "./boxes";
+import {
+  designNotes,
+  foundShape,
+  shapeOf,
+  summarizeDesign,
+  withLoadPath,
+} from "./design";
 import { runStudy } from "./runStudy";
 import { describeCase, describeMaterials, parseSetup } from "./setup";
 import { startStudy } from "./startStudy";
-import { checkGeometry, solveStudy } from "./studyCase";
+import {
+  checkAnalysis,
+  checkGeometry,
+  optimizeStudy,
+  solveStudy,
+} from "./studyCase";
 import { summarizeCases } from "./summary";
 
 const store = () => useModelStore.getState();
@@ -114,7 +131,7 @@ function describe(wanted: number[]) {
 
 /** A study has its own materials and bolts; a setup has those of the job. */
 async function solveAsked(job: Record<string, unknown>, part: Part) {
-  const { study: text, setup, materials, bolts } = job;
+  const { study: text, setup } = job;
   if (text === undefined) {
     const asked = parseSetup(setup);
     await openPart(part);
@@ -122,11 +139,52 @@ async function solveAsked(job: Record<string, unknown>, part: Part) {
     return { notes, ...(await solveCase(asked)) };
   }
   if (typeof text !== "string") throw new Error("the job's study is no text");
+  const study = readStudyFor(text, part, job, "static");
+  return { notes: [], ...(await solveStudy(study, part.step)) };
+}
+
+function readStudyFor(
+  text: string,
+  part: Part,
+  { setup, materials, bolts }: Record<string, unknown>,
+  analysis: Study["solver"]["analysis"],
+): Study {
   if ([setup, materials, bolts].some((each) => each !== undefined))
     throw new Error("a job with a study has no setup, materials or bolts");
   const study = readStudy(new TextEncoder().encode(text));
+  checkAnalysis(study, analysis);
   checkGeometry(study, part.step);
-  return { notes: [], ...(await solveStudy(study, part.step)) };
+  return study;
+}
+
+/** A study's topology optimization: the analysis into `out`, and the shape it
+ *  found into `shape`. */
+async function optimize(job: Record<string, unknown>, part: Part) {
+  const { out, shape, study: text } = job;
+  if (typeof out !== "string") throw new Error("the job has no out file");
+  if (typeof shape !== "string") throw new Error("the job has no shape file");
+  if (resolve(out) === resolve(shape))
+    throw new Error("the job's out and shape are the same file");
+  if (typeof text !== "string") throw new Error("the job has no study");
+  const study = readStudyFor(text, part, job, "topology-optimization");
+  const { answer, design } = await optimizeStudy(study, part.step);
+  const model = store();
+  const about = { mesh: { elements: model.elements.length } };
+  if (design === null) return { ...answer, notes: [], ...about, solved: false };
+  const found = foundShape(model, design);
+  const optimization = summarizeDesign(model, design);
+  stage("Writing the results");
+  await Bun.write(out, serializeAnalysis(model));
+  await Bun.write(shape, found);
+  return {
+    ...answer,
+    notes: designNotes(design),
+    ...about,
+    setup: describeCase(model),
+    materials: describeMaterials(model),
+    solved: true,
+    optimization,
+  };
 }
 
 async function solve(job: Record<string, unknown>, part: Part) {
@@ -159,12 +217,21 @@ async function checkSaved(job: Record<string, unknown>, part: Part) {
   });
   const { answer } = await check();
   const model = store();
+  const { densityResult } = model;
+  const design = densityResult && (await withLoadPath(model, densityResult));
+  const shape = design && shapeOf(model, design);
+  if (shape !== null && typeof job.shape === "string")
+    await Bun.write(job.shape, shape);
   return {
     ...answer,
     setup: describeCase(model),
     materials: describeMaterials(model),
     mesh: { elements: model.elements.length },
     results: summarizeCases(model),
+    ...(design !== null && {
+      notes: designNotes(design),
+      optimization: summarizeDesign(model, design),
+    }),
   };
 }
 
@@ -185,6 +252,7 @@ async function runJob(file: string | undefined): Promise<object> {
     "setup",
     "analysis",
     "out",
+    "shape",
   ]);
   if (typeof job.step !== "string") throw new Error("the job has no STEP file");
   // Read as a host's part is.
@@ -209,6 +277,8 @@ async function runJob(file: string | undefined): Promise<object> {
     }
     case "solve":
       return solve(job, part);
+    case "optimize":
+      return optimize(job, part);
     case "check":
       return checkSaved(job, part);
     default:
@@ -226,7 +296,7 @@ const [first, ...rest] = process.argv.slice(2);
   (answer) => {
     say({ answer });
     // A study that is not solved has failed; a job is asked to say so.
-    process.exit(first === "run" && !("results" in answer) ? 1 : 0);
+    process.exit(first === "run" && !("files" in answer) ? 1 : 0);
   },
   (err: unknown) => {
     say({ error: err instanceof Error ? err.message : String(err) });
