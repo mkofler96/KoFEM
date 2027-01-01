@@ -109,3 +109,26 @@ test("the default averaging follows the order the triangles were solved at", () 
   expect([...gridField(2, "element")]).toEqual(mean);
   expect([...gridField(2, "patch")]).toEqual(patch);
 });
+
+// A plot keeps its field when the body changes between plane stress and plane
+// strain (KOF-683): the other field's values are not this one's.
+test.each([
+  ["plane_strain", "Out-of-plane strain εzz"],
+  ["plane_stress", "Out-of-plane stress σzz"],
+])("a %s result has no values of %s", (idealisation, field) => {
+  const result = {
+    displacements: new Float64Array(12),
+    plane: { idealisation, order: 1, outOfPlane: new Float64Array(6).fill(7) },
+  };
+  expect(
+    plottedField(
+      result,
+      field,
+      nodes,
+      elements,
+      properties,
+      "middle",
+      DEFAULT_AVERAGING,
+    ),
+  ).toBeNull();
+});

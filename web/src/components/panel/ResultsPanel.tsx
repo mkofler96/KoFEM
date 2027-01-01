@@ -769,7 +769,9 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
     return <Empty message={text.noResults} footer={footer} />;
 
   const resultType = plot.field;
-  const carried = resultCarriesField(result, resultType);
+  const offered = resultTypesOf(result, planeNormal);
+  const isOffered = offered.includes(resultType);
+  const carried = resultCarriesField(result, resultType, planeNormal);
   // The surface choice matters only for a stress component on a shell.
   const surfaceChoice =
     isStressField(resultType) && elements.some((e) => e.type === "CTRIA3");
@@ -787,7 +789,14 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
           value={resultType}
           onChange={(e) => setPlotField(plot.id, e.target.value as ResultType)}
         >
-          {groupResultFields(resultTypesOf(result, planeNormal)).map(
+          {/* A select whose value has no option shows its first one, so a
+              field this result lacks is listed too (KOF-683). */}
+          {!isOffered && (
+            <option value={resultType} disabled>
+              {fields[resultType]}
+            </option>
+          )}
+          {groupResultFields(offered).map(
             ({ group, fields: leading, components }) => (
               <optgroup key={group} label={groupNames[group]}>
                 {[...leading, ...components].map((type) => (
@@ -824,10 +833,10 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
         )}
 
         {!carried && (
-          <div className={styles.empty}>
-            {resultType === "Von Mises stress" || isStressField(resultType)
+          <div className={styles.empty} data-testid="plot-field-missing">
+            {isOffered
               ? text.noStressData
-              : text.noNodalData}
+              : text.noSuchField(fields[resultType])}
           </div>
         )}
 

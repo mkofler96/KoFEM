@@ -511,3 +511,54 @@ test("a model without contact offers no contact results", async ({ page }) => {
   await expect(page.getByTestId("add-plot-contact-status")).toHaveCount(0);
   await expect(page.getByTestId("add-plot-ux")).toBeVisible();
 });
+
+// KOF-683: a plot keeps its field through a solve that no longer has it. The
+// dropdown names that field, the panel says that the result lacks it, and
+// every field the result has can be picked from there.
+test("a contact pressure plot names its field after a solve without the contact", async ({
+  page,
+}) => {
+  await solvePushedAcrossGap(page);
+  const field = page.getByTestId("plot-field");
+  await field.selectOption("Contact pressure");
+  await expect(page.getByTestId("plot-field-missing")).toHaveCount(0);
+
+  await page.getByTestId("tree-delete-contact-1").click();
+  await page
+    .getByRole("dialog", { name: /^Delete / })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  // Without the contact nothing stops box B, so it moves the full push.
+  await openTree(page, "static");
+  await page.getByRole("button", { name: /Run static solve/ }).click();
+  const solved = () =>
+    page.evaluate(() => {
+      const { result, resultPlots } = (
+        window as unknown as {
+          __kofemStore: {
+            getState(): {
+              result: { contact?: object | null } | null;
+              resultPlots: { field: string }[];
+            };
+          };
+        }
+      ).__kofemStore.getState();
+      return {
+        withoutContact: result !== null && !result.contact,
+        fields: resultPlots.map((plot) => plot.field),
+      };
+    });
+  await expect
+    .poll(solved)
+    .toEqual({ withoutContact: true, fields: ["Contact pressure"] });
+
+  await expect(field).toHaveValue("Contact pressure");
+  await expect(page.getByTestId("plot-field-missing")).toHaveText(
+    "This result has no “Contact pressure”.",
+  );
+
+  await field.selectOption("Displacement (magnitude)");
+  expect((await solved()).fields).toEqual(["Displacement (magnitude)"]);
+  await expect(page.getByTestId("plot-field-missing")).toHaveCount(0);
+  await expect(page.getByTestId("probe-row-max")).toBeVisible();
+});

@@ -8,9 +8,15 @@
 // idealisation only.
 
 import { describe, expect, test } from "bun:test";
-import { resultTypesOf, resultUnit } from "../../src/lib/resultField";
+import {
+  resultCarriesField,
+  resultTypesOf,
+  resultUnit,
+} from "../../src/lib/resultField";
+import type { ResultType } from "../../src/store/resultsSlice";
 import { outOfPlaneOf } from "../../src/lib/planeResult";
 import { PLANE_STRESS_STRIDE } from "../../src/lib/solve/planeRust";
+import { uniformStress } from "../../src/lib/stressFields";
 
 // Two corner states of the Rust layout: σxx σyy τxy σzz εzz vm σ1 σ2 σ3.
 const corners = Float64Array.from([
@@ -85,6 +91,43 @@ describe("the out-of-plane field", () => {
       "Shear stress τzx",
     ])
       expect(fields).toContain(kept);
+  });
+
+  test("a 2D result carries exactly the fields it offers (KOF-683)", () => {
+    const across = [0, 0, 1];
+    const carries = (field: ResultType) =>
+      resultCarriesField(result, field, across);
+    expect(carries("Uz")).toBe(false);
+    expect(carries("Out-of-plane stress σzz")).toBe(false);
+    expect(carries("Uy")).toBe(true);
+    expect(carries("Out-of-plane strain εzz")).toBe(true);
+    // The same field across another plane.
+    expect(resultCarriesField(result, "Uz", [0, 1, 0])).toBe(true);
+  });
+
+  test("plane strain carries the normal stress across its plane, which it only lists as out-of-plane (KOF-683)", () => {
+    const stressed = (idealisation: "plane_stress" | "plane_strain") => ({
+      ...result,
+      plane: { ...result.plane, idealisation },
+      stress: uniformStress(Float64Array.from([10, 20, 9, 0, 0, 0])),
+    });
+    const strain = stressed("plane_strain");
+    expect(resultCarriesField(strain, "Normal stress σzz", [0, 0, 1])).toBe(
+      true,
+    );
+    expect(resultCarriesField(strain, "Normal stress σyy", [0, -1, 0])).toBe(
+      true,
+    );
+    expect(resultCarriesField(strain, "Shear stress τyz", [0, 0, 1])).toBe(
+      false,
+    );
+    expect(
+      resultCarriesField(
+        stressed("plane_stress"),
+        "Normal stress σzz",
+        [0, 0, 1],
+      ),
+    ).toBe(false);
   });
 
   test("a 2D result needs its plane's normal", () => {
