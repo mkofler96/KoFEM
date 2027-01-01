@@ -13,6 +13,7 @@ use crate::corner::{
     corner_walls, find_corners, split_triangle, weld_corners, Corner, CornerLine, NodeWalls,
 };
 use crate::curved_walls::{curved_walls, CurvedWall};
+use crate::edge_pairs::without_edge_pairs;
 use crate::error::ShellizeError;
 use crate::geometry::{
     add, cross, dot, norm, scale, sub, tet_face, triangle_key, OrderedMap, ShellizeMesh, Vec3,
@@ -1290,13 +1291,9 @@ pub fn extract_thin_wall_shells(
             .get(&first)
             .is_some_and(|neighbours| neighbours.contains(&second))
     };
-    let curved = collapsible_curved_walls(
-        mesh,
-        &faces,
-        &planar,
-        &curved_walls(mesh, &faces, &planar, max_wall),
-        touches,
-    )?;
+    let measured = curved_walls(mesh, &faces, &planar, max_wall);
+    let planar = without_edge_pairs(planar, &measured, mesh);
+    let curved = collapsible_curved_walls(mesh, &faces, &planar, &measured, touches)?;
     let mut walls: Vec<PairedWall> = planar
         .into_iter()
         .chain(curved)

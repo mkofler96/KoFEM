@@ -36,6 +36,7 @@ mod corner;
 pub mod coupled_model;
 pub mod coupling_set;
 pub mod curved_walls;
+mod edge_pairs;
 pub mod error;
 pub mod footprint;
 pub mod geometry;

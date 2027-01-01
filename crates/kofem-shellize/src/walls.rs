@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::edge_pairs::without_edge_pairs;
 use crate::geometry::{
     add, cross, dot, norm, scale, sub, tet_face, triangle_key, OrderedMap, ShellizeMesh, Vec3,
     TET_FACES,
@@ -162,7 +163,8 @@ pub const MAX_WALL_SLACK: f64 = 1e-6;
 /// Pair up opposite planar faces of the same body into thin walls, keeping the
 /// OUTER face of each pair (its normal points away from the other face):
 /// adjacent walls' outer faces meet at convex CAD edges and share Netgen's edge
-/// nodes, which the junction weld relies on.
+/// nodes, which the junction weld relies on. The edges of a thinner flat wall
+/// are no pair ([`crate::edge_pairs`]).
 ///
 /// A second pass pairs a face left over by the first against SEVERAL coplanar
 /// opposite faces — the inner side of a wall split by a wall standing on it
@@ -260,7 +262,7 @@ pub(crate) fn detect_walls(
         used.extend(paired.partners.iter().copied());
         walls.push(paired);
     }
-    walls
+    without_edge_pairs(walls, &[], mesh)
 }
 
 /// Pair `first` against a SET of opposite faces of its body: the inner side of
