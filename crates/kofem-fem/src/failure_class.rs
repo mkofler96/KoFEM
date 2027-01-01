@@ -153,6 +153,7 @@ impl FemError {
             | Self::BoundarySummary { .. }
             | Self::RoundFaceInput { .. }
             | Self::WallBendingInput { .. }
+            | Self::PlateBehindInput { .. }
             | Self::ExtrusionInput { .. }
             | Self::ReducedSystem
             | Self::MatrixEntry { .. }

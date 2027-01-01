@@ -126,7 +126,7 @@ test("each end face of a beam is the beam's node at its centroid", () => {
 
 test("the end that meets a solid face joins it; the other end is free", () => {
   expect(beamJoints(mesh, properties)).toEqual([
-    { endNodeId: 6, faceNodeIds: [0, 1, 2] },
+    { endNodeId: 6, faceTriangles: [[0, 1, 2]] },
   ]);
   expect(freeBeamEndFaceNodes(mesh, properties)).toEqual(new Map([[4, [4]]]));
 });

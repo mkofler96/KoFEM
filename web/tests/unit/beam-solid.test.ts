@@ -80,7 +80,7 @@ const base: VolumeSolveModel = {
   properties: [{ id: 1, materialId: 1, discretization: "solid" }, beamProperty],
   constraints: [],
   loads: [],
-  beamJoints: [{ endNodeId: 5, faceNodeIds: [1, 2, 3] }],
+  beamJoints: [{ endNodeId: 5, faceTriangles: [[1, 2, 3]] }],
 };
 function positionOf(nodeId: number): [number, number, number] {
   const node = nodes[nodeId - 1];

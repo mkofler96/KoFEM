@@ -174,7 +174,11 @@ export default {
         section.</strong> The joint assumes the stresses inside a long
         beam. Where a beam ends directly on a thin plate, the plate bends
         within the beam's outline, which the beam's own walls would hold, so
-        the joint is too soft in pull and shear. And a load or support that
+        the joint is too soft in pull and shear. On a plate 3 mm thick a
+        50 mm steel tube is more than 50 % too soft; on one as deep as the
+        root of the section's area it is within 5 %. The Solve panel warns of
+        a shallower one that is free to bend, and says how much of the beam to
+        keep solid: half its width. And a load or support that
         folds a thin-walled tube is felt some widths along it, which a beam
         cannot carry on, least of all a flat tube. Keep about two widths of
         the tube solid beside a connection, a load or a support.</li>
@@ -196,7 +200,8 @@ export default {
       <li>${sourceLink("crates/kofem-fem/src/beam/element.rs", "fn local_stiffness(", "element stiffness")} and
         ${sourceLink("crates/kofem-fem/src/beam/element.rs", "fn bending_plane(flexural:", "Timoshenko bending block")};
         ${sourceLink("web/src/lib/solve/beams.ts", "export function beamJointCouplings(", "beam–solid joints")} with
-        ${sourceLink("crates/kofem-fem/src/beam/section_joint.rs", "pub(crate) fn section_joint(", "the forces on the face")} and
+        ${sourceLink("crates/kofem-fem/src/beam/section_joint.rs", "pub(crate) fn section_joint(", "the forces on the face")},
+        ${sourceLink("crates/kofem-fem/src/beam/plate_behind.rs", "pub fn plate_behind_joint(", "the check for a thin plate")} and
         ${sourceLink("web/src/lib/solve/beams.ts", "export function withBeamEndClamps(", "clamped beam ends")};
         ${sourceLink("crates/kofem-fem/src/beam/section_forces.rs", "pub fn beam_section_forces(", "section forces")},
         ${sourceLink("crates/kofem-fem/src/beam/section_stress.rs", "impl SectionStress", "section stress")} and

@@ -4,7 +4,8 @@
 //! Browser bindings for the beam-only solve (`kofem_fem::beam`).
 
 use kofem_fem::beam::{
-    assemble_beam_stiffness, beam_constraints, BeamMesh, BeamSection, SecondMoments, BEAM_NODE_DOFS,
+    assemble_beam_stiffness, beam_constraints, BeamMesh, BeamSection, JointFace, SecondMoments,
+    BEAM_NODE_DOFS,
 };
 use kofem_fem::{
     index_as_u32, narrow_to_translations, prepare_ic_static, CgSettings, StoppingRule,
@@ -484,4 +485,49 @@ pub fn thread_beam_node(
             .map(index_as_u32)
             .collect(),
     })
+}
+
+/// How thick the plate is that a beam ends on, or undefined where it ends on
+/// none (`kofem_fem::beam::plate_behind_joint`). `points`: x,y,z each.
+/// `tets`: four point indices per solid element. `face`: three per triangle
+/// of the solid's face at the joint. `inward`: the beam's axis, into the
+/// solid. `fixed_dofs`: the supports, 3·point + axis.
+///
+/// # Errors
+/// A malformed array, or what `plate_behind_joint` refuses.
+#[wasm_bindgen(js_name = plateBehindBeam)]
+pub fn plate_behind_beam(
+    points: &[f64],
+    tets: &[u32],
+    face: &[u32],
+    inward: &[f64],
+    section_size: f64,
+    fixed_dofs: &[u32],
+) -> Result<Option<f64>, JsError> {
+    let ((points, []), (tets, []), (face, []), Ok(inward)) = (
+        points.as_chunks::<3>(),
+        tets.as_chunks::<4>(),
+        face.as_chunks::<3>(),
+        <[f64; 3]>::try_from(inward),
+    ) else {
+        return Err(JsError::new(&format!(
+            "plateBehindBeam: {} coordinates, {} tetrahedron, {} triangle and {} direction \
+             values; expected 3 per point, 4 per tetrahedron, 3 per triangle and 3",
+            points.len(),
+            tets.len(),
+            face.len(),
+            inward.len()
+        )));
+    };
+    kofem_fem::beam::plate_behind_joint(
+        points,
+        tets,
+        JointFace {
+            triangles: face,
+            inward,
+            section_size,
+        },
+        fixed_dofs,
+    )
+    .map_err(|error| to_js(&error))
 }

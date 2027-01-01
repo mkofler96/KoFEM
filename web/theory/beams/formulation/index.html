@@ -976,7 +976,11 @@
         section.</strong> The joint assumes the stresses inside a long
         beam. Where a beam ends directly on a thin plate, the plate bends
         within the beam's outline, which the beam's own walls would hold, so
-        the joint is too soft in pull and shear. And a load or support that
+        the joint is too soft in pull and shear. On a plate 3 mm thick a
+        50 mm steel tube is more than 50 % too soft; on one as deep as the
+        root of the section's area it is within 5 %. The Solve panel warns of
+        a shallower one that is free to bend, and says how much of the beam to
+        keep solid: half its width. And a load or support that
         folds a thin-walled tube is felt some widths along it, which a beam
         cannot carry on, least of all a flat tube. Keep about two widths of
         the tube solid beside a connection, a load or a support.</li>
@@ -998,7 +1002,8 @@
       <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/element.rs#__KOFEM_LINE_OF__fn%20local_stiffness(">element stiffness</a> and
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/element.rs#__KOFEM_LINE_OF__fn%20bending_plane(flexural%3A">Timoshenko bending block</a>;
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/beams.ts#__KOFEM_LINE_OF__export%20function%20beamJointCouplings(">beam–solid joints</a> with
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/section_joint.rs#__KOFEM_LINE_OF__pub(crate)%20fn%20section_joint(">the forces on the face</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/section_joint.rs#__KOFEM_LINE_OF__pub(crate)%20fn%20section_joint(">the forces on the face</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/plate_behind.rs#__KOFEM_LINE_OF__pub%20fn%20plate_behind_joint(">the check for a thin plate</a> and
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/beams.ts#__KOFEM_LINE_OF__export%20function%20withBeamEndClamps(">clamped beam ends</a>;
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/section_forces.rs#__KOFEM_LINE_OF__pub%20fn%20beam_section_forces(">section forces</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/beam/section_stress.rs#__KOFEM_LINE_OF__impl%20SectionStress">section stress</a> and

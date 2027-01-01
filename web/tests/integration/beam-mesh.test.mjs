@@ -206,7 +206,7 @@ describe("each arm of the split angle bracket set to Beam", () => {
     const joints = beamJoints(model, model.properties);
     expect(joints).toHaveLength(2);
     for (const joint of joints)
-      expect(joint.faceNodeIds.length).toBeGreaterThan(3);
+      expect(joint.faceTriangles.length).toBeGreaterThan(1);
     const free = freeBeamEndFaceNodes(model, model.properties);
     expect(new Set(free.keys())).toEqual(
       new Set([bracket.clamp.face, bracket.top.face]),

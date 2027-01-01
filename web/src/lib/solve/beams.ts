@@ -168,8 +168,8 @@ export function beamArrays(
 }
 
 // The beam joints as couplings over pool nodes: each from a beam's end node
-// over the face it is cut from. The Rust solve derives the weights and checks
-// that the end node sits at the face's centroid.
+// over the corners of its face's triangles. The Rust solve derives the
+// weights and checks that the end node sits at the face's centroid.
 export function beamJointCouplings(
   joints: readonly BeamJoint[],
   ends: ReadonlyMap<number, BeamEndFace>,
@@ -189,13 +189,12 @@ export function beamJointCouplings(
         `beam joint: node ${joint.endNodeId} is not the end of a beam — a beam joins a ` +
           "solid at an end node only",
       );
-    if (joint.faceNodeIds.length < 3)
+    if (joint.faceTriangles.length === 0)
       throw new Error(
-        `beam joint at node ${joint.endNodeId}: the solid face has ` +
-          `${joint.faceNodeIds.length} node(s) — a face has at least three`,
+        `beam joint at node ${joint.endNodeId}: the solid face has no triangles`,
       );
     ref.push(poolOf(joint.endNodeId, "beam joint end node"));
-    for (const nodeId of joint.faceNodeIds)
+    for (const nodeId of joint.faceTriangles.flat())
       solid.push(poolOf(nodeId, "beam joint face"));
     offsets.push(solid.length);
   }

@@ -153,6 +153,29 @@ export const beamMessages = defineMessages({
     pt: (slenderness: string) =>
       `Esta viga é apenas ${slenderness} vezes mais longa do que a altura da sua seção. Abaixo de cerca de 5, a teoria de vigas pode não se aplicar.`,
   },
+  // A beam ends on a solid too thin behind the joint (KOF-684).
+  onPlate: {
+    en: (body: number, thickness: string, length: string) =>
+      `Beam body ${body} ends on a part only ${thickness} mm thick: results may be far too soft. Split off the ${length} mm of the beam next to it and set that piece to Solid.`,
+    de: (body: number, thickness: string, length: string) =>
+      `Balkenkörper ${body} endet auf einem nur ${thickness} mm dicken Teil: die Ergebnisse können viel zu weich sein. Teilen Sie die angrenzenden ${length} mm des Balkens ab und setzen Sie dieses Stück auf Volumen.`,
+    fr: (body: number, thickness: string, length: string) =>
+      `Le corps poutre ${body} se termine sur une pièce de seulement ${thickness} mm d'épaisseur : les résultats peuvent être beaucoup trop souples. Séparez les ${length} mm de poutre voisins et passez ce morceau en Volumique.`,
+    it: (body: number, thickness: string, length: string) =>
+      `Il corpo trave ${body} termina su una parte spessa solo ${thickness} mm: i risultati possono essere decisamente troppo cedevoli. Separa i ${length} mm di trave adiacenti e imposta quel pezzo su Solido.`,
+    es: (body: number, thickness: string, length: string) =>
+      `El cuerpo viga ${body} termina en una pieza de solo ${thickness} mm de espesor: los resultados pueden ser demasiado flexibles. Separa los ${length} mm de viga contiguos y cambia ese trozo a Sólido.`,
+    pt: (body: number, thickness: string, length: string) =>
+      `O corpo de viga ${body} termina em uma peça de apenas ${thickness} mm de espessura: os resultados podem ficar flexíveis demais. Separe os ${length} mm de viga ao lado e mude esse trecho para Sólido.`,
+  },
+  onPlateDetail: {
+    en: "The thin part bends inside the beam's outline, where the walls of the real part would hold it flat.",
+    de: "Das dünne Teil biegt sich innerhalb des Balkenumrisses, wo die Wände des echten Bauteils es eben halten würden.",
+    fr: "La pièce mince fléchit à l'intérieur du contour de la poutre, là où les parois de la pièce réelle la maintiendraient plane.",
+    it: "La parte sottile si flette all'interno del contorno della trave, dove le pareti del pezzo reale la terrebbero piana.",
+    es: "La pieza delgada se flexiona dentro del contorno de la viga, donde las paredes de la pieza real la mantendrían plana.",
+    pt: "A peça fina flete dentro do contorno da viga, onde as paredes da peça real a manteriam plana.",
+  },
   beamAxis: {
     en: (length: string, depth: string) =>
       `Axis ${length} mm · section ${depth} mm`,

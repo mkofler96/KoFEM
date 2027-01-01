@@ -82,7 +82,9 @@ export interface BeamSection {
 // distributing coupling (RBE3) from the end node over the face.
 export interface BeamJoint {
   endNodeId: number;
-  faceNodeIds: number[];
+  // The solid's triangles on the face, three node ids each: nodes alone would
+  // also name a triangle inside a hollow section, its corners on the rim.
+  faceTriangles: [number, number, number][];
 }
 
 // Body → material mapping (#317/#353): each body of the assembly is one

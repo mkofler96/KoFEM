@@ -101,6 +101,11 @@ test("the angle bracket with both arms as beams moves its top as the all-solid b
   await expect(page.getByTestId(/^mesh-beam-/).first()).toContainText(
     "17 beam elements",
   );
+
+  // Each arm goes on into the corner, which is no thin plate.
+  await openTree(page, "static");
+  await expect(page.getByTestId("check-ok").first()).toBeVisible();
+  await expect(page.getByTestId("check-fail")).toHaveCount(0);
 });
 
 test("the report lists each beam arm with its section, and says its stress numbers cover the corner only @pipeline", async ({

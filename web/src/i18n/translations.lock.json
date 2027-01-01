@@ -103,6 +103,22 @@
     "es": "db3f19cba83c",
     "pt": "85620420813d"
   },
+  "beams.ts:beamMessages.onPlate": {
+    "en": "c10b55e30e1c",
+    "de": "476ba03e53f7",
+    "fr": "0c7dbc5622bf",
+    "it": "1ac2f328203a",
+    "es": "4c7afb2b55f2",
+    "pt": "81a366d8f40f"
+  },
+  "beams.ts:beamMessages.onPlateDetail": {
+    "en": "3ef00b50c0b7",
+    "de": "0d4a20b4a068",
+    "fr": "716b39971d4b",
+    "it": "b2385aeaa1fd",
+    "es": "21410b317e59",
+    "pt": "e140847b7931"
+  },
   "beams.ts:beamMessages.secondMomentY": {
     "en": "37a32f61d4f5",
     "de": "fc512f3d58c8",

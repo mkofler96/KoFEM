@@ -76,6 +76,16 @@ struct TriangleFace {
     loaded: [u32; 3],
 }
 
+impl TriangleFace {
+    fn with_edge_nodes(&self, mesh: &TetMesh) -> JointTriangle {
+        JointTriangle {
+            corners: self.corners,
+            // `loaded` holds the edge nodes as (0, 1), (1, 2), (0, 2).
+            edge_nodes: (mesh.order() == ElementOrder::Quadratic).then_some(self.loaded),
+        }
+    }
+}
+
 /// One boundary quadrilateral: corners in cyclic order, the owning hex's
 /// centre to orient it, and the nodes its shape functions belong to.
 #[derive(Debug, Clone, Copy)]
@@ -430,8 +440,8 @@ impl BoundaryFaces {
     }
 
     /// The boundary triangles whose three corners all satisfy `grips`, with
-    /// their edge nodes on a quadratic mesh, as a beam's joint takes them.
-    pub(crate) fn joint_triangles(
+    /// their edge nodes on a quadratic mesh.
+    pub(crate) fn gripped_triangles(
         &self,
         mesh: &TetMesh,
         grips: impl Fn(u32) -> bool,
@@ -439,12 +449,27 @@ impl BoundaryFaces {
         self.triangles
             .iter()
             .filter(|face| face.corners.iter().all(|&corner| grips(corner)))
-            .map(|face| JointTriangle {
-                corners: face.corners,
-                // `loaded` holds the edge nodes as (0, 1), (1, 2), (0, 2).
-                edge_nodes: (mesh.order() == ElementOrder::Quadratic).then_some(face.loaded),
-            })
+            .map(|face| face.with_edge_nodes(mesh))
             .collect()
+    }
+
+    /// The boundary triangles over these vertex triples, each once and in the
+    /// boundary's order, or the first triple that is none.
+    pub(crate) fn named_triangles(
+        &self,
+        mesh: &TetMesh,
+        triples: &[[u32; 3]],
+    ) -> Result<Vec<JointTriangle>, [u32; 3]> {
+        let mut found = triples
+            .iter()
+            .map(|&triple| self.find_triangle(triple).ok_or(triple))
+            .collect::<Result<Vec<usize>, _>>()?;
+        found.sort_unstable();
+        found.dedup();
+        Ok(found
+            .into_iter()
+            .map(|index| self.triangles[index].with_edge_nodes(mesh))
+            .collect())
     }
 
     /// Area of boundary quadrilateral `index`, integrated with the 3²-point

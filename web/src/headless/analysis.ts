@@ -13,6 +13,7 @@ import { meshNodeCount } from "../lib/meshStatistics";
 import { meshOpenModel } from "../lib/meshOpenModel";
 import { openCadGeometry } from "../lib/openCadGeometry";
 import {
+  beamPlateWarnings,
   checkRigidBody,
   incompressibleWarnings,
   NO_THIN_WALLS,
@@ -93,6 +94,7 @@ export async function check() {
     ...thinWallNotes(thinWalls, routed.solveModel).map(
       ({ message }) => message,
     ),
+    ...beamPlateWarnings(model).map(({ message }) => message),
     ...incompressibleWarnings(model),
   ];
   const { checks, allOk } = staticChecks(

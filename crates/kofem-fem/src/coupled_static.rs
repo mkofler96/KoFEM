@@ -2028,12 +2028,12 @@ fn reduced_stiffness(
 /// coupling weighted by its nodes' shares of the area of the boundary
 /// triangles whose corners it names, and of the shell facets whose corners it
 /// names; a named node on no such face carries no area and drops out. A
-/// [`CouplingKind::BeamSection`] gets its factors from the same faces.
+/// [`CouplingKind::BeamSection`] gets its factors from the triangles it names.
 ///
 /// # Errors
 /// [`FemError::Coupling`] for a coupled node out of range, a surface coupling
-/// whose nodes include no whole face, or a beam section joint that is not a
-/// beam's end on a flat face across it.
+/// whose nodes include no whole face, or a beam section joint whose triangles
+/// are not on the boundary or are not a flat face across a beam's end.
 fn surface_couplings(
     mesh: &TetMesh,
     parts: MixedParts<'_>,
@@ -2061,6 +2061,13 @@ fn surface_couplings(
                 coupling: index,
                 reason,
             };
+            if coupling.kind == CouplingKind::BeamSection {
+                return named_triangles(mesh, &boundary, &coupling.nodes)
+                    .and_then(|triangles| {
+                        beam_section_coupling(mesh, parts.beam, coupling.reference, &triangles)
+                    })
+                    .map_err(fail);
+            }
             for &node in &coupling.nodes {
                 let flag = member.get_mut(node).ok_or_else(|| {
                     fail(format!(
@@ -2084,10 +2091,6 @@ fn surface_couplings(
                         .into(),
                 ));
             }
-            if coupling.kind == CouplingKind::BeamSection {
-                return beam_section_coupling(mesh, parts.beam, coupling.reference, &triangles)
-                    .map_err(fail);
-            }
             let (nodes, weights) = area_shares(mesh.vertices(), &triangles).into_iter().unzip();
             Ok(Coupling {
                 reference: coupling.reference,
@@ -2099,6 +2102,36 @@ fn surface_couplings(
         .collect()
 }
 
+/// The boundary triangles whose corners `nodes` holds, three for each.
+fn named_triangles(
+    mesh: &TetMesh,
+    boundary: &BoundaryFaces,
+    nodes: &[usize],
+) -> Result<Vec<JointTriangle>, String> {
+    let (corners, []) = nodes.as_chunks::<3>() else {
+        return Err(format!(
+            "a beam section joint takes three corners for each triangle of its face, but it has \
+             {} nodes",
+            nodes.len()
+        ));
+    };
+    if corners.is_empty() {
+        return Err("the face of a beam section joint has no triangles".into());
+    }
+    let corners = corners
+        .iter()
+        .map(|&triangle| match triangle.map(u32::try_from) {
+            [Ok(first), Ok(second), Ok(third)] => Ok([first, second, third]),
+            _ => Err(format!("a corner of triangle {triangle:?} is out of range")),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    boundary
+        .named_triangles(mesh, &corners)
+        .map_err(|triangle| {
+            format!("the triangle {triangle:?} of its face is not on the solid's boundary")
+        })
+}
+
 /// The triangles of a coupled surface: the solid's boundary triangles and the
 /// shell facets whose three corners all satisfy `grips`. A shell facet has
 /// no edge nodes, also on a quadratic mesh.
@@ -2108,7 +2141,7 @@ fn gripped_triangles(
     shell: Option<ShellPart<'_>>,
     grips: impl Fn(u32) -> bool,
 ) -> Vec<JointTriangle> {
-    let mut triangles = boundary.joint_triangles(mesh, &grips);
+    let mut triangles = boundary.gripped_triangles(mesh, &grips);
     if let Some(part) = shell {
         triangles.extend(
             part.mesh

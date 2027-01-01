@@ -60,10 +60,12 @@ pub enum CouplingKind {
     /// coupling; [`CouplingConstraints::build`] takes only the latter.
     DistributingSurface,
     /// The joint of a beam end to the face it is cut from: the reference node
-    /// is the beam's end node, and the coupled nodes are the vertices of the
-    /// face (see `beam::section_joint`). The coupled solve derives the
-    /// `weights` from the face: three factors for each of the end's six DOFs,
-    /// 18 per coupled node.
+    /// is the beam's end node, and the coupled nodes are the corners of the
+    /// face's triangles, three for each (see `beam::section_joint`): nodes
+    /// alone would also take a triangle inside a hollow section whose corners
+    /// all lie on its rim. The coupled solve replaces them by the face's nodes
+    /// and derives the `weights`: three factors for each of the end's six
+    /// DOFs, 18 per node.
     BeamSection,
     /// RBE2: the coupled nodes follow the reference node rigidly. Bit c of
     /// `dof_mask` ties DOF c (0..2 translations, 3..5 rotations) of every

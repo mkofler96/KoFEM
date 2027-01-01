@@ -173,6 +173,25 @@ fn on_plane(vertices: &[[f64; 3]], plane: f64) -> Vec<usize> {
         .collect()
 }
 
+/// The corners of the solid's triangles on the plane x = `plane`, three for
+/// each, where the solid ends there.
+fn face_on_plane(vertices: &[[f64; 3]], tets: &[u32], plane: f64) -> Vec<usize> {
+    let on = on_plane(vertices, plane);
+    tets.as_chunks::<4>()
+        .0
+        .iter()
+        .filter_map(|tet| {
+            let corners: Vec<usize> = tet
+                .iter()
+                .map(|&corner| corner as usize)
+                .filter(|corner| on.contains(corner))
+                .collect();
+            (corners.len() == 3).then_some(corners)
+        })
+        .flatten()
+        .collect()
+}
+
 struct Model {
     mesh: TetMesh,
     stiffness: CsrMatrix,
@@ -206,8 +225,8 @@ impl Model {
         } else {
             grid.extrude(0.0, 3 * SLICES, step, &mut vertices, &mut tets);
         }
-        let [clamp, near, far, end] =
-            [0.0, 1.0, 2.0, 3.0].map(|part| on_plane(&vertices, part * PART));
+        let [clamp, end] = [0.0, 3.0].map(|part| on_plane(&vertices, part * PART));
+        let [near, far] = [1.0, 2.0].map(|part| face_on_plane(&vertices, &tets, part * PART));
         let tip = vertices.len();
         vertices.push([3.0 * PART, 0.0, 0.0]);
         if joint.is_some() {
@@ -453,31 +472,56 @@ fn a_section_joint_that_is_no_beam_end_on_a_flat_face_across_it_is_refused() {
     let kind = CouplingKind::BeamSection;
     let mut model = Model::new(&tube(), Some(kind), ElementOrder::Linear);
     // The tip's reference point is no beam end.
+    let at_tip = model.couplings[0].clone();
     model.couplings[0].kind = kind;
+    model.couplings[0].nodes = model.couplings[2].nodes.clone();
     assert!(model.refusal().contains("no beam ends"));
-    model.couplings[0].kind = CouplingKind::DistributingSurface;
+    model.couplings[0] = at_tip;
     // The wrong solid's face: 150 mm away.
     let far = model.couplings[2].nodes.clone();
     let near = std::mem::replace(&mut model.couplings[1].nodes, far);
     assert!(model.refusal().contains("from the face"));
     // A face along the beam, not across it: the tube's side at y = 25.
-    model.couplings[1].nodes = (0..model.tip)
-        .filter(|&vertex| {
-            let [along, across, _] = model.mesh.node_coordinates()[vertex];
-            across > 24.9 && along < PART + 1.0
+    let points = model.mesh.node_coordinates();
+    let top: Vec<usize> = model
+        .mesh
+        .tets()
+        .iter()
+        .flat_map(|tet| {
+            [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]].map(|face| face.map(|k| tet[k]))
         })
+        .map(|face| face.map(|corner| corner as usize))
+        .filter(|face| {
+            face.iter().all(|&corner| {
+                let [along, across, _] = points[corner];
+                across > 24.9 && along < PART + 1.0
+            })
+        })
+        .flatten()
         .collect();
+    model.couplings[1].nodes = top;
     assert!(model.refusal().contains("across the beam axis"));
     // Half the face: its centroid is off the beam's axis.
-    model.couplings[1].nodes = near
+    let half: Vec<usize> = near
+        .as_chunks::<3>()
+        .0
         .iter()
+        .filter(|face| {
+            let points = model.mesh.node_coordinates();
+            face.iter().all(|&corner| points[corner][1] >= 0.0)
+        })
+        .flatten()
         .copied()
-        .filter(|&vertex| model.mesh.node_coordinates()[vertex][1] > 0.0)
         .collect();
+    model.couplings[1].nodes = half;
     assert!(model.refusal().contains("off the beam axis"));
-    // A coupled node out of range, and no whole face.
-    model.couplings[1].nodes = vec![usize::MAX];
+    // No triangle of the boundary, corners left over, and no face at all.
+    model.couplings[1].nodes = vec![usize::MAX; 3];
     assert!(model.refusal().contains("out of range"));
-    model.couplings[1].nodes = near[..1].to_vec();
-    assert!(model.refusal().contains("no whole face"));
+    model.couplings[1].nodes = vec![near[0], near[1], model.tip];
+    assert!(model.refusal().contains("not on the solid's boundary"));
+    model.couplings[1].nodes = near[..4].to_vec();
+    assert!(model.refusal().contains("three corners"));
+    model.couplings[1].nodes = Vec::new();
+    assert!(model.refusal().contains("no triangles"));
 }
