@@ -522,6 +522,29 @@ fn a_singular_operator_is_reported_as_singular() {
     ));
 }
 
+/// A matrix singular to working precision, and a load it does not reach:
+/// the least-squares problem's solution is so long that the rounding in A·x
+/// outweighs b, and the next cycles only amplify it. That is a singular
+/// operator, not one that needs more iterations (KOF-604).
+#[test]
+fn an_operator_singular_to_working_precision_is_reported_as_singular() {
+    let nearly = 1.0 + f64::EPSILON;
+    let mut matrix = CsrMatrix::from_rows(&[
+        vec![(0, 1.0), (1, 3.0), (2, 1.0 / 3.0)],
+        vec![(0, nearly), (1, 3.0), (2, 1.0 / 3.0)],
+        vec![(0, 1.0), (1, 3.0), (2, nearly / 3.0)],
+    ])
+    .expect("3 × 3");
+    let rhs = vec![1.0, -2.0, 0.7];
+    let mut run = GmresRun::start(&matrix, &rhs, settings(3)).expect("valid");
+    let outcome = run.advance(&mut matrix, &mut Identity, &rhs, 5000);
+    assert!(
+        matches!(outcome, Err(FemError::GmresSingular { .. })),
+        "{outcome:?}, relative residual {}",
+        run.relative_residual()
+    );
+}
+
 #[test]
 fn a_matrix_entry_outside_the_matrix_is_refused() {
     assert!(matches!(

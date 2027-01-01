@@ -1339,17 +1339,39 @@ fn a_block_a_shallow_groove_holds_is_carried_onto_its_flank() {
     assert_carried_by_the_groove(&forces, &outcome.expect("held by the groove"), "slope 0.02");
 }
 
-/// The pushes of KOF-604's table are carried. Holding them takes a tilt
-/// or a slide many times the elastic displacements, along which the closed
-/// gaps hold the block only by the slope.
+/// The pushes of KOF-604's table are carried, and with room: each in no
+/// more than two thirds of the 30 iterations the app gives an increment
+/// (`max_iterations` of [`run_loaded`]), so that a finer mesh or a rounder
+/// flank does not tip one over the limit. Holding them takes a tilt or a
+/// slide many times the elastic displacements, along which the closed gaps
+/// hold the block only by the slope.
 #[test]
 fn a_block_a_groove_holds_is_carried_at_the_pushes_it_holds() {
-    for (slope, ratio) in [(1e-3, 0.15), (1e-3, 0.25), (1e-3, 0.5), (1e-2, 0.25)] {
+    let mut failures = Vec::new();
+    for (slope, ratio) in [
+        (1e-3, 0.15),
+        (1e-3, 0.25),
+        (1e-3, 0.5),
+        (1e-2, 0.25),
+        (1e-2, 0.5),
+        (2e-2, 0.15),
+        (2e-2, 0.25),
+        (2e-2, 0.5),
+    ] {
         let case = format!("slope {slope}, F = {ratio} · s · W");
         let (forces, outcome) = grooved(slope, ratio);
-        let outcome = outcome.unwrap_or_else(|error| panic!("{case}: {error}"));
-        assert_carried_by_the_groove(&forces, &outcome, &case);
+        match outcome {
+            Ok(outcome) => {
+                assert_carried_by_the_groove(&forces, &outcome, &case);
+                let iterations = outcome.history[0].len();
+                if iterations > 20 {
+                    failures.push(format!("{case}: {iterations} iterations"));
+                }
+            }
+            Err(error) => failures.push(format!("{case}: {error}")),
+        }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// A column 8 tall on a 1 × 1 base, standing on the lower block with no

@@ -53,6 +53,15 @@
 //! it reached, not as convergence; whether that solution serves is the
 //! caller's decision.
 //!
+//! No cycle can end with a larger residual than it starts with, and the
+//! first starts with ‖b‖, so a true residual above ‖b‖ is rounding: the
+//! operator is so near singular that the least-squares iterate has grown
+//! until the rounding in A·x outweighs b. Each restart would amplify it
+//! again. The run ends there, the operator reported as singular
+//! ([`FemError::GmresSingular`]); K. Hayami, M. Sugihara, "GMRES on singular
+//! systems revisited", preprint (2020), <https://arxiv.org/abs/2009.00371>,
+//! treats when GMRES breaks down on a singular system.
+//!
 //! Like [`crate::PcgRun`], a [`GmresRun`] advances in steps the caller
 //! drives; the operator and preconditioner are passed to every call, so the
 //! caller owns them.
@@ -294,7 +303,8 @@ impl GmresRun {
     /// [`FemError::NonFinite`] when the iteration produces a non-finite
     /// value; [`FemError::ForceLength`] for vectors of the wrong length;
     /// [`FemError::GmresSingular`] for an operator singular on the Krylov
-    /// space; the preconditioner's own error.
+    /// space, exactly or to working precision (see the module notes); the
+    /// preconditioner's own error.
     pub fn advance(
         &mut self,
         operator: &mut dyn LinearOperator,
@@ -370,6 +380,10 @@ impl GmresRun {
         operator.rounding_bound(&self.solution, rhs, &mut bound);
         let finished = if self.relative_residual <= self.settings.relative_tolerance {
             Some(GmresStatus::Converged)
+        } else if self.relative_residual > 1.0 {
+            return Err(FemError::GmresSingular {
+                iterations: self.iterations,
+            });
         } else if residual_norm <= norm(&bound) {
             Some(GmresStatus::AtRoundingFloor)
         } else {
