@@ -8,7 +8,11 @@
 
 #include "wasm_util.h"
 
+#include <BOPAlgo_CheckerSI.hxx>
+#include <BOPDS_DS.hxx>
+#include <BOPDS_MapOfPair.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRep_Builder.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Section.hxx>
 #include <BRepGProp.hxx>
@@ -25,7 +29,9 @@
 #include <TopExp_Explorer.hxx>
 #include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
+#include <TopTools_ListOfShape.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
@@ -37,6 +43,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <numeric>
 #include <optional>
@@ -57,6 +64,8 @@ constexpr double COLLINEAR_DISTANCE = 1e-5;
 constexpr double COLLINEAR_ANGLE = 1e-5;
 // A contact shorter than this is a point for meshing purposes, not a hinge (mm).
 constexpr double MIN_HINGE_LENGTH = 1e-3;
+// BOPAlgo_CheckerSI: intersect everything up to face with face, no solids.
+constexpr int FACE_FACE_LEVEL = 5;
 // Past this many faces in one region it is not a contact between two surfaces.
 constexpr size_t MAX_REGION_FACES = 16;
 
@@ -231,6 +240,44 @@ std::optional<Hinge> find_hinge(const std::vector<int>& face_ids,
     return best;
 }
 
+// Whether the CAD faces themselves run through or touch each other, one of them
+// through itself included, rather than only their mesh (KOF-669). OCCT's own
+// self-interference check, on the exact surfaces: what two faces share as an
+// edge or a vertex does not count. BOPAlgo_CheckerSI, OCCT 7.8.0:
+// https://github.com/Open-Cascade-SAS/OCCT/blob/V7_8_0/src/BOPAlgo/BOPAlgo_CheckerSI.hxx
+bool faces_intersect(const std::vector<int>& face_ids, const TopTools_IndexedMapOfShape& faces) {
+    const BRep_Builder builder;
+    TopoDS_Compound region;
+    builder.MakeCompound(region);
+    for (const int id : face_ids)
+        builder.Add(region, faces(id));
+    TopTools_ListOfShape arguments;
+    arguments.Append(region);
+    BOPAlgo_CheckerSI checker;
+    checker.SetArguments(arguments);
+    checker.SetRunParallel(false);  // single-threaded WASM build
+    checker.SetLevelOfCheck(FACE_FACE_LEVEL);
+    checker.Perform();
+    if (checker.HasErrors()) {
+        (void)printf("[occt] the faces of an overlap could not be checked for intersection\n");
+        (void)fflush(stdout);
+        return false;
+    }
+    const BOPDS_DS& found = checker.DS();
+    for (BOPDS_MapIteratorOfMapOfPair it(found.Interferences()); it.More(); it.Next()) {
+        int a = 0;
+        int b = 0;
+        it.Value().Indices(a, b);
+        // A vertex or an edge near another is within CAD tolerances; only what
+        // meets the inside of a face leaves the solid without a clean boundary.
+        const bool meets_face = found.ShapeInfo(a).ShapeType() == TopAbs_FACE ||
+                                found.ShapeInfo(b).ShapeType() == TopAbs_FACE;
+        if (meets_face && !found.IsNewShape(a) && !found.IsNewShape(b))
+            return true;
+    }
+    return false;
+}
+
 val point_array(const gp_XYZ& p) {
     return float64_array({p.X(), p.Y(), p.Z()});
 }
@@ -282,8 +329,16 @@ val describe_mesh_overlaps(const std::vector<KofemSurfaceTriangle>& triangles,
             std::any_of(face_ids.begin(), face_ids.end(),
                         [&](int id) { return is_closed_cone_tip(TopoDS::Face(faces(id))); });
 
+        const char* kind = "surface";
+        if (hinge)
+            kind = "hinge";
+        else if (faces_intersect(face_ids, faces))
+            kind = "self-intersection";
+        else if (has_cone_tip)
+            kind = "cone";
+
         val overlap = val::object();
-        overlap.set("kind", hinge ? "hinge" : has_cone_tip ? "cone" : "surface");
+        overlap.set("kind", kind);
         overlap.set("faceIds", int32_array(face_ids));
         overlap.set("bodyId", body);
         overlap.set("positions", float64_array(positions));

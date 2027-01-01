@@ -54,6 +54,9 @@ export function MeshOverlapCard({
   const unmeshed = unmeshedFaces(overlaps).length;
   const repairable = repairableUnmeshedFaces(overlaps, minElementSize);
   const narrowest = narrowestUnmeshedWidth(overlaps);
+  const selfIntersections = overlaps.filter(
+    (overlap) => overlap.kind === "self-intersection",
+  ).length;
   const others = overlaps.filter(
     (overlap) => overlap.kind === "surface",
   ).length;
@@ -163,6 +166,14 @@ export function MeshOverlapCard({
             </>
           )}
         </>
+      )}
+      {selfIntersections > 0 && (
+        <div
+          className={styles.errorBanner}
+          data-testid="self-intersection-warning"
+        >
+          <span>{text.selfIntersection(selfIntersections)}</span>
+        </div>
       )}
       {others > 0 && (
         <div

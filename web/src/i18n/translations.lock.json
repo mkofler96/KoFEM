@@ -5215,6 +5215,14 @@
     "es": "6f56f090fe52",
     "pt": "52b7ac8f0ba2"
   },
+  "mesh.ts:meshMessages.selfIntersection": {
+    "en": "855a3251ffa3",
+    "de": "9d1f215e5929",
+    "fr": "5ed5c9e66cdf",
+    "it": "3524b8dc89f4",
+    "es": "b462b4e433ac",
+    "pt": "fb8f8a798fb8"
+  },
   "mesh.ts:meshMessages.separate": {
     "en": "327123ffbed7",
     "de": "2b41ea6655b4",
@@ -5336,12 +5344,12 @@
     "pt": "4a8f508bff30"
   },
   "mesh.ts:meshMessages.surfaceOverlap": {
-    "en": "6fba148035ae",
-    "de": "b678d7ccfd8a",
-    "fr": "28cbad6525ab",
-    "it": "39d25641271b",
-    "es": "40bfce2a67ee",
-    "pt": "8e28a887f733"
+    "en": "6d797cc777bb",
+    "de": "84a69a2ee258",
+    "fr": "12a1aabd734b",
+    "it": "708d7493f62a",
+    "es": "f55ff89e1ce3",
+    "pt": "8ce3d06d81f0"
   },
   "mesh.ts:meshMessages.tieSideA": {
     "en": "10a54b4d298a",
@@ -12192,12 +12200,12 @@
     "pt": "e0d41daec9b7"
   },
   "studies.ts:studiesMessages.overlaps": {
-    "en": "6c87b4ca62ea",
-    "de": "871c3554edae",
-    "fr": "f348d61cc32a",
-    "it": "c1cdc9ea4d56",
-    "es": "5cc442565cf2",
-    "pt": "b753dc0a5e72"
+    "en": "12a933607b6e",
+    "de": "3cf53c868b5f",
+    "fr": "e6dc1f897353",
+    "it": "e3de201f547f",
+    "es": "d02b7ab05a40",
+    "pt": "0c98fb99db95"
   },
   "studies.ts:studiesMessages.pickStaticStudy": {
     "en": "bbee4b482705",

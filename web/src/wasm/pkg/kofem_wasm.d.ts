@@ -59,11 +59,13 @@ export interface BooleanGeometryOptions {
  *  is a straight tangent contact between two CAD faces, located exactly in
  *  `hinge` (mm) and repairable with {@link KofemModule.repair_hinges}. A "cone"
  *  holds a full cone face closing at its tip, which Netgen can fail on; repairable
- *  with {@link KofemModule.split_cone_tips}. An "unmeshed" entry is one CAD face
+ *  with {@link KofemModule.split_cone_tips}. In a "self-intersection" the CAD
+ *  faces themselves run through or touch each other, so no element size meshes
+ *  the part; in a "surface" overlap only their mesh does. An "unmeshed" entry is one CAD face
  *  Netgen gave up on, with `positions` from its display tessellation and its
  *  `width` (mm, 2·area/perimeter); a cone tip it gave up on comes as "cone". */
 export interface MeshOverlap {
-  kind: "hinge" | "cone" | "surface" | "unmeshed"
+  kind: "hinge" | "self-intersection" | "cone" | "surface" | "unmeshed"
   faceIds: Int32Array
   bodyId: number
   positions: Float64Array

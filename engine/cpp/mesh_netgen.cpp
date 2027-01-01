@@ -25,6 +25,7 @@
 #include <Precision.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
@@ -491,25 +492,45 @@ val mesh_solids(const TopoDS_Shape& shape, const TopoDS_Shape& part, const MeshO
     printf("[netgen] step 4/4: volume mesh done — %d nodes, %d tetrahedra\n", np, ne);
     fflush(stdout);
 
+    // Body index per tetrahedron — Netgen's 1-based subdomain number, one
+    // subdomain per solid of the meshed part, as the whole shape's solid index
+    // (issue #353). This is what lets the solver apply per-body materials to a
+    // multibody assembly.
+    std::vector<int> out_body_ids;
+    out_body_ids.reserve(ne);
+    for (int i = 1; i <= ne; ++i)
+        out_body_ids.push_back(body_id.at(static_cast<size_t>(
+            kofem_volume_element_domain_index(static_cast<void*>(mesh.get()), i) - 1)));
+    const std::set<int> filled(out_body_ids.begin(), out_body_ids.end());
+
     // Netgen catches its own "boundary mesh is overlapping" exception and returns
-    // NG_OK with no tetrahedra. Tell that apart from an open shell below: report
-    // where the surface overlaps so the caller can show it and offer a repair.
-    if (ne == 0) {
-        std::vector<KofemSurfaceTriangle> overlapping =
-            kofem_overlapping_surface_elements(static_cast<void*>(mesh.get()));
-        for (KofemSurfaceTriangle& triangle : overlapping)
+    // NG_OK without that body's tetrahedra, and with those of the others
+    // (KOF-669). Report where the surface overlaps so the caller can show it and
+    // offer a repair: a mesh without one of the bodies is not a mesh of the part.
+    std::set<int> unfilled(body_id.begin(), body_id.end());
+    for (const int body : filled)
+        unfilled.erase(body);
+    if (!unfilled.empty()) {
+        std::set<int> unfilled_faces;
+        for (const int body : unfilled)
+            for (TopExp_Explorer e(shape_solids(body), TopAbs_FACE); e.More(); e.Next())
+                unfilled_faces.insert(shape_faces.FindIndex(e.Current()));
+        std::vector<KofemSurfaceTriangle> overlapping;
+        for (KofemSurfaceTriangle triangle :
+             kofem_overlapping_surface_elements(static_cast<void*>(mesh.get()))) {
             triangle.face = whole_face(triangle.face);
+            if (unfilled_faces.count(triangle.face) > 0)
+                overlapping.push_back(triangle);
+        }
         if (!overlapping.empty()) {
             val overlap_result = val::object();
             overlap_result.set("overlaps", describe_mesh_overlaps(overlapping, shape));
             return overlap_result;
         }
-    }
-
-    if (ne == 0)
         throw std::runtime_error(
-            "Volume meshing produced 0 tetrahedra, although the part is a closed solid "
-            "and its surface mesh does not overlap itself.");
+            "Volume meshing produced 0 tetrahedra in body " + std::to_string(*unfilled.begin()) +
+            ", although it is a closed solid and its surface mesh does not overlap itself.");
+    }
 
     const std::vector<double> out_verts = mesh_points(mesh.get());
 
@@ -524,17 +545,8 @@ val mesh_solids(const TopoDS_Shape& shape, const TopoDS_Shape& part, const MeshO
         out_tets.push_back(tet[3] - 1);
     }
 
-    // Body index per tetrahedron — Netgen's 1-based subdomain number, one
-    // subdomain per solid of the meshed part, as the whole shape's solid index
-    // (issue #353). This is what lets the solver apply per-body materials to a
-    // multibody assembly.
-    std::vector<int> out_body_ids;
-    out_body_ids.reserve(ne);
-    for (int i = 1; i <= ne; ++i)
-        out_body_ids.push_back(body_id.at(static_cast<size_t>(
-            kofem_volume_element_domain_index(static_cast<void*>(mesh.get()), i) - 1)));
     printf("[netgen] %d bodies in volume mesh\n",
-           (int)std::set<int>(out_body_ids.begin(), out_body_ids.end()).size());
+           static_cast<int>(filled.size()));
     fflush(stdout);
 
     // Surface elements — boundary triangles from the Netgen surface mesh.

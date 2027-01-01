@@ -211,6 +211,8 @@ function createWorker(): Worker {
       // Only a message the worker sent can be a translation.
       const english = (rest.english as string | undefined) ?? msg;
       console.error("[worker] task failed:", msg);
+      // The module this request crashed in would fail the next one too.
+      if (rest.moduleLost === true && _worker === worker) restartWorker();
       const { stage } = rest;
       const rustClass = rustFailureClass(rest);
       if (stage === undefined || isFailureStage(stage))

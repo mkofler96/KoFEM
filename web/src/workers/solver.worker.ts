@@ -1568,6 +1568,12 @@ function isWasmTrap(err: unknown): boolean {
   ].some((message) => err.message.includes(message));
 }
 
+// A trap or an abort() leaves the module's memory as it was mid-call, so no
+// later call can be trusted: the page then replaces this worker.
+function losesModule(err: unknown): boolean {
+  return err instanceof WebAssembly.RuntimeError;
+}
+
 // The steps that call the Rust module only, never the C++ engine, so a
 // WebAssembly trap in them is the Rust module's (KOF-454).
 const RUST_STAGES: readonly FailureStage[] = ["shell_idealisation", "solving"];
@@ -1606,6 +1612,7 @@ function reportTaskError(id: number, type: string, failure: unknown): void {
     english: inEnglish(errorMessage),
     ...(stage === null ? {} : { stage }),
     ...(loadCase === null ? {} : { loadCase }),
+    ...(losesModule(raw) ? { moduleLost: true } : {}),
     ...(rustClass === null
       ? {}
       : {

@@ -97,6 +97,7 @@ export type DefectKind =
   | "cone"
   | "unmeshed_face"
   | "surface_overlap"
+  | "self_intersection"
   | "mixed";
 export type YesNo = "yes" | "no";
 export type AnalysisType = "static" | "topology";

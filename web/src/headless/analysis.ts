@@ -125,7 +125,9 @@ export async function solveCase(setup: StaticSetup) {
   const overlaps = await meshOpenModel(always);
   if (overlaps !== null)
     throw new Error(
-      `the surface mesh runs into itself at ${overlaps.length} places: try smaller elements`,
+      overlaps.some(({ kind }) => kind === "self-intersection")
+        ? "faces of the part touch or run through each other: no element size can mesh it, correct the part"
+        : `the surface mesh runs into itself at ${overlaps.length} places: try smaller elements`,
     );
   applyCase(setup);
   const { cases, answer } = await check();
