@@ -22,11 +22,8 @@
 )]
 
 mod cross_section_support;
-#[allow(
-    dead_code,
-    reason = "this suite takes only the Kuhn split from the shared fixtures"
-)]
-mod support;
+#[path = "support/kuhn.rs"]
+mod kuhn;
 
 use kofem_fem::beam::{assemble_beam_stiffness, beam_ends, BeamEnd, BeamMesh, BeamSection};
 use kofem_fem::{
@@ -35,7 +32,7 @@ use kofem_fem::{
     Isotropic, MixedParts, MixedPreconditioner, PreconditionerChoice, StoppingRule, TetMesh,
     DOFS_PER_NODE,
 };
-use support::KUHN;
+use kuhn::KUHN;
 
 const YOUNG: f64 = 210_000.0;
 const POISSON: f64 = 0.3;

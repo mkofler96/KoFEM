@@ -4,16 +4,10 @@
 //! Structured test meshes: a box of cubes, each split into six tetrahedra
 //! (Kuhn), which tiles conformingly.
 
-use kofem_fem::{Isotropic, TetMesh};
+mod kuhn;
 
-pub const KUHN: [[usize; 4]; 6] = [
-    [0, 1, 3, 7],
-    [0, 3, 2, 7],
-    [0, 2, 6, 7],
-    [0, 6, 4, 7],
-    [0, 4, 5, 7],
-    [0, 5, 1, 7],
-];
+use kofem_fem::{Isotropic, TetMesh};
+use kuhn::KUHN;
 
 pub struct BoxMesh {
     pub mesh: TetMesh,

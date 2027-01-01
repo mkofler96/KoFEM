@@ -16,7 +16,7 @@ import type {
   Property,
 } from "../../workers/solverTypes.js";
 import { prescribedValueOf } from "./messageDefaults.js";
-import { couplingDofMask } from "../coupling.js";
+import { BEAM_SECTION_MPC_CODE } from "../coupling.js";
 import { beamEnds as rustBeamEnds } from "../../wasm/fem/kofem_wasm.js";
 
 // A beam's end face as the solve sees it: the section's area and the unit
@@ -167,10 +167,6 @@ export function beamArrays(
   };
 }
 
-// The code of a beam section joint in the coupled solve (kofem-wasm
-// `Couplings`): the beam's forces enter the face as the stresses inside a beam.
-const BEAM_SECTION_JOINT = 5;
-
 // The beam joints as couplings over pool nodes: each from a beam's end node
 // over the face it is cut from. The Rust solve derives the weights and checks
 // that the end node sits at the face's centroid.
@@ -183,7 +179,6 @@ export function beamJointCouplings(
   offsets: number[];
   solid: number[];
   mpc: number[];
-  dofMask: number[];
 } {
   const ref: number[] = [];
   const offsets = [0];
@@ -208,7 +203,6 @@ export function beamJointCouplings(
     ref,
     offsets,
     solid,
-    mpc: ref.map(() => BEAM_SECTION_JOINT),
-    dofMask: ref.map(() => couplingDofMask("distributing", [])),
+    mpc: ref.map(() => BEAM_SECTION_MPC_CODE),
   };
 }

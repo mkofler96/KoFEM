@@ -36,8 +36,7 @@
 //!   and not the corners. A centred force is then exactly a uniform traction
 //!   on the surface, on linear and quadratic faces alike;
 //! * the joint of a beam to the face it is cut from
-//!   ([`CouplingKind::BeamSection`]) loads corners and edge nodes with the
-//!   stresses inside a beam, by the shape functions of the face;
+//!   ([`CouplingKind::BeamSection`]) grips the face's corners and edge nodes;
 //! * any other distributing coupling (a tie's node-to-patch coupling) keeps
 //!   the nodes and weights it names;
 //! * an edge node whose two ends follow couplings in a translation, and that
@@ -54,9 +53,9 @@
 //! relaxed MPC or the shell footprint, whose solid nodes are vertices, so an
 //! edge node of the solid follows them as above. A beam end joins a solid
 //! face, or a shell's facets, through a beam section joint or a distributing
-//! coupling whose reference node is the end node (see [`prepare_mixed_static`]); a model may have
-//! shells and beams together ([`MixedParts`]), as a screw joins a sheet to a
-//! solid part.
+//! coupling whose reference node is the end node (see
+//! [`prepare_mixed_static`]); a model may have shells and beams together
+//! ([`MixedParts`]), as a screw joins a sheet to a solid part.
 
 use std::collections::BTreeMap;
 
@@ -699,15 +698,13 @@ pub fn solve_mixed_static(
 ///
 /// A beam joins the solid face it is cut from through
 /// [`CouplingKind::BeamSection`] with its end node as the reference node: the
-/// face takes all six section forces as the stresses inside a beam and stays
-/// flexible, and the beam's stiffness at that node is carried by the face's
-/// nodes. A distributing coupling (RBE3) at a beam end spreads them evenly
-/// instead. The end node must sit at the
-/// centroid of the face (see [`JOINT_TOLERANCE`]), else the joint would bridge
-/// a gap or an eccentricity no model states. A beam end joins shell facets
-/// the same way, the weights on shell nodes their shares of the facets'
-/// area; no node may belong to a beam and a shell facet both. A support or
-/// load on a beam's free end acts on its end node.
+/// beam's stiffness at that node is carried by the face's nodes, and the face
+/// stays flexible. The end node must sit at the centroid of the face (see
+/// [`JOINT_TOLERANCE`]), else the joint would bridge a gap or an eccentricity
+/// no model states. A beam end joins shell facets through a
+/// [`CouplingKind::DistributingSurface`], the weights on shell nodes their
+/// shares of the facets' area; no node may belong to a beam and a shell facet
+/// both. A support or load on a beam's free end acts on its end node.
 ///
 /// A coupling may also have a node inside a beam as its reference node, the
 /// point the model states it acts through — a bolt's axis tied to the bore

@@ -716,10 +716,9 @@ impl QuadPatch {
 /// at the clipped region's centroid c, `A_c·λᵢ(c)`: the integral of the shape
 /// function over the region, the consistent share of a uniform load, so a
 /// facet inside the slab gives A/3 to each corner. The shares' total and
-/// first moment are
-/// the region's exact area and first moment, whatever the mesh's rings, so
-/// their weighted centroid is the region's. Summed per node, sorted by node,
-/// zero shares left out.
+/// first moment are the region's exact area and first moment, whatever the
+/// mesh's rings, so their weighted centroid is the region's. Summed per node,
+/// sorted by node, zero shares left out.
 ///
 /// # Errors
 /// [`FemError::CouplingInput`] when the axis has no length, the depths are

@@ -61,13 +61,9 @@ pub enum CouplingKind {
     DistributingSurface,
     /// The joint of a beam end to the face it is cut from: the reference node
     /// is the beam's end node, and the coupled nodes are the vertices of the
-    /// face. The beam's section forces enter the face as the stresses they
-    /// cause inside a beam, and the end follows the face's motion weighted by
-    /// the same stresses. The even traction of
-    /// [`Self::DistributingSurface`] would fold the walls of a thin-walled
-    /// section under a torque or a shear force. The coupled solve derives
-    /// the `weights` from the face: three factors for each of the end's six
-    /// DOFs, 18 per coupled node.
+    /// face (see `beam::section_joint`). The coupled solve derives the
+    /// `weights` from the face: three factors for each of the end's six DOFs,
+    /// 18 per coupled node.
     BeamSection,
     /// RBE2: the coupled nodes follow the reference node rigidly. Bit c of
     /// `dof_mask` ties DOF c (0..2 translations, 3..5 rotations) of every
