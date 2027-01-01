@@ -549,10 +549,10 @@ const optimize = (text, out, shape) =>
 function shapeIn(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const corners = [];
-  for (let at = 84; at < bytes.length; at += 50)
+  for (let from = 84; from < bytes.length; from += 50)
     for (let k = 0; k < 3; k++)
       corners.push(
-        [0, 4, 8].map((i) => view.getFloat32(at + 12 + 12 * k + i, true)),
+        [0, 4, 8].map((i) => view.getFloat32(from + 12 + 12 * k + i, true)),
       );
   let volume = 0;
   for (let i = 0; i < corners.length; i += 3) {
@@ -607,7 +607,7 @@ test("a study's topology optimization leaves a lighter shape, which is read back
     for (const z of [0, 10])
       expect(
         found.corners.some(
-          (at) => Math.hypot(at[0] - 40, at[1] - y, at[2] - z) < 1e-3,
+          (c) => Math.hypot(c[0] - 40, c[1] - y, c[2] - z) < 1e-3,
         ),
       ).toBe(true);
 
