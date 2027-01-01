@@ -546,15 +546,22 @@ export function isElementField(resultType: ResultType): boolean {
   );
 }
 
+// The normal stress along x, y and z.
+const NORMAL_STRESSES = [
+  "Normal stress σxx",
+  "Normal stress σyy",
+  "Normal stress σzz",
+] as const satisfies readonly ResultType[];
+
 // The fields a 2D result's plane holds at zero, for a plane whose normal lies
 // along axis x, y or z: the translation along it, the two shears
 // across it, and the normal stress along it, which is zero under plane stress
 // and the out-of-plane σzz under plane strain. A tilted plane holds none of
 // the global components at zero.
 const ZERO_ACROSS: readonly (readonly ResultType[])[] = [
-  ["Ux", "Normal stress σxx", "Shear stress τxy", "Shear stress τzx"],
-  ["Uy", "Normal stress σyy", "Shear stress τxy", "Shear stress τyz"],
-  ["Uz", "Normal stress σzz", "Shear stress τyz", "Shear stress τzx"],
+  ["Ux", NORMAL_STRESSES[0], "Shear stress τxy", "Shear stress τzx"],
+  ["Uy", NORMAL_STRESSES[1], "Shear stress τxy", "Shear stress τyz"],
+  ["Uz", NORMAL_STRESSES[2], "Shear stress τyz", "Shear stress τzx"],
 ];
 
 // The fields a result offers: the contact fields only where it solved a
@@ -582,16 +589,34 @@ export function resultTypesOf(
 // Whether the result has values of `resultType`: one of the fields it offers,
 // and a stress only from a solve that returned stresses. A plot keeps its
 // field through the next solve (ensurePlot), so it can hold one the result
-// does not offer.
+// does not offer. Under plane strain that can be the normal stress across the
+// plane: offered as the out-of-plane σzz, but solved and drawn all the same.
 export function resultCarriesField(
   result: SolverResult,
   resultType: ResultType,
   planeNormal: readonly number[] | null,
 ): boolean {
-  if (!resultTypesOf(result, planeNormal).includes(resultType)) return false;
+  if (
+    !resultTypesOf(result, planeNormal).includes(resultType) &&
+    !isPlaneStrainNormal(result, resultType, planeNormal)
+  )
+    return false;
   if (resultType === "Von Mises stress") return !!result.vonMises;
   if (isStressField(resultType)) return !!result.stress;
   return true;
+}
+
+// Whether `resultType` is the normal stress across a plane strain result's
+// plane, in the model's axes.
+function isPlaneStrainNormal(
+  result: SolverResult,
+  resultType: ResultType,
+  planeNormal: readonly number[] | null,
+): boolean {
+  if (result.plane?.idealisation !== "plane_strain" || planeNormal === null)
+    return false;
+  const axis = axisAcross(planeNormal);
+  return axis !== null && resultType === NORMAL_STRESSES[axis];
 }
 
 export type ResultGroup = "displacement" | "stress" | "strain" | "contact";

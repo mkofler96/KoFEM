@@ -123,6 +123,7 @@ const cases = [
   {
     change: "from 3D to 2D across z",
     field: "Uz",
+    // Already solved in 3D, by every case's start.
     first: async () => {},
     second: (page: Page) => solve2D(page, "plane_stress"),
     message: "This result has no uz.",
