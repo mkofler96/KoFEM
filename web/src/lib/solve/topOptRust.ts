@@ -432,15 +432,11 @@ export function finishOptimization(
   return (run) => runToCompletion(run, settings, log, onDensity);
 }
 
-// What the check of a saved design finds: what its own run would have
-// reported (TopOptRunResult).
 export interface LoadPathCheck {
   loadPathBroken: boolean;
   lengthScale: number;
 }
 
-// Check a design an earlier run returned, on a run built from the same model
-// and settings, without a step (KOF-671).
 export function checkLoadPath(density: Float64Array): FinishRun<LoadPathCheck> {
   return (run) => ({
     loadPathBroken: run.breaksLoadPath(density),

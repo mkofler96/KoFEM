@@ -20,9 +20,11 @@ import { editMeta } from "./support/analysis-meta.mjs";
 async function savedDesign(
   page: Page,
   volumeFraction: string,
+  configure: () => Promise<void> = () => Promise.resolve(),
 ): Promise<string> {
   await bootstrapCantilever(page);
   await openTree(page, "topopt");
+  await configure();
   await page.getByLabel("Volume fraction").fill(volumeFraction);
   await page.getByRole("button", { name: /Run optimization/ }).click();
   await expect(page.getByText("Run summary")).toBeVisible();
@@ -77,7 +79,9 @@ test("a broken design from an older file is checked again on opening @pipeline",
   // The check's answer is held: until it comes nothing is claimed.
   await holdNow(page);
   await open(page, withoutCheck(saved));
-  await expect(page.getByTestId("topopt-load-path-checking")).toBeVisible();
+  await expect(
+    page.getByRole("status", { name: /^Checking whether the design/ }),
+  ).toHaveText("…");
   await expect(converged(page)).toHaveCount(0);
   await releaseGate(page);
 
@@ -126,4 +130,28 @@ test("without the Terms agreed to, an older design says it is unchecked @pipelin
   await terms.getByRole("button", { name: "I agree" }).click();
   await expect(broken(page)).toContainText("The design falls apart");
   await expect(unchecked).toHaveCount(0);
+});
+
+test("an older level set stopped by the iteration limit says it is unchecked too @pipeline", async ({
+  page,
+}) => {
+  const saved = await savedDesign(page, "0.5", async () => {
+    await page.getByRole("button", { name: "Level set", exact: true }).click();
+    await page.getByRole("button", { name: "Advanced" }).click();
+    await page.getByLabel("Max iters").fill("2");
+  });
+  await page.evaluate((key) => localStorage.removeItem(key), TERMS_STORAGE_KEY);
+
+  await gotoApp(page);
+  await open(page, withoutCheck(saved));
+  await expect(page.getByTestId("topopt-not-converged")).toBeVisible();
+  const unchecked = page.getByTestId("topopt-load-path-unchecked");
+  await unchecked.getByRole("button", { name: "Check now" }).click();
+  await page
+    .getByRole("dialog", { name: "Terms of Use" })
+    .getByRole("button", { name: "I agree" })
+    .click();
+  await expect(unchecked).toHaveCount(0);
+  await expect(broken(page)).toHaveCount(0);
+  await expect(page.getByTestId("topopt-not-converged")).toBeVisible();
 });

@@ -1332,8 +1332,6 @@ function handleFullPartCompliance(id: number, payload: TopOptPayload) {
   self.postMessage({ id, ok: true, compliance });
 }
 
-// The load-path check of a design from a file that does not record it
-// (KOF-671).
 function handleLoadPathCheck(id: number, payload: LoadPathCheckPayload) {
   const check = onTopologyRun(id, payload, checkLoadPath(payload.density));
   self.postMessage({ id, ok: true, ...check });

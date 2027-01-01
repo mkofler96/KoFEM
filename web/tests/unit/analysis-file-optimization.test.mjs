@@ -6,7 +6,7 @@
 // with — and reopens with its study and its density plot, as it was saved.
 // A file without one reads and saves as before.
 
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import "../support/browser-globals.mjs";
 import { editMeta } from "../support/analysis-meta.mjs";
@@ -24,8 +24,9 @@ const EXAMPLE = new URL(
   import.meta.url,
 );
 
-const { hasUnsavedWork, markSaved } =
+const { followUnsavedWork, hasUnsavedWork, markSaved } =
   await import("../../src/lib/unsavedWork.ts");
+const { recordLoadPathCheck } = await import("../../src/lib/loadPathCheck.ts");
 
 let text = "";
 let analysis = null;
@@ -201,28 +202,42 @@ describe("the load-path check", () => {
     expect(useModelStore.getState().loadPathCheckWanted).toBe(false);
   });
 
-  test("the check made again completes the design and is no unsaved work", () => {
+  describe("made again on an opened design", () => {
     const state = () => useModelStore.getState();
-    state().loadAnalysis(parseAnalysisFile(save(run)));
-    markSaved(state());
-    state().setLoadPathCheck({ loadPathBroken: true, lengthScale: 3 });
-    expect(state().densityResult).toEqual({
-      ...run,
-      loadPathBroken: true,
-      lengthScale: 3,
+    const check = { loadPathBroken: true, lengthScale: 3 };
+    beforeEach(() => {
+      state().loadAnalysis(parseAnalysisFile(save(run)));
+      markSaved(state());
     });
-    expect(hasUnsavedWork()).toBe(false);
-    state().setDensityResult({ ...run, density: run.density.slice() });
-    expect(hasUnsavedWork()).toBe(true);
-  });
 
-  test("a look at other settings while it is checked keeps the answer", () => {
-    const state = () => useModelStore.getState();
-    state().loadAnalysis(parseAnalysisFile(save(run)));
-    state().setTopOptSetting("tolerance", "0.5");
-    expect(state().densityResult).toBeNull();
-    state().setLoadPathCheck({ loadPathBroken: false, lengthScale: 3 });
-    expect(state().parkedDesign.loadPathBroken).toBe(false);
+    test("it completes the design and is at no moment unsaved work", () => {
+      const told = [];
+      const stop = followUnsavedWork((unsaved) => told.push(unsaved));
+      recordLoadPathCheck(check);
+      stop();
+      expect(state().densityResult).toEqual({ ...run, ...check });
+      expect(told).toEqual([false]);
+      expect(hasUnsavedWork()).toBe(false);
+    });
+
+    test("any other change to the design still is unsaved work", () => {
+      recordLoadPathCheck(check);
+      state().setDensityResult({ ...state().densityResult, fullCompliance: 9 });
+      expect(hasUnsavedWork()).toBe(true);
+    });
+
+    test("it does not save a design that was unsaved before", () => {
+      state().setDensityResult({ ...run });
+      recordLoadPathCheck(check);
+      expect(hasUnsavedWork()).toBe(true);
+    });
+
+    test("a look at other settings meanwhile keeps the answer", () => {
+      state().setTopOptSetting("tolerance", "0.5");
+      expect(state().densityResult).toBeNull();
+      recordLoadPathCheck(check);
+      expect(state().parkedDesign.loadPathBroken).toBe(true);
+    });
   });
 });
 

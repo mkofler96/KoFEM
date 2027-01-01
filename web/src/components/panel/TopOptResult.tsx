@@ -103,12 +103,8 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
                 ? text.starting
                 : text.iterationOf(live.it, maxIterations)}
             </div>
-          ) : densityResult?.outcome === "converged" && loadPathUnchecked ? (
-            <UncheckedDesign
-              checking={checkingLoadPath}
-              onCheck={checkLoadPath}
-            />
           ) : densityResult?.outcome === "converged" &&
+            !loadPathUnchecked &&
             !densityResult.loadPathBroken ? (
             <div className={own.converged} data-testid="topopt-converged">
               {text.convergedAfter(densityResult.iterations)}
@@ -117,6 +113,12 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
             densityResult && (
               <NotConvergedNotice run={densityResult} onRerun={rerun} />
             )
+          )}
+          {loadPathUnchecked && !isOptimizing && (
+            <UncheckedDesign
+              checking={checkingLoadPath}
+              onCheck={checkLoadPath}
+            />
           )}
 
           {(densityResult !== null || isOptimizing) && (
@@ -153,9 +155,7 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
   );
 }
 
-// A design from a file that does not say whether it still joins its load to
-// its supports (KOF-671), in place of "converged": the check going, or the way
-// to start it. `onCheck` is null when the file lacks what the check needs.
+// `onCheck` is null when the file lacks what the check needs.
 function UncheckedDesign({
   checking,
   onCheck,
@@ -171,9 +171,10 @@ function UncheckedDesign({
       <div
         className={own.hint}
         role="status"
-        data-testid="topopt-load-path-checking"
+        aria-label={running.loadPathCheckRunning}
+        title={running.loadPathCheckRunning}
       >
-        {running.loadPathCheckRunning}
+        …
       </div>
     );
   return (

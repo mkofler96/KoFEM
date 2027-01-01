@@ -89,14 +89,11 @@ function remember(value: unknown): Remembered {
   return { is: (current) => held.deref() === current };
 }
 // A part as it counts as work: showing another load case swaps the result and
-// changes nothing, so with several it is all of theirs. Of an optimization it
-// is the design: a check of an opened one (KOF-671) is made again on opening.
-const workPart = (state: AnalysisState, part: keyof AnalysisState): unknown => {
-  if (part === "result" && state.loadCases.length > 0)
-    return state.loadCaseResults;
-  if (part === "densityResult") return state.densityResult?.density;
-  return state[part];
-};
+// changes nothing, so with several it is all of theirs.
+const workPart = (state: AnalysisState, part: keyof AnalysisState): unknown =>
+  part === "result" && state.loadCases.length > 0
+    ? state.loadCaseResults
+    : state[part];
 const rememberWork = (state: AnalysisState) =>
   new Map(WORK.map((part) => [part, remember(workPart(state, part))]));
 
@@ -111,6 +108,27 @@ const saved = createStore(() => ({
  */
 export function markSaved(state: AnalysisState): void {
   saved.setState({ work: rememberWork(state) });
+}
+
+/**
+ * Count `completed` as saved where `current` is: the app works out the rest
+ * from the file itself, so nothing is lost with it. Call this before the store
+ * takes `completed`, so the analysis never reads as changed in between.
+ */
+export function alsoSaved<Part extends keyof AnalysisState>(
+  part: Part,
+  current: AnalysisState[Part],
+  completed: AnalysisState[Part],
+): void {
+  const { work } = saved.getState();
+  const before = work.get(part);
+  if (!before?.is(current)) return;
+  const after = remember(completed);
+  saved.setState({
+    work: new Map(work).set(part, {
+      is: (value) => before.is(value) || after.is(value),
+    }),
+  });
 }
 
 export function hasUnsavedWork(): boolean {

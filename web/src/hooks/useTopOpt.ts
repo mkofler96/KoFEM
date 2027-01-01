@@ -63,6 +63,7 @@ import type {
 } from "../workers/solverTypes";
 import { solveMessages } from "../i18n/messages/solve";
 import { finishedOutcome, lacksLoadPathCheck } from "../lib/topOptConvergence";
+import { recordLoadPathCheck } from "../lib/loadPathCheck";
 import type { LoadPathCheck } from "../lib/solve/topOptRust.js";
 
 export type { FieldErrors } from "../lib/topOptSettings";
@@ -445,9 +446,7 @@ export function useTopOpt() {
     )
       .then(({ loadPathBroken, lengthScale }) => {
         if (runIsActive(run))
-          useModelStore
-            .getState()
-            .setLoadPathCheck({ loadPathBroken, lengthScale });
+          recordLoadPathCheck({ loadPathBroken, lengthScale });
       })
       .catch((err: Error) => {
         // Cancelled, or the model was replaced.
@@ -536,10 +535,8 @@ export function useTopOpt() {
       useModelStore.getState().abandonFullPart();
       cancelRun("fullPart");
     },
-    // Whether the design shown may fall apart without saying so.
     loadPathUnchecked: uncheckedDesign !== null,
     checkingLoadPath,
-    // Null when the file does not hold what the check needs.
     checkLoadPath: checkable ? () => requireTerms(startCheck) : null,
     cancelLoadPathCheck: () => cancelRun("loadPathCheck"),
     error,

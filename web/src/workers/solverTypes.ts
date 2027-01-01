@@ -362,9 +362,8 @@ export interface TopOptLoadCase extends CaseLoads {
   surfaceLoads: SurfaceLoad[];
 }
 
-// A finished design to check, one density per design element, with the model
-// and the settings it was made with (KOF-671).
 export interface LoadPathCheckPayload extends TopOptPayload {
+  // One per design element.
   density: Float64Array;
 }
 

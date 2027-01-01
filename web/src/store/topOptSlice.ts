@@ -23,10 +23,7 @@ import {
 import { ensurePlot, showPlot } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
 import type { FailureNotice } from "../lib/solve/failureAdvice";
-import type {
-  LoadPathCheck,
-  StreamedIteration,
-} from "../lib/solve/topOptRust.js";
+import type { StreamedIteration } from "../lib/solve/topOptRust.js";
 
 // The two objectives the panel offers: minimize compliance under a volume
 // fraction (KOF-230) or minimize volume under a compliance limit (KOF-235).
@@ -261,8 +258,6 @@ export interface TopOptSlice {
   fullPartWanted: boolean;
   // Tells a limit the app filled (KOF-629) from one the user typed.
   filledComplianceLimit: string | null;
-  // The opened file's design has no recorded load-path check (KOF-671) and
-  // none was started: useTopOpt starts one.
   loadPathCheckWanted: boolean;
 
   setTopOptMethod(method: TopOptMethod): void;
@@ -291,7 +286,8 @@ export interface TopOptSlice {
   // The check is started; one that fails or is cancelled does not start
   // again by itself.
   takeLoadPathCheck(): void;
-  setLoadPathCheck(check: LoadPathCheck): void;
+  // Put the completed design where the one it completes is.
+  completeDesign(completed: DensityResult): void;
   // Open Results → Density, adding its plot when there is none yet: where a
   // run goes as it starts.
   showTopOptResult(): void;
@@ -467,14 +463,10 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
     set((s) => {
       s.loadPathCheckWanted = false;
     }),
-  // A look at other settings while it was checked has set the design aside.
-  setLoadPathCheck: ({ loadPathBroken, lengthScale }) =>
+  completeDesign: (completed) =>
     set((s) => {
-      const design = s.densityResult ?? s.parkedDesign;
-      if (design === null)
-        throw new Error("setLoadPathCheck: there is no design it was made of");
-      design.loadPathBroken = loadPathBroken;
-      design.lengthScale = lengthScale;
+      if (s.densityResult !== null) s.densityResult = completed;
+      else s.parkedDesign = completed;
     }),
   setTopOptView: (view) =>
     set((s) => {
