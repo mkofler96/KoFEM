@@ -18,7 +18,12 @@ import {
   type StressField,
 } from "./stressFields";
 import { isContactField, type ContactField } from "./contact";
-import { isPlaneField, planeFieldOf, triangleOrderOf } from "./planeResult";
+import {
+  isPlaneField,
+  planeFieldOf,
+  triangleOrderOf,
+  type PlaneField,
+} from "./planeResult";
 import { axisAcross } from "./planeBasis";
 import { RESULT_TYPES } from "../store/resultsSlice";
 import {
@@ -172,13 +177,15 @@ function elementNodeStress(
 }
 
 // The out-of-plane σzz or εzz of a 2D result at each triangle corner
-// (KOF-522), or null when the result carries none.
+// (KOF-522), or null when the result carries none: its one out-of-plane value
+// is the field of its own idealisation.
 function elementNodePlane(
   result: SolverResult,
+  field: PlaneField,
   elements: Element[],
 ): Float64Array | null {
   const plane = result.plane;
-  if (!plane) return null;
+  if (!plane || planeFieldOf(plane.idealisation) !== field) return null;
   const corners = elementOffsets(elements)[elements.length];
   if (plane.outOfPlane.length !== corners)
     throw new Error(
@@ -389,7 +396,7 @@ function buildField(
     resultType === "Von Mises stress"
       ? elementNodeVonMises(result, elements)
       : isPlaneField(resultType)
-        ? elementNodePlane(result, elements)
+        ? elementNodePlane(result, resultType, elements)
         : isStressField(resultType)
           ? elementNodeStress(result, resultType, surface, elements)
           : undefined;
@@ -539,22 +546,6 @@ export function isElementField(resultType: ResultType): boolean {
   );
 }
 
-// Whether the result carries `resultType`: a stress field only from a solve
-// that returned stresses, a contact field only from a contact solve.
-export function resultCarriesField(
-  result: SolverResult,
-  resultType: ResultType,
-): boolean {
-  if (isContactField(resultType)) return !!result.contact;
-  if (resultType === "Von Mises stress") return !!result.vonMises;
-  if (isStressField(resultType)) return !!result.stress;
-  if (isPlaneField(resultType))
-    return (
-      !!result.plane && planeFieldOf(result.plane.idealisation) === resultType
-    );
-  return true;
-}
-
 // The fields a 2D result's plane holds at zero, for a plane whose normal lies
 // along axis x, y or z: the translation along it, the two shears
 // across it, and the normal stress along it, which is zero under plane stress
@@ -586,6 +577,21 @@ export function resultTypesOf(
         ? plane !== null && planeFieldOf(plane.idealisation) === type
         : !zero.includes(type),
   );
+}
+
+// Whether the result has values of `resultType`: one of the fields it offers,
+// and a stress only from a solve that returned stresses. A plot keeps its
+// field through the next solve (ensurePlot), so it can hold one the result
+// does not offer.
+export function resultCarriesField(
+  result: SolverResult,
+  resultType: ResultType,
+  planeNormal: readonly number[] | null,
+): boolean {
+  if (!resultTypesOf(result, planeNormal).includes(resultType)) return false;
+  if (resultType === "Von Mises stress") return !!result.vonMises;
+  if (isStressField(resultType)) return !!result.stress;
+  return true;
 }
 
 export type ResultGroup = "displacement" | "stress" | "strain" | "contact";

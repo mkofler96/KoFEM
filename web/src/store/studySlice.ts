@@ -145,7 +145,9 @@ export function studyOf(studies: Study[], kind: StudyKind): Study | undefined {
 }
 
 // A run that just finished gets a plot when it has none yet, so the hand-off to
-// Results lands on something to look at. Returns the plot to show.
+// Results lands on something to look at. Returns the plot to show. An
+// existing plot keeps its field even if the new result lacks it (KOF-683): a
+// later solve may have it again, and the panel says so until then.
 export function ensurePlot(s: ModelState, source: PlotSource): ResultPlot {
   const existing = s.resultPlots.find((p) => p.source === source);
   if (existing) return existing;

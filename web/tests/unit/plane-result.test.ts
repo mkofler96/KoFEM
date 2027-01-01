@@ -8,7 +8,12 @@
 // idealisation only.
 
 import { describe, expect, test } from "bun:test";
-import { resultTypesOf, resultUnit } from "../../src/lib/resultField";
+import {
+  resultCarriesField,
+  resultTypesOf,
+  resultUnit,
+} from "../../src/lib/resultField";
+import type { ResultType } from "../../src/store/resultsSlice";
 import { outOfPlaneOf } from "../../src/lib/planeResult";
 import { PLANE_STRESS_STRIDE } from "../../src/lib/solve/planeRust";
 
@@ -85,6 +90,18 @@ describe("the out-of-plane field", () => {
       "Shear stress τzx",
     ])
       expect(fields).toContain(kept);
+  });
+
+  test("a 2D result carries exactly the fields it offers (KOF-683)", () => {
+    const across = [0, 0, 1];
+    const carries = (field: ResultType) =>
+      resultCarriesField(result, field, across);
+    expect(carries("Uz")).toBe(false);
+    expect(carries("Out-of-plane stress σzz")).toBe(false);
+    expect(carries("Uy")).toBe(true);
+    expect(carries("Out-of-plane strain εzz")).toBe(true);
+    // The same field across another plane.
+    expect(resultCarriesField(result, "Uz", [0, 1, 0])).toBe(true);
   });
 
   test("a 2D result needs its plane's normal", () => {

@@ -736,13 +736,13 @@ export const resultsMessages = defineMessages({
     es: "Tensiones no disponibles: vuelve a ejecutar el solucionador",
     pt: "Tensões indisponíveis — execute o solucionador novamente",
   },
-  noNodalData: {
-    en: "No nodal data",
-    de: "Keine Knotendaten",
-    fr: "Pas de données nodales",
-    it: "Nessun dato nodale",
-    es: "Sin datos nodales",
-    pt: "Sem dados nodais",
+  noSuchField: {
+    en: (field: string) => `This result has no ${`${field}`.toLowerCase()}.`,
+    de: (field: string) => `Dieses Ergebnis enthält kein Feld „${field}“.`,
+    fr: (field: string) => `Ce résultat ne contient pas le champ « ${field} ».`,
+    it: (field: string) => `Questo risultato non contiene il campo «${field}».`,
+    es: (field: string) => `Este resultado no contiene el campo «${field}».`,
+    pt: (field: string) => `Este resultado não contém o campo “${field}”.`,
   },
   arrowsInView: {
     en: "Arrows in view",
