@@ -79,6 +79,12 @@ pub enum ShellizeError {
          onto"
     )]
     EmptyMidSurface { what: &'static str },
+    #[error("{what} {index} lies nearest mid-surface node {node}, which no shell facet uses")]
+    NodeWithoutFacet {
+        what: &'static str,
+        index: usize,
+        node: usize,
+    },
     #[error(
         "The mesh is too coarse where curved walls meet (face {face}) to estimate the shell \
          normal there. Refine the mesh at that joint."

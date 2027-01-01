@@ -16,6 +16,7 @@ export default {
     ["kinematics", "Mid-surface motion and local axes"],
     ["stiffness", "Membrane and bending stiffness"],
     ["stress", "Stress resultants and surface stress"],
+    ["on-the-solid", "How results are shown on the solid"],
     ["supported-models", "Current inputs and limitations"],
     ["plate-example", "Check a uniformly loaded square plate"],
     ["references", "Implementation and references"],
@@ -138,9 +139,7 @@ export default {
       <a href="/theory/notation/#shell-quantities">shared shell notation</a>.</p>
     <p>The implementation evaluates membrane strain and bending curvature at
       each facet centroid, forms plane-stress von Mises at ${tex("z=±t/2")},
-      and returns the larger surface value. It returns three translations per
-      node for the displacement field, rather than the six-component internal
-      vector. A surface maximum loses the tension/compression sign and which
+      and returns the larger surface value. A surface maximum loses the tension/compression sign and which
       side governed. It omits transverse normal and transverse shear stress;
       it is not a three-dimensional junction-stress estimate. The plotted
       stress fields and probes take each facet’s stress at its corners
@@ -155,6 +154,29 @@ export default {
       caption:
         "The plate with a hole modelled with shell facets and loaded in its own plane, where the shell reduces to plane stress. Von Mises stress at the worse surface, averaged at the nodes for display.",
     })}
+
+    <h2 id="on-the-solid">How results are shown on the solid</h2>
+    <p>Meshing a Shell body normally stores its mid-surface facets, and the
+      results are drawn on those. A Shell body that still holds tetrahedra
+      when it is solved is idealised in the solve, and its results are drawn
+      on the tetrahedra. Each node ${tex("x")} of the
+      solid moves rigidly with the mid-surface node ${tex("m")} nearest to it:</p>
+    ${equation("u(x)=u_0(m)+θ(m)×(x-m).", "The displacement shown at a solid node is the translation of its nearest mid-surface node plus that node’s rotation crossed with the offset between them")}
+    <p>Across the thickness this is the section motion above, so the two faces
+      of a bent wall show ${tex("±θt/2")} along the wall on top of the
+      mid-surface displacement. At the tip of a cantilever plate of length
+      ${tex("L")} under an end force, that is ${tex("3t/(4L)")} of the
+      deflection. A wall keeps its thickness: the shell has no strain through
+      it. Between mid-surface nodes the offset also has a part along the
+      wall, which carries the rotation but not the membrane strain over that
+      distance, so this error shrinks with the mesh. Solid bodies in the same
+      model show their own solved displacements.</p>
+    <p>A wall element shows one von Mises stress: the largest surface value of
+      the facets around the mid-surface node nearest its centroid. Every
+      element through the thickness therefore shows the worse face, not the
+      stress at its own depth. For the stress components and principal
+      stresses, each corner of the element takes the mean tensor of the facets
+      around its nearest mid-surface node, on the surface chosen for the plot.</p>
 
     <h2 id="supported-models">Current inputs and limitations</h2>
     ${table(
@@ -261,6 +283,7 @@ export default {
         ${sourceLink("web/src/lib/solve/shell.ts", "export function resolveShellSection(", "shell material and thickness resolution")},
         ${sourceLink("crates/kofem-shellize/src/walls.rs", "pub fn detect_wall_pairs(", "wall pairing")},
         ${sourceLink("crates/kofem-shellize/src/mid_surface.rs", "pub fn extract_thin_wall_shells(", "mid-surface construction")},
+        ${sourceLink("crates/kofem-shellize/src/result_map.rs", "pub fn displacements(", "results on the solid")},
         ${sourceLink("web/src/lib/solveLoads.ts", "export function distributeSurfaceLoad(", "load distribution")},
         ${sourceLink("crates/kofem-fem/src/shell/edge_load.rs", "pub fn shell_edge_drilling_moments(", "edge-load drilling moments")} and
         ${sourceLink("crates/kofem-fem/tests/shell.rs", "fn plate_centre(", "the plate cases")}.</li>

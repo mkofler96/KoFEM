@@ -439,7 +439,12 @@ describe("single fin (auto-shell)", () => {
   agreementTests(() => result);
 
   test("fields mapped back onto the tets agree", () => {
-    const cppFields = pure.mapResult(result.cpp);
+    // The stored C++ result holds translations only, so the Rust rotations
+    // turn the faces in both.
+    const cppFields = pure.mapResult({
+      ...result.cpp,
+      rotations: result.rust.rotations,
+    });
     const rustFields = pure.mapResult(result.rust);
     const displacements = relativeDifference(
       cppFields.displacements,

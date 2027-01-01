@@ -29,7 +29,8 @@ pub use ply::{
     Worst,
 };
 pub use solve::{
-    prepare_shell_static, shell_constraints, shell_translations, solve_shell_static, ShellSolution,
+    prepare_shell_static, shell_constraints, shell_rotations, shell_translations,
+    solve_shell_static, ShellSolution,
 };
 pub use stress::{
     shell_corner_stress_tensors, shell_stress_tensors, shell_von_mises, ShellSurface,

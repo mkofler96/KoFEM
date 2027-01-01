@@ -50,6 +50,8 @@ export interface ShellFemModule {
 export interface ShellSolveResult {
   // Three translations per vertex.
   displacements: Float64Array;
+  // Three rotations per vertex.
+  rotations: Float64Array;
   // One surface von Mises stress per triangle.
   von_mises: Float64Array;
   // The stress tensor of every triangle on each surface.
@@ -144,6 +146,7 @@ export async function solveShellCasesInRust(
         const dofs = solution.displacements;
         return {
           displacements: Float64Array.from(model.translations(dofs)),
+          rotations: model.rotations(dofs),
           von_mises: Float64Array.from(model.vonMises(dofs)),
           stress: {
             top: model.stressTensors(dofs, "top"),

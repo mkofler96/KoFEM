@@ -24,7 +24,6 @@ import {
   shellDirichlet,
   surfaceLoadsToVertices,
 } from "../../src/lib/solve/bcs";
-import { maxFacetStressPerNode } from "../../src/lib/solve/shellMapping";
 import { buildShellEngineInputs } from "../../src/lib/solve/shell";
 import { expandTiedDisplacements, weldTies } from "../../src/lib/solve/solid";
 import { buildSolidEngineInputs } from "../support/solid-engine-inputs";
@@ -176,17 +175,6 @@ test("surface-load faces are remapped to engine vertex indices", () => {
     ),
   ).toEqual([{ type: "pressure", pressure: 3, faces: [[3, 1, 0]] }]);
   expect(surfaceLoadsToVertices(undefined, vid)).toEqual([]);
-});
-
-test("shell mapping recovers the worst adjacent-facet stress per node", () => {
-  expect([
-    ...maxFacetStressPerNode([0, 1, 2, 0, 2, 3], [5, 7]).entries(),
-  ]).toEqual([
-    [0, 7],
-    [1, 5],
-    [2, 7],
-    [3, 7],
-  ]);
 });
 
 test("shell builder packs remapped facets, thickness, material and BCs", () => {

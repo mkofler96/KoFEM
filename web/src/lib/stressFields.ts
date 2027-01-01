@@ -23,17 +23,6 @@ export const SHELL_SURFACES: readonly ShellSurface[] = [
 // without shells holds the same array on every surface.
 export type ElementStress = Record<ShellSurface, Float64Array>;
 
-// Corner tensors of consecutive elements, joined into one array.
-export function concatTensors(parts: readonly Float64Array[]): Float64Array {
-  const out = new Float64Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
-
 // The number of tensors an element carries: one per corner vertex.
 export const cornerCount = (element: { nodeIds: readonly number[] }): number =>
   element.nodeIds.length;

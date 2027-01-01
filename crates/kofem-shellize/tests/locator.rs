@@ -116,22 +116,6 @@ fn refuses_a_point_that_is_not_finite() {
     ));
 }
 
-// The flat form the app passes: facets as node triples, points as x, y, z.
-#[test]
-fn maps_each_point_of_a_flat_array() {
-    let locator =
-        ShellNodeLocator::from_flat(&[0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0], &[0, 1, 2])
-            .expect("locator");
-    assert_eq!(
-        locator.nearest_to_each(&[9.0, 1.0, 0.0, 0.2, 8.0, 0.0]),
-        Ok(vec![1, 2])
-    );
-    assert!(matches!(
-        locator.nearest_to_each(&[1.0, 2.0]),
-        Err(ShellizeError::ArrayLength { .. })
-    ));
-}
-
 #[test]
 fn refuses_facets_collapsed_to_a_point() {
     assert!(matches!(

@@ -18,9 +18,9 @@ use kofem_shellize::walls::{MAX_WALL, MAX_WALL_SLACK};
 use kofem_shellize::{
     build_coupled_model, build_explicit_coupled_model, build_shell_transition_model,
     detect_curved_walls, detect_wall_pairs, extract_thin_wall_shells, face_props, shell_body_tets,
-    shell_wall_tets, CouplingKind, CouplingOptions, CouplingSet, ExtractOptions, ShellExtraction,
-    ShellNodeLocator, ShellizeError, ShellizeMesh, TieCouplingDrop, TieCouplingReport, TieSide,
-    TieSurfaces, Wall,
+    shell_wall_tets, CouplingKind, CouplingOptions, CouplingSet, ExtractOptions, ResultMapInput,
+    ShellExtraction, ShellResultMap, ShellizeError, ShellizeMesh, TieCouplingDrop,
+    TieCouplingReport, TieSide, TieSurfaces, Wall,
 };
 use wasm_bindgen::prelude::*;
 
@@ -947,26 +947,100 @@ pub fn explicit_coupled_model(
     Ok(ExplicitCoupledResult::from(&model))
 }
 
-// ── Nearest mid-surface node ──────────────────────────────────────────────────
+// ── Results on the solid ──────────────────────────────────────────────────────
 
-/// The mid-surface node nearest each query point, by index into `vertices`:
-/// where a Shell body's supports, loads and results move between its solid
-/// nodes and its shell. `vertices` holds x, y, z per mid-surface node,
-/// `triangles` three node indices per facet, `queries` x, y, z per point.
-///
-/// # Errors
-/// A malformed or non-finite array, a facet naming a missing node, or a
-/// mid-surface with no node or no facet.
-#[wasm_bindgen(js_name = nearestShellNodes)]
-pub fn nearest_shell_nodes(
-    vertices: &[f64],
-    triangles: &[u32],
-    queries: &[f64],
-) -> Result<Vec<u32>, JsError> {
-    let locator =
-        ShellNodeLocator::from_flat(vertices, triangles).map_err(|error| to_js(&error))?;
-    let nearest = locator
-        .nearest_to_each(queries)
-        .map_err(|error| to_js(&error))?;
-    Ok(indices(nearest))
+/// Where each node and element of a solid model takes its result from, once
+/// its Shell body was solved on the mid-surface
+/// (`kofem_shellize::result_map`).
+#[wasm_bindgen(js_name = ShellResultMap)]
+pub struct ResultMap {
+    map: ShellResultMap,
+}
+
+#[wasm_bindgen(js_class = ShellResultMap)]
+impl ResultMap {
+    /// `vertices` and `tets` are the solid model's, `wall_tets` its tets the
+    /// shells replaced, `solved_vertices` the nodes of the solved model.
+    /// `kept_nodes[k]` was solved as itself, at node `kept_solved[k]`.
+    /// `shell_nodes` holds the solved node of each mid-surface node and
+    /// `facets` three mid-surface nodes per facet.
+    ///
+    /// # Errors
+    /// The first malformed array or out-of-range index, or a mid-surface node
+    /// without a facet where a result is needed.
+    #[wasm_bindgen(constructor)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen constructor takes flat typed arrays, one per field"
+    )]
+    pub fn new(
+        vertices: &[f64],
+        tets: &[u32],
+        wall_tets: &[u32],
+        solved_vertices: &[f64],
+        kept_nodes: &[u32],
+        kept_solved: &[u32],
+        shell_nodes: &[u32],
+        facets: &[u32],
+    ) -> Result<ResultMap, JsError> {
+        ShellResultMap::new(&ResultMapInput {
+            vertices,
+            tets,
+            wall_tets,
+            solved_vertices,
+            kept_nodes,
+            kept_solved,
+            shell_nodes,
+            facets,
+        })
+        .map(|map| Self { map })
+        .map_err(|error| to_js(&error))
+    }
+
+    /// The solved node each solid node moves with, where its supports and
+    /// loads go too.
+    #[wasm_bindgen(getter, js_name = solvedNodes)]
+    #[must_use]
+    pub fn solved_nodes(&self) -> Vec<u32> {
+        indices(self.map.solved_nodes())
+    }
+
+    /// Three translations per solid node, from three translations and three
+    /// rotations per solved node.
+    ///
+    /// # Errors
+    /// Arrays that do not fit the solved model.
+    pub fn displacements(
+        &self,
+        translations: &[f64],
+        rotations: &[f64],
+    ) -> Result<Vec<f64>, JsError> {
+        self.map
+            .displacements(translations, rotations)
+            .map_err(|error| to_js(&error))
+    }
+
+    /// The von Mises stress of every element, from that of every kept tet and
+    /// every facet.
+    ///
+    /// # Errors
+    /// Arrays that do not fit the solved model.
+    #[wasm_bindgen(js_name = vonMises)]
+    pub fn von_mises(&self, solid: &[f64], facets: &[f64]) -> Result<Vec<f64>, JsError> {
+        self.map
+            .von_mises(solid, facets)
+            .map_err(|error| to_js(&error))
+    }
+
+    /// Four corner stress tensors per element, from those of every kept tet
+    /// (four) and every facet (three) on one surface.
+    ///
+    /// # Errors
+    /// Arrays that do not fit the solved model.
+    #[wasm_bindgen(js_name = cornerTensors)]
+    pub fn corner_tensors(&self, solid: &[f64], facets: &[f64]) -> Result<Vec<f64>, JsError> {
+        self.map
+            .corner_tensors(solid, facets)
+            .map_err(|error| to_js(&error))
+    }
 }

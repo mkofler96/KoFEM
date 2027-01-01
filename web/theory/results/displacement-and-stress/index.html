@@ -1018,7 +1018,7 @@
       <li>Shells use membrane-plus-bending stress at the worse of their two
         surfaces: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/stress.rs#__KOFEM_LINE_OF__pub%20fn%20shell_von_mises(mesh%3A">shell result</a>
         and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-wasm/src/mixed.rs#__KOFEM_LINE_OF__%23%5Bwasm_bindgen(js_name%20%3D%20vonMisesTets)%5D">coupled result</a>. Auto-shell
-        additionally <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/autoShell.ts#__KOFEM_LINE_OF__%2F%2F%20Von%20Mises%20per%20ORIGINAL">maps shell stresses onto original elements</a>.
+        additionally <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/result_map.rs#__KOFEM_LINE_OF__pub%20fn%20von_mises(">maps shell stresses onto original elements</a>.
         These are different measures from solid centre samples; see the
         <a href="/theory/shells/formulation/">shell chapter</a>.</li>
       <li>Malvern, <cite>Introduction to the Mechanics of a Continuous Medium</cite>

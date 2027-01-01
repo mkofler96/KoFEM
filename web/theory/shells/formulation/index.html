@@ -814,7 +814,7 @@
         </div></details>
         <nav class="crumbs" aria-label="Breadcrumb"><a href="/">KoFEM</a> / <a href="/theory/">Theory</a> / Shells / Shell formulation</nav>
         <h1>Shell formulation</h1>
-        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#shell-or-solid">Choose the physical idealisation</a></li><li><a href="#kinematics">Mid-surface motion and local axes</a></li><li><a href="#stiffness">Membrane and bending stiffness</a></li><li><a href="#stress">Stress resultants and surface stress</a></li><li><a href="#supported-models">Current inputs and limitations</a></li><li><a href="#plate-example">Check a uniformly loaded square plate</a></li><li><a href="#references">Implementation and references</a></li></ul></details>
+        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#shell-or-solid">Choose the physical idealisation</a></li><li><a href="#kinematics">Mid-surface motion and local axes</a></li><li><a href="#stiffness">Membrane and bending stiffness</a></li><li><a href="#stress">Stress resultants and surface stress</a></li><li><a href="#on-the-solid">How results are shown on the solid</a></li><li><a href="#supported-models">Current inputs and limitations</a></li><li><a href="#plate-example">Check a uniformly loaded square plate</a></li><li><a href="#references">Implementation and references</a></li></ul></details>
 
     <p class="lede">How does a flat triangular shell represent membrane and bending response?</p>
     <p>A shell replaces a thin wall’s volume with a mid-surface and a thickness.
@@ -931,9 +931,7 @@
       <a href="/theory/notation/#shell-quantities">shared shell notation</a>.</p>
     <p>The implementation evaluates membrane strain and bending curvature at
       each facet centroid, forms plane-stress von Mises at <math><mi>z</mi><mo>=</mo></math>​<span class="math-nowrap"><math><mo form="prefix" lspace="0" rspace="0">±</mo><mi>t</mi><mo lspace="0" rspace="0">/</mo><mn>2</mn></math>,</span>
-      and returns the larger surface value. It returns three translations per
-      node for the displacement field, rather than the six-component internal
-      vector. A surface maximum loses the tension/compression sign and which
+      and returns the larger surface value. A surface maximum loses the tension/compression sign and which
       side governed. It omits transverse normal and transverse shear stress;
       it is not a three-dimensional junction-stress estimate. The plotted
       stress fields and probes take each facet’s stress at its corners
@@ -954,6 +952,29 @@
         <a href="/examples/plate-with-hole-shell/">Plate with a hole, shell model example</a> ·
         <a href="/app/?example=plate-with-hole-shell">Open in KoFEM</a></figcaption>
     </figure>
+
+    <h2 id="on-the-solid">How results are shown on the solid</h2>
+    <p>Meshing a Shell body normally stores its mid-surface facets, and the
+      results are drawn on those. A Shell body that still holds tetrahedra
+      when it is solved is idealised in the solve, and its results are drawn
+      on the tetrahedra. Each node <math><mi>x</mi></math> of the
+      solid moves rigidly with the mid-surface node <math><mi>m</mi></math> nearest to it:</p>
+    <div class="equation" tabindex="0" role="region" aria-label="The displacement shown at a solid node is the translation of its nearest mid-surface node plus that node’s rotation crossed with the offset between them; scroll horizontally if needed"><math display="block"><mi>u</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>x</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>=</mo><msub><mi>u</mi><mn>0</mn></msub><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>m</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>+</mo><mi>θ</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>m</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>×</mo><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>x</mi><mo>−</mo><mi>m</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo lspace="0" rspace="0">.</mo></math></div>
+    <p>Across the thickness this is the section motion above, so the two faces
+      of a bent wall show <math><mo form="prefix" lspace="0" rspace="0">±</mo><mi>θ</mi><mi>t</mi><mo lspace="0" rspace="0">/</mo><mn>2</mn></math> along the wall on top of the
+      mid-surface displacement. At the tip of a cantilever plate of length
+      <math><mi>L</mi></math> under an end force, that is <math><mn>3</mn><mi>t</mi><mo lspace="0" rspace="0">/</mo><mo stretchy="false" lspace="0" rspace="0">(</mo><mn>4</mn><mi>L</mi><mo stretchy="false" lspace="0" rspace="0">)</mo></math> of the
+      deflection. A wall keeps its thickness: the shell has no strain through
+      it. Between mid-surface nodes the offset also has a part along the
+      wall, which carries the rotation but not the membrane strain over that
+      distance, so this error shrinks with the mesh. Solid bodies in the same
+      model show their own solved displacements.</p>
+    <p>A wall element shows one von Mises stress: the largest surface value of
+      the facets around the mid-surface node nearest its centroid. Every
+      element through the thickness therefore shows the worse face, not the
+      stress at its own depth. For the stress components and principal
+      stresses, each corner of the element takes the mean tensor of the facets
+      around its nearest mid-surface node, on the surface chosen for the plot.</p>
 
     <h2 id="supported-models">Current inputs and limitations</h2>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Shell support in KoFEM; scroll horizontally if needed"><table class="shell-table">
@@ -1025,6 +1046,7 @@
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/shell.ts#__KOFEM_LINE_OF__export%20function%20resolveShellSection(">shell material and thickness resolution</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/walls.rs#__KOFEM_LINE_OF__pub%20fn%20detect_wall_pairs(">wall pairing</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/mid_surface.rs#__KOFEM_LINE_OF__pub%20fn%20extract_thin_wall_shells(">mid-surface construction</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/result_map.rs#__KOFEM_LINE_OF__pub%20fn%20displacements(">results on the solid</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solveLoads.ts#__KOFEM_LINE_OF__export%20function%20distributeSurfaceLoad(">load distribution</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/edge_load.rs#__KOFEM_LINE_OF__pub%20fn%20shell_edge_drilling_moments(">edge-load drilling moments</a> and
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/shell.rs#__KOFEM_LINE_OF__fn%20plate_centre(">the plate cases</a>.</li>
@@ -1032,7 +1054,7 @@
       <a class="prev" rel="prev" href="/theory/verification/strategy/"><small>Previous</small>← Verification strategy</a>
       <a class="next" rel="next" href="/theory/shells/solid-coupling/"><small>Next</small>Solid–shell coupling →</a></nav>
       </main>
-      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#shell-or-solid">Choose the physical idealisation</a></li><li><a href="#kinematics">Mid-surface motion and local axes</a></li><li><a href="#stiffness">Membrane and bending stiffness</a></li><li><a href="#stress">Stress resultants and surface stress</a></li><li><a href="#supported-models">Current inputs and limitations</a></li><li><a href="#plate-example">Check a uniformly loaded square plate</a></li><li><a href="#references">Implementation and references</a></li></ul></nav>
+      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#shell-or-solid">Choose the physical idealisation</a></li><li><a href="#kinematics">Mid-surface motion and local axes</a></li><li><a href="#stiffness">Membrane and bending stiffness</a></li><li><a href="#stress">Stress resultants and surface stress</a></li><li><a href="#on-the-solid">How results are shown on the solid</a></li><li><a href="#supported-models">Current inputs and limitations</a></li><li><a href="#plate-example">Check a uniformly loaded square plate</a></li><li><a href="#references">Implementation and references</a></li></ul></nav>
     </div><footer class="site-footer">
       <span>KoFEM — finite element analysis in your browser</span>
       <nav aria-label="Footer">

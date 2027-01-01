@@ -8,12 +8,7 @@
 // result back onto the original mesh. The mid-surface extraction itself lives
 // in shellize.ts.
 
-import {
-  concatTensors,
-  cornerCount,
-  mapSurfaces,
-  type ElementStress,
-} from "../stressFields.js";
+import type { ElementStress } from "../stressFields.js";
 import type {
   Element,
   ModelLoads,
@@ -68,14 +63,8 @@ import {
   type EngineCoupling,
   type SolveLog,
 } from "./coupled.js";
-import {
-  mapToShellNodes,
-  maxFacetStressPerNode,
-  meanFacetTensorPerNode,
-  shellStressAtCentroid,
-  shellTensorsAtCorners,
-  type ShellNodeMap,
-} from "./shellMapping.js";
+import { release } from "./rustFailure.js";
+import { mapStressToSolid, shellResultMap } from "./shellMapping.js";
 
 export interface SolveFields {
   displacements: Float64Array;
@@ -417,107 +406,6 @@ export function rebuildPoolSurface(
 
 // ── Solve-time auto-shell coupled to the solid bodies (→ Rust mixed solve) ────
 
-// Map pool displacements onto every original store node: solid nodes directly,
-// the shelled body's nodes from their nearest mid-surface node (`shellNodes`
-// gives its pool index).
-export function mapCoupledDisplacements(
-  rd: Float64Array,
-  nodes: Node[],
-  model: CoupledModel,
-  shellNodes: ShellNodeMap,
-): Float64Array {
-  const displacements = new Float64Array(3 * nodes.length);
-  for (let i = 0; i < nodes.length; i++) {
-    const rp = model.refPool.get(i);
-    const sp = rp !== undefined ? rp : model.solidPool.get(i);
-    const pi = sp !== undefined ? sp : shellNodes.ofNode(nodes[i].id);
-    displacements[3 * i] = rd[3 * pi];
-    displacements[3 * i + 1] = rd[3 * pi + 1];
-    displacements[3 * i + 2] = rd[3 * pi + 2];
-  }
-  return displacements;
-}
-
-// Von Mises per ORIGINAL element. Solid tets map 1:1 in the order they were
-// appended to the pool (every element that is NOT inside a shelled-body wall,
-// which now includes the shelled body's retained base tets). The wall elements of
-// the shelled body take the stress of the shell node nearest their centroid — per
-// shell node, the worst adjacent facet's surface stress. The append order in
-// buildCoupledModel is the element iteration order below, so a single `solidIdx`
-// cursor over vmTets stays aligned as long as we consume it for exactly the
-// non-wall elements.
-export function mapCoupledVonMises(
-  vmTets: Float64Array,
-  vmTris: Float64Array,
-  elements: Element[],
-  model: CoupledModel,
-  shellNodes: ShellNodeMap,
-  shellBody: number,
-  wallTets: Set<number>,
-): Float64Array {
-  const vmByShellNode = maxFacetStressPerNode(model.triangles, vmTris);
-  const vonMises = new Float64Array(elements.length);
-  let solidIdx = 0;
-  for (let e = 0; e < elements.length; e++) {
-    // Solid tet (any other body, or the shelled body's retained base) → 1:1.
-    // Only the shelled body's wall tets are represented by shells.
-    if (!(elements[e].propertyId === shellBody && wallTets.has(e))) {
-      vonMises[e] = vmTets[solidIdx++];
-    } else {
-      vonMises[e] = shellStressAtCentroid(
-        elements[e],
-        shellNodes.ofElement(elements[e]),
-        vmByShellNode,
-        "stress mapping",
-      );
-    }
-  }
-  return vonMises;
-}
-
-// The corner stress tensors of the coupled solve per original element, on
-// each surface: a solid tet takes its own, a wall tet of the shelled body at
-// each corner the mean tensor of the shell node nearest it, walked in the order
-// mapCoupledVonMises walks them.
-export function mapCoupledStress(
-  stressTets: Float64Array,
-  stressTris: ElementStress,
-  elements: Element[],
-  model: CoupledModel,
-  shellNodes: ShellNodeMap,
-  shellBody: number,
-  wallTets: Set<number>,
-): ElementStress {
-  return mapSurfaces((surface) => {
-    const byShellNode = meanFacetTensorPerNode(
-      model.triangles,
-      stressTris[surface],
-    );
-    const parts: Float64Array[] = [];
-    let solidAt = 0;
-    for (let e = 0; e < elements.length; e++) {
-      const size = 6 * cornerCount(elements[e]);
-      if (!(elements[e].propertyId === shellBody && wallTets.has(e))) {
-        if (solidAt + size > stressTets.length)
-          throw new Error(
-            "stress mapping: the solve returned too few solid corner tensors",
-          );
-        parts.push(stressTets.subarray(solidAt, solidAt + size));
-        solidAt += size;
-      } else
-        parts.push(
-          shellTensorsAtCorners(
-            elements[e],
-            shellNodes.ofNode,
-            byShellNode,
-            "stress mapping",
-          ),
-        );
-    }
-    return concatTensors(parts);
-  });
-}
-
 // The coupled-assembler inputs of an auto-shell model, plus the mapping of the
 // pool result back onto the original store mesh.
 export interface AutoCoupledSolve {
@@ -546,6 +434,7 @@ export interface AutoCoupledSolve {
   supports: SupportOwners;
   mapResult: (result: {
     displacements: Float64Array;
+    rotations: Float64Array;
     von_mises_tets: Float64Array;
     von_mises_tris: Float64Array;
   }) => SolveFields;
@@ -556,46 +445,8 @@ export interface AutoCoupledSolve {
     stress_tets: Float64Array;
     stress_tris: ElementStress;
   }) => ElementStress;
-}
-
-// The pool index of the mid-surface node nearest each node and wall element
-// the coupled path moves onto the shell: a node that no solid tet or
-// reference point pools (where a support, load or displacement goes), and
-// each wall element of the shelled body with its corners (where its stress
-// comes from). One call into the Rust locator maps them all.
-function coupledShellNodes(
-  nodes: Node[],
-  elements: Element[],
-  model: CoupledModel,
-  shells: ShellExtraction,
-  wallTets: Set<number>,
-): ShellNodeMap {
-  const wallElements = elements.filter(
-    (element, e) => element.propertyId === shells.shellBody && wallTets.has(e),
-  );
-  const nodeById = new Map(nodes.map((node) => [node.id, node]));
-  const mapped = new Set<number>();
-  nodes.forEach((node, i) => {
-    if (!model.refPool.has(i) && !model.solidPool.has(i)) mapped.add(node.id);
-  });
-  for (const element of wallElements)
-    for (const nodeId of element.nodeIds) mapped.add(nodeId);
-  const local = mapToShellNodes(
-    { vertices: shells.shellVerts, triangles: shells.shellTris },
-    nodes.filter((node) => mapped.has(node.id)),
-    wallElements,
-    nodeById,
-  );
-  const toPool = (shellNode: number): number => {
-    const pool = model.shellPool[shellNode];
-    if (pool === undefined)
-      throw new Error(`auto-shell: shell node ${shellNode} has no pool node`);
-    return pool;
-  };
-  return {
-    ofNode: (nodeId) => toPool(local.ofNode(nodeId)),
-    ofElement: (element) => toPool(local.ofElement(element)),
-  };
+  // Free the Rust side of mapResult and mapStress once every case is mapped.
+  release: () => void;
 }
 
 // Build the coupled solve of an all-tet multibody model whose Shell body is
@@ -645,21 +496,14 @@ export function prepareAutoCoupledSolve(
   reportTieCouplings(model.tieReports, log);
   if (model.coupling.ref.length === 0 && couplings.length === 0) return null; // shell doesn't couple to the solid
 
-  const shellNodes = coupledShellNodes(
-    nodes,
-    elements,
-    model,
-    shells,
-    wallTets,
-  );
-  const poolOf = (nodeId: number): number => {
-    const vi = vid(nodeId, "coupled bc");
-    const rp = model.refPool.get(vi);
-    if (rp !== undefined) return rp;
-    const sp = model.solidPool.get(vi);
-    if (sp !== undefined) return sp;
-    return shellNodes.ofNode(nodeId);
-  };
+  const resultMap = shellResultMap(mesh, shells, wallTets, {
+    vertices: model.pool,
+    kept: [...model.solidPool, ...model.refPool],
+    shellNodes: model.shellPool,
+  });
+  const { solvedNodes } = resultMap;
+  const poolOf = (nodeId: number): number =>
+    solvedNodes[vid(nodeId, "coupled bc")];
   const refPoolIndices = new Set(model.refPool.values());
   const isRefPoint = (pi: number) => refPoolIndices.has(pi);
 
@@ -765,32 +609,18 @@ export function prepareAutoCoupledSolve(
     rotationalPool: [...model.shellPool, ...refPoolIndices],
     supports: supportOwners(constraints, model.pool.length / 3, poolOf),
     mapResult: (result) => ({
-      displacements: mapCoupledDisplacements(
+      displacements: resultMap.displacements(
         result.displacements,
-        nodes,
-        model,
-        shellNodes,
+        result.rotations,
       ),
-      vonMises: mapCoupledVonMises(
+      vonMises: resultMap.vonMises(
         result.von_mises_tets,
         result.von_mises_tris,
-        elements,
-        model,
-        shellNodes,
-        shells.shellBody,
-        wallTets,
       ),
     }),
     mapStress: (result) =>
-      mapCoupledStress(
-        result.stress_tets,
-        result.stress_tris,
-        elements,
-        model,
-        shellNodes,
-        shells.shellBody,
-        wallTets,
-      ),
+      mapStressToSolid(resultMap, result.stress_tets, result.stress_tris),
+    release: () => release(resultMap),
   };
 }
 
@@ -811,10 +641,13 @@ export interface PureShellSolve {
   supports: SupportOwners;
   mapResult: (result: {
     displacements: Float64Array;
+    rotations: Float64Array;
     von_mises: Float64Array;
   }) => SolveFields;
   // The stress tensors per original element, as for AutoCoupledSolve.
   mapStress: (result: { stress: ElementStress }) => ElementStress;
+  // Free the Rust side of mapResult and mapStress once every case is mapped.
+  release: () => void;
 }
 
 // A thin single body (or an assembly where EVERY body is marked Shell) has no
@@ -878,13 +711,16 @@ export function preparePureShellSolve(
     );
 
   // Every node and element of the model is the shell's, so all of them map
-  // onto the mid-surface, in one call into the Rust locator.
-  const shellNodes = mapToShellNodes(
-    { vertices: shells.shellVerts, triangles: shells.shellTris },
-    nodes,
-    elements,
-    new Map(nodes.map((nd) => [nd.id, nd])),
-  );
+  // onto the mid-surface.
+  const shellNodeCount = shells.shellVerts.length / 3;
+  const resultMap = shellResultMap(mesh, shells, tetElements.keys(), {
+    vertices: shells.shellVerts,
+    kept: [],
+    shellNodes: Array.from({ length: shellNodeCount }, (_, node) => node),
+  });
+  const { solvedNodes } = resultMap;
+  const shellNodeOf = (nodeId: number): number =>
+    solvedNodes[vid(nodeId, "pure shell bc")];
 
   // Reuse the coupled BC/load mapping (work-equivalent loads, 6·node+dof), then
   // fold it into the shell solver's fixed_vertices/fixed_dofs/point_loads form.
@@ -893,12 +729,7 @@ export function preparePureShellSolve(
   // because only the coupled assembler applies one.
   const noReferencePoints: (poolIndex: number) => boolean = () => false;
   const dirichlet = coupledToShellDirichlet(
-    coupledFixedDofs(
-      constraints,
-      shellNodes.ofNode,
-      () => true,
-      noReferencePoints,
-    ),
+    coupledFixedDofs(constraints, shellNodeOf, () => true, noReferencePoints),
   );
   // Faces wound outward from their tets, so a pressure pushes into the body.
   // Every node is a shell node, so every node takes a nodal moment.
@@ -914,7 +745,7 @@ export function preparePureShellSolve(
     const nodalLoads = coupledLoads(
       loads,
       pressures.remaining,
-      shellNodes.ofNode,
+      shellNodeOf,
       () => true,
       nodes,
       vid,
@@ -930,8 +761,11 @@ export function preparePureShellSolve(
     });
   };
 
+  // Every tet became shells, so no solid stress comes with the result.
+  const noSolid = new Float64Array(0);
+
   log(
-    `[auto-shell] body ${shells.shellBody}: ${shells.walls.length} thin walls → ${shells.shellVerts.length / 3} shell nodes, ${shells.shellTris.length / 3} facets (pure shell, no solid to couple)`,
+    `[auto-shell] body ${shells.shellBody}: ${shells.walls.length} thin walls → ${shellNodeCount} shell nodes, ${shells.shellTris.length / 3} facets (pure shell, no solid to couple)`,
   );
 
   return {
@@ -948,56 +782,16 @@ export function preparePureShellSolve(
     bcsUnder,
     shellBody: shells.shellBody,
     dirichlet,
-    supports: supportOwners(
-      constraints,
-      shells.shellVerts.length / 3,
-      shellNodes.ofNode,
-    ),
-    mapResult: (result) => {
-      // Displacements: every store node takes its nearest mid-surface node's
-      // three translations (the mid-surface is offset ~t/2 from the original
-      // solid faces).
-      const displacements = new Float64Array(3 * nodes.length);
-      for (let i = 0; i < nodes.length; i++) {
-        const si = shellNodes.ofNode(nodes[i].id);
-        displacements[3 * i] = result.displacements[3 * si];
-        displacements[3 * i + 1] = result.displacements[3 * si + 1];
-        displacements[3 * i + 2] = result.displacements[3 * si + 2];
-      }
-      // Von Mises per original tet: the worst surface stress of the shell
-      // facets adjacent to the tet's nearest mid-surface node (the same
-      // recovery the coupled path uses for wall elements).
-      const vmByShellNode = maxFacetStressPerNode(
-        shells.shellTris,
-        result.von_mises,
-      );
-      const vonMises = new Float64Array(elements.length);
-      for (let e = 0; e < elements.length; e++)
-        vonMises[e] = shellStressAtCentroid(
-          elements[e],
-          shellNodes.ofElement(elements[e]),
-          vmByShellNode,
-          "pure shell stress mapping",
-        );
-      return { displacements, vonMises };
-    },
-    mapStress: (result) =>
-      mapSurfaces((surface) => {
-        const byShellNode = meanFacetTensorPerNode(
-          shells.shellTris,
-          result.stress[surface],
-        );
-        return concatTensors(
-          elements.map((element) =>
-            shellTensorsAtCorners(
-              element,
-              shellNodes.ofNode,
-              byShellNode,
-              "pure shell stress mapping",
-            ),
-          ),
-        );
-      }),
+    supports: supportOwners(constraints, shellNodeCount, shellNodeOf),
+    mapResult: (result) => ({
+      displacements: resultMap.displacements(
+        result.displacements,
+        result.rotations,
+      ),
+      vonMises: resultMap.vonMises(noSolid, result.von_mises),
+    }),
+    mapStress: (result) => mapStressToSolid(resultMap, noSolid, result.stress),
+    release: () => release(resultMap),
   };
 }
 
