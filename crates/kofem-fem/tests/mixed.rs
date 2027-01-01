@@ -15,11 +15,8 @@
               and a fixture that fails to build should abort the test"
 )]
 
-#[allow(
-    dead_code,
-    reason = "this suite takes only the Kuhn split from the shared fixtures"
-)]
-mod support;
+#[path = "support/kuhn.rs"]
+mod kuhn;
 
 use kofem_fem::{
     assemble_shell_stiffness, assemble_stiffness, shell_von_mises, solve_mixed_static, von_mises,
@@ -27,7 +24,7 @@ use kofem_fem::{
     FemError, Isotropic, MixedParts, MixedPreconditioner, PreconditionerChoice, ShellMesh,
     ShellPart, StoppingRule, TetMesh, DOFS_PER_NODE,
 };
-use support::KUHN;
+use kuhn::KUHN;
 
 const SETTINGS: CgSettings = CgSettings {
     relative_tolerance: 1e-10,

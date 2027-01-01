@@ -122,10 +122,17 @@ function beamSolid({ solidAt, beam, offset = 0 }) {
     nodes
       .filter((n) => !beamNodes.includes(n.id) && near(n.x, x))
       .map((n) => n.id);
+  const trianglesOn = (x) => {
+    const on = new Set(solidOn(x));
+    return elements
+      .filter((e) => e.type === "CTETRA")
+      .map((e) => e.nodeIds.filter((id) => on.has(id)))
+      .filter((corners) => corners.length === 3);
+  };
   const beamAtSolidEnd = near(beam[0], solidAt + SOLID);
   const joint = beamAtSolidEnd
-    ? { endNodeId: beamNodes[0], faceNodeIds: solidOn(solidAt + SOLID) }
-    : { endNodeId: beamNodes.at(-1), faceNodeIds: solidOn(solidAt) };
+    ? { endNodeId: beamNodes[0], faceTriangles: trianglesOn(solidAt + SOLID) }
+    : { endNodeId: beamNodes.at(-1), faceTriangles: trianglesOn(solidAt) };
   return {
     model: {
       kind: "volume",

@@ -22,11 +22,8 @@
               and a fixture that fails to build should abort the test"
 )]
 
-#[allow(
-    dead_code,
-    reason = "this suite takes only the Kuhn split from the shared fixtures"
-)]
-mod support;
+#[path = "support/kuhn.rs"]
+mod kuhn;
 
 use kofem_fem::element::{hex8_reference_gradients, hex8_shape, hex_jacobian};
 use kofem_fem::hyperelastic::TotalLagrangian;
@@ -39,7 +36,7 @@ use kofem_fem::{
     thermal_load, AmgSettings, BoundaryFaces, CgSettings, ElementOrder, FemError, Isotropic,
     PreconditionerChoice, StoppingRule, SurfaceLoadKind, TetMesh,
 };
-use support::KUHN;
+use kuhn::KUHN;
 
 const CG: CgSettings = CgSettings {
     relative_tolerance: 1e-12,

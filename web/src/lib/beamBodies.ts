@@ -241,52 +241,28 @@ export function beamEndNodes(
   return ends;
 }
 
-function nodesOnFaces(
-  surfaceTriangles: readonly (readonly number[])[],
-  surfaceFaceIds: readonly number[],
-  faces: ReadonlySet<number>,
-): Map<number, number[]> {
-  const byFace = new Map<number, Set<number>>();
-  surfaceTriangles.forEach((triangle, k) => {
-    const face = surfaceFaceIds[k];
-    if (!faces.has(face)) return;
-    let set = byFace.get(face);
-    if (set === undefined) {
-      set = new Set();
-      byFace.set(face, set);
-    }
-    for (const node of triangle) set.add(node);
-  });
-  return new Map(
-    [...byFace].map(([face, set]) => [face, [...set].sort((a, b) => a - b)]),
-  );
-}
-
 export function beamJoints(
   mesh: Mesh & {
-    surfaceTriangles: readonly (readonly number[])[] | null;
+    surfaceTriangles: readonly [number, number, number][] | null;
     surfaceFaceIds: readonly number[] | null;
   },
   properties: readonly Pick<Property, "id" | "beamBody">[],
 ): BeamJoint[] {
   const ends = beamEndNodes(mesh, properties);
   if (ends.size === 0) return [];
-  if (!mesh.surfaceTriangles || !mesh.surfaceFaceIds)
+  const { surfaceTriangles, surfaceFaceIds } = mesh;
+  if (!surfaceTriangles || !surfaceFaceIds)
     throw new Error(
       "beam joints: the mesh has beams but no surface mesh to find the solid faces they meet",
     );
-  const faces = nodesOnFaces(
-    mesh.surfaceTriangles,
-    mesh.surfaceFaceIds,
-    new Set(ends.keys()),
-  );
-  const joints: BeamJoint[] = [];
-  for (const [face, end] of ends) {
-    const faceNodeIds = faces.get(face);
-    if (faceNodeIds !== undefined)
-      joints.push({ endNodeId: end.nodeId, faceNodeIds });
-  }
-  return joints;
+  return [...ends].flatMap(([face, end]) => {
+    const faceTriangles = surfaceTriangles.filter(
+      (_, k) => surfaceFaceIds[k] === face,
+    );
+    return faceTriangles.length === 0
+      ? []
+      : [{ endNodeId: end.nodeId, faceTriangles }];
+  });
 }
 
 export function freeBeamEndFaceNodes(

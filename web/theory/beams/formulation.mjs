@@ -8,7 +8,7 @@ import { figure } from "../figures/index.mjs";
 export default {
   slug: "beams/formulation",
   description:
-    "How KoFEM models a straight prismatic region as Timoshenko beam elements: the axis and section from the CAD, section properties and the torsion constant, the distributing joint to solids, stress recovery, and the limits.",
+    "How KoFEM models a straight prismatic region as Timoshenko beam elements: the axis and section from the CAD, section properties and the torsion constant, the joint to solids, stress recovery, and the limits.",
   sections: [
     ["region", "From a CAD region to a beam"],
     ["kinematics", "Timoshenko kinematics and the element"],
@@ -41,7 +41,7 @@ export default {
       element size; the region's volume is not meshed. On the results the
       region is drawn as its own shape: the section swept along the axis,
       moved and coloured by the beam's displacement and stress.</p>
-    ${figure("beam-region-joint", "A straight region as a beam, beside a solid region. Its beam elements lie on the centroidal axis; at the shared face, the beam's end node (open circle) is joined to the solid face's nodes by a distributing coupling. Schematic; node counts are illustrative.")}
+    ${figure("beam-region-joint", "A straight region as a beam, beside a solid region. Its beam elements lie on the centroidal axis; at the shared face, the beam's end node (open circle) is joined to the nodes of the solid's face. Schematic; node counts are illustrative.")}
 
     <h2 id="kinematics">Timoshenko kinematics and the element</h2>
     <p>Let ${tex("x")} run along the axis and ${tex("y, z")} be the
@@ -97,15 +97,30 @@ export default {
       show by how much.</p>
 
     <h2 id="joint">Joining a beam to a solid</h2>
-    <p>Where a beam region shares a face with a solid region, the beam's end
-      node is joined to the nodes of that face by a
-      <a href="/theory/numerical-methods/couplings/">distributing coupling</a>
-      (RBE3 style). The end node follows the face's weighted least-squares
-      rigid motion, and the forces and moments of the beam spread over the
-      face in proportion to the nodes' areas. The face itself stays free to
-      deform. A kinematic coupling would make the face rigid and stiffen the
-      joint. Today the app solves beams together with solid regions only,
-      with linear tetrahedra in the solids.</p>
+    <p>Where a beam region shares a face with a solid region, the beam's
+      section forces enter that face as the stresses they cause inside a
+      beam. KoFEM solves the <a href="#stress">section stresses</a> on the
+      face's own triangles for each unit force and moment ${tex("k")} at the
+      beam's end and integrates them with the face's shape functions
+      ${tex("N_i")} to the force on node ${tex("i")}:</p>
+    ${equation("\\mathbf{f}_{ik} = \\int N_i \\, \\mathbf{t}_k \\, dA, \\quad q_k = \\sum \\mathbf{f}_{ik} \\cdot \\mathbf{u}_i,", "Force on face node i for unit section force k: the integral of its shape function times the stress vector of k. The beam end's displacement or rotation k is the sum over the nodes of that force times the node's displacement")}
+    <p>with ${tex("\\mathbf{t}_k")} the stress vector (normal stress and both
+      shear stresses) under ${tex("k")}. The beam's end moves by
+      ${tex("q_k")}, its three displacements and three rotations: the face's
+      motion, weighted by the same forces. So forces and motions do the same
+      work on both sides of the joint, every section force passes on whole,
+      and a rigid motion of the face is the same rigid motion of the beam's
+      end. The face itself stays free to deform and to warp.</p>
+    <p>A <a href="/theory/numerical-methods/couplings/">distributing
+      coupling</a> (RBE3 style) has the same resultants, but it spreads a
+      torque like a rigid turn of the face. On a thin-walled tube that pushes
+      across the walls and folds them, and no finer mesh removes the error.
+      Inside a beam the shear stress runs along the walls.</p>
+    ${figure("beam-joint-torque", "The same torque on a tube's face, as the force on each stretch of its walls. Left: spread evenly, as by a distributing coupling, it pushes across the walls. Right: as inside a beam, it runs along them. Thin-wall theory, on the walls' mid-line.")}
+    <p>The joint needs a flat face across the beam's axis, with the beam's
+      end at its centroid; anything else is refused with its reason. It works
+      with linear and quadratic tetrahedra. Today the app solves beams
+      together with solid regions only.</p>
     <p>A support or load picked on a beam's free end face acts on its end
       node. A clamp that holds all three translations holds the node's
       rotations too, as a built-in end does.</p>
@@ -142,8 +157,10 @@ export default {
       <li><strong>No warping torsion.</strong> Torsion is Saint-Venant
         torsion with the torsion constant ${tex("J")}; the section warps
         freely. An open thin-walled section (an I or a channel) restrained
-        against warping at a clamp is stiffer in torsion than the beam says
-        (Vlasov torsion).</li>
+        against warping, at a clamp or by the solid it joins, is stiffer in
+        torsion than the beam says (Vlasov torsion). Between two solid parts
+        such a beam can twist over 50 % too far. Keep a region with an open
+        section solid, or make it a shell, where it carries torque.</li>
       <li><strong>Shear centre at the centroid.</strong> The element takes
         the shear centre at the centroid, so a shear force through the
         centroid of an unsymmetric section, such as a channel, does not twist
@@ -153,6 +170,18 @@ export default {
       <li><strong>Linear, static, small deformation.</strong> Beams join
         solid regions; a beam beside a shell, and a model of beams only, are
         not solved by the app yet.</li>
+      <li><strong>A beam must leave from a part that carries on its
+        section.</strong> The joint assumes the stresses inside a long
+        beam. Where a beam ends directly on a thin plate, the plate bends
+        within the beam's outline, which the beam's own walls would hold, so
+        the joint is too soft in pull and shear. On a plate 3 mm thick a
+        50 mm steel tube is more than 50 % too soft; on one as deep as the
+        root of the section's area it is within 5 %. The Solve panel warns of
+        a shallower one that is free to bend, and says how much of the beam to
+        keep solid: half its width. And a load or support that
+        folds a thin-walled tube is felt some widths along it, which a beam
+        cannot carry on, least of all a flat tube. Keep about two widths of
+        the tube solid beside a connection, a load or a support.</li>
       <li><strong>Joints show no stress concentration.</strong> A beam's
         stress follows from its section forces. Where it meets another part,
         the real stress concentration at the joint is not in the beam. Keep
@@ -170,7 +199,9 @@ export default {
         in the Rust module.</li>
       <li>${sourceLink("crates/kofem-fem/src/beam/element.rs", "fn local_stiffness(", "element stiffness")} and
         ${sourceLink("crates/kofem-fem/src/beam/element.rs", "fn bending_plane(flexural:", "Timoshenko bending block")};
-        ${sourceLink("web/src/lib/solve/beams.ts", "export function beamJointCouplings(", "beam–solid joints")} and
+        ${sourceLink("web/src/lib/solve/beams.ts", "export function beamJointCouplings(", "beam–solid joints")} with
+        ${sourceLink("crates/kofem-fem/src/beam/section_joint.rs", "pub(crate) fn section_joint(", "the forces on the face")},
+        ${sourceLink("crates/kofem-fem/src/beam/plate_behind.rs", "pub fn plate_behind_joint(", "the check for a thin plate")} and
         ${sourceLink("web/src/lib/solve/beams.ts", "export function withBeamEndClamps(", "clamped beam ends")};
         ${sourceLink("crates/kofem-fem/src/beam/section_forces.rs", "pub fn beam_section_forces(", "section forces")},
         ${sourceLink("crates/kofem-fem/src/beam/section_stress.rs", "impl SectionStress", "section stress")} and
@@ -192,6 +223,13 @@ export default {
         <a href="https://doi.org/10.1115/1.3625046">doi:10.1115/1.3625046</a>
         (subscription only): the textbook shear coefficients the examples
         compare with.</li>
+      <li>Equating the work on both sides of a joint between a beam and a
+        solid is the idea of R. W. McCune, C. G. Armstrong and
+        D. J. Robinson, “Mixed-dimensional coupling in finite element
+        models”, <cite>International Journal for Numerical Methods in
+        Engineering</cite> 49 (2000) 725–750 (subscription only). The
+        stresses KoFEM uses are those of <cite>sectionproperties</cite>
+        above.</li>
       <li>The distributing coupling is described in
         <a href="/theory/numerical-methods/couplings/">kinematic and distributing couplings</a>.</li>
     </ol>`,

@@ -33,7 +33,7 @@
 //!   one scale.
 
 use crate::beam::cross_section::{
-    cross_section_properties, point, CrossSectionProperties, Pilkey, MAX_NODES,
+    cross_section_properties, point, shape, CrossSectionProperties, Pilkey, MAX_NODES, RULE,
 };
 use crate::beam::element::beam_error;
 use crate::beam::section_forces::SectionForces;
@@ -42,6 +42,7 @@ use crate::beam::SecondMoments;
 use crate::cg::CgSettings;
 use crate::count::{count_as_f64, floor_index, index_as_u32};
 use crate::error::FemError;
+use crate::mesh::ElementOrder;
 
 /// The stress at a point of a beam: σx along the beam axis and the shear
 /// stresses τxy, τxz in the section, in megapascals.
@@ -94,6 +95,53 @@ impl SectionStress {
     #[must_use]
     pub fn poisson(&self) -> f64 {
         self.poisson
+    }
+
+    pub(crate) fn mesh(&self) -> &CrossSectionMesh {
+        &self.mesh
+    }
+
+    /// The nodal forces ∫ N·(σx, τxy, τxz) dA of the stress under `forces`,
+    /// per node of the section's mesh, with the shape functions N of
+    /// `orders[t]` on triangle t: linear ones load its corners only. The
+    /// stress is at most quadratic on a triangle, so the integration rule is
+    /// exact.
+    pub(crate) fn nodal_forces(
+        &self,
+        forces: &SectionForces,
+        orders: &[ElementOrder],
+    ) -> Vec<[f64; 3]> {
+        let mut nodal = vec![[0.0; 3]; self.mesh.node_count()];
+        for (triangle, &order) in orders.iter().enumerate() {
+            let [first, second, third] = self.corners(triangle);
+            let area = 0.5
+                * ((second[0] - first[0]) * (third[1] - first[1])
+                    - (second[1] - first[1]) * (third[0] - first[0]))
+                    .abs();
+            for (area_coordinates, weight) in RULE {
+                let stress = self.stress_in(
+                    forces,
+                    Located {
+                        triangle,
+                        area_coordinates,
+                    },
+                );
+                let traction = [stress.normal, stress.shear[0], stress.shear[1]];
+                let (count, values, _) = shape(order, area_coordinates);
+                for (&node, value) in self
+                    .mesh
+                    .element_nodes(triangle)
+                    .iter()
+                    .zip(values)
+                    .take(count)
+                {
+                    for (sum, component) in nodal[node as usize].iter_mut().zip(traction) {
+                        *sum += area * weight * value * component;
+                    }
+                }
+            }
+        }
+        nodal
     }
 
     /// The stress under `forces` at `at`, (y, z) from the centroid in the

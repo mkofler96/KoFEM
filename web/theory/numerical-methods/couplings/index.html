@@ -1022,7 +1022,7 @@
       (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/coupling.ts#__KOFEM_LINE_OF__export%20function%20referencePointOptions(">reference point options</a>).
       The solve weights each coupled node of a distributing coupling by its
       share of the picked faces' area
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#__KOFEM_LINE_OF__pub%20fn%20area_shares(">area shares</a>),
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#__KOFEM_LINE_OF__fn%20area_shares(">area shares</a>),
       on a quadratic mesh on the faces' edge nodes
       (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#__KOFEM_LINE_OF__for%20vertex%20in%200..vertices">surface couplings</a>).</p>
     <p>The Rust solver writes each coupling as dependent degrees of freedom:
@@ -1058,6 +1058,11 @@
         faces it grips. A picked node that belongs to no such face carries no
         area and takes no load; a selection of nodes with no whole face
         between them is refused.</li>
+      <li>A torque or a shear force on a distributing coupling over the end
+        of a thin-walled tube pushes across its walls and folds them. A beam
+        region's end is joined
+        <a href="/theory/beams/formulation/#joint">another way</a> for this
+        reason.</li>
       <li>Stresses within about one characteristic size of the coupled
         surface reflect the coupling, not the part it replaces.</li>
       <li>A distributing point can be loaded but not supported; support a

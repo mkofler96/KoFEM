@@ -4,14 +4,14 @@
 // Figures for the beams article: a region modelled as a beam, joined to a
 // solid region, and the section the beam takes from the CAD face.
 
-import { arrow, circle, dot, line, polygon, text } from "./svg.mjs";
+import { arrow, circle, dot, line, path, polygon, text } from "./svg.mjs";
 
 /**
  * Side view of a straight region set to Beam next to a solid region. The
  * solid keeps its tetrahedra (its joint face's nodes drawn); the beam region
  * is drawn as its outline only, with the beam elements on its centroidal
- * axis. The beam's end node at the joint is tied to the joint face's nodes
- * by the distributing coupling, drawn as legs. Schematic: node counts are
+ * axis. The beam's end node at the joint is tied to the joint face's nodes,
+ * drawn as legs. Schematic: node counts are
  * illustrative.
  */
 function beamJoint() {
@@ -59,7 +59,7 @@ function beamJoint() {
       "accent-text",
       "middle",
     ),
-    // The distributing coupling: legs from the end node to the face nodes.
+    // The joint: legs from the end node to the face nodes.
     ...faceNodes.map((p) => line(axisNodes[0], p, "accent2")),
     ...faceNodes.map((p) => dot(p, 3.2)),
     circle(axisNodes[0], 5, "node-open"),
@@ -100,6 +100,65 @@ function faceInset([cx, cy]) {
     circle([cx, cy], 5, "node-open"),
     text([cx + halfWidth + 14, cy + 5], "joint face", "accent2-text", "start"),
   ];
+}
+
+// The equal stretches of a square tube's mid-line, `count` to a side, with
+// the force of a unit torque on each: spread evenly (a rigid turn of the
+// face, each force square to its radius and proportional to it) or as
+// Bredt's constant shear flow 1/(2·A) along the walls, A the area the
+// mid-line encloses.
+function torqueForces(half, count, spread) {
+  const length = (2 * half) / count;
+  const flow = 1 / (2 * (2 * half) ** 2);
+  const turn = ([x, y]) => [-y, x];
+  let side = Array.from({ length: count }, (_, k) => ({
+    at: [half, -half + length * (k + 0.5)],
+    force: [0, flow * length],
+  }));
+  const stretches = [];
+  for (let k = 0; k < 4; k++) {
+    stretches.push(...side);
+    side = side.map(({ at, force }) => ({ at: turn(at), force: turn(force) }));
+  }
+  if (spread === "beam") return stretches;
+  const inertia = stretches.reduce(
+    (sum, { at: [x, y] }) => sum + x * x + y * y,
+    0,
+  );
+  return stretches.map(({ at }) => ({
+    at,
+    force: turn(at).map((component) => component / inertia),
+  }));
+}
+
+/**
+ * The same torque on a square tube's face, spread evenly and as inside a
+ * beam. Both panels share one force scale.
+ */
+function beamJointTorque() {
+  const half = 75,
+    wall = 12,
+    perForce = 32_000;
+  const square = (size, [cx, cy]) =>
+    `M ${cx - size} ${cy - size} h ${2 * size} v ${2 * size} h ${-2 * size} Z`;
+  const panel = (centre, spread, label) => [
+    path(
+      `${square(half + wall / 2, centre)} ${square(half - wall / 2, centre)}`,
+      "body",
+      'fill-rule="evenodd"',
+    ),
+    ...torqueForces(half, 5, spread).flatMap(({ at, force }) => {
+      // y points down in the drawing.
+      const from = [centre[0] + at[0], centre[1] - at[1]];
+      const to = [from[0] + perForce * force[0], from[1] - perForce * force[1]];
+      return [arrow(from, to, "load"), dot(from, 2.6)];
+    }),
+    text([centre[0], centre[1] + half + 52], label, "lbl", "middle"),
+  ];
+  return [
+    ...panel([150, 125], "even", "spread evenly"),
+    ...panel([450, 125], "beam", "as inside a beam"),
+  ].join("");
 }
 
 /**
@@ -150,10 +209,18 @@ export default [
   {
     id: "beam-region-joint",
     title: "A region modelled as a beam, joined to a solid",
-    alt: "Side view: a solid region on the left, meshed with tetrahedra; a straight region on the right whose CAD outline is dashed, with a row of beam elements on its centroidal axis. At the face the two regions share, the beam's end node is joined to the nodes of the solid's face by the legs of a distributing coupling. Below, the shared face seen along the axis: legs run from the end node at its centroid to every node of the face. The beam's local x axis runs along the axis, y across it.",
+    alt: "Side view: a solid region on the left, meshed with tetrahedra; a straight region on the right whose CAD outline is dashed, with a row of beam elements on its centroidal axis. At the face the two regions share, the beam's end node is joined to the nodes of the solid's face, drawn as legs. Below, the shared face seen along the axis: legs run from the end node at its centroid to every node of the face. The beam's local x axis runs along the axis, y across it.",
     width: 640,
     height: 270,
     body: beamJoint(),
+  },
+  {
+    id: "beam-joint-torque",
+    title: "A torque on a tube's face: spread evenly, and as inside a beam",
+    alt: "Two square tubes seen along the axis, each with a force arrow on every stretch of its walls, all turning the same way round. Left, spread evenly: each arrow is square to the line from the centre, so near the corners the arrows point across the walls. Right, as inside a beam: every arrow points along its wall.",
+    width: 600,
+    height: 270,
+    body: beamJointTorque(),
   },
   {
     id: "beam-section",

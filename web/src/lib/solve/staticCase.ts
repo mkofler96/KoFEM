@@ -23,11 +23,17 @@ import {
   materialCheckLabel,
   meshCheckLabel,
 } from "../modelDisplay";
+import { loadFemModule } from "../femModule";
 import type { LoadCase } from "../loadCases";
 import { volumeMeshOf2DRefusal } from "../planeModel";
 import type { Check } from "../preflight";
 import { WorkerResetError } from "../workerError";
 import { modelAmgReason, solverChoice } from "./amg";
+import {
+  beamPlateFindings,
+  beamPlateWarning,
+  type BeamPlateInput,
+} from "./beamPlate";
 import {
   incompressibleFindings,
   incompressibleMessage,
@@ -325,6 +331,11 @@ export const incompressibleWarnings = (
   >,
 ): string[] => incompressibleFindings(model).map(incompressibleMessage);
 
+/** A beam's joint is too soft on a thin plate (KOF-684). Needs the Rust module
+ *  loaded. */
+export const beamPlateWarnings = (model: BeamPlateInput) =>
+  beamPlateFindings(model).map(beamPlateWarning);
+
 /** The thin-wall warnings, naming only the remedies the model's routing takes. */
 export function thinWallNotes(
   check: ThinWallCheck,
@@ -386,6 +397,7 @@ export async function caseResult(
   const { displacements, vonMises, stress, rotations } = solved;
   const { reactions, contact, plane, convergence } = solved;
   const thinWalls = await checkThinWalls(model, displacements, wanted);
+  await loadFemModule();
   if (!wanted()) throw new WorkerResetError();
   // A model no route takes is refused by the worker, so it has no run to keep.
   const run: SolveRun | undefined =
@@ -402,7 +414,10 @@ export async function caseResult(
           // The report lists the thin-wall warnings the result raised before
           // the ones the Solve panel showed.
           warnings: [
-            ...thinWallNotes(thinWalls, solveModel).map(({ message, detail }) =>
+            ...[
+              ...thinWallNotes(thinWalls, solveModel),
+              ...beamPlateWarnings(model),
+            ].map(({ message, detail }) =>
               [message, detail].filter((part) => part !== undefined).join(" "),
             ),
             ...incompressibleWarnings(model),

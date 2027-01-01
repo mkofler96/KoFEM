@@ -260,7 +260,7 @@ export default {
       (${sourceLink("web/src/lib/coupling.ts", "export function referencePointOptions(", "reference point options")}).
       The solve weights each coupled node of a distributing coupling by its
       share of the picked faces' area
-      (${sourceLink("crates/kofem-fem/src/surface.rs", "pub fn area_shares(", "area shares")}),
+      (${sourceLink("crates/kofem-fem/src/coupled_static.rs", "fn area_shares(", "area shares")}),
       on a quadratic mesh on the faces' edge nodes
       (${sourceLink("crates/kofem-fem/src/coupled_static.rs", "for vertex in 0..vertices", "surface couplings")}).</p>
     <p>The Rust solver writes each coupling as dependent degrees of freedom:
@@ -296,6 +296,11 @@ export default {
         faces it grips. A picked node that belongs to no such face carries no
         area and takes no load; a selection of nodes with no whole face
         between them is refused.</li>
+      <li>A torque or a shear force on a distributing coupling over the end
+        of a thin-walled tube pushes across its walls and folds them. A beam
+        region's end is joined
+        <a href="/theory/beams/formulation/#joint">another way</a> for this
+        reason.</li>
       <li>Stresses within about one characteristic size of the coupled
         surface reflect the coupling, not the part it replaces.</li>
       <li>A distributing point can be loaded but not supported; support a

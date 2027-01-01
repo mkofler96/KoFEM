@@ -70,6 +70,8 @@ pub enum FemError {
     RoundFaceInput { reason: String },
     #[error("wall bending estimate: {reason}")]
     WallBendingInput { reason: String },
+    #[error("plate behind a beam joint: {reason}")]
+    PlateBehindInput { reason: String },
     #[error("planar extrusion: {reason}")]
     ExtrusionInput { reason: String },
     #[error(

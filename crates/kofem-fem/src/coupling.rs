@@ -15,6 +15,8 @@
 //!   their weighted centroid and carried to the reference point, wherever it
 //!   sits. It adds no stiffness, so the coupled surface
 //!   stays flexible, but the point can only be loaded, never fixed or driven.
+//! * Beam section: a beam's end follows the face it is cut from, weighted by
+//!   the stresses inside a beam (see [`CouplingKind::BeamSection`]).
 //! * Kinematic (RBE2): the coupled nodes are dependent and follow the
 //!   reference node as a rigid body, `u_i = u_R + θ_R × r_i`. The point stays
 //!   independent, so it can be fixed, loaded or tied onward; the coupled
@@ -57,6 +59,14 @@ pub enum CouplingKind {
     /// corners the coupling names and turns it into a [`Self::Distributing`]
     /// coupling; [`CouplingConstraints::build`] takes only the latter.
     DistributingSurface,
+    /// The joint of a beam end to the face it is cut from: the reference node
+    /// is the beam's end node, and the coupled nodes are the corners of the
+    /// face's triangles, three for each (see `beam::section_joint`): nodes
+    /// alone would also take a triangle inside a hollow section whose corners
+    /// all lie on its rim. The coupled solve replaces them by the face's nodes
+    /// and derives the `weights`: three factors for each of the end's six
+    /// DOFs, 18 per node.
+    BeamSection,
     /// RBE2: the coupled nodes follow the reference node rigidly. Bit c of
     /// `dof_mask` ties DOF c (0..2 translations, 3..5 rotations) of every
     /// coupled node. A rotation bit only acts on a coupled node that has
@@ -99,7 +109,9 @@ pub struct Coupling {
     pub reference: usize,
     pub nodes: Vec<usize>,
     /// One weight per coupled node; empty means equal weights. Read by the
-    /// distributing, relaxed MPC, shell footprint and tie kinds.
+    /// distributing, relaxed MPC, shell footprint and tie kinds. A resolved
+    /// beam section joint has 18 per node (see
+    /// [`CouplingKind::BeamSection`]).
     pub weights: Vec<f64>,
     pub kind: CouplingKind,
 }
@@ -187,6 +199,9 @@ impl CouplingConstraints {
                          distributing one"
                             .into(),
                     ));
+                }
+                CouplingKind::BeamSection => {
+                    constraints.add_beam_section(coupling, &fail)?;
                 }
                 CouplingKind::RelaxedMpc { relaxation } => {
                     constraints.add_relaxed_mpc(points, coupling, relaxation, &fail)?;
@@ -361,6 +376,38 @@ impl CouplingConstraints {
             }
         }
         for (component, row) in rows.into_iter().enumerate() {
+            self.add_row(coupling.reference, component, row)?;
+        }
+        Ok(())
+    }
+
+    /// The beam end's six rows (see [`CouplingKind::BeamSection`]).
+    fn add_beam_section(
+        &mut self,
+        coupling: &Coupling,
+        fail: &impl Fn(String) -> FemError,
+    ) -> Result<(), FemError> {
+        let factors = coupling.weights.as_chunks::<3>().0;
+        if coupling.nodes.is_empty()
+            || coupling.weights.len() != 3 * DOFS_PER_NODE * coupling.nodes.len()
+        {
+            return Err(fail(format!(
+                "a beam section joint needs 18 factors for each of its {} nodes, got {}: the \
+                 coupled solve derives them from the face",
+                coupling.nodes.len(),
+                coupling.weights.len()
+            )));
+        }
+        for component in 0..DOFS_PER_NODE {
+            let row = coupling
+                .nodes
+                .iter()
+                .enumerate()
+                .flat_map(|(index, &node)| {
+                    let along = factors[DOFS_PER_NODE * index + component];
+                    (0..3).map(move |axis| (DOFS_PER_NODE * node + axis, along[axis]))
+                })
+                .collect();
             self.add_row(coupling.reference, component, row)?;
         }
         Ok(())

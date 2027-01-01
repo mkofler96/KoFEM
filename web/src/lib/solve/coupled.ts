@@ -253,9 +253,9 @@ export interface CoupledEngineInputs {
 // with the shells given explicitly instead of idealised from thin solid walls.
 //
 // A model with beams (CBEAM) comes here too: the beams join the solid tets in
-// place of shell facets, each beam end joined to a solid face by a
-// distributing coupling (payload.beamJoints), and supports and loads on a
-// beam end face act on its end node.
+// place of shell facets, each beam end joined to a solid face as a
+// section of the beam (payload.beamJoints), and supports and loads on a beam
+// end face act on its end node.
 //
 // An ALL-SOLID model comes here too when it carries a surface-to-point coupling:
 // an RBE2/RBE3 constraint only exists in this assembler, and it is happy with

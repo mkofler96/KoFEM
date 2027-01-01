@@ -131,7 +131,7 @@ pub struct CrossSectionProperties {
 pub(crate) const MAX_NODES: usize = 6;
 
 /// Dunavant's degree-4 rule: area coordinates and weights (summing to 1).
-const RULE: [([f64; 3], f64); 6] = {
+pub(crate) const RULE: [([f64; 3], f64); 6] = {
     const INNER: f64 = 0.445_948_490_915_965;
     const OUTER: f64 = 0.091_576_213_509_771;
     const INNER_WEIGHT: f64 = 0.223_381_589_678_011;
@@ -233,7 +233,10 @@ impl<'a> Points<'a> {
 
 /// Shape functions in area coordinates (L1, L2, L3) and their derivatives
 /// with respect to ξ = L2 and η = L3.
-fn shape(order: ElementOrder, [l1, l2, l3]: [f64; 3]) -> (usize, [f64; 6], [[f64; 2]; 6]) {
+pub(crate) fn shape(
+    order: ElementOrder,
+    [l1, l2, l3]: [f64; 3],
+) -> (usize, [f64; 6], [[f64; 2]; 6]) {
     match order {
         ElementOrder::Linear => (
             3,

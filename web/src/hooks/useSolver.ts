@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useFemModule } from "./useFemModule";
 import { useMeshNodeCount } from "./useMeshStatistics";
 import { useEffect, useMemo, useState } from "react";
 import { requireTerms } from "../store/termsGate";
 import { useModelStore } from "../store/modelStore";
 import type { Check, CheckAction } from "../lib/preflight";
 import { preconditionerName } from "../lib/solve/amg";
+import { beamPlateFindings, beamPlateWarning } from "../lib/solve/beamPlate";
 import {
   checkRigidBody,
   incompressibleWarnings,
@@ -149,6 +151,30 @@ export function useSolver() {
       incompressibleWarnings({ elements, properties, materials, elementOrder }),
     [elements, properties, materials, elementOrder],
   );
+  const { ready: femReady } = useFemModule();
+  // A beam that ends on a thin plate is too soft there (KOF-684).
+  const beamPlates = useMemo(
+    () =>
+      femReady
+        ? beamPlateFindings({
+            nodes,
+            elements,
+            properties,
+            constraints,
+            surfaceTriangles,
+            surfaceFaceIds,
+          })
+        : [],
+    [
+      femReady,
+      nodes,
+      elements,
+      properties,
+      constraints,
+      surfaceTriangles,
+      surfaceFaceIds,
+    ],
+  );
   const quadraticAction: CheckAction = {
     label: text.useQuadratic,
     run: () => setElementOrder(2),
@@ -169,6 +195,11 @@ export function useSolver() {
           action: quadratic ? quadraticAction : undefined,
         }),
       ),
+      ...beamPlates.map(beamPlateWarning).map(({ message, detail }): Check => ({
+        ok: false,
+        label: message,
+        detail,
+      })),
       ...incompressible.map((label): Check => ({ ok: false, label })),
     ],
   );
