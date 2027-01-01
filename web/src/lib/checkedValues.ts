@@ -19,6 +19,17 @@ export function record(value: unknown, what: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+/** Refuses a field that is not read: whoever sent it would take it as used. */
+export function onlyKnown(
+  sent: Record<string, unknown>,
+  what: string,
+  known: readonly string[],
+): void {
+  const unknown = Object.keys(sent).filter((key) => !known.includes(key));
+  if (unknown.length > 0)
+    throw new Error(`${what} has unknown fields: ${unknown.join(", ")}`);
+}
+
 export function list<T>(
   value: unknown,
   what: string,

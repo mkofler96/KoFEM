@@ -8,6 +8,7 @@ import {
   type WaitingConnection,
   type WaitingGroups,
 } from "./waitingGroups";
+import { readEdits, type GeometryEdit } from "./geometryEdits";
 import { withoutExtent, type CadFaceProperties } from "./cadFaceProperties";
 import type { DensityResult } from "../store/topOptSlice";
 import type { SolverResult } from "../store/resultsSlice";
@@ -202,6 +203,8 @@ export interface AnalysisState {
   // faces shows its area once the file is opened without its STEP file;
   // null when unknown.
   cadFaces: CadFaceProperties[] | null;
+  // What was done to the CAD file before its faces had these numbers.
+  geometryEdits: GeometryEdit[];
 }
 
 // Setup state embedded as JSON in the "KoFEM" FieldData string array.
@@ -306,6 +309,10 @@ interface KofemFieldData {
   // Written only when known: absent in files written before the sizes were
   // saved, and for a mesh whose sizes the session did not know.
   meshSizes?: MeshSizes;
+  // Written only for a geometry that was edited, so files without edits are
+  // unchanged. Absent too in files saved before: the CAD file then opens as
+  // it is.
+  geometryEdits?: GeometryEdit[];
 }
 
 // ── VTK cell types (vtkCellType.h) ────────────────────────────────────────────
@@ -817,6 +824,9 @@ export function serializeAnalysis(state: AnalysisState): string {
     ...(state.faceSizes.length > 0 ? { faceSizes: state.faceSizes } : {}),
     ...(state.meshSizes ? { meshSizes: state.meshSizes } : {}),
     ...(state.cadFaces ? { cadFaces: state.cadFaces.map(withoutExtent) } : {}),
+    ...(state.geometryEdits.length > 0
+      ? { geometryEdits: state.geometryEdits }
+      : {}),
     ...(state.densityResult
       ? { topOptRun: savedTopOptRun(state.densityResult) }
       : {}),
@@ -1851,6 +1861,8 @@ export function parseAnalysisFile(text: string): AnalysisState {
     faceSizes: meta.faceSizes ?? [],
     meshSizes: meta.meshSizes ?? null,
     cadFaces: meta.cadFaces ?? null,
+    geometryEdits:
+      meta.geometryEdits === undefined ? [] : readEdits(meta.geometryEdits),
     densityResult:
       meta.topOptRun === undefined
         ? null

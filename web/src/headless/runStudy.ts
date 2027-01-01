@@ -22,7 +22,13 @@ import { meshNodeCount } from "../lib/meshStatistics";
 import { locateStudy, type Located } from "../lib/study/locate";
 import { readStudy, type Study } from "../lib/study/read";
 import type { SolvedCase } from "../lib/solve/staticCases";
-import { openPart, solveCase, solveWarnings, stage } from "./analysis";
+import {
+  linkBolts,
+  openPart,
+  solveCase,
+  solveWarnings,
+  stage,
+} from "./analysis";
 import { programIdentity } from "./identity";
 import type { StaticSetup } from "./setup";
 import { summarizeCases } from "./summary";
@@ -82,7 +88,8 @@ async function readGeometry(study: Study, file: string) {
 async function openStudy(study: Study, step: Uint8Array<ArrayBuffer>) {
   const { name, bolts } = study;
   // A bolt that does not hold what it goes through is another model.
-  const [bolt] = await openPart({ name, step, materials: null, bolts });
+  await openPart({ name, step, materials: null });
+  const [bolt] = await linkBolts(bolts);
   if (bolt !== undefined) throw new Error(bolt);
   const { stepSurface, properties } = store();
   if (!stepSurface) throw new Error("the part is not open");

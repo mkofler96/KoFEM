@@ -8,15 +8,24 @@ import { looksLikeZip } from "./zip";
 import { setWorkflow } from "./analytics";
 import { markSaved } from "./unsavedWork";
 import { clearWorkerLogs } from "../hooks/useWorkerLogs";
-import { sendToWorker } from "../workers/sharedWorker";
-import type { CadFaceProperties } from "./cadFaceProperties";
-import type { GeometryFormat } from "../store/geometrySlice";
+import { tr } from "../i18n/useLocale";
+import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
+import { repeatEdits, type CadSource } from "./geometryEditRequests";
 
 // The file inputs that open a saved analysis take these: the analysis file,
 // or a problem report holding one.
 export const ANALYSIS_FILE_ACCEPT = ".vtu,.zip";
 
-type CadSource = { bytes: Uint8Array; format: GeometryFormat };
+/** The CAD file with the analysis's edits, whose faces the analysis names. */
+async function editedSource(
+  { geometryEdits, cadFaces }: AnalysisState,
+  source: CadSource,
+) {
+  const edited = await repeatEdits(source, geometryEdits);
+  if (geometryEdits.length > 0 && edited.cadFaces.length !== cadFaces?.length)
+    throw new Error(tr(fileRefusalMessages).otherCadFile);
+  return edited;
+}
 
 /**
  * Put `analysis` in place of the current model, with the CAD file it was
@@ -28,21 +37,13 @@ async function openAnalysis(
 ): Promise<void> {
   // Loaded into the engine first, so a file it cannot read leaves the
   // current model as it was.
-  const faces =
-    source &&
-    (
-      await sendToWorker<{ cadFaces: CadFaceProperties[] }>(
-        "parse_step",
-        { bytes: source.bytes, format: source.format },
-        "geometry",
-      )
-    ).cadFaces;
+  const edited = source && (await editedSource(analysis, source));
   useModelStore.getState().loadAnalysis(analysis);
   clearWorkerLogs();
-  if (source && faces) {
+  if (edited) {
     const store = useModelStore.getState();
-    store.setGeometryFormat(source.format);
-    store.setStepBytes(source.bytes, faces);
+    store.setGeometryFormat(edited.source.format);
+    store.setStepBytes(edited.source.bytes, edited.cadFaces);
   }
   markSaved(useModelStore.getState());
   setWorkflow("saved_file");
@@ -66,7 +67,11 @@ export async function loadAnalysisFile(file: File): Promise<void> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (looksLikeZip(bytes)) {
     const { analysis, cad } = await parseReport(bytes);
-    await openAnalysis(analysis, cad);
+    // A report's CAD file is the edited one.
+    await openAnalysis(
+      cad ? { ...analysis, geometryEdits: [] } : analysis,
+      cad,
+    );
   } else {
     const text = new TextDecoder("utf-8").decode(bytes);
     await openAnalysis(parseAnalysisFile(text), null);

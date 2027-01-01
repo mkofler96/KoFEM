@@ -6,8 +6,9 @@
 // what the store holds, once per solve.
 
 import { loadsInCase } from "../lib/loadCases";
+import { safetyFactors, safetyModel } from "../lib/safetyFactor";
 import { cornerCount, principalStresses } from "../lib/stressFields";
-import type { ModelState } from "../store/modelStore";
+import type { ModelState, Property } from "../store/modelStore";
 import type { SolverResult } from "../store/resultsSlice";
 
 type Point = [number, number, number];
@@ -89,6 +90,61 @@ function mostlyBelow(values: number[]): number {
   return rounded(sorted[Math.floor(0.999 * (sorted.length - 1))]);
 }
 
+/** The body the user knows; a derived shell section is of the one it is from. */
+const bodyOf = ({ id, sourceBodyId }: Property): number => sourceBodyId ?? id;
+
+/** The factors against yield that Results shows, from the highest and the 99th
+ *  percentile of the von Mises stress; and the materials that have none for
+ *  want of a yield strength. */
+function safetyOf(model: ModelState, result: SolverResult) {
+  const { nodes, elements, resultAveraging } = model;
+  const solved = safetyModel(result.run, model.properties, model.materials);
+  const used = new Set(elements.map(({ propertyId }) => propertyId));
+  const bodies = (of: (property: Property) => boolean) => [
+    ...new Set(
+      solved.properties
+        .filter((each) => used.has(each.id) && of(each))
+        .map(bodyOf),
+    ),
+  ];
+  const material = (id: number) => {
+    const found = solved.materials.find((each) => each.id === id);
+    if (!found) throw new Error(`the model has no material ${id}`);
+    return found.name;
+  };
+  // No stress at all leaves no factor to give.
+  const factor = (value: number) =>
+    Number.isFinite(value) ? rounded(value) : null;
+  const rows = safetyFactors(
+    ...([result, nodes, elements] as const),
+    ...([solved.properties, solved.materials, resultAveraging] as const),
+  );
+  return {
+    yield: rows.map((row) => ({
+      bodies: bodies(
+        ({ id }) => row.propertyId === null || row.propertyId === id,
+      ),
+      material: material(row.materialId),
+      yieldStrength: row.yieldStrength,
+      vonMises: {
+        highest: rounded(row.maxVonMises),
+        percentile99: rounded(row.p99VonMises),
+      },
+      factor: {
+        highest: factor(row.maxFactor),
+        percentile99: factor(row.p99Factor),
+      },
+    })),
+    noYieldStrength: solved.materials
+      .filter(({ yieldStrength }) => yieldStrength === undefined)
+      .map(({ id, name }) => ({
+        bodies: bodies(({ materialId }) => materialId === id),
+        material: name,
+      }))
+      .filter((each) => each.bodies.length > 0),
+  };
+}
+
 type Summary = ReturnType<typeof summarize>;
 
 type CaseSummary = { loadCase: string } & (Summary | { solved: false });
@@ -158,7 +214,8 @@ export function summarize(model: ModelState, result: SolverResult) {
       force: force.map((value) => rounded(value)),
     })) ?? null;
   // Read from a file that was saved without them.
-  if (!stress || !vonMises) return { movement, reactions, stress: null };
+  if (!stress || !vonMises)
+    return { movement, reactions, stress: null, safety: null };
 
   const near = 2 * Number(model.maxElementSize);
   const held = [
@@ -178,12 +235,9 @@ export function summarize(model: ModelState, result: SolverResult) {
         points.some((each) => distance(each, point) < near),
       )
       .map(({ name }) => name);
-  const bodyOf = new Map(
-    // Set on derived shell sections only: a CAD body is its own.
-    properties.map(({ id, sourceBodyId }) => [id, sourceBodyId ?? id]),
-  );
+  const bodyIds = new Map(properties.map((each) => [each.id, bodyOf(each)]));
   const bodies = elements.map(({ propertyId }) => {
-    const body = bodyOf.get(propertyId);
+    const body = bodyIds.get(propertyId);
     if (body === undefined) throw new Error(`no body has the id ${propertyId}`);
     return body;
   });
@@ -205,5 +259,6 @@ export function summarize(model: ModelState, result: SolverResult) {
       tension: read(values.map(({ tension }) => tension)),
       vonMises: read(values.map(({ vonMises: value }) => value)),
     },
+    safety: safetyOf(model, result),
   };
 }

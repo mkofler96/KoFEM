@@ -8,7 +8,8 @@
 //   { "do": "describe", name, step, materials, bolts, faces: [body] }
 //       the bodies, which of them touch, and the CAD faces of those in `faces`
 //   { "do": "solve", name, step, materials, bolts, setup, out }
-//       meshes and solves `setup` (setup.ts) and writes the analysis to `out`
+//       meshes and solves `setup` (setup.ts) and writes the analysis to `out`;
+//       a face of it may be { face, from, to }: what is within that box
 //   { "do": "check", name, step, analysis }
 //       what a saved analysis holds, and whether it can be solved
 //
@@ -16,14 +17,15 @@
 // (docs/formats) and leaves its results in the folder: runStudy.ts.
 //
 // `step`, `analysis` and `out` are files; `materials` and `bolts` are those of
-// lib/embedMessages. Each line of the output is JSON: { stage } while it works,
+// lib/embedMessages. A field that is not read is refused. Each line of the output is JSON: { stage } while it works,
 // then { answer } or, with exit code 1, { error }. A case the Solve panel would
 // not solve is not solved here either: the answer has the checks.
 
 import "./globals";
-import { cadFaceBodies, type StepTessellation } from "../store/geometrySlice";
+import { cadFaceBodies } from "../store/geometrySlice";
 import { useModelStore } from "../store/modelStore";
 import { serializeAnalysis } from "../lib/analysisFile";
+import { onlyKnown } from "../lib/checkedValues";
 import { parseHostMessage } from "../lib/embedMessages";
 import { pointOnFace } from "../lib/faceAtPoint";
 import { openAnalysisText } from "../lib/loadAnalysisFile";
@@ -31,6 +33,7 @@ import { logTo } from "../lib/log";
 import { useCgContinuation } from "../workers/cgContinuation";
 import {
   check,
+  linkBolts,
   openPart,
   say,
   solveCase,
@@ -38,36 +41,13 @@ import {
   stage,
   type Part,
 } from "./analysis";
+import { boxes, short } from "./boxes";
+import { cutFaces } from "./faceParts";
 import { runStudy } from "./runStudy";
-import { describeCase, parseSetup } from "./setup";
+import { describeCase, describeMaterials, parseSetup } from "./setup";
 import { summarizeCases } from "./summary";
 
-type Point = [number, number, number];
-
 const store = () => useModelStore.getState();
-
-function boxes(
-  { points, triangles }: StepTessellation,
-  ids: number[],
-): Map<number, { from: Point; to: Point }> {
-  const found = new Map<number, { from: Point; to: Point }>();
-  triangles.forEach((corners, index) => {
-    const box = found.get(ids[index]) ?? {
-      from: [Infinity, Infinity, Infinity],
-      to: [-Infinity, -Infinity, -Infinity],
-    };
-    for (const corner of corners)
-      points[corner].forEach((value, i) => {
-        box.from[i] = Math.min(box.from[i], value);
-        box.to[i] = Math.max(box.to[i], value);
-      });
-    found.set(ids[index], box);
-  });
-  return found;
-}
-
-const short = (values: readonly number[]) =>
-  values.map((value) => Number(value.toFixed(2)));
 
 function describe(wanted: number[]) {
   const { stepSurface, cadFaces, properties, materials, interfaces } = store();
@@ -130,17 +110,23 @@ function describe(wanted: number[]) {
 async function solve(job: Record<string, unknown>, part: Part) {
   const { out } = job;
   if (typeof out !== "string") throw new Error("the job has no out file");
-  const setup = parseSetup(job.setup);
-  const notes = await openPart(part);
+  const asked = parseSetup(job.setup);
+  await openPart(part);
+  stage("Cutting the faces");
+  const { setup, parts } = await cutFaces(asked);
+  const notes = await linkBolts(part.bolts);
   const { answer, solved } = await solveCase(setup);
-  const mesh = { elements: store().elements.length };
-  if (solved === null) return { ...answer, notes, mesh, solved: false };
+  const about = {
+    ...(parts.length > 0 && { faceParts: parts }),
+    mesh: { elements: store().elements.length },
+  };
+  if (solved === null) return { ...answer, notes, ...about, solved: false };
   stage("Writing the results");
   await Bun.write(out, serializeAnalysis(store()));
   return {
     ...answer,
     notes: [...notes, ...solveWarnings(solved)],
-    mesh,
+    ...about,
     solved: true,
     results: summarizeCases(store()),
   };
@@ -159,6 +145,7 @@ async function checkSaved(job: Record<string, unknown>, part: Part) {
   return {
     ...answer,
     setup: describeCase(model),
+    materials: describeMaterials(model),
     mesh: { elements: model.elements.length },
     results: summarizeCases(model),
   };
@@ -170,6 +157,10 @@ async function runJob(file: string | undefined): Promise<object> {
       "usage: bun kofem.js <job.json>, or bun kofem.js run <study.yaml> --out <folder>",
     );
   const job = (await Bun.file(file).json()) as Record<string, unknown>;
+  onlyKnown(job, "the job", [
+    ...["do", "name", "step", "materials", "bolts"],
+    ...["faces", "setup", "analysis", "out"],
+  ]);
   if (typeof job.step !== "string") throw new Error("the job has no STEP file");
   // Read as a host's part is.
   const part = parseHostMessage({
@@ -183,7 +174,8 @@ async function runJob(file: string | undefined): Promise<object> {
   switch (job.do) {
     case "describe": {
       if (!Array.isArray(job.faces)) throw new Error("the job has no faces");
-      const notes = await openPart(part);
+      await openPart(part);
+      const notes = await linkBolts(part.bolts);
       return { ...describe(job.faces as number[]), notes };
     }
     case "solve":

@@ -81,5 +81,16 @@ origin, and its gradient in 1/s², row by row.
 
 `bun run build:headless` builds the same import, mesh, checks and solve as a
 command that a program can run. `web/src/headless/main.ts` describes its jobs.
+A job with a field this KoFEM does not know is refused.
+
+A support or load can take a part of a CAD face, as the box that part is in:
+`faces: [{ face: 7, from: [40, 0, 0], to: [40, 5, 5] }]`. KoFEM cuts the face
+there. Faces keep the numbers `describe` gave them, however many are cut.
+
+The results have the factors against yield that the app shows in Results, for
+each material with a yield strength, and name the materials without one.
+
+The analysis holds the cuts and repairs made on its CAD file. To open it,
+send the file as it was.
 
 The messages are typed in `web/src/lib/embedMessages.ts`.
